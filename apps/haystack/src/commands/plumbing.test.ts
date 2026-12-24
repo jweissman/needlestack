@@ -126,5 +126,5 @@ test("hs's own porcelain does not read another hs command's prose: the files tha
   // Every file that starts hs does so by selfArgv (self.ts; e2e/binary.e2e.test.ts holds that). A new starter must be added here after review.
   // land: git's merge driver (hs register merge, no stdout read). release: the gate's exit code decides; its last line is only quoted.
   // adopt and shadow: exit codes and --json.
-  expect(starters).toEqual(["adopt.ts", "commands/core/release.ts", "land.ts", "shadow.ts"]);
+  expect(starters).toEqual(["adopt.ts", "commands/core/release.ts", "land-batch.ts", "shadow.ts"]);
 });

@@ -1,170 +1,204 @@
 // Shared by more than one hs command; a file whose name starts with _ is not itself a command.
 
 import { openWork } from "../../effective.ts";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { readRegister } from "../../register.ts";
+import { readRegister, type Item } from "../../register.ts";
 import type { Report } from "../../report.ts";
 import { one } from "../kit.ts";
 import type { Call } from "../registry.ts";
+
+/** What each part of `hs sprint` is given: the call, the register, and the streams with the rule that puts an item in one. */
+interface Asked {
+  call: Call;
+  ctx: Awaited<ReturnType<Call["context"]>>;
+  S: typeof import("../../sprint.ts");
+  items: Item[];
+  streams: ReturnType<typeof import("../../sprint.ts").streamsOf>;
+}
 
 export async function sprintRun(call: Call): Promise<Report | number | undefined> {
   const { o, json, subject, action } = call;
   const ctx = await call.context();
   // Work streams and sprints (sprint.ts): the register by stream, a sprint by severity × prevalence.
   const S = await import("../../sprint.ts");
-  const { readNotes } = await import("../../notes.ts");
-  const { tidy } = await import("../../tidy.ts");
-  const facts = await readRegister(ctx.root, ctx.config.register);
+  const { items } = await readRegister(ctx.root, ctx.config.register);
   const streams = S.streamsOf(ctx.config);
   if (action === "retro") return retroRun(call, ctx);
-  if (action === "add") return addRun(call, ctx, facts.items);
+  if (action === "add") return addRun(call, ctx, items);
+  const listing = subject === "streams" || action === "streams";
   const hint = 'add [stream.NAME] where = "capability in (…)" to .haystack';
   // Bare `hs sprint` is an overview: with nothing declared it says how to start and is not an error (NS-498).
   if (!streams.length && subject === "sprint" && !action) return console.log(json ? JSON.stringify({ streams: [], next: hint }) : `no sprints yet: ${hint}`), 0;
   // Nothing declared is an answer, as it is for epics and initiatives; a stream asked for by name is not there.
   const named = o.words[subject === "streams" ? 1 : 2];
-  if (!streams.length && (subject === "streams" || action === "streams") && (!named || named === "unsorted"))
+  if (!streams.length && listing && (!named || named === "unsorted"))
     return { page: json ? JSON.stringify({ streams: [], unsorted: [], next: hint }) : `STREAMS  none declared: ${hint}` };
   if (!streams.length) throw new Error(`no streams: ${hint}`);
-  const which = S.streamOf(streams, ctx.config.health);
-  if (subject === "streams" || action === "streams") {
-    const open = openWork(facts.items);
-    const out = streams.map((s) => ({ ...s, open: open.filter((i) => which(i) === s.name).length }));
-    const unsorted = open.filter((i) => which(i) === S.UNSORTED);
-    const name = o.words[subject === "streams" ? 1 : 2];
-    const named = out.find((s) => s.name === name);
-    if (name !== undefined && !named && name !== S.UNSORTED) throw new Error(`hs streams does not take "${name}"\n  it takes: ${[...out.map((s) => s.name), S.UNSORTED].join(" · ")}`);
-    const data = { streams: name === undefined ? out : named ? [named] : [], unsorted: named ? [] : unsorted.map((i) => i.id) };
-    if (name !== undefined || !o.flags.has("all")) {
-      const L = await import("../../lists.ts");
-      const words = [...out.map((s) => s.name), S.UNSORTED];
-      const page = name === undefined ? L.streamsFrame(ctx.root, out, unsorted) : L.streamWord(ctx.root, name, named?.where, open.filter((i) => which(i) === name), o.flags.has("all"));
-      return { data, page, of: { name: "streams", aspects: Object.fromEntries(words.map((w) => [w, "here"])) } };
-    }
-    const lines = out.map((s) => `${s.name.padEnd(14)} ${String(s.open).padStart(3)} open  ${s.about ?? ""}\n${" ".repeat(19)}where ${s.where}`);
-    if (unsorted.length) lines.push(`${S.UNSORTED.padEnd(14)} ${String(unsorted.length).padStart(3)} open  ${unsorted.slice(0, 12).map((i) => i.id).join(" ")}${unsorted.length > 12 ? " …" : ""}`);
-    return { data, page: lines.join("\n") };
-  }
-  const ranked = async () => {
-    const lookalikes = new Map<string, number>();
-    for (const l of tidy(facts.items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
-    const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
-    const picks = S.rank(facts.items, streams, { lookalikes, notes }, ctx.config.health);
-    // NS-706: what is planned as work is still work. Outside git there is no history to say so.
-    const { asked, report } = await import("../../asking.ts");
-    return S.markBegun(picks, ((await asked(ctx, report(ctx, "begun").sql))?.rows ?? []) as Parameters<typeof S.markBegun>[1]);
-  };
-  if (action === "plan") {
-    const picks = await ranked();
-    const only = one(o, "stream");
-    const sprint = S.planSprint(only ? picks.filter((p) => p.stream === only) : picks, streams, Number(one(o, "size") ?? 6));
-    if (json) return console.log(JSON.stringify(Object.fromEntries(sprint), null, 2)), 0;
-    const text = S.renderSprintFile("S-?", new Date(), ctx.config, streams, sprint);
-    if (o.flags.has("apply")) {
-      const path = S.writeSprint(ctx.root, ctx.config, text);
-      console.log(`wrote ${path}: ${[...sprint.values()].flat().length} items in ${sprint.size} streams. Edit it freely; hs reads the ids.`);
-    } else console.log(`${text}\n(dry run: --apply writes it to ${S.sprintDir(ctx.config)}/)`);
-    return 0;
-  }
-  if (action === "cycle") {
-    // The ceremony: get to stable, close and freeze the running sprint with a review, tag it, plan the next
-    // with what carries over first. A dry run unless --apply.
-    const closing = S.currentSprint(ctx.root, ctx.config) ?? S.readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1);
-    if (!closing) throw new Error("no sprint to cycle: hs sprint plan --apply starts one");
-    // NS-514: a dry run reads. It uses the last recorded verify receipt and says how old it is; only --apply runs verify, and says so first.
-    const apply = o.flags.has("apply");
-    let failures: string[] = [];
-    let stableKnown = true;
-    let receipt = "";
-    if (apply) {
-      const done = (await import("../../announce.ts")).announce(ctx.root, "sprint cycle", "sprint cycle --apply runs verify (the gate) before it closes the sprint");
-      failures = (await (await import("../../execute.ts")).verify(ctx)).failures;
-      done();
-      receipt = "verify run now";
-    } else {
-      const { keptEvidence } = await import("../../facts.ts");
-      const { reasons } = await import("../../evidence.ts");
-      const { age } = await import("../../landing-queue.ts");
-      const kept = keptEvidence(ctx.root, "verify");
-      if (kept) {
-        failures = reasons(kept);
-        receipt = `last verify receipt, ${age(kept.created, new Date())} old; not run`;
-      } else {
-        stableKnown = false;
-        receipt = "no verify receipt: hs verify records one; not run";
-      }
-    }
-    const v = { failures };
-    const stable = !v.failures.length;
-    const picks = await ranked();
-    const c = S.cycle(closing, facts.items, picks, streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
-    // NS-437: a sprint does not close while a standing delta is missed or unknown; --force --reason closes it, recorded.
-    const I = await import("../../initiatives.ts");
-    const { readings } = await import("../../measure.ts");
-    const judged = I.judgeAll(ctx.config, closing, readings(ctx.root));
-    const blocked = I.blocking(judged);
-    const R = await import("../../sprint-retro.ts");
-    const rc = R.retroConfig(ctx.config);
-    const retro = R.retroState(readFileSync(join(ctx.root, closing.path), "utf8"), rc.questions);
-    // NS-475: a sprint closes on a release. The tag comes from local git; its run, from the named lookup (gh), unknown when gh cannot say.
-    const rel = R.releaseFacts(ctx.root, { from: R.dayStart(closing.start) });
-    const relNeeded = rc.release === "required";
-    if (json) return console.log(JSON.stringify({ stable: stableKnown ? stable : null, receipt, failures: v.failures, release: { required: relNeeded, ...rel }, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
-    console.log(`CYCLE ${closing.id} → ${c.next.id}`);
-    const retroSays = !rc.required ? "not required ([sprint.retro] required = false)" : retro.waived ? "closed without a retro (recorded)" : retro.ok ? "answered" : retro.present ? `missing: ${retro.missing.length} of ${rc.questions.length} questions have no section` : "missing: hs sprint retro --apply";
-    console.log(`  stable     ${!stableKnown ? `? ${receipt}` : stable ? `✓ verify passes (${receipt})` : `✗ verify fails (${v.failures.length}): ${v.failures[0]} (${receipt})`}`);
-    console.log(`  retro      ${!rc.required || retro.ok ? "✓" : "✗"} ${retroSays}`);
-    console.log(`  release    ${!relNeeded ? "-" : rel.proven ? "✓" : "✗"} ${R.describeRelease(rel)}${relNeeded ? "" : " (optional)"}`);
-    for (const j of judged) console.log(`  initiative ${j.verdict === "met" ? "✓" : j.verdict === "missed" ? "✗" : "?"} ${I.describe(j)}`);
-    console.log(`  done       ${c.done.length} of ${closing.streams.flatMap((x) => x.ids).length}: ${c.done.join(" ") || "nothing"}`);
-    console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
-    if (c.dropped.length) console.log(`  left       ${c.dropped.map((d) => `${d.id} (${d.why})`).join(", ")}`);
-    console.log(`  next       ${c.next.id}: ${[...c.next.sprint.entries()].map(([k, v]) => `${k} ${v.length}`).join(" · ")}`);
-    if (!apply) return console.log("\n(dry run: --apply freezes the sprint with its review, tags it, and writes the next)"), 0;
-    if (!stable && !o.flags.has("force")) throw new Error("get to stable first: verify must pass before a sprint closes (--force closes it anyway)");
-    const reason = one(o, "reason")?.trim();
-    if (blocked.length && !(o.flags.has("force") && reason))
-      throw new Error(`${closing.id} cannot close: ${blocked.map(I.describe).join("; ")}. ${o.flags.has("force") ? "--force needs --reason R to close anyway" : "--force --reason R closes it anyway, and the reason is recorded in the sprint file"}`);
-    // NS-448: a sprint closes with its retro. --force keeps its meaning (verify, initiatives); --no-retro --reason R closes without one, recorded.
-    let waived = "";
-    if (rc.required && !retro.ok) {
-      const why = one(o, "reason")?.trim();
-      if (!o.flags.has("no-retro"))
-        throw new Error(`${closing.id} has no retro${retro.present ? ` for ${retro.missing.length} of its ${rc.questions.length} questions (${retro.missing.map((q) => `"${q.split("?")[0]}?"`).join(", ")})` : ""}: run \`hs sprint retro --apply\` first (--answers FILE, or answer on a terminal). \`--no-retro --reason R\` closes without one and records why`);
-      if (!why) throw new Error("--no-retro needs --reason R: the reason is recorded in the sprint file");
-      waived = R.waiver(why);
-    }
-    // NS-475: the owner reads the tag before the next sprint starts. --no-release --reason R closes without one, recorded.
-    let noRelease = "";
-    if (relNeeded && !rel.proven) {
-      if (!o.flags.has("no-release"))
-        throw new Error(`${closing.id} has no proven release: ${R.describeRelease(rel)}. Cut one (the release workflow tags it), then run this again. \`--no-release --reason R\` closes without one and records why; [sprint.retro] release = "optional" turns the check off`);
-      if (!reason) throw new Error("--no-release needs --reason R: the reason is recorded in the sprint file");
-      noRelease = `- **Closed without a release:** ${reason}\n`;
-    }
-    const forced = (blocked.length ? `- **Forced close:** ${blocked.map(I.describe).join("; ")}. Reason: ${reason}\n` : "") + noRelease;
-    const { appendFileSync } = await import("node:fs");
-    appendFileSync(join(ctx.root, closing.path), waived + c.review.replace(/\n$/, `\n${forced}`));
-    const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
-    const path = S.writeSprint(ctx.root, ctx.config, c.next.text);
-    console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}`);
-    return 0;
-  }
+  const asked: Asked = { call, ctx, S, items, streams };
+  if (listing) return streamsRun(asked, named);
+  if (action === "plan") return planRun(asked);
+  if (action === "cycle") return cycleRun(asked);
   const sp = S.currentSprint(ctx.root, ctx.config);
-  if (!sp) {
-    console.log("no sprint running: hs sprint plan shows one, --apply starts it");
-    return 0;
-  }
-  const prog = S.progress(sp, facts.items);
+  if (!sp) return console.log("no sprint running: hs sprint plan shows one, --apply starts it"), 0;
   const stream = sp.streams.find((s) => s.name === action);
   if (action && !stream) return undefined;
-  if (stream) {
-    const items = stream.ids.flatMap((id) => facts.items.find((i) => i.id === id) ?? []);
-    if (json) console.log(JSON.stringify({ sprint: sp.id, stream: stream.name, items: items.map(({ id, state, pri, kind, what }) => ({ id, state, pri, kind, what })) }, null, 2));
-    else (await import("../../frame.ts")).show({ name: `SPRINT ${stream.name}`, about: `${basename(ctx.root)} · ${sp.id}`, aspects: items.map((i) => ({ name: i.id, value: `${i.state.padEnd(6)} ${i.pri} ${i.what}` })) });
-    return 0;
+  return stream ? streamOfSprint(asked, sp, stream) : runningRun(asked, sp);
+}
+
+/** hs streams [NAME] [--all]: the streams and what each holds, or one stream's items. */
+async function streamsRun({ call: { o }, ctx, S, items, streams }: Asked, name: string | undefined): Promise<Report> {
+  const which = S.streamOf(streams, ctx.config.health);
+  const open = openWork(items);
+  const out = streams.map((s) => ({ ...s, open: open.filter((i) => which(i) === s.name).length }));
+  const unsorted = open.filter((i) => which(i) === S.UNSORTED);
+  const named = out.find((s) => s.name === name);
+  if (name !== undefined && !named && name !== S.UNSORTED) throw new Error(`hs streams does not take "${name}"\n  it takes: ${[...out.map((s) => s.name), S.UNSORTED].join(" · ")}`);
+  const data = { streams: name === undefined ? out : named ? [named] : [], unsorted: named ? [] : unsorted.map((i) => i.id) };
+  if (name !== undefined || !o.flags.has("all")) {
+    const L = await import("../../lists.ts");
+    const words = [...out.map((s) => s.name), S.UNSORTED];
+    const page = name === undefined ? L.streamsFrame(ctx.root, out, unsorted) : L.streamWord(ctx.root, name, named?.where, open.filter((i) => which(i) === name), o.flags.has("all"));
+    return { data, page, of: { name: "streams", aspects: Object.fromEntries(words.map((w) => [w, "here"])) } };
   }
+  const lines = out.map((s) => `${s.name.padEnd(14)} ${String(s.open).padStart(3)} open  ${s.about ?? ""}\n${" ".repeat(19)}where ${s.where}`);
+  if (unsorted.length) lines.push(`${S.UNSORTED.padEnd(14)} ${String(unsorted.length).padStart(3)} open  ${unsorted.slice(0, 12).map((i) => i.id).join(" ")}${unsorted.length > 12 ? " …" : ""}`);
+  return { data, page: lines.join("\n") };
+}
+
+/** The open items by severity × prevalence. */
+async function ranked({ ctx, S, items, streams }: Asked) {
+  const { readNotes } = await import("../../notes.ts");
+  const { tidy } = await import("../../tidy.ts");
+  const lookalikes = new Map<string, number>();
+  for (const l of tidy(items).lookalikes) for (const id of [l.a, l.b]) lookalikes.set(id, (lookalikes.get(id) ?? 0) + 1);
+  const notes = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged).map((n) => n.text);
+  const picks = S.rank(items, streams, { lookalikes, notes }, ctx.config.health);
+  // NS-706: what is planned as work is still work. Outside git there is no history to say so.
+  const { asked, report } = await import("../../asking.ts");
+  return S.markBegun(picks, ((await asked(ctx, report(ctx, "begun").sql))?.rows ?? []) as Parameters<typeof S.markBegun>[1]);
+}
+
+/** hs sprint plan [--stream S] [--size N] [--apply] */
+async function planRun(asked: Asked): Promise<number> {
+  const { call: { o, json }, ctx, S, streams } = asked;
+  const picks = await ranked(asked);
+  const only = one(o, "stream");
+  const sprint = S.planSprint(only ? picks.filter((p) => p.stream === only) : picks, streams, Number(one(o, "size") ?? 6));
+  if (json) return console.log(JSON.stringify(Object.fromEntries(sprint), null, 2)), 0;
+  const text = S.renderSprintFile("S-?", new Date(), ctx.config, streams, sprint);
+  if (o.flags.has("apply")) {
+    const path = S.writeSprint(ctx.root, ctx.config, text);
+    console.log(`wrote ${path}: ${[...sprint.values()].flat().length} items in ${sprint.size} streams. Edit it freely; hs reads the ids.`);
+  } else console.log(`${text}\n(dry run: --apply writes it to ${S.sprintDir(ctx.config)}/)`);
+  return 0;
+}
+
+/** NS-514: a dry run reads. It uses the last recorded verify receipt and says how old it is; only --apply runs verify, and says so first. */
+async function stableNow(ctx: Asked["ctx"], apply: boolean): Promise<{ failures: string[]; known: boolean; receipt: string }> {
+  if (apply) {
+    const done = (await import("../../announce.ts")).announce(ctx.root, "sprint cycle", "sprint cycle --apply runs verify (the gate) before it closes the sprint");
+    const { failures } = await (await import("../../execute.ts")).verify(ctx);
+    done();
+    return { failures, known: true, receipt: "verify run now" };
+  }
+  const { keptEvidence } = await import("../../facts.ts");
+  const { reasons } = await import("../../evidence.ts");
+  const { age } = await import("../../landing-queue.ts");
+  const kept = keptEvidence(ctx.root, "verify");
+  if (!kept) return { failures: [], known: false, receipt: "no verify receipt: hs verify records one; not run" };
+  return { failures: reasons(kept), known: true, receipt: `last verify receipt, ${age(kept.created, new Date())} old; not run` };
+}
+
+/**
+ * hs sprint cycle: the ceremony. Get to stable, close and freeze the running sprint with a review, tag it, plan the next with what carries over
+ * first. A dry run unless --apply.
+ */
+async function cycleRun(asked: Asked): Promise<number> {
+  const { call: { o, json }, ctx, S, items, streams } = asked;
+  const closing = S.currentSprint(ctx.root, ctx.config) ?? S.readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1);
+  if (!closing) throw new Error("no sprint to cycle: hs sprint plan --apply starts one");
+  const apply = o.flags.has("apply");
+  const { failures, known, receipt } = await stableNow(ctx, apply);
+  const stable = !failures.length;
+  const c = S.cycle(closing, items, await ranked(asked), streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
+  // NS-437: a sprint does not close while a standing delta is missed or unknown; --force --reason closes it, recorded.
+  const I = await import("../../initiatives.ts");
+  const { readings } = await import("../../measure.ts");
+  const judged = I.judgeAll(ctx.config, closing, readings(ctx.root));
+  const R = await import("../../sprint-retro.ts");
+  const rc = R.retroConfig(ctx.config);
+  const retro = R.retroState(readFileSync(join(ctx.root, closing.path), "utf8"), rc.questions);
+  // NS-475: a sprint closes on a release. The tag comes from local git; its run, from the named lookup (gh), unknown when gh cannot say.
+  const rel = R.releaseFacts(ctx.root, { from: R.dayStart(closing.start) });
+  const relNeeded = rc.release === "required";
+  if (json) return console.log(JSON.stringify({ stable: known ? stable : null, receipt, failures, release: { required: relNeeded, ...rel }, retro: !rc.required ? "not required" : retro.waived ? "waived" : retro.ok ? "answered" : "missing", initiatives: judged, done: c.done, carried: c.carried, dropped: c.dropped, next: c.next.id }, null, 2)), 0;
+  console.log(`CYCLE ${closing.id} → ${c.next.id}`);
+  const retroSays = !rc.required ? "not required ([sprint.retro] required = false)" : retro.waived ? "closed without a retro (recorded)" : retro.ok ? "answered" : retro.present ? `missing: ${retro.missing.length} of ${rc.questions.length} questions have no section` : "missing: hs sprint retro --apply";
+  console.log(`  stable     ${!known ? `? ${receipt}` : stable ? `✓ verify passes (${receipt})` : `✗ verify fails (${failures.length}): ${failures[0]} (${receipt})`}`);
+  console.log(`  retro      ${!rc.required || retro.ok ? "✓" : "✗"} ${retroSays}`);
+  console.log(`  release    ${!relNeeded ? "-" : rel.proven ? "✓" : "✗"} ${R.describeRelease(rel)}${relNeeded ? "" : " (optional)"}`);
+  for (const j of judged) console.log(`  initiative ${j.verdict === "met" ? "✓" : j.verdict === "missed" ? "✗" : "?"} ${I.describe(j)}`);
+  console.log(`  done       ${c.done.length} of ${closing.streams.flatMap((x) => x.ids).length}: ${c.done.join(" ") || "nothing"}`);
+  console.log(`  carried    ${c.carried.join(" ") || "nothing"}`);
+  if (c.dropped.length) console.log(`  left       ${c.dropped.map((d) => `${d.id} (${d.why})`).join(", ")}`);
+  console.log(`  next       ${c.next.id}: ${[...c.next.sprint.entries()].map(([k, v]) => `${k} ${v.length}`).join(" · ")}`);
+  if (!apply) return console.log("\n(dry run: --apply freezes the sprint with its review, tags it, and writes the next)"), 0;
+  const recorded = mayClose(o, closing.id, { stable, blocked: I.blocking(judged).map(I.describe), retro: { ...retro, needed: rc.required, asked: rc.questions.length }, release: { needed: relNeeded, proven: rel.proven, says: R.describeRelease(rel) }, waiver: R.waiver });
+  appendFileSync(join(ctx.root, closing.path), recorded.before + c.review.replace(/\n$/, `\n${recorded.after}`));
+  const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
+  const path = S.writeSprint(ctx.root, ctx.config, c.next.text);
+  console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}`);
+  return 0;
+}
+
+interface Closing {
+  stable: boolean;
+  /** The initiatives whose standing delta is missed or unknown, in words. */
+  blocked: string[];
+  retro: { needed: boolean; ok: boolean; present: boolean; missing: string[]; asked: number };
+  release: { needed: boolean; proven: boolean; says: string };
+  waiver(why: string): string;
+}
+
+/** Whether the sprint may close: throws with the first reason it may not. What was waived is what the sprint file records, before its review and after. */
+function mayClose(o: Call["o"], id: string, { stable, blocked, retro, release, waiver }: Closing): { before: string; after: string } {
+  const [force, reason] = [o.flags.has("force"), one(o, "reason")?.trim()];
+  if (!stable && !force) throw new Error("get to stable first: verify must pass before a sprint closes (--force closes it anyway)");
+  if (blocked.length && !(force && reason))
+    throw new Error(`${id} cannot close: ${blocked.join("; ")}. ${force ? "--force needs --reason R to close anyway" : "--force --reason R closes it anyway, and the reason is recorded in the sprint file"}`);
+  // NS-448: a sprint closes with its retro. --force keeps its meaning (verify, initiatives); --no-retro --reason R closes without one, recorded.
+  let before = "";
+  if (retro.needed && !retro.ok) {
+    if (!o.flags.has("no-retro"))
+      throw new Error(`${id} has no retro${retro.present ? ` for ${retro.missing.length} of its ${retro.asked} questions (${retro.missing.map((q) => `"${q.split("?")[0]}?"`).join(", ")})` : ""}: run \`hs sprint retro --apply\` first (--answers FILE, or answer on a terminal). \`--no-retro --reason R\` closes without one and records why`);
+    if (!reason) throw new Error("--no-retro needs --reason R: the reason is recorded in the sprint file");
+    before = waiver(reason);
+  }
+  // NS-475: the owner reads the tag before the next sprint starts. --no-release --reason R closes without one, recorded.
+  let after = blocked.length ? `- **Forced close:** ${blocked.join("; ")}. Reason: ${reason}\n` : "";
+  if (release.needed && !release.proven) {
+    if (!o.flags.has("no-release"))
+      throw new Error(`${id} has no proven release: ${release.says}. Cut one (the release workflow tags it), then run this again. \`--no-release --reason R\` closes without one and records why; [sprint.retro] release = "optional" turns the check off`);
+    if (!reason) throw new Error("--no-release needs --reason R: the reason is recorded in the sprint file");
+    after += `- **Closed without a release:** ${reason}\n`;
+  }
+  return { before, after };
+}
+
+type Running = NonNullable<ReturnType<Asked["S"]["currentSprint"]>>;
+
+/** hs sprint STREAM: that stream's items alone. */
+async function streamOfSprint({ call: { json }, ctx, items: all }: Asked, sp: Running, stream: Running["streams"][number]): Promise<number> {
+  const items = stream.ids.flatMap((id) => all.find((i) => i.id === id) ?? []);
+  if (json) console.log(JSON.stringify({ sprint: sp.id, stream: stream.name, items: items.map(({ id, state, pri, kind, what }) => ({ id, state, pri, kind, what })) }, null, 2));
+  else (await import("../../frame.ts")).show({ name: `SPRINT ${stream.name}`, about: `${basename(ctx.root)} · ${sp.id}`, aspects: items.map((i) => ({ name: i.id, value: `${i.state.padEnd(6)} ${i.pri} ${i.what}` })) });
+  return 0;
+}
+
+/** Bare hs sprint: how far each stream is. */
+async function runningRun({ call: { o, json }, ctx, S, items }: Asked, sp: Running): Promise<number> {
+  const prog = S.progress(sp, items);
   if (json) console.log(JSON.stringify({ ...sp, progress: prog }, null, 2));
   else if (o.flags.has("short")) {
     const [done, total, open] = [prog.reduce((n, p) => n + p.done, 0), prog.reduce((n, p) => n + p.total, 0), prog.flatMap((p) => p.open)];
