@@ -180,3 +180,13 @@ test("a CI run on trunk that failed is a fix, though the task said green; a clea
   // It reads the answer on record; it never asks.
   expect(existsSync(runs)).toBe(false);
 });
+
+test("an open P0 defect is the fix where there is no sprint; a P1 is only the next work, and a held or closed P0 is neither", () => {
+  const rows = (...r: string[]) => write("docs/register.md", `| id | what | kind | state | pri |\n|---|---|---|---|---|\n${r.join("\n")}\n`);
+  rows("| A-1 | a feature | feature | open | P1 |", "| D-1 | it hangs | defect | open | P0 |");
+  const [fix, then] = options();
+  expect(fix).toMatchObject({ intent: "fix", command: "hs register show D-1", why: "P0 defect, open: it hangs" });
+  expect(then).toMatchObject({ intent: "learn", command: "hs register show A-1" }); // and it is not offered twice
+  rows("| D-2 | it limps | defect | open | P1 |", "| D-3 | parked | defect | held | P0 |", "| D-4 | done | defect | closed | P0 |");
+  expect(options().map((o) => [o.intent, o.command])).toEqual([["learn", "hs register show D-2"]]);
+});
