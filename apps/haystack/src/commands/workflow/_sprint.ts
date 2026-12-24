@@ -21,7 +21,8 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   // Bare `hs sprint` is an overview: with nothing declared it says how to start and is not an error (NS-498).
   if (!streams.length && subject === "sprint" && !action) return console.log(json ? JSON.stringify({ streams: [], next: hint }) : `no sprints yet: ${hint}`), 0;
   // Nothing declared is an answer, as it is for epics and initiatives; a stream asked for by name is not there.
-  if (!streams.length && (subject === "streams" ? o.words.length === 1 : action === "streams" && o.words.length === 2))
+  const named = o.words[subject === "streams" ? 1 : 2];
+  if (!streams.length && (subject === "streams" || action === "streams") && (!named || named === "unsorted"))
     return console.log(json ? JSON.stringify({ streams: [], unsorted: [], next: hint }) : `STREAMS  none declared: ${hint}`), 0;
   if (!streams.length) throw new Error(`no streams: ${hint}`);
   const which = S.streamOf(streams, ctx.config.health);

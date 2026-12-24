@@ -64,6 +64,9 @@ export function pickBoundary(all: Record<string, BoundaryConfig>, name?: string)
   return first ? { name: first[0], chosen: "first with allow edges" } : undefined;
 }
 
+/** What a report of domains says where no boundary names what may import what. */
+export const NONE = "no boundary with allow edges: add [boundary.NAME] modules = {…} allow = {…} to .haystack";
+
 /** File paths written in an item's text: anything with a slash or a source extension, trimmed of markup and `:line`. */
 export function citedPaths(text: string): string[] {
   const out = new Set<string>();

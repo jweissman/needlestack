@@ -13,8 +13,12 @@ async function domainsRun(call: Call): Promise<number | undefined> {
   const all = ctx.config.boundary ?? {};
   const pick = D.pickBoundary(all, one(o, "boundary"));
   if (!pick) {
-    console.log(one(o, "boundary") ? `no boundary ${one(o, "boundary")} (.haystack [boundary.${one(o, "boundary")}])` : "no boundary with allow edges: add [boundary.NAME] modules = {…} allow = {…} to .haystack");
-    return 2;
+    const named = one(o, "boundary");
+    // Nothing declared is an answer (NS-769); a boundary or a module asked for by name is not there.
+    const none = !named && (call.action === undefined || call.action === "all");
+    const says = named ? `no boundary ${named} (.haystack [boundary.${named}])` : D.NONE;
+    console.log(none && json ? JSON.stringify({ domains: [], next: D.NONE }) : none ? `DOMAINS  ${D.NONE}` : says);
+    return none ? 0 : 2;
   }
   const facts = await readRegister(ctx.root, ctx.config.register);
   const report = await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, facts.items);

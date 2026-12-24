@@ -125,6 +125,9 @@ const READING = [...COMMANDS.all.filter((c) => c.mode === "show" && !NOT_A_PAGE.
 /** After "hs", words that are about the program and name no command: "parts of hs in use", "that hs can run here". */
 const PROSE = ["in", "can"];
 
+/** Words of a report that another command answers with a verdict, and why each may exit 1. */
+const CHECKS = ["stats doctor"]; // hs doctor is a check: an empty .haystack fails it, rightly
+
 /** What is wrong with the `hs …` commands in a text (NS-768): one that is cut, or that hs would refuse. */
 function broken(text: string): string[] {
   const faults: string[] = [];
@@ -191,6 +194,25 @@ test("a command a small repository's report prints is whole, however long the ti
     const faults: string[] = [];
     await pages(dir, READING, (name, out) => faults.push(...broken(out).map((f) => `${name}: ${f}`)));
     expect(faults).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 120_000);
+
+test("with nothing declared every reading command answers and exits 0, and unknown input is still refused (NS-769)", async () => {
+  const dir = small({ ".haystack": "" });
+  try {
+    // Bare, and every word of its report: hs repo domains is as much a reading as hs domains. push is the one that writes.
+    const runs = READING.flatMap((n) => [n, ...Object.keys(COMMANDS.find(n)!.aspects ?? {}).filter((w) => w !== "push").map((w) => `${n} ${w}`)]);
+    const wrong: string[] = [];
+    await pages(dir, runs, (run, out, code) => {
+      if (code && !CHECKS.includes(run)) wrong.push(`${run}: exit ${code}`);
+      if (!run.includes(" ")) wrong.push(...broken(out).map((f) => `${run}: ${f}`));
+    });
+    expect(wrong.sort()).toEqual([]);
+    const refused: Record<string, number> = {};
+    await pages(dir, ["domains lamp", "domains --boundary lamp", "repo lamp", "streams lamp"], (run, _, code) => void (refused[run] = code));
+    expect(refused).toEqual({ "domains lamp": 2, "domains --boundary lamp": 2, "repo lamp": 2, "streams lamp": 2 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

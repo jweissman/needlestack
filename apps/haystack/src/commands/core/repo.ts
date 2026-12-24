@@ -163,8 +163,8 @@ async function repoRun(call: Call): Promise<number | undefined> {
       const D = await import("../../domains.ts");
       const all = ctx.config.boundary ?? {};
       const pick = D.pickBoundary(all, undefined);
-      if (!pick) return (console.log("no boundary with allow edges: add [boundary.NAME] to .haystack"), 2);
-      console.log(D.renderDomains(await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, (await readRegister(ctx.root, ctx.config.register)).items)));
+      if (!pick) console.log(`DOMAINS  ${D.NONE}`);
+      else console.log(D.renderDomains(await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, (await readRegister(ctx.root, ctx.config.register)).items)));
     } else {
       const B = await import("../../boundaries.ts");
       const entries = Object.entries(ctx.config.boundary ?? {});
