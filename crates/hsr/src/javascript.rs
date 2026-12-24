@@ -33,7 +33,7 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
         if modifiers.split('.').skip(1).any(|modifier| {
             !matches!(
                 modifier,
-                "skip" | "skipIf" | "todo" | "fixme" | "only" | "concurrent" | "serial" | "each"
+                "skip" | "skipIf" | "todo" | "fixme" | "failing" | "only" | "concurrent" | "serial" | "each"
             )
         }) {
             continue;
@@ -55,7 +55,7 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
         let disabled = parents.iter().any(|(_, _, disabled)| *disabled)
             || modifiers
                 .split('.')
-                .any(|modifier| matches!(modifier, "skip" | "skipIf" | "todo" | "fixme"));
+                .any(|modifier| matches!(modifier, "skip" | "skipIf" | "todo" | "fixme" | "failing"));
         if &capture[1] == "describe" {
             parents.push((depth, name, disabled));
             continue;
@@ -88,8 +88,12 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
     tests
 }
 
+/// How many braces enclose each place in the code; None in a comment, a string, a regular expression and a template's text.
+/// What a template computes is code, and may hold templates of its own (NS-870). A quote with no end on its line is a
+/// character: the apostrophe of a text in JSX.
 fn brace_depth(source: &[u8]) -> Vec<Option<usize>> {
     let mut marks = vec![None; source.len()];
+    let mut templates: Vec<usize> = Vec::new();
     let mut depth = 0usize;
     let mut index = 0;
     while index < source.len() {
@@ -116,8 +120,14 @@ fn brace_depth(source: &[u8]) -> Vec<Option<usize>> {
                 }
                 marks[index] = Some(depth);
             }
-            (b'\'' | b'"' | b'`', _) => {
-                index = end_quote(source, index).unwrap_or(source.len());
+            (b'`', _) => {
+                index = template_text(source, index + 1, &mut templates, &mut depth);
+                continue;
+            }
+            (b'\'' | b'"', _) => {
+                index = end_quote(source, index)
+                    .filter(|&end| !source[index..end].contains(&b'\n'))
+                    .unwrap_or(index + 1);
                 continue;
             }
             (b'{', _) => {
@@ -126,6 +136,11 @@ fn brace_depth(source: &[u8]) -> Vec<Option<usize>> {
             }
             (b'}', _) => {
                 depth = depth.saturating_sub(1);
+                if templates.last() == Some(&depth) {
+                    templates.pop();
+                    index = template_text(source, index + 1, &mut templates, &mut depth);
+                    continue;
+                }
                 marks[index] = Some(depth);
             }
             _ => marks[index] = Some(depth),
@@ -133,6 +148,24 @@ fn brace_depth(source: &[u8]) -> Vec<Option<usize>> {
         index += 1;
     }
     marks
+}
+
+/// The end of a template's text from here: past its closing quote, or past the `${` that opens code again.
+fn template_text(source: &[u8], mut index: usize, templates: &mut Vec<usize>, depth: &mut usize) -> usize {
+    while let Some(&byte) = source.get(index) {
+        match byte {
+            b'\\' => index += 1,
+            b'`' => return index + 1,
+            b'$' if source.get(index + 1) == Some(&b'{') => {
+                templates.push(*depth);
+                *depth += 1;
+                return index + 2;
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    source.len()
 }
 
 // A slash in an expression-start position can open a regular expression.
@@ -289,6 +322,23 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         );
+    }
+
+    #[test]
+    fn a_template_in_a_template_hides_no_test() {
+        let names = super::declared(
+            r#"
+            describe("a map", () => {
+              const map = `# Map\n${ROWS.map((r) => `- \`${r}\` it's {${r}\n`).join("")} test("text", () => {})`;
+              test("is read", () => {});
+            });
+            const page = <p>it's here</p>;
+            test("outside", () => {});
+        "#,
+        );
+        let mut names: Vec<_> = names.into_keys().collect();
+        names.sort();
+        assert_eq!(names, ["a map > is read", "outside"]);
     }
 
     #[test]

@@ -13,21 +13,30 @@ import { readings, recordReading, type Reading } from "./measure.ts";
 export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
 
-const CALL = /\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
+const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
 const DISABLED = /\.(skip|todo|failing)\b/;
-const EACH = /\b(it|test)((?:\.\w+)*)\.each\(\s*(\[[\s\S]*?\])\s*(?:as\s+const\s*)?\)\(\s*(["'`])((?:\\.|(?!\4).)*)\4/g;
+const EACH = /(?<![.$])\b(it|test|describe)((?:\.\w+)*)\.each\(\s*(\[[\s\S]*?\])\s*(?:as\s+const\s*)?\)\(\s*(["'`])((?:\\.|(?!\4).)*)\4/g;
+
+interface Called { at: number; kind: string; marks: string; name: string }
+
+/** Each describe, test and it with a name in quotes, in order; a describe over a table too, by the name it is written with. */
+function callsOf(source: string, depth: Int32Array): Called[] {
+  const plain = [...source.matchAll(CALL)].map((m) => ({ at: m.index!, kind: m[1]!, marks: m[2]!, name: m[4]! }));
+  const tables = [...source.matchAll(EACH)].flatMap((m) => (m[1] === "describe" ? [{ at: m.index!, kind: m[1]!, marks: m[2]!, name: m[5]! }] : []));
+  return [...plain, ...tables].filter((c) => depth[c.at]! >= 0).sort((a, b) => a.at - b.at).map((c) => ({ ...c, name: c.name.replace(/\\(.)/g, "$1") }));
+}
 
 /** The describe blocks enclosing an offset, outermost first (for an it.each case's full name). */
-function describesAt(source: string, depth: Int32Array, at: number): string[] {
+function describesAt(calls: Called[], source: string, depth: Int32Array, at: number): string[] {
   const out: { name: string; depth: number }[] = [];
-  for (const m of source.matchAll(CALL)) {
-    if (m.index! >= at) break;
-    if (m[1] !== "describe" || depth[m.index!]! < 0) continue;
+  for (const c of calls) {
+    if (c.at >= at) break;
+    if (c.kind !== "describe") continue;
     // A describe encloses the offset when its body's depth is still open there.
-    const open = source.indexOf("{", m.index!);
+    const open = source.indexOf("{", c.at);
     if (open < 0 || open > at) continue;
-    while (out.length && out.at(-1)!.depth >= depth[m.index!]!) out.pop();
-    out.push({ name: m[4]!.replace(/\\(.)/g, "$1"), depth: depth[m.index!]! });
+    while (out.length && out.at(-1)!.depth >= depth[c.at]!) out.pop();
+    out.push({ name: c.name, depth: depth[c.at]! });
   }
   const here = depth[at]!;
   return out.filter((d) => d.depth < here).map((d) => d.name);
@@ -107,41 +116,86 @@ export function declaredTests(source: string): Map<string, { disabled: boolean }
 
 const declared = new Map<string, Map<string, { disabled: boolean }>>();
 
-function scanDeclared(source: string): Map<string, { disabled: boolean }> {
-  // Brace depth at every offset, ignoring braces inside strings and comments; comments are -1.
-  const depth = new Int32Array(source.length + 1);
+/** A slash after one of these opens a regular expression; after a name or a closing bracket it divides (hsr's regex_context). */
+const BEFORE_REGEX = /(?:^|[([{,;=!:?&|+\-*%^~<>]|(?<![\w$])(?:return|throw|case|yield|typeof|void|delete))\s*$/;
+const REGEX = /\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^/\\[\n\r])+\//y;
+
+/**
+ * How many braces enclose each place in the code; -1 in a comment, a string, a regular expression and a template's text. What a template computes is
+ * code, and may hold templates of its own (NS-870). A quote with no end on its line is a character: the apostrophe of a text in JSX.
+ */
+function depthsOf(source: string): Int32Array {
+  const depth = new Int32Array(source.length + 1).fill(-1);
+  const templates: number[] = [];
   let d = 0;
-  for (let i = 0; i < source.length; i++) {
-    depth[i] = d;
+  /** The end of a template's text from here: past its closing quote, or past the `${` that opens code again. */
+  const text = (i: number): number => {
+    for (; i < source.length; i++) {
+      const c = source[i];
+      if (c === "\\") i++;
+      else if (c === "`") return i + 1;
+      else if (c === "$" && source[i + 1] === "{") return templates.push(d++), i + 2;
+    }
+    return i;
+  };
+  const quoted = (i: number, quote: string): number => {
+    for (let k = i + 1; k < source.length && source[k] !== "\n"; k++) {
+      if (source[k] === "\\") k++;
+      else if (source[k] === quote) return k + 1;
+    }
+    return i + 1;
+  };
+  for (let i = 0; i < source.length; ) {
     const c = source[i]!;
-    if (c === "/" && source[i + 1] === "/") {
-      for (depth[i] = -1; i < source.length && source[i] !== "\n"; ) depth[++i] = -1;
-    } else if (c === "/" && source[i + 1] === "*") {
-      const end = source.indexOf("*/", i + 2);
-      const stop = end < 0 ? source.length : end + 1;
-      for (depth[i] = -1; i < stop; ) depth[++i] = -1;
-    } else if (c === '"' || c === "'" || c === "`") {
-      for (i++; i < source.length && source[i] !== c; i++) {
-        depth[i] = d;
-        if (source[i] === "\\") depth[++i] = d;
+    if (c === "/") {
+      const next = source[i + 1];
+      if (next === "/" || next === "*") {
+        const end = next === "/" ? source.indexOf("\n", i) : source.indexOf("*/", i + 2) + 1;
+        i = end <= 0 ? source.length : next === "/" ? end : end + 1;
+        continue;
       }
-      depth[i] = d;
-    } else if (c === "{") d++;
-    else if (c === "}") d--;
+      REGEX.lastIndex = i;
+      if (BEFORE_REGEX.test(source.slice(Math.max(0, i - 80), i)) && REGEX.test(source)) {
+        i = REGEX.lastIndex;
+        continue;
+      }
+    } else if (c === "`") {
+      i = text(i + 1);
+      continue;
+    } else if (c === '"' || c === "'") {
+      i = quoted(i, c);
+      continue;
+    } else if (c === "}") {
+      d = Math.max(0, d - 1);
+      if (templates.at(-1) === d) {
+        templates.pop();
+        i = text(i + 1);
+        continue;
+      }
+    }
+    depth[i++] = d;
+    if (c === "{") d++;
   }
+  depth[source.length] = d;
+  return depth;
+}
+
+function scanDeclared(source: string): Map<string, { disabled: boolean }> {
+  const depth = depthsOf(source);
+  const calls = callsOf(source, depth);
   const out = new Map<string, { disabled: boolean }>();
   // A literal parameterised test (the gists' it.each pins) is one test per row, named as the runner names it:
   // it.each([[1280, 800], [390, 844]] as const)("at %i by %i it holds", …) declares "at 1280 by 800 it holds" and
   // "at 390 by 844 it holds". Only literal JSON tables count: a dynamic table is not a quasi-static declaration.
   for (const m of source.matchAll(EACH)) {
-    if (depth[m.index!]! < 0) continue;
+    if (depth[m.index!]! < 0 || m[1] === "describe") continue;
     let rows: unknown[][];
     try {
-      rows = (JSON.parse(m[3]!.replace(/'/g, '"')) as unknown[]).map((r) => (Array.isArray(r) ? r : [r]));
+      rows = (JSON.parse(m[3]!.replace(/"(?:\\.|[^"\\])*"|'((?:\\.|[^'\\])*)'/g, (s, one?: string) => (one === undefined ? s : JSON.stringify(one.replace(/\\(.)/g, "$1"))))) as unknown[]).map((r) => (Array.isArray(r) ? r : [r]));
     } catch {
       continue;
     }
-    const prefix = describesAt(source, depth, m.index!);
+    const prefix = describesAt(calls, source, depth, m.index!);
     for (const row of rows) {
       let k = 0;
       const name = m[5]!.replace(/\\(.)/g, "$1").replace(/%[idsfpj#]/g, () => String(row[k++]));
@@ -149,14 +203,12 @@ function scanDeclared(source: string): Map<string, { disabled: boolean }> {
     }
   }
   const stack: { name: string; depth: number; disabled: boolean }[] = [];
-  for (const m of source.matchAll(CALL)) {
-    const at = depth[m.index!]!;
-    if (at < 0) continue;
+  for (const c of calls) {
+    const at = depth[c.at]!;
     while (stack.length && stack.at(-1)!.depth >= at) stack.pop();
-    const name = m[4]!.replace(/\\(.)/g, "$1");
-    const disabled = DISABLED.test(m[2]!) || stack.some((s) => s.disabled);
-    if (m[1] === "describe") stack.push({ name, depth: at, disabled });
-    else out.set([...stack.map((s) => s.name), name].join(" > "), { disabled });
+    const disabled = DISABLED.test(c.marks) || stack.some((s) => s.disabled);
+    if (c.kind === "describe") stack.push({ name: c.name, depth: at, disabled });
+    else out.set([...stack.map((s) => s.name), c.name].join(" > "), { disabled });
   }
   return out;
 }

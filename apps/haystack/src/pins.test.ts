@@ -194,3 +194,18 @@ test("NS-583: changed dirty inputs invalidate a recorded pin run at the same HEA
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a template in a template, a quote in a pattern and text that looks like a test hide no test and add none (NS-870)", () => {
+  const source = [
+    "describe(\"a map\", () => {",
+    "  const map = `# Map\\n${ROWS.map((r) => `- \\`${r}\\` it's {${r}\\n`).join(\"\")} test(\"text\", () => {})`;",
+    "  test(\"is read\", () => expect(/[\"'{]/.test(\"a\")).toBe(true));",
+    "});",
+    "const page = <p>it's here</p>;",
+    "describe.each([[\"elf\"], [\"dwarf\"]])(\"the %s\", () => {",
+    "  test.each([['the Company\\'s hand'], [\"a blessing\"]])(\"goes with %s\", () => {});",
+    "});",
+    "test(\"outside\", () => {});",
+  ];
+  expect([...declaredTests(source.join("\n")).keys()].sort()).toEqual(["a map > is read", "outside", "the %s > goes with a blessing", "the %s > goes with the Company's hand"]);
+});
