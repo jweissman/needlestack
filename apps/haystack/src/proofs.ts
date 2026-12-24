@@ -10,6 +10,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { commonDirOf } from "./gitmemo.ts";
+import { taskOf } from "./invocations.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import { Looks } from "./looks.ts";
 import { Marks } from "./marks.ts";
@@ -596,7 +597,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
     const ends = await Promise.all(shards.filter((s) => s.specs.length).map(async (s, i) => {
       const report = join(tmp, `${i}.xml`);
       const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...s.specs.map((x) => `./${x}`)];
-      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, HAYSTACK_READS: tmp, HAYSTACK_READS_OF: undefined, HAYSTACK_READS_ROOT: undefined, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
+      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, ...taskOf(root), HAYSTACK_READS: tmp, HAYSTACK_READS_OF: undefined, HAYSTACK_READS_ROOT: undefined, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
       const text = await new Response(p.stderr).text();
       const code = await p.exited;
       return { specs: s.specs, code, text, results: existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults> };

@@ -9,6 +9,7 @@ import { commandForm, commandText, type Command, type HaystackConfig, type Ratch
 import { acceptSnapshot, hydrate, keepEvidence, type Facts } from "./facts.ts";
 import { OUTCOME_TABLE, type Outcome, envelope, judge as verdictOf, nextSteps, notRun, outcomeOf as envelopeOutcome, outcomeRow, pinObservation, providerObservation, ratchetObservation, reasons, type Envelope, type Observation } from "./evidence.ts";
 import { resolve, type Capability } from "./capabilities.ts";
+import { taskOf } from "./invocations.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { headOf, keepHead } from "./head.ts";
 import { record } from "./ledger.ts";
@@ -303,7 +304,7 @@ export async function shell(
   // NS-299: an argv array, or a string with no shell syntax, is spawned directly: no shell parses it.
   // Otherwise `sh -c CMD hs A B`: A and B are "$1" "$2" ("$@") inside CMD, passed as data, never parsed as shell.
   const form = commandForm(command);
-  const spawn = (argv: string[]) => Bun.spawn(argv, { cwd: root, env: { ...process.env, ...env, HAYSTACK_RUN_BY: String(process.pid) }, stdout: "pipe", stderr: "pipe", detached: true });
+  const spawn = (argv: string[]) => Bun.spawn(argv, { cwd: root, env: { ...process.env, ...taskOf(root), ...env, HAYSTACK_RUN_BY: String(process.pid) }, stdout: "pipe", stderr: "pipe", detached: true });
   const viaShell = (c: string) => ["sh", "-c", c, "hs", ...args];
   let proc: ReturnType<typeof spawn>;
   try {

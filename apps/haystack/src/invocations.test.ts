@@ -41,6 +41,18 @@ test("a command leaves its name, verb and flags, how long it took and its exit c
   expect(readFileSync(log(), "utf8")).not.toMatch(/secret|T-9/);
 });
 
+test("what a task runs in its own repository is not noted, and the command that started it is; another repository's task is (NS-838)", () => {
+  writeFileSync(join(root, ".haystack"), `[register]\nsources = ["r.md"]\n\n[support.look]\ncommand = "'${process.execPath}' '${join(import.meta.dir, "cli.ts")}' register show T-1"\n`);
+  const before = lines().length;
+  expect(hs(["run", "repo:look"]).out).toContain("a lamp");
+  hs(["register", "show", "T-1"], { HAYSTACK_TASK_OF: join(root, "..") });
+  expect(lines().slice(before).map((l) => l.command)).toEqual(["run", "register show"]);
+  hs(["register"], { HAYSTACK_TASK_OF: join(root, ".git") });
+  expect(lines()).toHaveLength(before + 2);
+  writeFileSync(log(), `${lines().slice(0, before).map((l) => JSON.stringify(l)).join("\n")}\n`);
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n');
+});
+
 test("hs facts report commands counts them, with who answered", () => {
   const before = readFileSync(log(), "utf8");
   const line = (answered: string, ms: number, at = new Date().toISOString()) => `${JSON.stringify({ at, command: "sprint", flags: "", answered, ms, code: 0 })}\n`;

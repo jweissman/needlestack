@@ -44,6 +44,11 @@ pub fn note(args: &[String], took: Duration, code: u8) {
         return;
     }
     let Some(directory) = directory(Path::new(root)) else { return };
+    // What a repository's own tasks and tests run in it is not use of it (NS-838; invocations.ts says who sets this).
+    let task_of = std::env::var_os("HAYSTACK_TASK_OF").and_then(|of| fs::canonicalize(of).ok());
+    if task_of.is_some() && task_of == directory.parent().and_then(|common| fs::canonicalize(common).ok()) {
+        return;
+    }
     let mut flags: Vec<&str> = rest.iter().filter_map(|a| a.strip_prefix("--")).collect();
     flags.sort_unstable();
     let command = match rest {

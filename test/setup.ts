@@ -53,6 +53,9 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 // machine has none; a real identity is never overridden.
 const { spawnSync } = await import("node:child_process");
 const has = (key: string) => spawnSync("git", ["config", "--get", key]).stdout?.toString().trim();
+// What the suite runs in this repository is not use of it, so hs does not note it in the log of commands run (NS-838).
+const common = spawnSync("git", ["-C", import.meta.dir, "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout?.toString().trim();
+if (common) process.env.HAYSTACK_TASK_OF = common;
 if (!process.env.GIT_AUTHOR_NAME && !has("user.name")) process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = "needlestack tests";
 if (!process.env.GIT_AUTHOR_EMAIL && !has("user.email")) process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = "tests@needlestack.invalid";
 

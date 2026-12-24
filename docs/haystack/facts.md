@@ -202,6 +202,11 @@ front door or TypeScript answered, how long it took and its exit code. It never 
 leaves this clone. `hs facts report commands` adds the lines up, so what is made native next is chosen by where the time goes.
 `HAYSTACK_TELEMETRY=off` and `--pure` write none.
 
+The log is what people and agents ran. What a repository's own tasks and tests run in it is left out: a gate's `bun bin/hs register --json` or
+a test that starts `hs` on this checkout. `hs` marks each command it starts from `.haystack`, and each spec it runs, with `HAYSTACK_TASK_OF`, the
+git directory they belong to (this repository's `test/setup.ts` sets it too, for `bun test` run by hand), and `hs` run with it notes nothing in that
+repository. So an `hs` that a task runs there is not counted even if a person asked for the task; the command that started the task is.
+
 ## Your own questions
 
 ```toml
