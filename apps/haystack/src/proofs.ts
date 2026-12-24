@@ -486,10 +486,15 @@ export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
  */
 export function endOf(tests: Record<string, TestEnd>, test: string): TestEnd | undefined {
   if (Object.hasOwn(tests, test)) return tests[test];
+  const ends = namesOf(tests, test).map((n) => tests[n]!);
+  return ends.find((e) => e === "failed") ?? ends.find((e) => e !== "passed") ?? ends[0];
+}
+
+/** The names among these that answer to the name a pin gives. */
+export function namesOf(tests: Record<string, TestEnd>, test: string): string[] {
   const plain = plainName(test);
   const made = /\$\{[^}]*\}/.test(plain) ? new RegExp(`^${plain.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
-  const ends = Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain)).map((n) => tests[n]!);
-  return ends.find((e) => e === "failed") ?? ends.find((e) => e !== "passed") ?? ends[0];
+  return Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain));
 }
 
 export async function lookup(root: string, specs?: string[], also: string[] = []): Promise<ReturnType<typeof known>> {

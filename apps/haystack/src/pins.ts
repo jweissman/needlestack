@@ -269,16 +269,18 @@ export type TestEnd = "passed" | "failed" | "skipped";
 
 const unescape = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#10);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&", "#10": "\n" })[e]!);
 
-/** Each spec's tests from a bun JUnit report: describes outermost first, joined by " > ", as a pin names them. */
-export function specResults(xml: string): Map<string, { ms: number; tests: Record<string, TestEnd> }> {
+/** Each spec's tests from a bun JUnit report: describes outermost first, joined by " > ", as a pin names them. `twice` is told the names two tests share. */
+export function specResults(xml: string, twice?: Set<string>): Map<string, { ms: number; tests: Record<string, TestEnd> }> {
   const out = new Map<string, { ms: number; tests: Record<string, TestEnd> }>();
   const suites: string[] = [];
   let file: { ms: number; tests: Record<string, TestEnd> } | undefined;
+  let at = "";
   let test: { name: string; ended: TestEnd } | undefined;
   // Two tests may share a name: the name passed only when each of them did.
   const RANK: TestEnd[] = ["passed", "skipped", "failed"];
   const close = () => {
     if (test && file) {
+      if (Object.hasOwn(file.tests, test.name)) twice?.add(`${at}\0${test.name}`);
       const had = Object.hasOwn(file.tests, test.name) ? file.tests[test.name]! : "passed";
       file.tests[test.name] = RANK.indexOf(had) > RANK.indexOf(test.ended) ? had : test.ended;
     }
@@ -290,7 +292,7 @@ export function specResults(xml: string): Map<string, { ms: number; tests: Recor
     if (tag === "testsuite") {
       if (end) suites.pop();
       else {
-        if (!suites.length) out.set(attr("file"), (file = { ms: Math.round(Number(attr("time")) * 1000) || 0, tests: {} }));
+        if (!suites.length) out.set((at = attr("file")), (file = out.get(at) ?? { ms: Math.round(Number(attr("time")) * 1000) || 0, tests: {} }));
         if (!alone) suites.push(attr("name"));
       }
     } else if (tag === "testcase") {

@@ -137,6 +137,9 @@ permissions = ["repository:read"]
 tasks, and words after the task name reach it as `"$@"`. Nothing runs that a
 repository didn't name; there is no "run any command" path.
 
+A task that runs your tests may also declare `report = "junit"` and write the report where hs says, so that `hs check` need not run the pinned specs
+again ([a suite that already ran them](proofs.md#a-suite-that-already-ran-them-ns-841)).
+
 **Removing one.** `hs measure remove NAME` is `measure add` in reverse: a dry run that shows the edit to `.haystack`, applied with
 `--apply`. It refuses while a gate requires the measure by name (`measure:NAME`) and says which gate.
 

@@ -21,6 +21,10 @@ async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, c
   return { name, ok, says: ok ? [capability !== "verify" ? "the repository's own check passed" : judged ? `holds: ${judged}` : "passed, and judged nothing"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
 }
 
+/** Each of these specs with the tests that promises name in it. */
+const testsBySpec = (claims: readonly Claim[], specs: readonly string[]): Map<string, string[]> =>
+  new Map(specs.map((s) => [s, claims.flatMap((c) => c.proofs.filter((p) => p.file === s).map((p) => p.test))]));
+
 async function checkRun(call: Call): Promise<number | undefined> {
   const { o, json, root } = call;
   const about = o.words[1];
@@ -34,6 +38,8 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   const say = (s: string) => json || console.error(s);
   const gadgets: Checked["gadgets"] = [];
+  // --all runs every spec, whatever a suite's report says (NS-841).
+  if (!o.flags.has("all")) ctx.reports = [];
   if (!about && !changed) {
     say("  › verify");
     gadgets.push(await gadget(ctx, "verify", "verify"));
@@ -59,7 +65,9 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const { there, gone, notOurs } = C.sorted(root, C.specsOf(claims));
   const known = (await proofs.lookup(root, there)).specs;
   const skip = change ? there.filter((s) => !change.must_run.includes(s)) : o.flags.has("all") || proofs.notEarned(root) ? [] : known.filter((k) => k.state === "proved").map((k) => k.spec);
-  const due = there.filter((s) => !skip.includes(s));
+  const wanted = there.filter((s) => !skip.includes(s));
+  const reported = ctx.reports?.length ? (await import("../../spec-report.ts")).settle(root, ctx.reports, testsBySpec(claims, wanted)) : undefined;
+  const due = wanted.filter((s) => !reported?.passed.has(s));
   const workers = C.workersHere();
   const ms = new Map(known.flatMap((k) => (k.last?.ms ? [[k.spec, k.last.ms] as const] : [])));
   if (ctx.config.assess?.timings) for (const [s, sec] of (await (await import("../../lint.ts")).readTimings(root, ctx.config.assess.timings)).seconds) if (!ms.has(s)) ms.set(s, sec * 1000);
@@ -76,7 +84,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     : await go();
   const { tests } = await proofs.lookup(root, there);
   const failed = new Set(ran?.failed);
-  const did = new Map<string, Did>([...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
+  const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
   const { failedTests } = await import("../../flakes.ts");
   const red = (ran?.said ?? []).flatMap((t) => failedTests(t) ?? []);
   const why = Object.fromEntries(red.flatMap((f) => (f.why ? [[`${f.file} › ${proofs.plainName(f.test)}`, f.why]] : [])));
@@ -84,8 +92,8 @@ async function checkRun(call: Call): Promise<number | undefined> {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets, seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
-    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(tests(s), t) ?? "absent", (s, t) => why[`${s} › ${proofs.plainName(t)}`]),
-    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length },
+    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(reported?.passed.get(s) ?? tests(s), t) ?? "absent", (s, t) => why[`${s} › ${proofs.plainName(t)}`]),
+    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, unread: reported.unread } } : {}) },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
   tell({ verdict: C.broken(found) ? "fails" : C.partial(found) ? "unknown" : "holds" });

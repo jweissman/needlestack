@@ -51,6 +51,30 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
   last line says how many were judged each way. On Kyrie an edit to one method in `items.ts` reaches 226 specs, and 204 of those are still proved.
 - A run expected to take more than half a minute waits for the machine's heavy slot, as a suite does.
 
+### A suite that already ran them (NS-841)
+
+Where a ratchet reads your suite's output, `hs check` runs that suite for verify, and the pinned specs are in it. To run them once, let the suite say what
+each test did. Declare it on the task, and have the command write a JUnit report to the file hs names in `$HAYSTACK_REPORT`:
+
+```toml
+[support.test]
+command = 'bun test ${HAYSTACK_REPORT:+--reporter=junit --reporter-outfile="$HAYSTACK_REPORT"}'
+shell = true
+report = "junit"
+permissions = ["repository:read"]
+```
+
+`hs check` then does not run a spec again when the report of this run names every promised test in it, once each, as passed, and no test in it as failed.
+A promised test that is skipped, missing, failed or one of two with the same name has its spec run on its own, as before. The file is new for each run and
+removed after it, and nothing is kept: a task answered from its cached pass did not run, so it proves nothing. A report is not taken, and `hs check` says
+why, when the task wrote none or a partial one, when it failed and names no failed test, or when a file git does not ignore was written since it began.
+
+- The report must name files from the repository's root. A suite that changes folder first names them from there: a spec whose path also ends another
+  file's (`a.test.ts` beside `pkg/a.test.ts`) is never taken from a report, but do not declare `report` on such a task.
+- What passed in the suite is taken as it is: a test that passes only beside its neighbours is not found out. `--all` runs every spec on its own.
+- A spec taken from a report is not recorded as `hs proofs run` records it, so `hs check --changed` knows no more of it than before.
+- Only the whole `hs check` runs the suite. `hs check NAME` and `--changed` run their specs as above.
+
 ## Programs a spec starts
 
 Some are followed, and what they read counts as the spec's (NS-683):

@@ -66,7 +66,7 @@ export interface Checked {
   /** hs verify's own word, and the repository's check task's; absent when one capability was asked about. */
   gadgets: { name: string; ok: boolean; says: string[] }[];
   parts: Part[];
-  specs: { run: number; failed: string[]; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
+  specs: { run: number; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; unread: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
   /** What the specs took, not what they waited for. */
   seconds: number;
 }
@@ -95,7 +95,8 @@ export function checkFrame(c: Checked, again: string): Frame {
     ...c.gadgets.map((g): Aspect => ({ name: g.name, mark: g.ok ? "✓" : "✗", value: g.says[0] ?? "", ...(g.says.length > 1 ? { lines: g.says.slice(1) } : {}) })),
     ...(claims ? [{ name: "promises", mark: bad.length ? "✗" : partial(c) ? "?" : "✓", value: [`${held} of ${claims} proved`, `in ${many(c.parts.length, "capability").replace("capabilitys", "capabilities")}`] } as Aspect] : []),
     ...bad.map((p): Aspect => ({ name: p.capability, mark: "✗", value: `${p.broke.length} of ${p.claims} do not hold`, lines: lines(p) })),
-    { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
+    { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, run just now, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
+    ...(c.specs.reported?.unread.length ? [{ name: "report", value: "not taken, so its specs were run or are proved as before", lines: c.specs.reported.unread } as Aspect] : []),
     ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid)} promises were not looked at: ${again} runs them all` } as Aspect] : []),
     ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run: not a spec of bun's` } as Aspect] : []),
   ];

@@ -39,6 +39,8 @@ export interface RunContext {
   tasks?: Map<string, Promise<TaskRun>>;
   /** Set by a landing: a test file that fails a suite may pass alone, and is then a flake (flakes.ts, NS-656). */
   excuses?: Excuses;
+  /** Set by hs check: a task that declares a report writes it, and what it says is kept here (NS-841). */
+  reports?: import("./spec-report.ts").SuiteReport[];
   /** The work items of the mission whose targets are being judged, picked from the register (NS-756). */
   inScope?: (items: Item[]) => Promise<Item[]>;
   /** The .haystack text `config` came from, empty without one (NS-696): an acceptance names its digest. */
@@ -1253,7 +1255,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const task = capability.name.startsWith("repo:") ? ctx.config.support?.[capability.name.slice(5)] : undefined;
         const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version, task)).digest : undefined;
         const said: string[] = [];
-        const runIt = (slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
+        const told = (report: Record<string, string>, slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...report, ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
             event("output", line, { stream });
             if (inputs_digest && said.push(line) > 2 * KEPT_LINES) said.splice(0, KEPT_LINES);
           },
@@ -1261,6 +1263,9 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           capability.timeout,
           req.args ?? [],
         );
+        // NS-841: HAYSTACK_REPORT is emptied where nothing is to be written, so a task never writes into the report of a run around it.
+        const reported = task?.report !== undefined && ctx.reports ? await import("./spec-report.ts") : undefined;
+        const runIt = (slot?: string) => reported ? reported.withReport(ctx.root, capability.name.slice(5), task!.report!, ctx.reports!, (report) => told(report, slot)) : told({ HAYSTACK_REPORT: "" }, slot);
         // NS-542: a heavy task takes a machine slot first (not in CI, not under --pure), and gives it back whatever happens.
         const slots = await import("./slots.ts");
         const r = task?.heavy && !slots.slotsOff()

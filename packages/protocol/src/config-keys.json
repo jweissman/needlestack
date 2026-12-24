@@ -91,6 +91,7 @@
    "cache_inputs": true,
    "heavy": true,
    "alone": true,
+   "report": true,
    "timeout": true
   }
  },
