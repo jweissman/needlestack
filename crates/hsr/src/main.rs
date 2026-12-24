@@ -198,7 +198,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                 .iter()
                 .find(|item| item.id == *id)
                 .ok_or_else(|| format!("no item {id}"))?;
-            write_json(item)?;
+            write_json(&Shown { hs: envelope, item })?;
             return Ok(read_exit(ok));
         }
         ["register", ..] => {
@@ -355,6 +355,15 @@ impl Envelope {
             verdict: None,
         }
     }
+}
+
+/// `register show ID`: the item with the envelope in front.
+#[derive(serde::Serialize)]
+struct Shown<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hs: Option<Envelope>,
+    #[serde(flatten)]
+    item: &'a register::Item,
 }
 
 /// A command's answer with the envelope and its schema number in front.

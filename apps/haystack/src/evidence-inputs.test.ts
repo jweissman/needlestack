@@ -99,7 +99,7 @@ describe("hs landing history on a fresh clone (NS-429)", () => {
     expect(text.out).toContain("recovered from git");
     expect(text.out).toContain("closed: T-7, T-8");
     const j = JSON.parse(hs(c, "landing", "history", "--days", "30", "--json").out);
-    expect(j).toEqual([expect.objectContaining({ source: "git", status: "landed", closed: ["T-7", "T-8"] })]);
+    expect(j.rows).toEqual([expect.objectContaining({ source: "git", status: "landed", closed: ["T-7", "T-8"] })]);
     // Nothing in range: still says where history lives.
     expect(hs(c, "landing", "history", "--days", "0").out).toContain("local to this checkout");
   });

@@ -124,11 +124,11 @@ describe("ratchets, pins and the register as gates", () => {
 
     await f.hs(...add, "--apply");
     expect(await f.read("docs/register.md")).toContain("WG-12");
-    const open = (await f.hs("punchlist", "--json")).json() as { item: { id: string } }[];
+    const open = ((await f.hs("punchlist", "--json")).json() as { rows: { item: { id: string } }[] }).rows;
     expect(open.map((p) => p.item.id)).toContain("WG-12");
 
     await f.hs("register", "set", "WG-12", "--state", "closed", "--apply");
-    const after = (await f.hs("punchlist", "--json")).json() as { item: { id: string } }[];
+    const after = ((await f.hs("punchlist", "--json")).json() as { rows: { item: { id: string } }[] }).rows;
     expect(after.map((p) => p.item.id)).not.toContain("WG-12");
 
     const text = await f.read("docs/register.md");
@@ -198,8 +198,8 @@ describe("hs measure", () => {
     f.git("commit", "-qm", "grow");
     expect((await f.hs("measure")).stdout).toMatch(/src_lines\s+\d+ lines\s+\(\+2\)/);
     const trend = (await f.hs("trend", "src_lines", "--json")).json();
-    expect(trend).toHaveLength(2);
-    expect(trend[1].value - trend[0].value).toBe(2);
+    expect(trend.rows).toHaveLength(2);
+    expect(trend.rows[1].value - trend.rows[0].value).toBe(2);
   });
 });
 
@@ -254,7 +254,7 @@ describe("hs lint, atlas and punchlist", () => {
     expect(text).toContain("○ WG-1 ");
 
     const punch = (await f.hs("punchlist", "--json")).json();
-    expect(punch.map((p: { item: { id: string }; where: string }) => `${p.item.id} ${p.where}`)).toEqual(["WG-1 I.A Slugs"]);
+    expect(punch.rows.map((p: { item: { id: string }; where: string }) => `${p.item.id} ${p.where}`)).toEqual(["WG-1 I.A Slugs"]);
   });
 });
 
@@ -265,7 +265,7 @@ describe("haystack note", () => {
     const f = box.f;
     const r = await f.hs("note", "-m", "the slug for café looks wrong", "--as", "dana");
     expect(r.stdout).toContain("noted in docs/notes.md");
-    const notes = (await f.hs("notes", "--json")).json() as { author: string; text: string }[];
+    const notes = ((await f.hs("notes", "--json")).json() as { rows: { author: string; text: string }[] }).rows;
     expect(notes).toEqual([expect.objectContaining({ author: "dana", text: "the slug for café looks wrong" })]);
     expect((await f.hs("lint")).code).toBe(0); // the register is untouched
     expect((await f.hs("stats", "--json")).json().notes.untriaged).toBe(1);

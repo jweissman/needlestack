@@ -65,7 +65,7 @@ test("similar ranks the item that shares the most words first, and add warns on 
   const r = hs("register", "similar", "landing queue run with a lease");
   expect(r.code).toBe(0);
   expect(r.out.split("\n")[0]).toContain("T-4");
-  const j = JSON.parse(hs("register", "similar", "landing queue run with a lease", "--json").out);
+  const j = JSON.parse(hs("register", "similar", "landing queue run with a lease", "--json").out).rows;
   expect(j[0].id).toBe("T-4");
   expect(j[0].score).toBeGreaterThan(0.4);
   // T-4 is closed in the fixture's last commit: no warning for it; T-41 is open and unrelated

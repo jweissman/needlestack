@@ -41,7 +41,7 @@ beside `rows`. A stream has none.
 | `says` | the answer in one sentence | on none yet (NS-846) |
 
 There is no time in it: two answers about the same files are the same bytes. Before v0.5.0 `lane`, `lease`, `boundaries`, `baselines`, `kanban`, `notes`, `punchlist`,
-`trend`, `tutor`, and bare `pin`, `ratchet`, `provider` and `validate` printed an array: what read `.[]` reads `.rows[]`.
+`trend`, `tutor`, bare `pin`, `ratchet`, `provider` and `validate`, `landing history`, `register similar` and `register show` of several ids printed an array: what read `.[]` reads `.rows[]`.
 
 A command that is plumbing says so in the registry with one field, `plumbing: { schema, json, exits, probe? }`
 ([registry.ts](../../apps/haystack/src/commands/registry.ts)). The two conventions for exits that matter:

@@ -46,10 +46,10 @@ test("each moved command gives the same stdout and exit code under its new home"
     for (const [oldForm, newForm] of MOVES) {
       const a = await f.hs(...oldForm.split(" "));
       const b = await f.hs(...newForm.split(" "));
-      // Timings and clocks are not what moved; the words and the exit are.
-      const clean = (s: string) => s.replace(/\d+(\.\d+)?\s?(ms|s)\b/g, "T").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "D");
+      // Timings and clocks are not what moved; the words and the exit are. A --json answer says the words it was asked in (NS-845), each its own.
+      const clean = (s: string, form: string) => s.replace(`"report": "${form.replace(" --json", "")}"`, '"report": ASKED').replace(/\d+(\.\d+)?\s?(ms|s)\b/g, "T").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "D");
       if (a.code !== b.code) faults.push(`${newForm}: exit ${b.code}, was ${a.code} as "${oldForm}"`);
-      else if (clean(a.stdout) !== clean(b.stdout)) faults.push(`${newForm}: stdout differs from "${oldForm}"`);
+      else if (clean(a.stdout, oldForm) !== clean(b.stdout, newForm)) faults.push(`${newForm}: stdout differs from "${oldForm}"`);
       else if (b.stderr.replace(/hs [a-z]+:/, "") !== a.stderr.replace(/hs [a-z]+:/, "") && !oldForm.includes("bogus")) faults.push(`${newForm}: stderr differs`);
       expect(`${a.stdout}${a.stderr}`).not.toContain("that is not a use of");
     }

@@ -121,7 +121,7 @@ test("the default is warn, and with no sprint running warn stays quiet while str
 test("land: strict refuses before the gate runs, naming the outside ids; once added, it lands and closes them", async () => {
   repo("strict");
   expect((await hs("lane", "new", "w")).code).toBe(0);
-  const lane = (JSON.parse((await hs("lane", "list", "--json")).stdout) as { id: string; path: string }[]).find((l) => l.id === "w")!;
+  const lane = (JSON.parse((await hs("lane", "list", "--json")).stdout) as { rows: { id: string; path: string }[] }).rows.find((l) => l.id === "w")!;
   writeFileSync(join(lane.path, "w.txt"), "w\n");
   Bun.spawnSync(["git", "add", "-A"], { cwd: lane.path });
   Bun.spawnSync(["git", "commit", "-qm", "F-2, F-1: do both"], { cwd: lane.path });
@@ -143,7 +143,7 @@ test("land: strict refuses before the gate runs, naming the outside ids; once ad
 test("land: an item the lane itself added to the sprint is in it (NS-693)", async () => {
   repo("strict");
   expect((await hs("lane", "new", "w")).code).toBe(0);
-  const lane = (JSON.parse((await hs("lane", "list", "--json")).stdout) as { id: string; path: string }[]).find((l) => l.id === "w")!;
+  const lane = (JSON.parse((await hs("lane", "list", "--json")).stdout) as { rows: { id: string; path: string }[] }).rows.find((l) => l.id === "w")!;
   const add = Bun.spawnSync(["bun", join(import.meta.dir, "../../../bin/hs"), "--root", lane.path, "sprint", "add", "F-2", "--reason", "found on the way", "--apply"], { cwd: lane.path, stderr: "pipe" });
   expect([add.exitCode, add.stderr.toString()]).toEqual([0, ""]);
   writeFileSync(join(lane.path, "w.txt"), "w\n");
@@ -158,7 +158,7 @@ test("land: an item the lane itself added to the sprint is in it (NS-693)", asyn
 test("land: warn notes the outside item and still lands", async () => {
   repo("warn");
   expect((await hs("lane", "new", "w")).code).toBe(0);
-  const lane = (JSON.parse((await hs("lane", "list", "--json")).stdout) as { id: string; path: string }[]).find((l) => l.id === "w")!;
+  const lane = (JSON.parse((await hs("lane", "list", "--json")).stdout) as { rows: { id: string; path: string }[] }).rows.find((l) => l.id === "w")!;
   writeFileSync(join(lane.path, "w.txt"), "w\n");
   Bun.spawnSync(["git", "add", "-A"], { cwd: lane.path });
   Bun.spawnSync(["git", "commit", "-qm", "F-5: x"], { cwd: lane.path });

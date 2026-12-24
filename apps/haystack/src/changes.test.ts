@@ -61,7 +61,7 @@ test("hs stats attention --changes NAME: each name hears of a thing once, and no
     rows("P2", "P1");
     expect(changes("slack").out).toBe("P1 X-2: thing 2  → hs register show X-2\n");
     expect(changes("slack").out).toBe("");
-    expect(JSON.parse(changes("morning", "--json").out)).toEqual({ schema: 1, name: "morning", changes: [{ key: "item:X-2", from: null, to: "P1", says: "P1 X-2: thing 2", next: "hs register show X-2" }] });
+    expect(JSON.parse(changes("morning", "--json").out)).toEqual({ hs: expect.objectContaining({ report: "stats attention --changes morning" }), schema: 1, name: "morning", changes: [{ key: "item:X-2", from: null, to: "P1", says: "P1 X-2: thing 2", next: "hs register show X-2" }] });
     rows("P2");
     expect(changes("slack").out).toBe("over: P1 X-2: thing 2\n");
     expect(changes("../x").code).not.toBe(0);

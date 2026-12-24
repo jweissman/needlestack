@@ -74,7 +74,7 @@ test("a state word is shown with the list that read it; an unmapped capability a
 
 test("--json carries the explanation under a new key and leaves the item's own keys as they were", () => {
   const plain = JSON.parse(hs("register", "show", "T-1", "--json").out);
-  const { explain, ...item } = plain;
+  const { hs: _, explain, ...item } = plain;
   expect(item).toMatchObject({ id: "T-1", kind: "defect", state: "open", pri: "P1", capability: "parser", source: "docs/register.md", line: 5 });
   expect(Object.keys(item)).toEqual(["id", "what", "kind", "state", "pri", "section", "source", "capability", "owner", "needs", "tags", "line"]);
   expect(explain.row.cells.status).toBe("open");
@@ -82,7 +82,7 @@ test("--json carries the explanation under a new key and leaves the item's own k
   expect(explain.lands.sprint).toEqual({ id: "S-1", in: true, stream: "parsing" });
   expect(explain.lands.punchlist.rank).toBe(1);
   expect(explain.lands.capability.pins[0].claim).toBe("it parses a thing");
-  const many = JSON.parse(hs("register", "show", "T-1", "T-2", "--json").out);
+  const many = JSON.parse(hs("register", "show", "T-1", "T-2", "--json").out).rows;
   expect(many.map((i: { id: string; explain: unknown }) => [i.id, !!i.explain])).toEqual([["T-1", true], ["T-2", true]]);
 });
 

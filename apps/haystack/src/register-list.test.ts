@@ -44,7 +44,7 @@ test("show takes several ids: unknown ones are named on stderr, the others still
   expect(r.out).toContain("T-3");
   expect(r.err).toContain("no item T-9");
   expect(hs("register", "show", "T-2").code).toBe(0);
-  expect(JSON.parse(hs("register", "show", "T-1", "T-2", "--json").out).map((i: { id: string }) => i.id)).toEqual(["T-1", "T-2"]);
+  expect(JSON.parse(hs("register", "show", "T-1", "T-2", "--json").out).rows.map((i: { id: string }) => i.id)).toEqual(["T-1", "T-2"]);
 });
 
 test("add warns on a capability the atlas does not place, and still plans the add (NS-411)", () => {
@@ -63,6 +63,7 @@ test("add names the nearest atlas capability for a near miss or a longer name (N
 
 test("--by counts the selected items; a list field counts each value; pri is in priority order (NS-412)", () => {
   expect(JSON.parse(hs("register", "--by", "state", "--json").out)).toEqual({
+    hs: expect.objectContaining({ report: "register --by state" }),
     by: ["state"],
     counts: [
       { key: { state: "open" }, n: 2 },

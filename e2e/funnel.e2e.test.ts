@@ -118,7 +118,7 @@ async function repo(o: { scope?: string | null; sprint?: string | null; frozen?:
     branches: () => git("branch", "--format=%(refname:short)").split("\n").filter(Boolean),
     lanePath: (id) => {
       const lanes = Bun.spawnSync([process.execPath, HS, "--root", root, "lane", "list", "--json"], { cwd: root, env: { ...process.env, HAYSTACK_RUNNER: "local:acc", MARKER: marker } });
-      const found = (JSON.parse(lanes.stdout.toString()) as { id: string; path: string }[]).find((l) => l.id === id);
+      const found = (JSON.parse(lanes.stdout.toString()) as { rows: { id: string; path: string }[] }).rows.find((l) => l.id === id);
       if (!found) throw new Error(`no lane ${id}`);
       return found.path;
     },
@@ -156,7 +156,7 @@ describe("strict: hs lane new --item", () => {
     const out = await r.hs("lane", "new", "x", "--item", "T-4");
     expectRefusal(out, "T-4");
     expect(r.branches()).toEqual(branchesBefore);
-    const lanes = (await r.hs("lane", "list", "--json")).json<unknown[]>();
+    const lanes = (await r.hs("lane", "list", "--json")).json<{ rows: unknown[] }>().rows;
     expect(lanes).toEqual([]);
   });
 

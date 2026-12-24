@@ -163,7 +163,7 @@ describe("hs attention runs nothing heavy (NS-369)", () => {
   test("a lane ahead of trunk is ready; a gate evidenced at an older revision is stale at HEAD", () => {
     const r = repo();
     expect(hs(r.root, "lane", "new", "alpha").code).toBe(0);
-    const lane = JSON.parse(hs(r.root, "lane", "list", "--json").out).find((l: { id: string }) => l.id === "alpha");
+    const lane = JSON.parse(hs(r.root, "lane", "list", "--json").out).rows.find((l: { id: string }) => l.id === "alpha");
     assertUnderTmp(lane.path);
     writeFileSync(join(lane.path, "a.txt"), "a");
     sh(lane.path, "add", ".");

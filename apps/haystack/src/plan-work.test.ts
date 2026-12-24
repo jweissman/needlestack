@@ -113,7 +113,7 @@ test("no advisor declared is one dim line; a declared stub advisor sees the cont
 
 test("--json has a stable shape", () => {
   const p = planJson("gift certificates for repeat customers");
-  expect(Object.keys(p)).toEqual(["schema", "text", "size", "rows", "capabilities", "proposal", "recent", "pins", "docs", "advisor", "next"]);
+  expect(Object.keys(p)).toEqual(["hs", "schema", "text", "size", "rows", "capabilities", "proposal", "recent", "pins", "docs", "advisor", "next"]);
   expect(p.schema).toBe(1);
   expect(Object.keys(p.recent)).toEqual(["days", "files", "commits"]);
   expect(Object.keys(p.pins)).toEqual(["holding", "total", "claims"]);

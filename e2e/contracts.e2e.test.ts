@@ -141,7 +141,7 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
   test("punchlist parks it with the reason (text and JSON)", async () => {
     expect((await f.hs("punchlist")).stdout).toContain(`1 not ranked: H-0 (${WHY})`);
     expect((await f.hs("punchlist", "--all")).stdout).toContain(`HELD, not ranked (1): H-0 (${WHY})`);
-    const ranked = (await f.hs("punchlist", "--json")).json() as { item: { id: string } }[];
+    const ranked = ((await f.hs("punchlist", "--json")).json() as { rows: { item: { id: string } }[] }).rows;
     expect(ranked.map((r) => r.item.id)).toEqual(["D-1"]);
   });
 
@@ -175,7 +175,7 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
     const s = (await f.hs("stats", "--json")).json();
     expect(s.register.by_state).toEqual({ held: 1, open: 1 });
     expect((await f.hs("stats", "all")).stdout).toContain("1 open · 1 held");
-    const board = (await f.hs("kanban", "--json")).json() as { title: string; cards: { id: string }[] }[];
+    const board = ((await f.hs("kanban", "--json")).json() as { rows: { title: string; cards: { id: string }[] }[] }).rows;
     const ids = Object.fromEntries(board.map((c) => [c.title, c.cards.map((x) => x.id)]));
     expect(ids).toEqual({ open: ["D-1"], active: [], held: ["H-0"], closed: [] });
     const text = (await f.hs("kanban")).stdout;
@@ -203,7 +203,7 @@ describe("a landing's published commit is the one whose evidence is shown (NS-39
 
   async function lane(id: string): Promise<void> {
     expect((await f.hs("lane", "new", id, "--item", id)).code).toBe(0);
-    const { path } = ((await f.hs("lane", "list", "--json")).json() as { id: string; path: string }[]).find((l) => l.id === id)!;
+    const { path } = ((await f.hs("lane", "list", "--json")).json() as { rows: { id: string; path: string }[] }).rows.find((l) => l.id === id)!;
     assertUnderTmp(path);
     writeFileSync(join(path, "landed.txt"), `${id}\n`);
     safeGit(path, "add", "-A");
@@ -237,7 +237,7 @@ describe("a landing's published commit is the one whose evidence is shown (NS-39
     const main = f.git("rev-parse", "main");
     expect(r.stdout).toContain("landed");
     expect(r.stdout).toContain(main.slice(0, 8));
-    const hist = (await f.hs("landing", "history", "--json")).json() as { id: string; head: string; status: string; gate: { passed: boolean } }[];
+    const hist = ((await f.hs("landing", "history", "--json")).json() as { rows: { id: string; head: string; status: string; gate: { passed: boolean } }[] }).rows;
     expect(hist[0]).toMatchObject({ status: "landed", head: main, gate: { passed: true } });
     expect((await f.hs("landing", "history")).stdout).toContain(main.slice(0, 8));
     // Every landed head is an ancestor of main (nothing published that was not on a receipt).

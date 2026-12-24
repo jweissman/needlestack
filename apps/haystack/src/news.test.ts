@@ -93,7 +93,7 @@ test("news: --days widens the window; --json has one key per section and the lin
   fixture();
   const { stdout } = await hs("news", "--days", "10", "--json");
   const j = JSON.parse(stdout);
-  expect(Object.keys(j).sort()).toEqual(["decision", "held", "landed", "lines", "mission", "riskiest"]);
+  expect(Object.keys(j).sort()).toEqual(["decision", "held", "hs", "landed", "lines", "mission", "riskiest"]);
   expect(j.landed).toMatchObject({ count: 2, closed: ["R-2", "R-8"] });
   expect(j.lines).toEqual([j.mission.line, j.riskiest.line, j.landed.line, j.decision.line]);
   expect(j.mission.view.id).toBe("m1-alpha-r1");

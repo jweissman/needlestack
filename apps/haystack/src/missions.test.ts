@@ -263,7 +263,9 @@ test("the kernel op mission answers what hs mission --json prints", async () => 
   const [a, hello] = (await new Response(p.stdout).text()).trim().split("\n").map((l) => JSON.parse(l));
   expect(a.ok).toBe(true);
   expect(hello.result.ops).toContain("mission");
-  expect(a.result).toEqual(JSON.parse((await hs("mission", "--json")).stdout));
+  // The op answers the same, without the key that says which command was typed (NS-845).
+  const { hs: _, ...said } = JSON.parse((await hs("mission", "--json")).stdout);
+  expect(a.result).toEqual(said);
   write(".haystack", CONFIG.replace(/\[missions\][\s\S]*\[sprint\]/, "[sprint]"));
   const q = Bun.spawn([process.execPath, CLI, "--root", root, "kernel"], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
   q.stdin.write(`${JSON.stringify({ id: 1, op: "mission" })}\n`);

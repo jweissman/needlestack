@@ -42,7 +42,7 @@ test("a listing's ids pipe into a command that takes ids", () => {
   const shown = hs(["register", "show", "-"], open.out);
   expect([shown.code, shown.out.match(/^T-\d/gm)]).toEqual([0, ["T-1", "T-2"]]);
   // A listing's own lines do as well: the id is the first word.
-  expect(hs(["register", "show", "-", "--json"], "T-1  open  P1  the lamp\n\nT-1 again\n").out).toStartWith('{\n  "id": "T-1"');
+  expect(JSON.parse(hs(["register", "show", "-", "--json"], "T-1  open  P1  the lamp\n\nT-1 again\n").out)).toMatchObject({ id: "T-1" });
   expect(hs(["atlas", "--ids"]).out).toBe("lamp\nclock\n");
 });
 
@@ -75,7 +75,9 @@ test("every command that lists things with ids says where they are, and the plac
   await Promise.all(listings.flatMap((c) => Object.entries(c.ids ?? { "": "" }).map(async ([word, path]) => {
     if (["add", "similar"].includes(word)) return;
     const p = Bun.spawn([process.execPath, CLI, "--root", root, c.name, ...(word === "TABLE" ? ["item"] : word ? [word] : []), "--json"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
-    const answer = await new Response(p.stdout).json().catch(() => undefined);
+    const said = await new Response(p.stdout).json().catch(() => undefined);
+    // `ids` names a place in the command's own answer: a list is under `rows` (NS-845).
+    const answer = said && Object.keys(said).join() === "hs,rows" ? said.rows : said;
     if (c.ids && idsAt(answer, path) === undefined) missing.push(`${c.name} ${word}: no ${path}`);
     // A command whose answer is a list of things with an id owes its ids.
     const rows = Array.isArray(answer) ? answer : Object.values(answer ?? {}).find((v) => Array.isArray(v) && typeof v[0]?.id === "string");

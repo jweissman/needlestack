@@ -48,7 +48,7 @@ describe("hs lane list marks what can go (NS-415)", () => {
     const ctx: RunContext = { root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
     expect((await land(ctx, ["T-3", "W"])).status).toBe("landed");
 
-    const j = JSON.parse(hs(root, "lane", "list", "--json").out) as { id: string; item?: string; itemState?: string; done?: string }[];
+    const j = (JSON.parse(hs(root, "lane", "list", "--json").out) as { rows: { id: string; item?: string; itemState?: string; done?: string }[] }).rows;
     const by = Object.fromEntries(j.map((l) => [l.id, l]));
     expect(by["T-1"]).toMatchObject({ item: "T-1", itemState: "closed", done: "item closed" });
     expect(by["T-2"]).toMatchObject({ itemState: "open" });
@@ -75,7 +75,7 @@ describe("hs landing history (NS-416)", () => {
     commit((await newLane(root, "L-2")).path, "b.txt");
     const second = await land(ctx, ["L-2"]);
 
-    const j = JSON.parse(hs(root, "landing", "history", "--json").out) as { id: string; status: string; stacked: string[]; closed: string[]; gate?: { name: string; passed: boolean }; head: string }[];
+    const j = (JSON.parse(hs(root, "landing", "history", "--json").out) as { rows: { id: string; status: string; stacked: string[]; closed: string[]; gate?: { name: string; passed: boolean }; head: string }[] }).rows;
     expect(j.map((l) => l.id)).toEqual([second.id, first.id]);
     expect(j[1]!.closed).toEqual(["T-2"]);
     expect(j[0]).toMatchObject({ status: "landed", stacked: ["L-2"], closed: [], gate: { name: "land", passed: true }, head: second.head });
@@ -86,9 +86,9 @@ describe("hs landing history (NS-416)", () => {
     expect(text.out).toContain("stacked: L-1  closed: T-2");
     expect(text.out).toContain("gate: land passed");
 
-    expect(JSON.parse(hs(root, "landing", "history", "--days", "0", "--json").out)).toEqual([]);
+    expect(JSON.parse(hs(root, "landing", "history", "--days", "0", "--json").out).rows).toEqual([]);
     expect(hs(root, "landing", "history", "--days", "0").out).toContain("no landings");
-    expect(JSON.parse(hs(root, "landing", "history", "--since", "HEAD", "--json").out).length).toBeGreaterThan(0);
+    expect(JSON.parse(hs(root, "landing", "history", "--since", "HEAD", "--json").out).rows.length).toBeGreaterThan(0);
     expect(hs(root, "landing", "history", "--since", "nope").code).not.toBe(0);
   });
 });
