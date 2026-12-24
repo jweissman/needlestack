@@ -165,11 +165,12 @@ There is one register. Each item belongs to at most one **facet**:
 
 | State | The rule |
 | --- | --- |
-| **broken** | an open P0 or P1 defect is in it, or a pin of it does not hold |
+| **failing** | a pin of it does not hold: a test it relies on is missing or does not pass |
+| **urgent** | an open P0 or P1 defect is in it; it may well work for all that |
 | **quiet** | no item asks for anything there (counted apart, never as ready) |
-| **unbegun** | items ask for it and none is delivered |
+| **unstarted** | items ask for it and none is delivered |
 | **partial** | something is delivered, and something it was asked for is still open |
-| **unproven** | all it was asked for is delivered, and no pin holds it, or whether one holds is not known |
+| **untested** | all it was asked for is delivered, and no pin holds it, or whether one holds is not known |
 | **ready** | all it was asked for is delivered, and its pins hold |
 
 **Asked for** is an open or closed item of the features facet, or a direction that is in no facet; held and refused items are

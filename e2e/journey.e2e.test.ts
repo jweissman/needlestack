@@ -13,9 +13,9 @@ describe("journeys", () => {
   test("a new maintainer reads the project: readiness, the board, the doctor, the guru and the tutor", async () => {
     const ready = await f.hs("readiness");
     expect(ready.code).toBe(0);
-    expect(ready.stdout).toMatch(/^READINESS {2}\S+ · .* · \d+% ready\n.*defects +\d+ open\n.*features +.*\n.*debt +/);
+    expect(ready.stdout).toMatch(/^READINESS {2}\S+ · .* · \d+ of \d+ capabilities (is|are) ready\n.*defects +\d+ open\n.*features +.*\n.*debt +/);
     // The one P0 or P1 defect is in a capability, and the word the page shows lists it.
-    expect((await f.hs("readiness", "broken")).stdout).toContain("open P0/P1:");
+    expect((await f.hs("readiness", "urgent")).stdout).toContain("open P0/P1:");
     const board = await f.hs("kanban");
     expect(board.stdout).toMatch(/open +6 items/);
     expect(board.stdout).toMatch(/held +1 item/);

@@ -97,48 +97,58 @@ test("roles are read from what the register says: observations, candidates, comm
 test("readiness puts each capability in one state by the register and the pins, and counts them: held and refused work is not asked for (NS-764)", () => {
   const r = repo.json("readiness");
   const state = Object.fromEntries(r.capabilities.map((c: { id: string; state: string }) => [c.id, c.state]));
-  expect(state).toMatchObject({ sums: "ready", bare: "unproven", half: "partial", later: "broken", hurt: "broken", rotten: "broken", idle: "quiet", "later-1": "unbegun" });
-  // An open P3 defect does not change the state, and is counted beside it; an open P1 breaks what was never begun.
+  expect(state).toMatchObject({ sums: "ready", bare: "untested", half: "partial", later: "urgent", hurt: "urgent", rotten: "failing", idle: "quiet", "later-1": "unstarted" });
+  // An open P3 defect does not change the state, and is counted beside it; an open P1 is urgent in what was never begun.
   expect(r.capabilities.find((c: { id: string }) => c.id === "sums")).toMatchObject({ asked: 1, delivered: 1, lesser_defects: 1, pins: 1, ran: 0 });
   expect({ ready: r.ready, asked_for: r.asked_for, share: r.share, unplaced: r.unplaced.map((i: { id: string }) => i.id) }).toEqual({ ready: 1, asked_for: 27, share: 3, unplaced: ["A-13"] });
   const said = repo.hs("readiness", "capabilities").out;
   expect(said).toMatch(/^READINESS capabilities {2}\S+ · main @ \S+ · 1 of 27 capabilities is ready/);
   expect(said).toContain("a pin ties a claim to the test that proves it; those of the ready: 0 ran here, 1 only names a test that is there");
-  expect(said).toMatch(/\n {2}ready +1 +delivered, and its pins hold: sums\n/);
-  expect(said).toMatch(/\n {2}broken +3 /);
+  expect(said).toMatch(/\n {2}ready +1 +all that was asked of it is built, and no test it relies on is known to fail: sums\n/);
+  expect(said).toMatch(/\n {2}failing +1 .*\n {2}urgent +2 /);
   expect(said).toMatch(/\n {2}unplaced +1 +item no capability claims/);
 });
 
 test("the report is one number and what is open, each word opens, and --short is one line (NS-764)", () => {
   // The owner on hs health: "this should be a brief report; just print defects/features/debt".
   expect(repo.hs("readiness").out.replace(/@ \S+/, "@ X").replace(/READINESS {2}\S+/, "READINESS  HERE").trimEnd().split("\n")).toEqual([
-    "READINESS  HERE · main @ X · 3% ready",
+    "READINESS  HERE · main @ X · 1 of 27 capabilities is ready",
     "  🐞 defects      3 open",
     "  ✨ features     24 open, 5 delivered",
-    "  🧱 debt         none filed · 3 numbers held in baselines",
-    "  🧭 capabilities 1 of 27 ready · 3 broken · 1 unproven · 1 partial · 21 unbegun",
+    "  🧱 debt         none filed · 3 numbers kept in files, so that they do not get worse",
+    // Each state is counted with what it means, and named where one is failing or urgent (NS-862).
+    "  🧭 capabilities one thing the product can do, a line of its feature map",
+    "                   1 failing   a test it relies on is missing or does not pass: rotten",
+    "                   2 urgent    a P0 or P1 defect is open in it: hurt later",
+    "                  21 unstarted asked for, and none of it is built",
+    "                   1 partial   some of what was asked of it is still open",
+    "                   1 untested  all of it is built, but no test is tied to it, or how it did is not known",
+    "                   1 ready     all that was asked of it is built, and no test it relies on is known to fail",
   ]);
   expect(repo.hs("readiness", "--short").out).toBe("3% ready  🐞 3  ✨ 24  🧱 3 held\n");
   expect(repo.hs("health", "defects").out).toMatch(/3 open, the most pressing first\n {2}A-9 P0 defect · it falls over\n {2}A-7 P1/);
   expect(repo.hs("readiness", "features", "--ids").out.split("\n").filter(Boolean)).toHaveLength(24);
-  expect(repo.hs("readiness", "broken", "--short").code).toBe(2);
+  expect(repo.hs("readiness", "urgent", "--short").code).toBe(2);
 });
 
 test("every state's word lists its capabilities, the worst first, each with what put it there, and a long list is cut with a count (NS-764)", () => {
-  const broken = repo.hs("readiness", "broken").out.split("\n").filter((l) => /^ {2}(later|hurt|rotten) /.test(l));
-  expect(broken.map((l) => l.trim().split(/ +/)[0])).toEqual(["hurt", "later", "rotten"]);
-  expect(broken[0]).toContain("open P0/P1: A-9");
-  expect(broken[2]).toContain("pin does not hold: rotten/it-subtracts");
-  const unbegun = repo.hs("readiness", "unbegun").out;
-  expect(unbegun).toContain("… 1 more: hs readiness unbegun --all");
-  expect(repo.hs("readiness", "unbegun", "--all").out).not.toContain("more:");
+  const urgent = repo.hs("readiness", "urgent").out.split("\n").filter((l) => /^ {2}(later|hurt|rotten) /.test(l));
+  expect(urgent.map((l) => l.trim().split(/ +/)[0])).toEqual(["hurt", "later"]);
+  expect(urgent[0]).toContain("open P0/P1: A-9");
+  expect(repo.hs("readiness", "failing").out).toContain("pin does not hold: rotten/it-subtracts");
+  // What the states were called says where each is now, and is no state.
+  const old = repo.hs("readiness", "broken");
+  expect([old.code, old.err.includes("hs readiness urgent, hs readiness failing")]).toEqual([2, true]);
+  const unstarted = repo.hs("readiness", "unstarted").out;
+  expect(unstarted).toContain("… 1 more: hs readiness unstarted --all");
+  expect(repo.hs("readiness", "unstarted", "--all").out).not.toContain("more:");
   expect(repo.hs("readiness", "unplaced").out).toContain("A-13 P2 feature · nobody's");
 });
 
 test("a capability's name opens it: its state and why, what is open, its pins and by what they hold, and the next move (NS-764)", () => {
   const out = repo.hs("readiness", "hurt").out;
   expect(out).toMatch(/^READINESS hurt {2}\S+ · main @ \S+ · Hurt/);
-  expect(out).toMatch(/state +broken: /);
+  expect(out).toMatch(/state +urgent: /);
   expect(out).toContain("A-9 P0 defect · it falls over");
   expect(out).toContain("✓ hurt/it-adds-too · it adds too · names a test that is there; not run here");
   expect(out).toMatch(/next +fix A-9: hs context A-9/);
@@ -178,7 +188,7 @@ test("a word readiness does not have is refused with the nearest names, by its o
   }
   expect(repo.hs("health", "cold").err).toContain("cold: hs readiness newcomers");
   expect(repo.hs("readiness", "hurt", "nope").code).toBe(2);
-  expect(repo.hs("readiness", "broken", "--ids").out.split("\n").filter(Boolean).sort()).toEqual(["hurt", "later", "rotten"]);
+  expect(repo.hs("readiness", "urgent", "--ids").out.split("\n").filter(Boolean).sort()).toEqual(["hurt", "later"]);
   const body = (s: string) => s.replace(/@ \S+/g, "@ X");
   expect(body(repo.hs("health").out)).toBe(body(repo.hs("readiness").out));
   expect(body(repo.hs("stats", "health").out)).toBe(body(repo.hs("readiness").out));
@@ -187,9 +197,9 @@ test("a word readiness does not have is refused with the nearest names, by its o
 test("a failure recorded after verify passed is in the next hs readiness (NS-750)", () => {
   const r = repository({ ".haystack": HAYSTACK, "a.test.ts": SPEC.replace("toBe(1)", "toBe(2)"), "atlas.md": atlas(["- `sums` Sums\n  - pin: it adds → a.test.ts › `adds`"]), "r.md": table(["A-1 | adds | feature | closed | P2 | sums"]) });
   expect(r.hs("verify").out).toContain("✓ verify passed");
-  expect(r.hs("readiness").out).toContain("1 of 1 ready");
+  expect(r.hs("readiness").out).toContain("1 of 1 capability is ready");
   r.hs("pins", "--run");
-  expect(r.hs("readiness").out).toContain("0 of 1 ready");
+  expect(r.hs("readiness").out).toContain("0 of 1 capability is ready");
   expect(r.hs("readiness", "sums").out).toContain('✗ sums/it-adds · it adds · "adds" failed on its last run');
 });
 
@@ -252,7 +262,7 @@ test("a retired capability is not counted, and is listed as retired; one with so
     "r.md": table(["A-1 | adds | feature | closed | P2 | sums", "A-2 | who is up | feature | closed | P2 | lobby", "A-3 | a page | feature | open | P2 | page", "A-4 | it leaks | defect | open | P1 | room"]),
   });
   const got = r.json("readiness");
-  expect(Object.fromEntries(got.capabilities.map((c: { id: string; state: string }) => [c.id, c.state]))).toEqual({ sums: "ready", lobby: "retired", page: "unbegun", room: "broken" });
+  expect(Object.fromEntries(got.capabilities.map((c: { id: string; state: string }) => [c.id, c.state]))).toEqual({ sums: "ready", lobby: "retired", page: "unstarted", room: "urgent" });
   expect([got.ready, got.asked_for]).toEqual([1, 2]);
   expect(r.hs("readiness", "capabilities").out).toMatch(/\n {2}retired +1 +gone, and on the map only for its history; not counted: lobby\n/);
   expect(r.hs("readiness", "retired").out).toMatch(/lobby +Lobby · 1 of 1 asked for delivered before it went/);

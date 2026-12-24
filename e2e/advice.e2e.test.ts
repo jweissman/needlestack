@@ -37,8 +37,8 @@ async function refusedOn(f: Fixture, more: string[]): Promise<{ refused: string[
 }
 
 for (const [example, more] of [
-  ["provided", ["verify", "register show LA-1", "register history LA-1", "pin LA-1", "readiness lamps", "readiness broken", "context LA-1", "context src/lamp.ts", "stats all", "doctor all", "mission path", "ci --base HEAD"]],
-  ["widget-repo", ["verify", "stats all", "doctor all", "readiness broken", "ci --base HEAD"]],
+  ["provided", ["verify", "register show LA-1", "register history LA-1", "pin LA-1", "readiness lamps", "readiness urgent", "context LA-1", "context src/lamp.ts", "stats all", "doctor all", "mission path", "ci --base HEAD"]],
+  ["widget-repo", ["verify", "stats all", "doctor all", "readiness urgent", "ci --base HEAD"]],
 ] as const)
   test(`every step hs advises on ${example} is one it takes (NS-808)`, async () => {
     const f = fixture({ NO_COLOR: "1", HAYSTACK_CI_BASE: "HEAD" }, example);

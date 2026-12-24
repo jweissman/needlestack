@@ -1125,8 +1125,8 @@ hs context — the brief before work on an item, a path or some words: its proof
 hs readiness — how ready the project is: defects, features and debt open, and how much of the feature map is ready
 
   hs readiness [--short | --json]          the share of capabilities that are ready, and the defects, features and debt open (--short: one line)
-  hs readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, unproven,
-                                           partial, broken, unbegun, quiet, retired), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)
+  hs readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, untested,
+                                           partial, failing, urgent, unstarted, quiet, retired), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)
                                            the word beside the number: thriving from 85, healthy from 70, fair from 55, strained from 40, else ailing
 
   family    status: where things stand, and what to do about it
@@ -1136,8 +1136,8 @@ hs readiness — how ready the project is: defects, features and debt open, and 
   examples  hs readiness
             hs readiness --short
             hs readiness defects
-  ids       --ids prints the ids alone, one a line (hs readiness, hs readiness capabilities, hs readiness ready, hs readiness unproven, hs readiness partial, hs readiness broken, hs readiness unbegun, hs readiness quiet, hs readiness retired, hs readiness defects, hs readiness features, hs readiness unplaced, hs readiness debt); a command that takes ids reads them from stdin as -
-  words     defects, features, debt, capabilities, ready, unproven, partial, broken, unbegun, quiet, retired, unplaced, newcomers, measures
+  ids       --ids prints the ids alone, one a line (hs readiness, hs readiness capabilities, hs readiness ready, hs readiness untested, hs readiness partial, hs readiness failing, hs readiness urgent, hs readiness unstarted, hs readiness quiet, hs readiness retired, hs readiness defects, hs readiness features, hs readiness unplaced, hs readiness debt); a command that takes ids reads them from stdin as -
+  words     defects, features, debt, capabilities, ready, untested, partial, failing, urgent, unstarted, quiet, retired, unplaced, newcomers, measures
   see also  hs atlas, hs stats, hs next
   near      hs context, hs handoffs
   aliases   health

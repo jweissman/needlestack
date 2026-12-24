@@ -10,18 +10,22 @@ import { observed } from "./observation.ts";
 import { lastProvided } from "./providers.ts";
 
 /** The states, in the order they are listed. */
-export const STATES = ["ready", "unproven", "partial", "broken", "unbegun", "quiet", "retired"] as const;
+export const STATES = ["ready", "untested", "partial", "failing", "urgent", "unstarted", "quiet", "retired"] as const;
 export type State = (typeof STATES)[number];
 export const MEANING: Record<State, string> = {
-  ready: "delivered, and its pins hold",
-  unproven: "delivered, and no pin holds it",
-  partial: "part delivered, part still open",
-  broken: "an open P0 or P1 defect, or a pin that does not hold",
-  unbegun: "asked for, nothing delivered",
-  quiet: "no item asks for anything here",
+  ready: "all that was asked of it is built, and no test it relies on is known to fail",
+  untested: "all of it is built, but no test is tied to it, or how it did is not known",
+  partial: "some of what was asked of it is still open",
+  failing: "a test it relies on is missing or does not pass",
+  urgent: "a P0 or P1 defect is open in it",
+  unstarted: "asked for, and none of it is built",
+  quiet: "nothing is asked of it",
   retired: "gone, and on the map only for its history; not counted",
 };
-/** A word the pages use that a reader may not know. */
+/** The states of what items ask something of, the worst first: what the front page lists (NS-862). */
+const JUDGED = ["failing", "urgent", "unstarted", "partial", "untested", "ready"] as const;
+/** Words the pages use that a reader may not know. */
+export const CAPABILITY_IS = "a capability is one thing the product can do, a line of its feature map";
 export const PIN_IS = "a pin ties a claim to the test that proves it";
 
 export interface Capability {
@@ -215,20 +219,25 @@ const shareOf = (r: Readiness) => (r.share === undefined ? "nothing asked for ye
 /** hs readiness --short: the number and three counts, for a prompt or a status line. */
 export const brief = (r: Readiness) => (r.items ? short(shareOf(r), `${ICONS.defects} ${r.defects.open}`, `${ICONS.features} ${r.features.open}`, `${ICONS.debt} ${r.debt.recorded || !r.debt.numbers ? r.debt.open.length : `${r.debt.numbers} held`}`) : NO_REGISTER);
 
+const listFew = (all: string[], n = 3) => (all.length ? `${all.slice(0, n).join(" ")}${all.length > n ? " …" : ""}` : "");
+
 /** The report: one number, and what is open. What each part means is on the page its word opens. */
 export function overview(r: Readiness, about: string, at?: { project: string; now: Date; trend: number[] }): Frame {
   if (!r.items) return { name: "READINESS", about: NO_REGISTER, aspects: [] };
   const { defects, features, debt, counts } = r;
-  const states = (["broken", "unproven", "partial", "unbegun"] as const).filter((s) => counts[s]).map((s) => `${counts[s]} ${s}`);
+  const wide = String(r.asked_for).length;
+  const named = (s: State) => r.capabilities.filter((c) => c.state === s).map((c) => c.id);
+  // Each state with what it means, on the page that counts it; the names where they are few and want a hand (NS-862).
+  const states = JUDGED.filter((s) => counts[s]).map((s) => `${String(counts[s]).padStart(wide)} ${s.padEnd(9)} ${MEANING[s]}${(s === "failing" || s === "urgent") ? `: ${listFew(named(s))}` : ""}`);
   return {
     name: "READINESS",
-    about: `${about} · ${shareOf(r)}`,
+    about: `${about} · ${headline(r)}`,
     ...(at && r.share !== undefined ? { dial: { score: r.share, says: `${r.ready} of ${r.asked_for} capabilities ready`, about: `${at.project} · ${at.now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toLowerCase()}`, trend: at.trend } } : {}),
     aspects: [
       { name: "defects", icon: ICONS.defects, value: defects.open ? `${defects.open} open` : "none open" },
       { name: "features", icon: ICONS.features, value: `${features.open || "none"} open, ${features.delivered} delivered` },
-      { name: "debt", icon: ICONS.debt, value: debt.tracked ? [debt.open.length ? `${debt.open.length} open` : debt.recorded ? "none open" : "none filed", ...(debt.numbers ? [`${plural(debt.numbers, "number")} held in baselines`] : []), ...(debt.slipped.length ? [`${plural(debt.slipped.length, "ratchet")} slipped`] : [])] : "not tracked" },
-      ...(r.asked_for ? [{ name: "capabilities", icon: ICONS.capabilities, value: [`${r.ready} of ${r.asked_for} ready`, ...states] }] : []),
+      { name: "debt", icon: ICONS.debt, value: debt.tracked ? [debt.open.length ? `${debt.open.length} open` : debt.recorded ? "none open" : "none filed", ...(debt.numbers ? [`${plural(debt.numbers, "number")} kept in files, so that they do not get worse`] : []), ...(debt.slipped.length ? [`${plural(debt.slipped.length, "ratchet")} slipped`] : [])] : "not tracked" },
+      ...(r.asked_for ? [{ name: "capabilities", icon: ICONS.capabilities, value: CAPABILITY_IS.replace(/^a capability is /, ""), lines: states }] : []),
       ...(r.measures.length ? [{ name: "measures", icon: ICONS.measures, ...(r.measures.length === 1 ? { value: [`${r.measures[0]!.name} ${measureSays(r.measures[0]!)[0]}`, ...measureSays(r.measures[0]!).slice(1)] } : { value: `${r.measures.length} of the repository's own`, lines: r.measures.map((m) => `${m.name} ${measureSays(m).join(" · ")}`) }) }] : []),
     ],
     after: r.notes,
@@ -237,7 +246,6 @@ export function overview(r: Readiness, about: string, at?: { project: string; no
 
 /** Every state a word, with what it means and a few of its capabilities. */
 export function states(r: Readiness, about: string): Frame {
-  const few = (ids: string[], n = 3) => (ids.length ? `${ids.slice(0, n).join(" ")}${ids.length > n ? " …" : ""}` : "");
   const wide = String(Math.max(...Object.values(r.counts), r.unplaced.length)).length + 2;
   const say = (n: number, meaning: string, ids = "") => `${String(n).padEnd(wide)}${meaning}${ids ? `: ${ids}` : ""}`;
   const ready = r.capabilities.filter((c) => c.state === "ready");
@@ -246,7 +254,7 @@ export function states(r: Readiness, about: string): Frame {
     about: `${about} · ${headline(r)}`,
     lede: [`${PIN_IS}${ready.length ? `; those of the ready: ${heldBy(ready).join(", ")}` : ""}`],
     aspects: [
-      ...STATES.filter((s) => s !== "retired" || r.counts[s]).map((s) => ({ name: s, value: say(r.counts[s], MEANING[s], few(r.capabilities.filter((c) => c.state === s).map((c) => c.id))) })),
+      ...STATES.filter((s) => s !== "retired" || r.counts[s]).map((s) => ({ name: s, value: say(r.counts[s], MEANING[s], listFew(r.capabilities.filter((c) => c.state === s).map((c) => c.id))) })),
       ...(r.unplaced.length ? [{ name: "unplaced", value: say(r.unplaced.length, `${r.unplaced.length === 1 ? "item" : "items"} no capability claims, so not judged here`) }] : []),
     ],
     after: ["hs readiness WORD lists one of these · hs readiness NAME opens a capability"],

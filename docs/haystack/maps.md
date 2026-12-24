@@ -61,20 +61,21 @@ debt with an address.
 
 ## Readiness
 
-`hs readiness` says how ready the project is in one number, and what is open: defects, features, debt. `--short` is one line. The number is
+`hs readiness` says how ready the project is in one count, and what is open: defects, features, debt. It says what each state means where it counts it. `--short` is one line. The number is
 the share of capabilities that are ready, of those anything was asked of. Each capability is in one state, the first that fits:
 
 | State | Rule |
 | --- | --- |
-| broken | an open P0 or P1 defect is in it, or a pin of it does not hold |
+| failing | a pin of it does not hold: a test it relies on is missing or does not pass |
+| urgent | an open P0 or P1 defect is in it; it may well work for all that |
 | retired | the map says it is retired, and nothing asked of it is open; it is not counted |
 | quiet | no item asks for anything there |
-| unbegun | items ask for it and none is delivered |
+| unstarted | items ask for it and none is delivered |
 | partial | something is delivered and something is still open |
-| unproven | all it was asked for is delivered, and no pin holds it |
+| untested | all it was asked for is delivered, and no pin holds it |
 | ready | all it was asked for is delivered, and its pins hold |
 
-Every word on the page opens: `hs readiness capabilities` counts the states, `hs readiness broken` lists those capabilities with what put each there, and
+Every word on the page opens: `hs readiness capabilities` counts the states, `hs readiness urgent` lists those capabilities with what put each there, and
 `hs readiness NAME` opens one, with its pins and the next move. Nothing is weighed or blended
 ([design](../design/2026-12-23-readiness.md)). `hs health` is an old name for it.
 

@@ -9,9 +9,14 @@ import type { Call, Command } from "../registry.ts";
 type Context = Awaited<ReturnType<Call["context"]>>;
 
 /** The words that are not a capability's name, each with its own view. */
-const WORDS = ["defects", "features", "debt", "capabilities", "ready", "unproven", "partial", "broken", "unbegun", "quiet", "retired", "unplaced", "newcomers", "measures"];
-/** What a part of hs health was called, and where it is read now. */
-const WAS: Record<string, string> = { cold: "hs readiness newcomers" };
+const WORDS = ["defects", "features", "debt", "capabilities", "ready", "untested", "partial", "failing", "urgent", "unstarted", "quiet", "retired", "unplaced", "newcomers", "measures"];
+/** What a part was called before, and where it is read now (NS-862). */
+const WAS: Record<string, string> = {
+  cold: "hs readiness newcomers",
+  broken: "it was two things, now told apart: hs readiness urgent, hs readiness failing",
+  unproven: "hs readiness untested",
+  unbegun: "hs readiness unstarted",
+};
 /** How many of a list are shown before --all. */
 const MOST = 20;
 
@@ -30,10 +35,11 @@ async function why(c: Capability): Promise<string[]> {
   const delivered = `${c.delivered} of ${c.asked} asked for delivered`;
   const open = c.open_ids.length ? `open: ${ids(c.open_ids)}` : "";
   const by: Record<State, string[]> = {
-    broken: [c.urgent ? `open P0/P1: ${ids(c.urgent_ids)}` : "", c.failing ? `${c.failing === 1 ? "pin does" : "pins do"} not hold: ${ids(c.failing_ids)}` : "", delivered],
+    failing: [c.failing ? `${c.failing === 1 ? "pin does" : "pins do"} not hold: ${ids(c.failing_ids)}` : "", c.urgent ? `open P0/P1: ${ids(c.urgent_ids)}` : "", delivered],
+    urgent: [c.urgent ? `open P0/P1: ${ids(c.urgent_ids)}` : "", delivered],
     partial: [delivered, open],
-    unbegun: [delivered, open],
-    unproven: [delivered, c.pins ? `not known whether ${c.unknown === 1 ? "a pin holds" : `${c.unknown} pins hold`}` : "no pin"],
+    unstarted: [delivered, open],
+    untested: [delivered, c.pins ? `not known whether ${c.unknown === 1 ? "a pin holds" : `${c.unknown} pins hold`}` : "no pin"],
     ready: [delivered, `${plural(c.pins, "pin")}: ${heldBy([c]).join(", ")}`],
     quiet: [c.pins ? plural(c.pins, "pin") : ""],
     retired: [c.asked ? `${delivered} before it went` : ""],
@@ -64,11 +70,11 @@ const pinLine = (p: Pin) => `${p.holds === 1 ? "✓" : p.holds === 0 ? "✗" : "
 /** The one thing that would move it to the next state. */
 function nextMove(c: Capability, open: Line[]): string {
   const first = (all: string[]) => all[0]!;
-  if (c.state === "broken") return c.urgent ? `fix ${first(c.urgent_ids)}: hs context ${first(c.urgent_ids)}` : `make pin ${first(c.failing_ids)} hold: hs pins shows why it does not`;
+  if (c.state === "failing" || c.state === "urgent") return c.state === "urgent" ? `fix ${first(c.urgent_ids)}: hs context ${first(c.urgent_ids)}` : `make pin ${first(c.failing_ids)} hold; why it does not: hs pins`;
   if (c.state === "retired") return "nothing: it is retired";
   if (c.state === "quiet") return `say what it should do: hs register add --kind requirement --capability ${c.id} --what "…" --apply`;
-  if (c.state === "unbegun" || c.state === "partial") return `deliver ${first(c.open_ids)}: hs context ${first(c.open_ids)}`;
-  if (c.state === "unproven") return c.pins ? "have its pins judged: hs verify" : `pin one claim of it under ${c.id} in the feature map: hs ideas says how`;
+  if (c.state === "unstarted" || c.state === "partial") return `deliver ${first(c.open_ids)}: hs context ${first(c.open_ids)}`;
+  if (c.state === "untested") return c.pins ? "have its pins judged: hs verify" : `pin one claim of it under ${c.id} in the feature map; how: hs ideas`;
   if (c.ran + c.vouched < c.pins) return "run its pins, so that they hold by more than a name: hs pins --run";
   return open.length ? `nothing for readiness; open here: ${open[0]!.id}` : "nothing: it is ready";
 }
@@ -232,12 +238,12 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["all", "short"],
   // --ids: each listing's own (a state's word lists capabilities).
-  ids: { "": "capabilities.id", ...Object.fromEntries(["capabilities", ...WORDS.slice(4, 11)].map((s) => [s, "capabilities.id"])), defects: "items.id", features: "items.id", unplaced: "unplaced.id", debt: "debt.open.id" },
+  ids: { "": "capabilities.id", ...Object.fromEntries(["capabilities", ...WORDS.slice(4, 12)].map((s) => [s, "capabilities.id"])), defects: "items.id", features: "items.id", unplaced: "unplaced.id", debt: "debt.open.id" },
   summary: "how ready the project is: defects, features and debt open, and how much of the feature map is ready",
   usage: [
     "readiness [--short | --json]          the share of capabilities that are ready, and the defects, features and debt open (--short: one line)",
-    "readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, unproven,",
-    "                                      partial, broken, unbegun, quiet, retired), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)",
+    "readiness [WORD] [PART] [--all] [--json]   what is behind a word: defects, features, debt, capabilities (each in one state: ready, untested,",
+    "                                      partial, failing, urgent, unstarted, quiet, retired), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)",
     "                                      the word beside the number: thriving from 85, healthy from 70, fair from 55, strained from 40, else ailing",
   ],
   examples: ["readiness", "readiness --short", "readiness defects"],

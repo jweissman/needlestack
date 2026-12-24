@@ -100,9 +100,9 @@ async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[];
     const rest = STATES.filter((x) => x !== "ready" && ready.counts[x]).map((x) => `${ready.counts[x]} ${x}`);
     add({
       check: "readiness",
-      verdict: ready.counts.broken ? "warn" : ready.ready === ready.asked_for ? "ok" : "info",
+      verdict: ready.counts.failing || ready.counts.urgent ? "warn" : ready.ready === ready.asked_for ? "ok" : "info",
       says: `${headline(ready)}${rest.length ? `; ${rest.join(", ")}` : ""}`,
-      next: ready.counts.broken ? "hs readiness broken" : "hs readiness",
+      next: ready.counts.failing ? "hs readiness failing" : ready.counts.urgent ? "hs readiness urgent" : "hs readiness",
     });
   }
 

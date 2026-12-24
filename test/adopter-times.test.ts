@@ -17,7 +17,7 @@ test("every command is asked, with each word its report offers, or is listed wit
   expect([...asked].filter((n) => n && !known.has(n))).toEqual([]);
   expect(ALL.map((c) => c.name).filter((n) => !asked.has(n) && !NOT_ASKED[n])).toEqual([]);
   expect(Object.keys(NOT_ASKED).filter((n) => !known.has(n))).toEqual([]);
-  expect(all).toEqual(expect.arrayContaining(["ci", "assess", "news", "doctor", "readiness", "readiness broken", "mission path", "register history ITEM"]));
+  expect(all).toEqual(expect.arrayContaining(["ci", "assess", "news", "doctor", "readiness", "readiness urgent", "mission path", "register history ITEM"]));
   expect(all.filter((r) => /--apply|--update|refresh|run\b|--add|\badd\b|\bset\b|\bpush\b/.test(r))).toEqual([]);
 });
 

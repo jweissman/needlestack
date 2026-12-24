@@ -20,7 +20,7 @@ async function guruRun(call: Call): Promise<number | undefined> {
   const { plan } = await import("../../plan.ts");
   const S = await import("../../sprint.ts");
   const ready = await readiness(ctx);
-  const broken = ready.capabilities.filter((c) => c.state === "broken").slice(0, 8).map(({ id, urgent_ids, failing_ids }) => ({ id, urgent_ids, failing_ids }));
+  const broken = ready.capabilities.filter((c) => c.state === "failing" || c.state === "urgent").slice(0, 8).map(({ id, urgent_ids, failing_ids }) => ({ id, urgent_ids, failing_ids }));
   const sp = S.currentSprint(ctx.root, ctx.config);
   const next = plan(facts.items, undefined, S.sprintLift(ctx.root, ctx.config)).next.slice(0, 8).map((c) => ({ id: c.item.id, what: c.item.what, for: c.for, reasons: c.reasons }));
   console.log(renderPaths(paths));
