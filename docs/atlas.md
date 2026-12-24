@@ -8,6 +8,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### A. Register
 - `register` The Markdown register — parse, edit, lint, history
+  - pin: the register's own listing counts what is held as every report does → apps/haystack/src/shared-facts.test.ts › `a register listing reads an item its initiative holds as held, and register set --where the row as written` (NS-867)
   - pin: structural faults are reported, not repaired → apps/haystack/src/register.test.ts › register > structural faults are reported, not repaired
   - pin: initiatives and needs resolve and never loop → apps/haystack/src/register.test.ts › register > initiatives and needs must resolve and must not loop
   - pin: mutations patch the Markdown in place → apps/haystack/src/register.test.ts › register > mutations patch the Markdown in place
