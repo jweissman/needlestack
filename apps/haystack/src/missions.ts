@@ -19,6 +19,7 @@ import {
   type Brief, type MissionRow, type Missions,
 } from "./mission-register.ts";
 import type { PlanView } from "./next-plan.ts";
+import { openWork } from "./effective.ts";
 import { isDefect, isWork, tables, type Item } from "./register.ts";
 import { itemPicker } from "./sprint.ts";
 import { makeTables } from "./warehouse.ts";
@@ -272,7 +273,9 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
   let scope: MissionView["scope"] = { total: 0, closed: 0, open: 0 };
   const asks = m.asks ? await readAsks(ctx.root, m.asks, items) : undefined;
   const inScope = scopeOf(ctx, brief, items, asks);
-  const counts = { total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => i.state !== "closed").length };
+  // Open is as every report counts it, so a held item is not; it is still left to do, which `total - closed` says and the ETA is of.
+  const live = new Set(openWork(items).map((i) => i.id));
+  const counts = { total: inScope.length, closed: inScope.filter((i) => i.state === "closed").length, open: inScope.filter((i) => live.has(i.id)).length };
   if (!brief.scope && asks) scope = { ...counts, note: "the items its asks name" };
   else if (brief.scope) scope = { selector: brief.scope, ...counts };
   else scope.note = brief.epics.length ? "epics are named but not read yet (they arrive with NS-435's epics); add `scope:` to the brief until then" : "the brief has no scope selector";
@@ -283,13 +286,14 @@ export async function missionView(ctx: RunContext, items: Item[], row: MissionRo
   const planned = o.plan?.slice;
   const members = planned ? items.filter((i) => planned.members.includes(i.id) && i.state !== "closed") : [];
   const slice = planned && { name: planned.name, total: planned.members.length, open: members.length, defects: members.filter((i) => isDefect(i) && planned.gate.pri.includes(i.pri)).map((i) => i.id) };
-  const f = pace({ remaining: scope.open, weeks: scope.total ? await weeksOf(ctx, items, inScope.map((i) => i.id)) : [] });
+  const left = scope.total - scope.closed;
+  const f = pace({ remaining: left, weeks: scope.total ? await weeksOf(ctx, items, inScope.map((i) => i.id)) : [] });
   const target = brief.target ?? (row.target || undefined);
   const verdict = scope.total === 0 ? { status: "unknown" as Status, why: "the scope has no items" } : judge(f.eta, target, now);
   // A mission days old has little of its own behind the pace: say how old it is.
   const age = row.started ? Math.floor((now.getTime() - Date.parse(`${row.started}T00:00:00Z`)) / DAY) : NaN;
   const young = age >= 0 && age < f.velocity.days ? `; the mission is ${age ? `${many(age, "day")} old` : "new today"}` : "";
-  const from = f.eta && scope.open ? `${scope.open} left; ${f.velocity.closed} of the scope closed in ${many(f.velocity.days, "day")}${young}` : undefined;
+  const from = f.eta && left ? `${left} left; ${f.velocity.closed} of the scope closed in ${many(f.velocity.days, "day")}${young}` : undefined;
   const unjudged = scope.total > 0 && !brief.targets.some((t) => /^register:\s*no open in scope$/i.test(t.trim()));
   const held = targets.filter((t) => t.outcome === "holds").length;
   const view: Omit<MissionView, "line"> = {
@@ -391,7 +395,7 @@ export function missionFrame(v: MissionView): Frame {
   aspects.push({ name: "brief", value: v.brief });
   if (v.forced) aspects.push({ name: "forced", value: `advanced with --force from ${v.forced.from ?? "an earlier revision"}: ${v.forced.reason}` });
   aspects.push({ name: "targets", ...(v.targets.length ? { mark: v.targets.some((t) => t.outcome === "fails") ? "✗" as const : v.holding.held === v.holding.total ? "✓" as const : "?" as const } : {}), value: `${v.targets.length ? `${v.holding.held}/${v.holding.total} hold` : "none: the brief lists no targets, so the mission gate holds vacuously"}${v.remark ? `; ${v.remark}` : ""}`, lines: v.targets.map(said) });
-  aspects.push({ name: "scope", value: `${v.scope.closed} closed, ${v.scope.open} left of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}` });
+  aspects.push({ name: "scope", value: `${v.scope.closed} closed, ${v.scope.total - v.scope.closed} left of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}` });
   if (v.slice) aspects.push({ name: "slice", value: `${v.slice.name}: ${v.slice.open} left of ${v.slice.total}${v.slice.defects.length ? `; ${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}: ${few(v.slice.defects)}` : "; no live defect"}` });
   if (v.asks) aspects.push({ name: "asks", value: `${v.asks.total}${v.asks.recent.length ? ", newest first" : ""}`, lines: v.asks.recent.map((a) => `${a.date}  ${a.title}: ${!a.items ? "names no item" : a.open.length ? `${a.open.length} left of ${a.items}: ${few(a.open)}` : `all ${a.items} closed`}`) });
   if (v.epics.length) aspects.push({ name: "epics", value: v.epics.join(", ") });
