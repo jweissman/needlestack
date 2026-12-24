@@ -10,6 +10,7 @@ import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservati
 import { pinNext } from "./execute.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
 import { gitRaw } from "./git.ts";
+import { headShaFromFiles, indexJob, memoized, prefetch, statusJob, statusLines, statusZ } from "./gitmemo.ts";
 
 /** Marks the comment so the workflow edits its last one instead of piling up new ones. */
 export const MARKER = "<!-- haystack:ci -->";
@@ -39,17 +40,35 @@ const git = gitRaw;
 
 /** The merge base of REF and HEAD, so the report covers only this branch's work. */
 export function mergeBase(root: string, ref: string): string {
-  const sha = git(root, "merge-base", ref, "HEAD")?.trim();
+  const sha = memoized(root, `mergeBase\0${ref}`, () => git(root, "merge-base", ref, "HEAD") ?? null)?.trim();
   if (!sha) throw new Error(`cannot find a merge base with ${ref}; fetch it first (actions/checkout fetch-depth: 0)`);
   return sha;
 }
 
-/** Files changed since BASE, committed or not. */
+/** Files changed since BASE, committed or not. Since HEAD, the status says it all; since another, it says which files are new. */
 export function changedFiles(root: string, base: string): string[] {
-  const tracked = git(root, "diff", "--name-only", base) ?? "";
-  const untracked = git(root, "ls-files", "--others", "--exclude-standard") ?? "";
-  return [...new Set(`${tracked}\n${untracked}`.split("\n").filter(Boolean))].sort();
+  const status = statusLines(statusZ(root) ?? "");
+  const files = (only: string) => status.filter((l) => l.startsWith(only)).map((l) => l.slice(3));
+  if (base === "HEAD" || base === headShaFromFiles(root)) return [...new Set(files(""))].sort();
+  const tracked = memoized(root, `changed\0${base}`, () => git(root, ...CHANGED(base)) ?? null) ?? "";
+  return [...new Set([...tracked.split("\0").filter(Boolean), ...files("??")])].sort();
 }
+const CHANGED = (base: string) => ["diff", "--name-only", "-z", base];
+
+/** What a report on a change asks git, asked at once (NS-814): how things stand, where the branch left REF, and what changed since. */
+export async function askOfChange(root: string, ref: string): Promise<void> {
+  const text = (o: string) => o;
+  await prefetch(root, { ...statusJob, ...indexJob, [`mergeBase\0${ref}`]: { args: ["merge-base", ref, "HEAD"], parse: text } });
+  let base: string;
+  try {
+    base = mergeBase(root, ref);
+  } catch {
+    return; // whoever asks for it says so
+  }
+  if (base !== headShaFromFiles(root)) await prefetch(root, { [`changed\0${base}`]: { args: CHANGED(base), parse: text } });
+}
+/** What REF is where none is given. */
+export const baseRef = (given?: string): string => given ?? process.env.HAYSTACK_CI_BASE ?? "origin/main";
 
 /** Commit subjects and bodies on this branch since BASE. */
 export function commitMessages(root: string, base: string): string {

@@ -1,3 +1,4 @@
+import { memoUntilRun } from "../../gitmemo.ts";
 import { collecting } from "../../observation.ts";
 import { readRegister } from "../../register.ts";
 import { one, patchFile } from "../kit.ts";
@@ -28,7 +29,8 @@ async function ciRun(call: Call): Promise<number | undefined> {
   const { checkAtlasPins } = await import("../../pins.ts");
   const { measureRatchets } = await import("../../execute.ts");
   const { asPins } = await import("../../providers.ts");
-  const base = ci.mergeBase(root, one(o, "base") ?? process.env.HAYSTACK_CI_BASE ?? "origin/main");
+  await ci.askOfChange(root, ci.baseRef(one(o, "base")));
+  const base = ci.mergeBase(root, ci.baseRef(one(o, "base")));
   const changed = ci.changedFiles(root, base);
   const items = (await readRegister(root, ctx.config.register)).items;
   // Provided pins count too (NS-317, once NS-311): touched by the proof locations their manifests name.
@@ -72,5 +74,5 @@ export const command: Command = {
   facts: ["changed"],
   examples: ["ci --base main", "ci --workflow"],
   see: ["verify", "assess", "pins"],
-  run: ciRun,
+  run: (call) => memoUntilRun(() => ciRun(call)),
 };

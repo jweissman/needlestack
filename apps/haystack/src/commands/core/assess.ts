@@ -1,3 +1,4 @@
+import { memoUntilRun } from "../../gitmemo.ts";
 import { collecting } from "../../observation.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -27,5 +28,5 @@ export const command: Command = {
   facts: ["changed", "receipt", "spec"],
   examples: ["assess --base main", "assess --run --json"],
   see: ["ci", "validate", "pins"],
-  run: assessRun,
+  run: (call) => memoUntilRun(() => assessRun(call)),
 };
