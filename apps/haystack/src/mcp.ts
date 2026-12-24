@@ -79,10 +79,10 @@ export function shorten(value: unknown, items = 10, chars = 400, depth = 0): unk
 
 const runId = () => `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
-  const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
+/** The tools that read: every server has them. */
+function readTools(ctx: RunContext): Tool[] {
   const items = async () => readRegister(ctx.root, ctx.config.register);
-  const own: Tool[] = [
+  return [
     {
       name: "capabilities",
       description: "What hs can run here by name: every task, its own and the repository's, with its permissions and inputs.",
@@ -143,10 +143,7 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
       name: "stats",
       description: "The project report: register counts and flow from git history, initiatives, blockers, next best, last known gates and ratchets, recent activity.",
       inputSchema: obj({ days: { type: "number", description: "window in days (default 7)" } }),
-      call: async (a) => {
-        const { stats } = await import("./stats.ts");
-        return stats(ctx, { windowDays: a.days });
-      },
+      call: async (a) => (await import("./stats.ts")).stats(ctx, { windowDays: a.days }),
     },
     {
       name: "landing_queue",
@@ -158,6 +155,12 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
         return a.all ? q : { ...q, items: q.items.filter((i) => i.state !== "landed") };
       },
     },
+  ];
+}
+
+/** The tools that write something, each only behind the grant that names it. */
+function grantedTools(ctx: RunContext, grants: Grant[]): Tool[] {
+  return [
     // NS-165: raw intake for a person to triage, behind its own grant; it is a named tool, not a way to run anything.
     ...(grants.includes("note")
       ? [{
@@ -193,41 +196,49 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
           },
         }]
       : []),
-    {
-      name: "run_capability",
-      description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) that is declared to need no more than ${allowed.join(", ")} (declared, not enforced: a task's own command is not confined). Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
-      inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } }, grep: str("regular expression; every matching output line is returned as output_matches (at most 500)") }, ["name"]),
-      call: async (a) => {
-        const c = resolve(ctx.config, a.name);
-        if (!c) throw new Error(`no task by the name ${a.name}: the capabilities tool lists them`);
-        // "unknown" (NS-359) is reached by no grant; only a person at the terminal runs such a task.
-        const missing = c.permissions.filter((p) => p === "unknown" || !allowed.includes(p));
-        if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack (permissions = [...]) or runs it from the terminal`);
-        if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
-        // NS-360: a task's declared effects must each be covered by a grant; permissions alone keep their meaning.
-        const exceeding = effectsUncovered(c.effects, allowed);
-        if (exceeding.length) throw new Error(`${c.name} declares effects ${exceeding.join(", ")} that no grant on this server covers (--grant ${grants.join(",")}); a person runs it from the terminal`);
-        let pattern: RegExp | undefined;
-        try {
-          pattern = a.grep ? new RegExp(a.grep) : undefined;
-        } catch (e) {
-          throw new Error(`grep is not a regular expression: ${(e as Error).message}`);
-        }
-        const tail: string[] = [];
-        const matches: string[] = [];
-        const receipt = await execute(ctx, { run: runId(), capability: c.name, inputs: a.inputs ?? {}, origin: "mcp" }, (e) => {
-          if (e.kind !== "output" || e.message === undefined) return;
-          tail.push(e.message), tail.length > 40 && tail.shift();
-          if (pattern?.test(e.message) && matches.length < 500) matches.push(e.message);
-        });
-        return { ...receipt, output_tail: tail, ...(pattern && { output_matches: matches }) };
-      },
-    },
   ];
+}
+
+/** The tool that runs a capability by name, when what it declares needs no more than the grants allow. */
+function runTool(ctx: RunContext, grants: Grant[]): Tool {
+  const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
+  return {
+    name: "run_capability",
+    description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) that is declared to need no more than ${allowed.join(", ")} (declared, not enforced: a task's own command is not confined). Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
+    inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } }, grep: str("regular expression; every matching output line is returned as output_matches (at most 500)") }, ["name"]),
+    call: async (a) => {
+      const c = resolve(ctx.config, a.name);
+      if (!c) throw new Error(`no task by the name ${a.name}: the capabilities tool lists them`);
+      // "unknown" (NS-359) is reached by no grant; only a person at the terminal runs such a task.
+      const missing = c.permissions.filter((p) => p === "unknown" || !allowed.includes(p));
+      if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack (permissions = [...]) or runs it from the terminal`);
+      if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
+      // NS-360: a task's declared effects must each be covered by a grant; permissions alone keep their meaning.
+      const exceeding = effectsUncovered(c.effects, allowed);
+      if (exceeding.length) throw new Error(`${c.name} declares effects ${exceeding.join(", ")} that no grant on this server covers (--grant ${grants.join(",")}); a person runs it from the terminal`);
+      let pattern: RegExp | undefined;
+      try {
+        pattern = a.grep ? new RegExp(a.grep) : undefined;
+      } catch (e) {
+        throw new Error(`grep is not a regular expression: ${(e as Error).message}`);
+      }
+      const tail: string[] = [];
+      const matches: string[] = [];
+      const receipt = await execute(ctx, { run: runId(), capability: c.name, inputs: a.inputs ?? {}, origin: "mcp" }, (e) => {
+        if (e.kind !== "output" || e.message === undefined) return;
+        tail.push(e.message), tail.length > 40 && tail.shift();
+        if (pattern?.test(e.message) && matches.length < 500) matches.push(e.message);
+      });
+      return { ...receipt, output_tail: tail, ...(pattern && { output_matches: matches }) };
+    },
+  };
+}
+
+function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
+  const own = [...readTools(ctx), ...grantedTools(ctx, grants)];
+  const run = runTool(ctx, grants);
   // The registry's read commands come next; a name a tool above already holds keeps that tool (NS-340).
-  const named = new Set(own.map((t) => t.name));
-  const run = own.pop()!;
-  return [...own, ...(commands ? registryTools(ctx, commands, named) : []), run];
+  return [...own, ...(commands ? registryTools(ctx, commands, new Set([...own, run].map((t) => t.name))) : []), run];
 }
 
 /** One MCP client's session: answers JSON-RPC messages; notifications get null. */
