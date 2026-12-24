@@ -1,0 +1,20 @@
+# A repository that keeps its own register and feature map, and gives them to hs through a provider, as Kyrie does.
+[register]
+sources = ["provider:own"]
+
+[atlas]
+source = "provider:own"
+
+[provider.own]
+description = "the repository's own planning files, read as a provider"
+command = "bun provider.ts"
+inputs = ["plan.json", "provider.ts", "test/**"]
+
+[missions]
+register = "docs/missions.md"
+dir = "docs/missions"
+
+[support.test]
+description = "the lamp's tests"
+command = "bun test"
+permissions = ["repository:read"]

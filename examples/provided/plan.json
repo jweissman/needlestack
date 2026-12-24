@@ -1,0 +1,18 @@
+{
+  "items": [
+    { "id": "LA-1", "what": "The lamp goes out when the door opens", "kind": "defect", "state": "open", "pri": "P0", "capability": "lamps" },
+    { "id": "LA-2", "what": "A second lamp, lit from the first", "kind": "requirement", "state": "open", "pri": "P1", "capability": "lamps" },
+    { "id": "LA-3", "what": "The wick is trimmed by hand", "kind": "requirement", "state": "closed", "pri": "P2", "capability": "wicks" },
+    { "id": "LA-4", "what": "Oil from another press", "kind": "requirement", "state": "held", "pri": "P1", "capability": "oil" },
+    { "id": "LA-5", "what": "The wick smokes in a draught", "kind": "defect", "state": "open", "pri": "P2", "capability": "wicks" }
+  ],
+  "capabilities": [
+    { "id": "lamps", "label": "Lamps" },
+    { "id": "wicks", "label": "Wicks" },
+    { "id": "oil", "label": "Oil" }
+  ],
+  "pins": [
+    { "id": "LA-3", "capability": "wicks", "claim": "a trimmed wick burns clean", "holds": true, "proofs": [{ "file": "test/wick.test.ts", "test": "a trimmed wick burns clean" }] },
+    { "id": "LA-1", "capability": "lamps", "claim": "the lamp stays lit in a draught", "holds": false, "proofs": [{ "file": "test/lamp.test.ts", "test": "the lamp stays lit in a draught" }] }
+  ]
+}
