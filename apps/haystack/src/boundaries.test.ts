@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkBoundary, importsOf, knots, mermaidBoundary, moduleOf, placedFiles, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
+import { checkBoundary, importGraph, importsOf, knots, mermaidBoundary, moduleOf, placedFiles, renderBoundary, updateBaseline, type BoundaryConfig } from "./boundaries.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-bounds-"))));
@@ -207,4 +207,13 @@ test("one forbidden import is told apart from the allowed ones it puts in a cycl
   expect(free.forbidden).toEqual([]);
   expect(renderBoundary(free)).not.toContain("forbidden (fail)");
   expect(free.cycles).toHaveLength(1);
+});
+
+test("an import leads where bun takes it: a folder to its index, a JavaScript name to its TypeScript, a file before a folder of its name (NS-813)", async () => {
+  put("a/main.ts", 'import "../b";\nimport "../b/one.js";\nimport "../b/two";\nimport "../b/view.jsx";\nimport "../b/old.js";\nimport "../b/worker.mjs";\nimport "../b/none";\n');
+  for (const f of ["index.ts", "one.ts", "two.ts", "two/index.ts", "view.tsx", "old.js", "old.ts", "worker.mts"]) put(`b/${f}`, "export {};\n");
+  const edges = await importGraph(root, { modules: { a: "a/**", b: "b/**" } });
+  expect(edges.map((e) => e.to)).toEqual(["b/index.ts", "b/one.ts", "b/two.ts", "b/view.tsx", "b/old.js", "b/worker.mts", "b/none"]);
+  // And that is where bun takes it.
+  for (const [i, spec] of ["../b", "../b/one.js", "../b/two", "../b/view.jsx", "../b/old.js", "../b/worker.mjs"].entries()) expect(Bun.resolveSync(spec, realpathSync(join(root, "a")))).toBe(realpathSync(join(root, edges[i]!.to)));
 });

@@ -28,6 +28,10 @@ the allowed imports are a count (`--all` lists them). With `--json` they are `fo
 that import something). To compare with a classifier of your own, `hs boundaries layers --files` prints every file read, a tab, and
 its module (`-` for none), sorted; `--json` gives the same as `path` and `module`.
 
+**Where an import leads** (NS-813). To the file bun and tsc take: the file as named, the TypeScript a JavaScript name is made from
+(`./x.js` is `x.ts`), the name with an ending, or a folder's `index`. What each version of a file imports is kept in the clone by its
+content, so on a large repository only the files you edited are opened.
+
 **Python too** (NS-293). Say which language reads the imports:
 
 ```toml

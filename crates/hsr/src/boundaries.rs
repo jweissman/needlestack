@@ -184,6 +184,27 @@ fn normalize(path: &Path) -> String {
     result.to_string_lossy().into_owned()
 }
 
+/// The file an import of `base` leads to, as bun and tsc find it: the file itself, the TypeScript it
+/// was compiled from, the name with an ending, or a folder's index (NS-813).
+fn leads_to(root: &Path, base: &str) -> Option<String> {
+    const ENDS: [&str; 8] = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+    const WRITTEN: [(&str, &[&str]); 4] = [
+        (".js", &[".ts", ".tsx"]),
+        (".jsx", &[".tsx"]),
+        (".mjs", &[".mts"]),
+        (".cjs", &[".cts"]),
+    ];
+    let written = WRITTEN
+        .iter()
+        .filter_map(|(end, sources)| base.strip_suffix(end).map(|stem| (stem, sources)))
+        .flat_map(|(stem, sources)| sources.iter().map(move |end| format!("{stem}{end}")));
+    std::iter::once(base.to_owned())
+        .chain(written)
+        .chain(ENDS.iter().map(|end| format!("{base}{end}")))
+        .chain(ENDS.iter().map(|end| format!("{base}/index{end}")))
+        .find(|path| root.join(path).is_file())
+}
+
 fn js_imports(root: &Path, from: &str, source: &str, types: bool) -> Vec<String> {
     static BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)/\*.*?\*/").unwrap());
     static COMMENT: LazyLock<Regex> =
@@ -206,12 +227,7 @@ fn js_imports(root: &Path, from: &str, source: &str, types: bool) -> Vec<String>
                 return None;
             }
             let base = normalize(&parent.join(spec));
-            let resolved = ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"]
-                .into_iter()
-                .map(|suffix| format!("{base}{suffix}"))
-                .find(|path| root.join(path).exists())
-                .unwrap_or(base);
-            Some(resolved)
+            Some(leads_to(root, &base).unwrap_or(base))
         })
         .collect()
 }

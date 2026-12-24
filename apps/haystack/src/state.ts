@@ -44,6 +44,7 @@ export const STORES: Store[] = [
   { path: "pulls.json", class: "evidence", version: 1, what: "the open pull requests as last observed (hs ci --pulls)" },
   { path: "proofs.json.zst", class: "evidence", version: 5, what: "each spec's last recorded run: how its tests ended, and everything it read (hs proofs), shared by lanes" },
   { path: "looks.json", class: "cache", version: 1, what: "what each listing and pattern a recorded spec asked for found, with the change times of the folders it was found in (NS-782)" },
+  { path: "source-reads.json", class: "cache", version: 1, what: "what each version of a source file imports, by git's name for its content, so that it is not opened again (NS-814)" },
   { path: "behind.txt", class: "cache", version: 1, what: "pairs of commits of which git said that the first is behind the second, which stays so (NS-787)" },
   { path: "proof-texts.db", class: "cache", version: 1, what: "the text of each module a recorded spec loaded, so a change is told function by function; without it a changed module is changed whole" },
   { path: "proofs.ndjson", class: "history", version: 1, what: "each hs proofs run: the specs a lookup would have skipped, and which of those failed" },

@@ -56,6 +56,9 @@ export const JUDGED: Pick<Judgement, "judge" | "given">[] = [
   { judge: "a pin's spec is gone", given: { "test/basket.test.ts": null } },
   { judge: "a pin's test is skipped", given: { "test/basket.test.ts": { take: 'test("a total is a sum"', put: 'test.skip("a total is a sum"' } } },
   { judge: "the core imports the ui", given: { "src/core/basket.ts": twoLaws["src/core/basket.ts"] } },
+  // NS-813: a folder leads to its index, and a JavaScript name to the TypeScript it is made from.
+  { judge: "the core imports the ui's folder", given: { "src/ui/index.ts": { add: 'export { receipt } from "./receipt.js";\n' }, "src/core/basket.ts": { add: 'import { receipt } from "../ui";\nexport const r = receipt;\n' } } },
+  { judge: "the core imports the ui by the name it compiles to", given: { "src/core/basket.ts": { add: 'import { receipt } from "../ui/receipt.js";\nexport const r = receipt;\n' } } },
   { judge: "a number is at its baseline", given: held("nonincreasing", "3", "3") },
   { judge: "a number is better than its baseline", given: held("nonincreasing", "3", "2") },
   { judge: "a number that may only fall rose", given: held("nonincreasing", "3", "4") },

@@ -275,7 +275,8 @@ export function renderAssessment(a: Assessment): string {
 /** Reads the repository and answers: changes since BASE, the atlas and providers, imports, and recorded runs. */
 export async function gather(ctx: import("./execute.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> {
   const { existsSync } = await import("node:fs");
-  const { changedFiles, mergeBase } = await import("./ci.ts");
+  const { askOfChange, baseRef, changedFiles, mergeBase } = await import("./ci.ts");
+  await askOfChange(ctx.root, baseRef(opts.base));
   const { readAtlas } = await import("./facts.ts");
   const { readRegister } = await import("./register.ts");
   const { importGraph } = await import("./boundaries.ts");
@@ -283,7 +284,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const { runAtlasPins, runName, pinReadingMatches } = await import("./pins.ts");
   let base: string;
   try {
-    base = mergeBase(ctx.root, opts.base ?? process.env.HAYSTACK_CI_BASE ?? "origin/main");
+    base = mergeBase(ctx.root, baseRef(opts.base));
   } catch {
     // No remote to compare with: the uncommitted change.
     base = gitText(ctx.root, "rev-parse", "HEAD") || "HEAD";
@@ -294,9 +295,8 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   // A test that runs a file reaches it as surely as one that imports it: a quoted path to a source file in the
   // repository (an end-to-end harness spawning "apps/x/src/cli.ts") is an edge too.
   const quoted: [from: string, to: string][] = [];
-  const quotes = (from: string, text: string) => {
-    for (const m of text.matchAll(/["'`]((?:[\w.-]+\/)+[\w.-]+\.(?:m?[jt]sx?|cts|mts))["'`]/g)) quoted.push([from, m[1]!.replace(/^\.\//, "")]);
-  };
+  const reads = (text: string) => [...new Set([...text.matchAll(/["'`]((?:[\w.-]+\/)+[\w.-]+\.(?:m?[jt]sx?|cts|mts))["'`]/g)].map((m) => m[1]!.replace(/^\.\//, "")))];
+  const quotes = { by: `${reads}`, reads, each: (from: string, found: string[]) => void found.forEach((to) => quoted.push([from, to])) };
   const edges = await importGraph(ctx.root, { modules: {}, files: ["**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"], ignore: ["**/node_modules/**", "**/dist/**"] } as never, undefined, undefined, quotes);
   const graph = new Map<string, string[]>();
   const link = (from: string, to: string) => void (graph.get(from)?.push(to) ?? graph.set(from, [to]));

@@ -18,8 +18,9 @@
 // resolved against `roots` (default: the repository and src/). TypeScript and JavaScript are the default.
 
 import { memoized } from "./gitmemo.ts";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, normalize, relative, resolve } from "node:path";
+import { readSources } from "./source-reads.ts";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 
 export interface BoundaryConfig {
   modules: Record<string, string | string[]>;
@@ -42,8 +43,12 @@ export interface BoundaryConfig {
 export interface DependencyAdapter {
   /** The files under a module's `dir/**`, as a glob suffix. */
   files: string;
-  /** The files (relative to root) this one imports; a path that resolves to nothing is kept as written. */
-  imports(root: string, file: string, text: string, b: BoundaryConfig): { to: string; typeOnly: boolean }[];
+  /** What a file's text says it imports, as written: of the text alone, so that it can be kept (NS-814). */
+  reads(text: string): unknown[];
+  /** The code `reads` is made of: when it changes, nothing kept is used. */
+  by: string;
+  /** The files (relative to the root) those lead to; a path that resolves to nothing is kept as written. `is` says whether a path from the root is a file. */
+  leads(file: string, read: unknown[], b: BoundaryConfig, is: (path: string) => boolean): { to: string; typeOnly: boolean }[];
 }
 
 export interface Edge {
@@ -94,7 +99,16 @@ export interface BoundaryResult {
 }
 
 const IMPORT = /(?:^|[\s;])(?:import|export)\s+(type\s+)?(?:[^'"`;]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|require\(\s*["']([^"']+)["']\s*\)/g;
-const EXTS = ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"];
+const ENDS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+/** What a JavaScript name may have been written as: TypeScript imports x.ts as "./x.js". */
+const WRITTEN: Record<string, string[]> = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
+
+/** The file an import of `base` leads to, as bun and tsc find it: the file itself, the TypeScript it was compiled from, the name with an ending, or a folder's index (NS-813). */
+function leadsTo(base: string, is: (path: string) => boolean): string | undefined {
+  const end = /\.(?:[mc]?js|jsx)$/.exec(base)?.[0];
+  const names = [base, ...(end ? WRITTEN[end]!.map((e) => base.slice(0, -end.length) + e) : []), ...ENDS.map((e) => base + e), ...ENDS.map((e) => join(base, `index${e}`))];
+  return names.find(is);
+}
 
 /** The relative imports in a source file: [specifier, type-only]. Comments are skipped; bare packages are not ours. */
 export function importsOf(source: string): { spec: string; typeOnly: boolean }[] {
@@ -117,15 +131,13 @@ function scanImports(source: string): { spec: string; typeOnly: boolean }[] {
 
 const typescript: DependencyAdapter = {
   files: "*.{ts,tsx,js,mjs}",
-  // Inside a report's scope (hs stats) the two boundary checks resolve each file once (NS-521).
-  imports: (root, from, text) =>
-    memoized(root, `imports\0${from}\0${text}`, () =>
-      importsOf(text).map(({ spec, typeOnly }) => {
-        const base = resolve(root, dirname(from), spec);
-        const hit = EXTS.map((e) => base + e).find((p) => existsSync(p) && !p.endsWith("/"));
-        return { to: relative(root, hit ?? base), typeOnly };
-      }),
-    ),
+  reads: importsOf,
+  by: `${IMPORT}${scanImports}`,
+  leads: (from, read, _b, is) =>
+    (read as ReturnType<typeof importsOf>).map(({ spec, typeOnly }) => {
+      const base = join(dirname(from), spec).replace(/\/$/, "");
+      return { to: leadsTo(base, is) ?? base, typeOnly };
+    }),
 };
 
 /** Python's imports, as module names: "a.b" for `import a.b`, ".c" / "..d.e" for relative ones, each with what it names. */
@@ -150,13 +162,15 @@ export function pythonImportsOf(source: string): { module: string; names: string
 
 const python: DependencyAdapter = {
   files: "*.py",
-  imports(root, from, text, b) {
+  reads: pythonImportsOf,
+  by: `${pythonImportsOf}`,
+  leads(from, read, b, is) {
     const file = (dir: string, mod: string) => {
       const base = join(dir, ...mod.split(".").filter(Boolean));
-      return [`${base}.py`, join(base, "__init__.py")].find((p) => existsSync(join(root, p)));
+      return [`${base}.py`, join(base, "__init__.py")].find(is);
     };
     const out: { to: string; typeOnly: boolean }[] = [];
-    for (const { module, names } of pythonImportsOf(text)) {
+    for (const { module, names } of read as ReturnType<typeof pythonImportsOf>) {
       const dots = /^\.*/.exec(module)![0].length;
       const rest = module.slice(dots);
       // A relative import climbs from the file's package; an absolute one is found under a source root, or is not ours.
@@ -165,7 +179,7 @@ const python: DependencyAdapter = {
         const pkg = rest ? file(dir, rest) : join(dir, "__init__.py");
         // `from a import b` names a submodule when a/b.py exists; otherwise it names something in a itself.
         const subs = names.map((n) => file(dir, rest ? `${rest}.${n}` : n)).filter((p): p is string => !!p);
-        const hits = subs.length ? subs : pkg && existsSync(join(root, pkg)) ? [pkg] : [];
+        const hits = subs.length ? subs : pkg && is(pkg) ? [pkg] : [];
         if (!hits.length) continue;
         for (const to of hits) out.push({ to: normalize(to), typeOnly: false });
         break;
@@ -288,15 +302,26 @@ export async function sourceFiles(root: string, b: BoundaryConfig): Promise<Set<
   return files;
 }
 
-/** Every file the boundary covers, and its imports resolved to files. `also` is given each file's text: opening them is nearly all of the time. */
-export async function importGraph(root: string, b: BoundaryConfig, read?: Set<string>, of = placer(b), also?: (from: string, text: string) => void): Promise<Edge[]> {
-  const adapter = ADAPTERS[b.language ?? "typescript"]!;
+/** Something else to take from each file's text while it is open: of the text alone, and `by` is the code it is made of. */
+export interface Also { by: string; reads(text: string): string[]; each(from: string, found: string[]): void }
+
+/** Every file the boundary covers, and its imports resolved to files. What each version of a file says is kept (source-reads.ts): opening them is nearly all of the time. */
+export async function importGraph(root: string, b: BoundaryConfig, read?: Set<string>, of = placer(b), also?: Also): Promise<Edge[]> {
+  const language = b.language ?? "typescript";
+  const adapter = ADAPTERS[language]!;
   const files = read ?? (await sourceFiles(root, b));
   const edges: Edge[] = [];
-  for (const from of files) {
-    const text = readFileSync(join(root, from), "utf8");
-    also?.(from, text);
-    for (const { to, typeOnly } of adapter.imports(root, from, text, b)) {
+  const known = memoized(root, "files that are there", () => new Map<string, boolean>());
+  const is = (path: string) => {
+    if (files.has(path)) return true;
+    let there = known.get(path);
+    if (there === undefined) known.set(path, (there = statSync(join(root, path), { throwIfNoEntry: false })?.isFile() ?? false));
+    return there;
+  };
+  const said = readSources(root, files, also ? `${language} and more` : language, adapter.by + (also?.by ?? ""), (text) => ({ imports: adapter.reads(text), ...(also ? { found: also.reads(text) } : {}) }));
+  for (const [from, { imports, found }] of said) {
+    if (found) also!.each(from, found);
+    for (const { to, typeOnly } of adapter.leads(from, imports, b, is)) {
       if (typeOnly && b.types === false) continue;
       edges.push({ from, to, a: of(from), b: of(to) });
     }
