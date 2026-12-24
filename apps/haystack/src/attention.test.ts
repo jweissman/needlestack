@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { approvalsOf, attention, attentionFrame, ownersLine, ownersOf, type Attention, type Signals } from "./attention.ts";
 
 import { draw } from "./frame.ts";
@@ -95,4 +98,48 @@ test("a named owner, a category and no owner stay apart", () => {
   expect(text).toStartWith("ATTENTION  nothing needs you");
   // Whose the work is is a word of its own (hs attention owners).
   expect(ownersLine(owners)).toBe("ana 2 · any agent 1 · any person 1 · no owner 3");
+});
+
+// NS-773: the feed looks at the repository once. A git wrapper early in PATH writes down every process hs starts.
+test("attention asks git no question twice, however many parts want the answer", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hs-attention-git-"));
+  try {
+    const root = join(dir, "repo");
+    const log = join(dir, "git.log");
+    const env = { ...process.env, HAYSTACK_LANES: join(dir, "lanes"), HAYSTACK_TELEMETRY: "off" };
+    const run = (cmd: string[], extra: Record<string, string> = {}) => {
+      const r = Bun.spawnSync(cmd, { cwd: root, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe" });
+      if (r.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${r.stderr.toString()}`);
+      return r.stdout.toString();
+    };
+    const git = (...args: string[]) => run(["git", ...args]);
+    const hs = (args: string[], extra?: Record<string, string>) => run([process.execPath, join(import.meta.dir, "cli.ts"), "--root", root, ...args], extra);
+    mkdirSync(join(root, "docs"), { recursive: true });
+    writeFileSync(join(root, ".haystack"), `[repository]\n[register]\nsources = ["docs/register.md"]\n`);
+    writeFileSync(join(root, "docs/register.md"), "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| R-1 | a thing | feature | open | P1 |\n");
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@t");
+    git("config", "user.name", "t");
+    git("add", "-A");
+    git("commit", "-q", "-m", "init");
+    // A trunk with an upstream it is level with, a recorded lane and a worktree nobody claimed: each makes a part ask.
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("config", "remote.origin.url", ".");
+    git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+    git("config", "branch.main.remote", "origin");
+    git("config", "branch.main.merge", "refs/heads/main");
+    hs(["lane", "add", "R-1"]);
+    git("worktree", "add", "-q", "-b", "stray", join(dir, "stray"));
+    const real = Bun.which("git")!;
+    mkdirSync(join(dir, "bin"));
+    writeFileSync(join(dir, "bin/git"), `#!/bin/sh\necho "$(pwd) $*" >> "${log}"\nexec "${real}" "$@"\n`);
+    chmodSync(join(dir, "bin/git"), 0o755);
+    hs(["attention"], { PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}` });
+    const asked = readFileSync(log, "utf8").trim().split("\n");
+    expect(asked.filter((q, k) => asked.indexOf(q) !== k)).toEqual([]);
+    expect(asked.filter((q) => / status /.test(q))).toHaveLength(1);
+    expect(asked.filter((q) => / worktree list /.test(q))).toHaveLength(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

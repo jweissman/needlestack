@@ -19,6 +19,7 @@ import { verdictWords } from "./evidence.ts";
 
 import { effectiveOf } from "./effective.ts";
 import { gitText } from "./git.ts";
+import { memoScope, prefetch, snapshotScope } from "./gitmemo.ts";
 import type { Landing } from "./land.ts";
 import { ownerless, type Item } from "./register.ts";
 import type { Briefing } from "./briefing.ts";
@@ -228,15 +229,21 @@ export async function gatherChanges(ctx: import("./execute.ts").RunContext, name
   return tell(ctx.root, name, materialsOf({ items, ...(slice ? { slice } : {}), approvals, briefing: feed.briefing!, queue: readQueue(ctx.root).items, ...(providers ? { providers } : {}), ...(mission ? { mission } : {}) }));
 }
 
-async function gather(ctx: import("./execute.ts").RunContext, now: Date) {
-  const { stats } = await import("./stats.ts");
+// NS-773: one look at the repository. git's answers are asked once and the slow ones together; asked one by one, they were 0.41 s of 0.67 s.
+const gather = (ctx: import("./execute.ts").RunContext, now: Date) => snapshotScope(() => memoScope(() => look(ctx, now)));
+
+async function look(ctx: import("./execute.ts").RunContext, now: Date) {
+  const { stats, gitFacts } = await import("./stats.ts");
   const { programConstraints, limitsOf } = await import("./doctor.ts");
-  const { listLanes } = await import("./lanes.ts");
+  const { listLanes, worktreesJob } = await import("./lanes.ts");
+  const { trunkOf, trunkRefJob } = await import("./git-trunk.ts");
   const { readAtlas } = await import("./facts.ts");
   const { readRegister } = await import("./register.ts");
+  // The lanes' questions go in turns (the worktrees, their bases, their counts), beside stats' own; stats then reads what has come.
+  const first = () => prefetch(ctx.root, { ...worktreesJob, ...trunkRefJob(trunkOf(ctx.root)) });
+  const [, lanes] = await Promise.all([gitFacts(ctx, { now }), first().then(() => listLanes(ctx.root)).catch(() => [])]);
   const s = await stats(ctx, { now });
   const { items, partial } = await readRegister(ctx.root, ctx.config.register);
-  const lanes = await listLanes(ctx.root).catch(() => []);
   const providers = Object.keys(ctx.config.provider ?? {}).length ? (await readAtlas(ctx.root, ctx.config, items)).stale : undefined;
   const verify = s.gates.find((g) => g.capability === "verify");
   const stopTheLine = stopTheLineOf(items);
@@ -271,6 +278,6 @@ async function gather(ctx: import("./execute.ts").RunContext, now: Date) {
     now,
   });
   const { gatherBriefing } = await import("./briefing.ts");
-  const briefing = await gatherBriefing(ctx, { stopTheLine, ...(work ? { work: { id: work.id, what: work.what } } : {}), now });
+  const briefing = await gatherBriefing(ctx, { stopTheLine, lanes, ...(work ? { work: { id: work.id, what: work.what } } : {}), now });
   return { feed: { ...feed, briefing } as Attention, items, approvals, providers };
 }

@@ -171,9 +171,12 @@ interface Worktree {
   branch?: string;
 }
 
+/** The worktree-list job for `prefetch`; `worktrees` finds it (NS-773). */
+export const worktreesJob = { worktrees: { args: ["worktree", "list", "--porcelain"], parse: (o: string) => o } };
+
 /** Worktrees git knows, except the main checkout. */
 export function worktrees(root: string): Worktree[] {
-  const all = git(root, "worktree", "list", "--porcelain")
+  const all = (memoized(root, "worktrees", () => git(root, ...worktreesJob.worktrees.args)) ?? git(root, ...worktreesJob.worktrees.args))
     .trim()
     .split("\n\n")
     .map((block) => {
@@ -212,10 +215,12 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
     if (!v.claimed) v.base = (await gitLater(root, "merge-base", trunk, v.base))?.trim() ?? "";
     if (!existsSync(v.path)) return void (v.missing = true);
     if (!v.base) return;
-    const counted = async (cwd: string, range: string) => Number((await gitLater(cwd, "rev-list", "--count", range))?.trim() ?? NaN);
+    // NS-773: two lanes cut from one commit are as far behind: asked once.
+    const counted = (cwd: string, range: string) => memoized(cwd, `rev-list\0${range}`, async () => Number((await gitLater(cwd, "rev-list", "--count", range))?.trim() ?? NaN));
     // A landed lane's commits are on trunk (cherry-picked, squashed or merged): only what came after the landed tip is ahead.
     const from = v.landed && (await gitLater(v.path, "merge-base", "--is-ancestor", v.landed.tip, "HEAD")) !== undefined ? v.landed.tip : v.base;
     [v.ahead, v.behind] = await Promise.all([counted(v.path, `${from}..HEAD`), opts.claimedAhead ? undefined : counted(root, `${v.base}..${trunk}`)]);
+    memoized(v.path, `ahead\0${from}`, () => v.ahead); // NS-773: stats counts the same commits of a clone
   };
   if (opts.claimedAhead) {
     for (const v of views) if ((await measure(v), v.ahead)) break; // the first lane ahead is the answer `hs next` prints (NS-531)

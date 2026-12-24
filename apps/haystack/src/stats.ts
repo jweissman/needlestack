@@ -148,7 +148,7 @@ async function lanesOf(ctx: RunContext, stateOf: (id: string) => string | undefi
       let sha: string | undefined;
       let ahead: number;
       if (l.kind === "clone") {
-        ahead = Number(git(l.path, "rev-list", "--count", `${l.base}..HEAD`) ?? 0);
+        ahead = memoized(l.path, `ahead\0${l.base}`, () => Number(git(l.path, "rev-list", "--count", `${l.base}..HEAD`) ?? 0)); // NS-773
       } else {
         const b = by.get(l.branch);
         sha = b?.sha;

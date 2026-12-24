@@ -1,4 +1,4 @@
-import { counted, forget, idOf, prefetch, snap, statusJob } from "./gitmemo.ts";
+import { counted, forget, headShaFromFiles, idOf, prefetch, snap, statusJob } from "./gitmemo.ts";
 import { observing } from "./observation.ts";
 // One facts snapshot per command (NS-315, Kyrie's N1). Before any requirement is judged, a command hydrates:
 //
@@ -224,7 +224,7 @@ async function readAtlasNow(root: string, config: HaystackConfig, items: Paramet
   const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results));
   const providers = Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command);
   // The revision is asked for only when a provider's staleness is judged against it (NS-331: a view that needs none starts no git).
-  const head = providers.length ? Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stderr: "ignore" }).stdout.toString().trim() : "";
+  const head = providers.length ? (headShaFromFiles(root) ?? Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stderr: "ignore" }).stdout.toString().trim()) : "";
   const words: string[] = [];
   for (const name of providers) {
     const accepted = results.find((r) => r.provider === name);

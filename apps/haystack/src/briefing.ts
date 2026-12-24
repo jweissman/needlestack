@@ -18,6 +18,7 @@
 
 import { age, readQueue, type Queue } from "./landing-queue.ts";
 import { gitText } from "./git.ts";
+import { headShaFromFiles } from "./gitmemo.ts";
 
 export interface TrunkSignal {
   state: "green" | "red" | "unknown";
@@ -160,14 +161,14 @@ function nextOf(s: BriefingSignals, live: Queue["items"]): NextAction {
 }
 
 /** Reads the signals from this clone: files, git refs and receipts only. */
-export async function gatherBriefing(ctx: import("./execute.ts").RunContext, input: { stopTheLine: { id: string; what: string }[]; work?: { id: string; what: string }; now: Date }): Promise<Briefing> {
+export async function gatherBriefing(ctx: import("./execute.ts").RunContext, input: { stopTheLine: { id: string; what: string }[]; work?: { id: string; what: string }; now: Date; /** NS-773: listed once by the caller. */ lanes: import("./lanes.ts").LaneView[] }): Promise<Briefing> {
   const { root, config } = ctx;
   const { now } = input;
   const { read: readLedger } = await import("./ledger.ts");
   const { keptEvidence } = await import("./facts.ts");
   const { revisionNow } = await import("./execute.ts");
   const { outcomeOf } = await import("./evidence.ts");
-  const { listLanes, trunkOf } = await import("./lanes.ts");
+  const { trunkOf } = await import("./lanes.ts");
   const { lockHolder } = await import("./lock.ts");
   const { leaseName, leaseHome } = await import("./landing-run.ts");
   const { landingHistory } = await import("./landing-history.ts");
@@ -198,9 +199,9 @@ export async function gatherBriefing(ctx: import("./execute.ts").RunContext, inp
   }
 
   // Lanes: landed, open, or refused at the current tip by the newest landing that took it.
-  const views = (await listLanes(root).catch(() => [])).filter((l) => l.claimed && !l.missing);
+  const views = input.lanes.filter((l) => l.claimed && !l.missing);
   const receipts = (await landingHistory(root, new Date(0)).catch(() => [])).filter((l) => l.status !== "dry-run" && l.status !== "nothing-to-land");
-  const tipOf = (path: string) => gitText(path, "rev-parse", "HEAD") ?? "";
+  const tipOf = (path: string) => headShaFromFiles(path) ?? gitText(path, "rev-parse", "HEAD") ?? "";
   const lanes: LaneSignal[] = views
     .filter((l) => !(l.landed && !l.ahead))
     .map((l) => {

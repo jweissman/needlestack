@@ -265,7 +265,17 @@ export function headShaFromFiles(root: string): string | undefined {
     const head = readFileSync(join(dirs.git, "HEAD"), "utf8").trim();
     if (/^[0-9a-f]{40,64}$/.test(head)) return head;
     const ref = /^ref: (.+)$/.exec(head)?.[1];
-    if (!ref) return undefined;
+    return ref ? refShaFromFiles(root, ref) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A ref's full sha from the same files; undefined when they do not hold it. */
+export function refShaFromFiles(root: string, ref: string): string | undefined {
+  const dirs = dirsOf(root);
+  if (!dirs) return undefined;
+  try {
     for (const dir of [dirs.git, dirs.common]) {
       const loose = join(dir, ref);
       if (existsSync(loose)) return readFileSync(loose, "utf8").trim();
