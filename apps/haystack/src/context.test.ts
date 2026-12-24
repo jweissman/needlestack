@@ -1,11 +1,13 @@
 // NS-366: the brief before work answers for an item, a path and some words, and every line says where it is from.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { contextOf, itemHere, renderContext, type Context } from "./context.ts";
+import { current } from "./current.ts";
+import { ask } from "./fact-reports.ts";
 import { termsOf } from "./terms.ts";
 
 let root: string;
@@ -76,6 +78,26 @@ test("words find items, documents and files whatever their number or case, and s
   expect(ids(c, "file")).toEqual(["src/kettle.ts", "src/kettle.test.ts"]);
   expect(c.asks).toBe(`hs facts report context-words words='["kettle"]'`);
   expect((await brief("src/toaster.ts")).notes[0]).toBe("no committed file or folder src/toaster.ts: read as words");
+});
+
+test("each word's row says how many things of its kind have it and how many have any, as counting the table would", async () => {
+  const sql = "select count(*) rows, count(distinct kind) kinds, sum(things <> (select count(*) from term u where u.kind = t.kind and u.term = t.term) or kind_things <> (select count(distinct id) from term u where u.kind = t.kind)) wrong, max(case when kind = 'item' and term = 'kettle' then things || ' of ' || kind_things end) kettle from term t";
+  const now = await current({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" }, sql);
+  expect(ask(":memory:", sql, {}, now.fill).rows).toEqual([{ rows: expect.any(Number), kinds: 3, wrong: 0, kettle: "2 of 5" }]); // NS-775
+});
+
+test("a tracked file that is not there is left out, whatever git was told of it, and so is a link to nothing", async () => {
+  symlinkSync("nowhere.ts", join(root, "src/link.ts"));
+  git("add", "src/link.ts");
+  git("update-index", "--assume-unchanged", "src/plates.ts");
+  git("update-index", "--skip-worktree", "src/kettle.test.ts");
+  for (const p of ["src/plates.ts", "src/kettle.test.ts", "src/oven.test.ts"]) rmSync(join(root, p));
+  const sql = "select path from file where path glob 'src/*' order by path";
+  const now = await current({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" }, sql);
+  expect(ask(":memory:", sql, {}, now.fill).rows.map((r) => r.path)).toEqual(["src/kettle.ts", "src/oven.ts"]); // NS-775
+  git("update-index", "--no-assume-unchanged", "src/plates.ts");
+  git("update-index", "--no-skip-worktree", "src/kettle.test.ts");
+  git("reset", "-q", "--hard");
 });
 
 test("every row has a source, and the answer to nothing says so", async () => {

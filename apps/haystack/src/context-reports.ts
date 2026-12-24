@@ -20,14 +20,17 @@ const NAMES = (text: string, w: string) => `(instr(${text}, ${w}) > 0 and ' ' ||
 
 /** The commits that are an item's own: those whose subject starts with it, or names it and at most one other. A list of ten items is a summary, not work on each. */
 const OWN = "own as materialized (select item, sha, at, subject from item_commit where leads or sha in (select sha from item_commit group by sha having count(*) <= 2))";
+/** How rare a word of `term` row `t` is among the things of its kind; counted as the rows are made, so the table is not grouped for it (NS-775). */
+const RARE = "ln(1.0 * t.kind_things / t.things)";
+/** A `term` row holding one of the words asked about. `term` has no index: each question reads it once through, which costs less than making one (NS-775). */
+const ASKED = "t.term in (select term from asked)";
 /** Files work on the words of `asked` likely touches: those changed for the ten worked items most like them (`boost` weighs an item i), and those the words name. */
 const GUESS = (boost: string, but = "''") => `${OWN},
-rare as materialized (select t.kind, t.term, ln(1.0 * n.n / count(*)) r from term t join (select kind, count(*) n from (select distinct kind, id from term) group by kind) n on n.kind = t.kind group by t.kind, t.term),
-size as materialized (select t.id, sqrt(sum(r * r)) n from term t join rare on rare.kind = t.kind and rare.term = t.term where t.kind = 'item' group by t.id),
-alike as materialized (select t.id, sum(r * r) w from asked cross join rare on rare.kind = 'item' and rare.term = asked.term cross join term t on t.kind = 'item' and t.term = asked.term group by t.id),
-near as materialized (select i.id, a.w / size.n * ${boost} w from alike a join size on size.id = a.id join item i on i.id = a.id where i.id <> ${but} and i.id in (select item from own) order by w desc limit 10),
+alike as materialized (select t.id, sum(${RARE} * ${RARE}) w from term t where t.kind = 'item' and ${ASKED} and t.id in (select item from own) group by t.id),
+size as materialized (select t.id, sqrt(sum(${RARE} * ${RARE})) n from term t where t.kind = 'item' and t.id in (select id from alike) group by t.id),
+near as materialized (select i.id, a.w / size.n * ${boost} w from alike a cross join size on size.id = a.id cross join item i on i.id = a.id where i.id <> ${but} and i.id in (select item from own) order by w desc limit 10),
 guess as (select g.path, sum(g.w) w, group_concat(g.id, ', ') ids from (select f.path, near.id, near.w / (select sum(w) from near) w from near join own c on c.item = near.id join file_change f on f.sha = c.sha group by f.path, near.id
-union all select t.id, null, 0.05 * sum(r) from asked join term t on t.kind = 'file' and t.term = asked.term join rare on rare.kind = t.kind and rare.term = t.term group by t.id) g join file on file.path = g.path and file.kind in ('code', 'test') group by g.path)`;
+union all select t.id, null, 0.05 * sum(${RARE}) from term t where t.kind = 'file' and ${ASKED} group by t.id) g join file on file.path = g.path and file.kind in ('code', 'test') group by g.path)`;
 const WHY = "coalesce('changed for ' || guess.ids, 'its name has these words')";
 
 export const CONTEXT_REPORTS: Record<string, ReportConfig> = {
@@ -36,7 +39,7 @@ export const CONTEXT_REPORTS: Record<string, ReportConfig> = {
     params: { top: 8 },
     sql: `with me as (select id, pri, state, kind, what, source, line, capability, needs from item where id = $id), asked as (select term from term where kind = 'item' and id = $id),
 ${GUESS(`(case when i.capability = (select capability from me) then 1.5 else 1 end) * (case when ${NAMES("(select what from me)", "i.id")} or ${NAMES("i.what", "$id")} then 3 else 1 end)`, "$id")},
-mine as (select f.path, count(*) commits, substr(f.sha, 1, 9) sha, max(f.at) from own c join file_change f on f.sha = c.sha where c.item = $id group by f.path),
+mine as (select path, count(*) commits, substr(sha, 1, 9) sha, max(at) from (select f.path, f.sha, f.at from own c cross join file_change f on f.sha = c.sha where c.item = $id order by f.path, f.at, f.rowid limit -1) group by path),
 said (n, part, id, says, source, weight) as (
 select 1, 'item', id, ${ROW("me")}, ${AT("me")}, 0 from me
 union all select 2, 'needs', i.id, ${ROW("i")}, ${AT("i")}, i.state <> 'closed' from item i, me where ${HOLDS("me.needs", "i.id")}
@@ -90,7 +93,7 @@ where i.state <> 'closed' and i.kind <> 'initiative' and (n.id is not null or c.
     params: { top: 6 },
     sql: `with asked as (select value term from json_each($words)),
 ${GUESS("1")},
-hit as (select t.kind, t.id, sum(r) w, count(*) n from asked join term t on t.term = asked.term join rare on rare.kind = t.kind and rare.term = t.term group by t.kind, t.id having 2 * n >= (select min(count(*), 6) from asked)),
+hit as (select t.kind, t.id, sum(${RARE}) w, count(*) n from term t where ${ASKED} group by t.kind, t.id having 2 * n >= (select min(count(*), 6) from asked)),
 said (n, part, id, says, source, weight) as (
 select 1, 'item', i.id, ${ROW("i")}, ${AT("i")}, w * case i.state when 'closed' then 0.7 else 1 end from hit join item i on i.id = hit.id where hit.kind = 'item'
 union all select 2, 'pin', hit.id, p.claim, min(p.spec), w from hit join pin p on p.id = hit.id where hit.kind = 'pin' group by hit.id

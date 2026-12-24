@@ -142,7 +142,7 @@ A question can also name the current state of this checkout, and join it to the 
 | `doc` | document, with the items it names and its text: those `[facts] docs = ["guide/**"]` names, else `docs/design` and `docs/decisions`, else (where there is neither) every Markdown file but the register |
 | `lease` | range of ids a lane holds, and how many it has used |
 | `sprint_item` | item a sprint planned, with its stream |
-| `term` | word that an item, pin, document or file can be found by |
+| `term` | word that an item, pin, document or file can be found by, with how many of its kind have it (`things`) and how many have any word (`kind_things`) |
 | `held` | number checked in as a baseline or census, with whether a ratchet or boundary checks its file |
 | `journey` | cold journey declared, and where its last runs stand |
 

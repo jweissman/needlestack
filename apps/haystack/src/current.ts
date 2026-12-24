@@ -48,12 +48,22 @@ export const kindOf = (path: string): string => {
   return /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path) ? "test" : "code";
 };
 
-/** Counts a file's lines once for each content git has of it, whichever lane it is in; a file that differs from what is staged, and a link, are read each time (NS-727). */
-function lineCounter(root: string) {
-  const staged = new Map((gitRaw(root, "ls-files", "-s", "-z") ?? "").split("\0").filter((l) => l.startsWith("100")).map((l) => [l.slice(l.indexOf("\t") + 1), l.split(" ", 2)[1]!]));
+/** The paths git has, what is staged of each plain file that is as staged, and whether a path is there to read. One `ls-files` and the status already asked
+ * say it for nearly all, so only what they cannot vouch for is asked of the disk: asking about every file took 45 ms of a brief (NS-775). Those are what the
+ * status names, links, and what git was told not to look at (skip-worktree, assume-unchanged: a tag other than H). */
+function tracked(root: string) {
+  const listed = (gitRaw(root, "ls-files", "-s", "-v", "-z") ?? "").split("\0").filter(Boolean).map((l) => [l.slice(l.indexOf("\t") + 1), l] as const);
   const status = statusZ(root);
+  const changed = new Set((status ?? "").split("\0").flatMap((f) => [f, f.slice(3)]));
+  const plain = listed.filter(([path, l]) => l.slice(2, 5) === "100" && !changed.has(path));
+  const staged = new Map(plain.map(([path, l]) => [path, l.split(" ", 3)[2]!]));
+  const sure = new Set(status === null ? [] : plain.filter(([, l]) => l[0] === "H").map(([path]) => path));
+  return { paths: listed.map(([path]) => path), staged, status, there: (path: string) => sure.has(path) || existsSync(join(root, path)) };
+}
+
+/** Counts a file's lines once for each content git has of it, whichever lane it is in; a file that differs from what is staged, and a link, are read each time (NS-727). */
+function lineCounter(root: string, { staged, status }: ReturnType<typeof tracked>) {
   const kept = status === null ? undefined : lineCounts(root);
-  for (const f of (status ?? "").split("\0")) staged.delete(f.slice(3)), staged.delete(f);
   const of = (path: string): number => {
     const blob = kept && staged.get(path);
     const known = blob && kept.known.get(blob);
@@ -109,7 +119,17 @@ export async function currentOf(context: RunContext, questions: string[], tables
   const ctx = entering(context); // a command that said it only observes starts no provider here either
   /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
   const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
-  const found = (kind: string, id: string, text: string) => { if (rows.term) for (const t of termsOf(text)) rows.term.push([kind, id, t]); };
+  // With each word go how many things of its kind have it and how many have any, which say how rare it is (NS-775).
+  const kinds = new Map<string, { things: Set<string>; having: Map<string, number> }>();
+  const found = (kind: string, id: string, text: string) => {
+    if (!rows.term) return;
+    const k = kinds.get(kind) ?? { things: new Set<string>(), having: new Map<string, number>() };
+    kinds.set(kind, k);
+    // In the words' own order, so a sum over one thing's rows adds them the same way each time.
+    const words = termsOf(text).sort();
+    if (words.length) k.things.add(id);
+    for (const t of words) rows.term.push([kind, id, t]), k.having.set(t, (k.having.get(t) ?? 0) + 1);
+  };
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
     const { register, atlas, providers, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1).map((says) => ({ missing: true, says }))) }));
     for (const s of says) say("provider", s.says, s.missing);
@@ -212,14 +232,16 @@ export async function currentOf(context: RunContext, questions: string[], tables
   if (wanted.has("sprint_item")) for (const s of readSprints(root, config)) for (const t of s.streams) rows.sprint_item.push(...t.ids.map((id) => [s.id, id, t.name, s.start, s.end, s.closed]));
   if (wanted.has("file") || wanted.has("term")) {
     const parts = componentsOf(config);
-    const lines = wanted.has("file") && seen("lines") ? lineCounter(root) : undefined;
-    for (const path of (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter(Boolean)) {
+    if (wanted.has("file")) await status; // asked once: `tracked` reads what it found
+    const listing = wanted.has("file") ? tracked(root) : undefined;
+    const lines = listing && seen("lines") ? lineCounter(root, listing) : undefined;
+    for (const path of listing?.paths ?? (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter(Boolean)) {
       found("file", path, path.split("/").slice(-2).join(" "));
       if (!wanted.has("file")) continue;
       const kind = kindOf(path);
       let counted: number | null = null;
       try {
-        if (!existsSync(join(root, path))) continue;
+        if (!listing!.there(path)) continue;
         // Only what is read by people and compilers is counted: a data file can be huge, and its lines say nothing.
         if (lines && kind !== "data") counted = lines.of(path);
       } catch {
@@ -241,6 +263,10 @@ export async function currentOf(context: RunContext, questions: string[], tables
   }
   await trees;
   coverage.unshift({ scope: "checkout", of: "worktree", missing: false, says: `current state: this checkout at ${context.revision.replace(/^(\w{9})\w+/, "$1")}` });
+  for (const r of rows.term ?? []) {
+    const k = kinds.get(r[0] as string)!;
+    r.push(k.having.get(r[2] as string), k.things.size);
+  }
   return {
     coverage,
     notes: coverage.map((c) => c.says),
@@ -264,7 +290,6 @@ export async function currentOf(context: RunContext, questions: string[], tables
       }
       // Without its sizes SQLite joins the files in the wrong order: an index alone made hs context slower, and with them it is five times as fast (NS-727).
       if (wanted.has("file")) db.run("create index temp.file_at on file (path)"), db.run("analyze temp");
-      if (wanted.has("term")) db.run("create index temp.term_of on term (kind, term, id)");
     })(),
   };
 }
