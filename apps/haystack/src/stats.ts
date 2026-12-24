@@ -219,49 +219,22 @@ export async function gitFacts(ctx: RunContext, opts: { windowDays?: number; now
   });
 }
 
-export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: Date } = {}): Promise<Stats> {
-  const now = opts.now ?? new Date();
-  const windowDays = opts.windowDays ?? 7;
-  const since = new Date(now.getTime() - windowDays * DAY).toISOString();
+function commitsOf(root: string, since: string): { commits: Stats["recent"]["commits"]; inWindowCount: number } {
   // The newest eight, and how many commits the window holds: rev-list counts without rendering them (NS-596: 43 ms for the one log, 28 for these two).
   const fmt = "--format=%h%x09%cI%x09%s";
   // Asked once, with the status and the branches, by `gitFacts` (NS-609); one process each when nothing asked first.
-  const log = (memoized(ctx.root, `log\0${fmt}`, () => git(ctx.root, "log", "-n8", fmt)) ?? "").split("\n").filter(Boolean);
-  const inWindowCount = Number(memoized(ctx.root, `count\0${since}`, () => git(ctx.root, "rev-list", "--count", `--since=${since}`, "HEAD")) ?? 0);
+  const log = (memoized(root, `log\0${fmt}`, () => git(root, "log", "-n8", fmt)) ?? "").split("\n").filter(Boolean);
+  const inWindowCount = Number(memoized(root, `count\0${since}`, () => git(root, "rev-list", "--count", `--since=${since}`, "HEAD")) ?? 0);
   const commits = log.map((l) => {
     const [sha, at, subject] = l.split("\t") as [string, string, string];
     return { sha, at, subject };
   });
   // NS-596: the log's newest commit is HEAD, abbreviated as `rev-parse --short` would: seed headOf, so it asks no second process.
-  if (commits[0]) memoized(ctx.root, "head", () => commits[0]!.sha);
-  const { items, faults, partial } = await readRegister(ctx.root, ctx.config.register);
-  const work = items.filter((i) => i.kind !== "initiative");
-  const eff = effectiveOf(items);
-  const stateOf = (i: Item) => eff.get(i.id)!.state;
-  const open = work.filter((i) => stateOf(i) !== "closed" && stateOf(i) !== "held");
-  const commitments = commitmentsOf(items, currentSprint(ctx.root, ctx.config, now)?.streams.flatMap((s) => s.ids));
+  if (commits[0]) memoized(root, "head", () => commits[0]!.sha);
+  return { commits, inWindowCount };
+}
 
-  // Flow, from the register's git history.
-  const versions = await pastOf(ctx.root, ctx.config);
-  const { events, items: history } = transitions(versions);
-  const openSeries = versions.map((v) => ({ at: v.at, value: v.open }));
-  // Flow is about work; initiatives are the frame it moves in.
-  // Only transitions the window observed count: rows already there at its edge were not opened by it (NS-428).
-  const inWindow = events.filter((e) => Date.parse(e.at) >= Date.parse(since) && e.kind !== "initiative");
-  // How long an item has been open: the date the register writes in its state cell ("open (2026-11-02)"), when it
-  // writes one, else when the item first appeared in git; the earlier of the two.
-  // An item with neither has no known age (NS-318): a provider's item without a date is unknown, never "0d".
-  const openedOf = (i: Item) => [i.since, history.get(i.id)?.firstSeen].filter((d): d is string => !!d).sort()[0];
-  const aged = open.filter((i) => openedOf(i));
-  // An item that pre-existed the history window is at least as old as the window's first version, unless its own date is earlier.
-  const boundOf = (i: Item) => !!history.get(i.id)?.preexisting && !(i.since && i.since <= history.get(i.id)!.firstSeen);
-  const ages = aged.map((i) => ({ age: days(openedOf(i)!, now), bound: boundOf(i) })).sort((a, b) => a.age - b.age);
-  const medianOf = ages.length ? ages[Math.floor(ages.length / 2)]! : undefined;
-  const median = medianOf ? medianOf.age : null;
-
-  // The plan, without any job state (that is needle's).
-  const p = plan(items, undefined, sprintLift(ctx.root, ctx.config, now));
-  const byId = new Map(items.map((i) => [i.id, i]));
+function blockersOf(p: ReturnType<typeof plan>, byId: Map<string, Item>): Stats["blockers"] {
   const candidates = new Map<string, Candidate>(p.next.map((c) => [c.item.id, c]));
   const blockerCounts = new Map<string, number>();
   for (const b of p.blocked) for (const on of b.on) blockerCounts.set(on, (blockerCounts.get(on) ?? 0) + 1);
@@ -274,17 +247,16 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     .filter((b) => b.blocks > 0)
     .sort((a, b) => b.blocks - a.blocks)
     .slice(0, 6);
-  const queued = await itemsInQueue(ctx.root);
-  const decisions = await (await import("./decide.ts")).awaiting(ctx.root, ctx.config.register, items, now);
+  return blockers;
+}
 
-  // Gates, from the ledger.
-  const head = headOf(ctx.root);
-  const entries = readLedger(ctx.root);
+/** Each gate's latest receipt, from the ledger. */
+function gatesOf(root: string, entries: LedgerEntry[], head: string | null): Stats["gates"] {
   const last = latest(entries);
   // The digest only matters to a gate receipt; with none, nothing asks the worktree anything.
   const inputs = (() => {
     let d: string | undefined;
-    return () => (d ??= worktreeDigest(ctx.root));
+    return () => (d ??= worktreeDigest(root));
   })();
   const gates = [...last.values()]
     .filter((e) => !e.capability.startsWith("register") && e.origin !== "observation")
@@ -303,6 +275,11 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       ...(evidenceOf(e) ? { outcome: evidenceOf(e)!.outcome, reused: evidenceOf(e)!.reused } : {}),
       ...notRunOf(e, entries),
     }));
+  return gates;
+}
+
+/** Each ratchet as last measured, declared ones first and then what providers supply. */
+async function ratchetsOf(ctx: RunContext, entries: LedgerEntry[]): Promise<Stats["ratchets"]> {
   // The newest receipt that measured this one: a look that started no suite says nothing of it (NS-836).
   type Kept = { name: string; reading?: number; baseline?: number; status?: string; stale?: true };
   const judged = [...entries].reverse().filter((e) => Array.isArray(e.digest.ratchets));
@@ -332,7 +309,11 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     }
     for (const n of Object.keys(r.ratchetErrors ?? {})) ratchets.push({ name: `${r.provider}/${n}`, compare: "", status: "error", at: r.at, provider: r.provider });
   }
+  return ratchets;
+}
 
+/** The measures and their histories; a ratchet takes its newer reading from its history too. */
+function measuresOf(ctx: RunContext, ratchets: Stats["ratchets"]): Stats["measures"] {
   const measures = Object.entries(ctx.config.measure ?? {}).map(([name, m]) => {
     const s = series(readings(ctx.root, { kind: "measure", name }));
     return { name, unit: m.unit, value: s.at(-1)?.value, trend: sparkline(s.map((x) => x.value)), first: s[0]?.value, revisions: s.length, values: s.map((x) => x.value) };
@@ -343,9 +324,12 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     if (!r.provider && s.length && (!r.at || s.at(-1)!.at > r.at)) Object.assign(r, { reading: s.at(-1)!.value, at: s.at(-1)!.at, status: undefined });
     (r as { values?: number[] }).values = s.map((x) => x.value);
   }
+  return measures;
+}
 
+async function snapshotOf(ctx: RunContext, head: string | null): Promise<Stats["snapshot"]> {
   const accepted = ctx.config.provider ? (await import("./facts.ts")).acceptedSnapshot(ctx.root) : undefined;
-  const snapshot = accepted && {
+  return accepted && {
     revision: accepted.revision,
     tool: accepted.tool,
     by: accepted.by,
@@ -355,6 +339,112 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     pins: accepted.providers.reduce((k, p) => k + p.pins, 0),
     capabilities: accepted.providers.reduce((k, p) => k + p.capabilities, 0),
   };
+}
+
+function registerOf(ctx: RunContext, work: Item[], open: Item[], stateOf: (i: Item) => string, commitments: ReturnType<typeof commitmentsOf>, { faults, partial }: Awaited<ReturnType<typeof readRegister>>): Stats["register"] {
+  return {
+    sources: ctx.config.register?.sources ?? [],
+    total: work.length,
+    unowned: open.filter(ownerless).length,
+    by_state: count(work, (i) => stateOf(i) || "unset"),
+    by_kind: count(work, (i) => i.kind),
+    open_by_kind: count(open, (i) => i.kind),
+    // NS-468: a priority hs cannot read (a shifted cell, prose) is counted as unreadable, not as a priority of its own.
+    open_by_priority: count(open, (i) => (!i.pri ? "none" : /^P[0-9]$/.test(i.pri.trim()) ? i.pri.trim() : "unreadable (hs lint)")),
+    open_by_role: count(open, (i) => roleOf(i, commitments) ?? "none"),
+    faults,
+    ...(partial.length ? { partial } : {}),
+  };
+}
+
+/** What opened, closed and reopened in the window, and how old and how stale the open work is. */
+function flowOf(ctx: RunContext, open: Item[], versions: Awaited<ReturnType<typeof pastOf>>, { events, items: history }: ReturnType<typeof transitions>, since: string, now: Date): Stats["flow"] {
+  // Flow is about work; initiatives are the frame it moves in.
+  // Only transitions the window observed count: rows already there at its edge were not opened by it (NS-428).
+  const inWindow = events.filter((e) => Date.parse(e.at) >= Date.parse(since) && e.kind !== "initiative");
+  // How long an item has been open: the date the register writes in its state cell ("open (2026-11-02)"), when it
+  // writes one, else when the item first appeared in git; the earlier of the two.
+  // An item with neither has no known age (NS-318): a provider's item without a date is unknown, never "0d".
+  const openedOf = (i: Item) => [i.since, history.get(i.id)?.firstSeen].filter((d): d is string => !!d).sort()[0];
+  const aged = open.filter((i) => openedOf(i));
+  // An item that pre-existed the history window is at least as old as the window's first version, unless its own date is earlier.
+  const boundOf = (i: Item) => !!history.get(i.id)?.preexisting && !(i.since && i.since <= history.get(i.id)!.firstSeen);
+  const ages = aged.map((i) => ({ age: days(openedOf(i)!, now), bound: boundOf(i) })).sort((a, b) => a.age - b.age);
+  const medianOf = ages.length ? ages[Math.floor(ages.length / 2)]! : undefined;
+  const median = medianOf ? medianOf.age : null;
+  return {
+    opened: inWindow.filter((e) => e.change === "created"),
+    closed: inWindow.filter((e) => (e.change === "created" || e.change === "state") && e.to === "closed"),
+    reopened: inWindow.filter((e) => e.change === "state" && e.from === "closed" && e.to !== "closed"),
+    median_open_age_days: median,
+    median_open_age_at_least: !!medianOf?.bound,
+    oldest_open: aged
+      .map((i) => ({ id: i.id, what: i.what, age_days: days(openedOf(i)!, now), ...(boundOf(i) ? { at_least: true } : {}) }))
+      .sort((a, b) => b.age_days - a.age_days)
+      .slice(0, 3),
+    stale_open: open
+      .filter((i) => history.get(i.id))
+      .map((i) => ({ id: i.id, what: i.what, days_since_change: days(history.get(i.id)!.lastChanged, now), ...(history.get(i.id)!.preexisting && history.get(i.id)!.lastChanged === versions[0]?.at ? { at_least: true } : {}) }))
+      .filter((i) => i.days_since_change >= 14)
+      .sort((a, b) => b.days_since_change - a.days_since_change)
+      .slice(0, 5),
+    unknown_age: open.length - aged.length,
+    // A provider whose kept versions do not reach back to the window's start: what is counted of its items is part, or none.
+    unseen_sources: registerProviders(ctx.config.register).filter((n) => !(Date.parse(providedVersions(ctx.root, n)[0]?.at ?? "") <= Date.parse(since))).map((n) => `provider:${n}`),
+  };
+}
+
+/** The lanes in flight, with the branches no lane owns and trunk's unpushed commits. */
+async function workInFlight(ctx: RunContext, stateOf: (id: string) => string | undefined): Promise<Stats["lanes"]> {
+  const l = await lanesOf(ctx, stateOf);
+  try {
+    const { trunkOf } = await import("./lanes.ts");
+    const { unlandedBranches, trunkAhead } = await import("./landing-queue.ts");
+    const trunk = trunkOf(ctx.root, ctx.config.land?.trunk);
+    const unlanded = await unlandedBranches(ctx.root, trunk);
+    const up = trunkAhead(ctx.root, trunk);
+    return { ...l, ...(unlanded.length ? { unlanded } : {}), ...(up ? { unpushed: { trunk, ...up } } : {}) };
+  } catch {
+    return l;
+  }
+}
+
+async function notesOf(ctx: RunContext): Promise<Stats["notes"]> {
+  const { readNotes } = await import("./notes.ts");
+  const open = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged);
+  return { untriaged: open.length, oldest: open[0]?.at ?? null };
+}
+
+export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: Date } = {}): Promise<Stats> {
+  const now = opts.now ?? new Date();
+  const windowDays = opts.windowDays ?? 7;
+  const since = new Date(now.getTime() - windowDays * DAY).toISOString();
+  const { commits, inWindowCount } = commitsOf(ctx.root, since);
+  const register = await readRegister(ctx.root, ctx.config.register);
+  const { items } = register;
+  const work = items.filter((i) => i.kind !== "initiative");
+  const eff = effectiveOf(items);
+  const stateOf = (i: Item) => eff.get(i.id)!.state;
+  const open = work.filter((i) => stateOf(i) !== "closed" && stateOf(i) !== "held");
+  const commitments = commitmentsOf(items, currentSprint(ctx.root, ctx.config, now)?.streams.flatMap((s) => s.ids));
+
+  // Flow, from the register's git history.
+  const versions = await pastOf(ctx.root, ctx.config);
+  const moves = transitions(versions);
+  // The plan, without any job state (that is needle's).
+  const p = plan(items, undefined, sprintLift(ctx.root, ctx.config, now));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const blockers = blockersOf(p, byId);
+  const queued = await itemsInQueue(ctx.root);
+  const decisions = await (await import("./decide.ts")).awaiting(ctx.root, ctx.config.register, items, now);
+
+  // Gates, from the ledger.
+  const head = headOf(ctx.root);
+  const entries = readLedger(ctx.root);
+  const gates = gatesOf(ctx.root, entries, head);
+  const ratchets = await ratchetsOf(ctx, entries);
+  const measures = measuresOf(ctx, ratchets);
+  const snapshot = await snapshotOf(ctx, head);
   return {
     ...(snapshot ? { snapshot } : {}),
     generated_at: now.toISOString(),
@@ -366,39 +456,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       dirty: statusPorcelain(ctx.root).split("\n").filter(Boolean).length,
       commits_in_window: inWindowCount,
     },
-    register: {
-      sources: ctx.config.register?.sources ?? [],
-      total: work.length,
-      unowned: open.filter(ownerless).length,
-      by_state: count(work, (i) => stateOf(i) || "unset"),
-      by_kind: count(work, (i) => i.kind),
-      open_by_kind: count(open, (i) => i.kind),
-      // NS-468: a priority hs cannot read (a shifted cell, prose) is counted as unreadable, not as a priority of its own.
-      open_by_priority: count(open, (i) => (!i.pri ? "none" : /^P[0-9]$/.test(i.pri.trim()) ? i.pri.trim() : "unreadable (hs lint)")),
-      open_by_role: count(open, (i) => roleOf(i, commitments) ?? "none"),
-      faults,
-      ...(partial.length ? { partial } : {}),
-    },
-    flow: {
-      opened: inWindow.filter((e) => e.change === "created"),
-      closed: inWindow.filter((e) => (e.change === "created" || e.change === "state") && e.to === "closed"),
-      reopened: inWindow.filter((e) => e.change === "state" && e.from === "closed" && e.to !== "closed"),
-      median_open_age_days: median,
-      median_open_age_at_least: !!medianOf?.bound,
-      oldest_open: aged
-        .map((i) => ({ id: i.id, what: i.what, age_days: days(openedOf(i)!, now), ...(boundOf(i) ? { at_least: true } : {}) }))
-        .sort((a, b) => b.age_days - a.age_days)
-        .slice(0, 3),
-      stale_open: open
-        .filter((i) => history.get(i.id))
-        .map((i) => ({ id: i.id, what: i.what, days_since_change: days(history.get(i.id)!.lastChanged, now), ...(history.get(i.id)!.preexisting && history.get(i.id)!.lastChanged === versions[0]?.at ? { at_least: true } : {}) }))
-        .filter((i) => i.days_since_change >= 14)
-        .sort((a, b) => b.days_since_change - a.days_since_change)
-        .slice(0, 5),
-      unknown_age: open.length - aged.length,
-      // A provider whose kept versions do not reach back to the window's start: what is counted of its items is part, or none.
-      unseen_sources: registerProviders(ctx.config.register).filter((n) => !(Date.parse(providedVersions(ctx.root, n)[0]?.at ?? "") <= Date.parse(since))).map((n) => `provider:${n}`),
-    },
+    register: registerOf(ctx, work, open, stateOf, commitments, register),
+    flow: flowOf(ctx, open, versions, moves, since, now),
     initiatives: p.initiatives,
     blockers,
     decisions: {
@@ -410,26 +469,10 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     gates,
     ratchets,
     measures,
-    open_series: openSeries,
-    recent: { commits, register: events.filter((e) => e.kind !== "initiative").slice(-8).reverse() },
-    notes: await (async () => {
-      const { readNotes } = await import("./notes.ts");
-      const open = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged);
-      return { untriaged: open.length, oldest: open[0]?.at ?? null };
-    })(),
-    lanes: await (async () => {
-      const l = await lanesOf(ctx, (id) => (eff.get(id) ? stateOf(byId.get(id)!) : undefined));
-      try {
-        const { trunkOf } = await import("./lanes.ts");
-        const { unlandedBranches, trunkAhead } = await import("./landing-queue.ts");
-        const trunk = trunkOf(ctx.root, ctx.config.land?.trunk);
-        const unlanded = await unlandedBranches(ctx.root, trunk);
-        const up = trunkAhead(ctx.root, trunk);
-        return { ...l, ...(unlanded.length ? { unlanded } : {}), ...(up ? { unpushed: { trunk, ...up } } : {}) };
-      } catch {
-        return l;
-      }
-    })(),
+    open_series: versions.map((v) => ({ at: v.at, value: v.open })),
+    recent: { commits, register: moves.events.filter((e) => e.kind !== "initiative").slice(-8).reverse() },
+    notes: await notesOf(ctx),
+    lanes: await workInFlight(ctx, (id) => (eff.get(id) ? stateOf(byId.get(id)!) : undefined)),
     queue: queueOf(ctx.root),
     ...landingOf(ctx.root),
     ...(await (async () => {
