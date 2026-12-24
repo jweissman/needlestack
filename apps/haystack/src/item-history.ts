@@ -13,7 +13,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { gitOk } from "./git.ts";
 import { commonDirOf, prefetch, refShaFromFiles } from "./gitmemo.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
-import { blobs, fetchVersions, git, isPartial, openOf, registerKey, replay, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
+import { blobs, fetchVersions, git, isPartial, openOf, registerKey, registerVersions, replay, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
 import { trunkOf, trunkRefJob, trunkTip } from "./git-trunk.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
@@ -40,6 +40,23 @@ export const providedVersions = (root: string, name: string): Version[] => {
 };
 /** The providers the register is read through. */
 export const registerProviders = (register: HaystackConfig["register"]): string[] => (register?.sources ?? []).filter((s) => s.startsWith("provider:")).map((s) => s.slice("provider:".length));
+
+/**
+ * The register's past wherever it is kept, oldest first (NS-811): git's versions of its files, and what its providers were asked for
+ * (hs facts refresh register). Each source's versions change ids of their own, so together they are one past, in order of time.
+ */
+export async function pastOf(root: string, config: HaystackConfig): Promise<Version[]> {
+  const names = registerProviders(config.register);
+  if (!names.length) return registerVersions(root, config.register);
+  const files = (config.register?.sources ?? []).some((s) => !s.startsWith("provider:")) ? await registerVersions(root, config.register) : [];
+  const kept = [files, ...names.map((n) => providedVersions(root, n))].filter((c) => c.length);
+  if (kept.length < 2) return kept[0] ?? [];
+  const open = kept.map(() => 0);
+  return kept.flatMap((c, from) => c.map((v) => ({ v, from }))).sort((a, b) => Date.parse(a.v.at) - Date.parse(b.v.at)).map(({ v, from }) => {
+    open[from] = v.open;
+    return { ...v, open: open.reduce((n, k) => n + k, 0) };
+  });
+}
 
 /** What of a repository a provider's register depends on, as git pathspecs; none where it does not say, and then any commit may change it. */
 const inputsOf = (p: ProviderConfig): string[] => (p.inputs?.length ? ["--", ...p.inputs.map((i) => (i.startsWith("!") ? `:(exclude,glob)${i.slice(1)}` : `:(glob)${i}`))] : []);

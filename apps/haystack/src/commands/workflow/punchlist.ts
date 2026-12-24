@@ -8,9 +8,10 @@ async function punchlistRun(call: Call): Promise<number | undefined> {
   if (word !== undefined && json) throw new Error("--json takes no word here: hs punchlist --json is the whole list");
   const ctx = await call.context();
   const { punchlist, heldDefects, renderPunchlist } = await import("../../punchlist.ts");
-  const { registerVersions, transitions } = await import("../../history.ts");
+  const { transitions } = await import("../../history.ts");
+  const { pastOf } = await import("../../item-history.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
-  const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
+  const history = transitions(await pastOf(ctx.root, ctx.config)).items;
   const kinds = one(o, "kind") ? [one(o, "kind")!] : ctx.config.punchlist?.kinds;
   const list = punchlist(facts.items, {
     kinds,

@@ -10,8 +10,9 @@ const DECIDE_SCHEMA = 1;
 /** How old an item with no written date is: from when git first saw it, as hs stats dates items; "≥" where it was there when the history read began. */
 async function firstSeen(ctx: RunContext, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map();
-  const { registerVersions, transitions } = await import("../../history.ts");
-  const { items } = transitions(await registerVersions(ctx.root, ctx.config.register));
+  const { transitions } = await import("../../history.ts");
+  const { pastOf } = await import("../../item-history.ts");
+  const { items } = transitions(await pastOf(ctx.root, ctx.config));
   return new Map(ids.flatMap((id) => {
     const h = items.get(id);
     return h ? [[id, `${h.preexisting ? "≥" : ""}${Math.max(0, Math.floor((Date.now() - Date.parse(h.firstSeen)) / 86_400_000))}d`] as const] : [];

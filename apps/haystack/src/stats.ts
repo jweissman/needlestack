@@ -9,7 +9,8 @@ import { latest, read as readLedger, type LedgerEntry } from "./ledger.ts";
 import { verdictWords } from "./evidence.ts";
 import { receiptStale, worktreeDigest } from "./worktree.ts";
 import { readings, series, sparkline } from "./measure.ts";
-import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
+import { transitions, type RegisterEvent } from "./history.ts";
+import { pastOf, providedVersions, registerProviders } from "./item-history.ts";
 import { plan, type Candidate, type InitiativeView } from "./plan.ts";
 import { ownerless, readRegister, type Item } from "./register.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
@@ -241,12 +242,12 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
   const commitments = commitmentsOf(items, currentSprint(ctx.root, ctx.config, now)?.streams.flatMap((s) => s.ids));
 
   // Flow, from the register's git history.
-  const versions = await registerVersions(ctx.root, ctx.config.register);
+  const versions = await pastOf(ctx.root, ctx.config);
   const { events, items: history } = transitions(versions);
   const openSeries = versions.map((v) => ({ at: v.at, value: v.open }));
   // Flow is about work; initiatives are the frame it moves in.
   // Only transitions the window observed count: rows already there at its edge were not opened by it (NS-428).
-  const inWindow = events.filter((e) => e.at >= since && e.kind !== "initiative");
+  const inWindow = events.filter((e) => Date.parse(e.at) >= Date.parse(since) && e.kind !== "initiative");
   // How long an item has been open: the date the register writes in its state cell ("open (2026-11-02)"), when it
   // writes one, else when the item first appeared in git; the earlier of the two.
   // An item with neither has no known age (NS-318): a provider's item without a date is unknown, never "0d".
@@ -387,7 +388,8 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
         .sort((a, b) => b.days_since_change - a.days_since_change)
         .slice(0, 5),
       unknown_age: open.length - aged.length,
-      unseen_sources: (ctx.config.register?.sources ?? []).filter((s) => s.startsWith("provider:")),
+      // A provider whose kept versions do not reach back to the window's start: what is counted of its items is part, or none.
+      unseen_sources: registerProviders(ctx.config.register).filter((n) => !(Date.parse(providedVersions(ctx.root, n)[0]?.at ?? "") <= Date.parse(since))).map((n) => `provider:${n}`),
     },
     initiatives: p.initiatives,
     blockers,
@@ -548,7 +550,7 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   if (!opts.flow) add(`  last ${s.window_days}d    +${f.opened.length} opened · ${f.closed.length} closed${f.reopened.length ? ` · ${f.reopened.length} reopened` : ""} · median open age ${f.median_open_age_days === null ? "—" : `${f.median_open_age_at_least ? "≥" : ""}${f.median_open_age_days}`}d${f.unknown_age ? ` (${f.unknown_age} of unknown age)` : ""}`);
   if (s.snapshot)
     add(`  facts      provided ${s.snapshot.items} items · ${s.snapshot.pins} pins${s.snapshot.capabilities ? ` · ${s.snapshot.capabilities} capabilities` : ""}, accepted by ${s.snapshot.by} at ${s.snapshot.revision.slice(0, 7)}${s.snapshot.behind_head ? " (stale: HEAD has moved)" : ""} · hs ${s.snapshot.tool}`);
-  if (!opts.flow && f.unseen_sources?.length) add(`  unseen     flow in ${f.unseen_sources.join(", ")} is unknown: git does not see its items open or close`);
+  if (!opts.flow && f.unseen_sources?.length) add(`  unseen     flow in ${f.unseen_sources.join(", ")} is unknown, or known in part: hs facts refresh register reads what its items did`);
   if (opts.flow) add(...opts.flow);
   else if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.age_days}d)`).join(" · ")}`);
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.days_since_change}d unchanged)`).join(" · ")}`);

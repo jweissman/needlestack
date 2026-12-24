@@ -11,7 +11,7 @@ import { runGate } from "./gate.ts";
 import { notObserved } from "./observation.ts";
 import { reader } from "./fact-reports.ts";
 import { FLOW_REPORTS } from "./flow-reports.ts";
-import { registerVersions } from "./history.ts";
+import { pastOf } from "./item-history.ts";
 import { putEvents } from "./item-history.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import {
@@ -195,7 +195,7 @@ export function pace(o: { remaining: number; weeks: PaceWeek[] }): { velocity: M
  * is read where hs may keep nothing (--pure, the kernel), and reads the same there.
  */
 async function weeksOf(ctx: RunContext, items: Item[], ids: string[]): Promise<PaceWeek[]> {
-  const versions = await registerVersions(ctx.root, ctx.config.register);
+  const versions = await pastOf(ctx.root, ctx.config);
   const from = reader(":memory:", (db) => {
     makeTables(db);
     // What is open now, of which the question counts back: the columns it reads of `item`.

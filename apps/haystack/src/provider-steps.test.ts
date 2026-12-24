@@ -1,4 +1,4 @@
-// What hs advises about a provider's pin can be followed (NS-805), and what a provider's register says of an item's past (NS-803).
+// What hs advises about a provider's pin can be followed (NS-805), and what a provider's register says of an item's past (NS-803, NS-811).
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,4 +48,26 @@ test("an item's past is what the provider's kept versions say, or is said not to
   const out = hs("register", "history", "X-1").out;
   expect(out).toMatch(/changed .*state open → closed .*X-1: mend the lamp/);
   expect(out).toMatch(/added {6}by \d{4}-\d\d-\d\d, in the oldest of the 2 versions kept of what own gave/);
+}, 60_000);
+
+test("a provider's past dates its items and counts its flow, as a file's does, and what is not kept is said (NS-811)", () => {
+  const { flow } = JSON.parse(hs("stats", "--json").out);
+  expect(flow.closed.map((e: { id: string }) => e.id)).toEqual(["X-1"]);
+  expect(flow.opened).toEqual([]); // it was there in the oldest version kept, so nobody saw it open
+  expect(flow.unseen_sources).toEqual(["provider:own"]);
+  commit("X-1: the lamp flickers again", "open");
+  hs("facts", "refresh", "register");
+  expect(JSON.parse(hs("stats", "--json").out).flow.reopened.map((e: { id: string }) => e.id)).toEqual(["X-1"]);
+}, 60_000);
+
+test("files and a provider are one past, in order of time, open items counted together (NS-811)", async () => {
+  const { pastOf, registerMirror } = await import("./item-history.ts");
+  writeFileSync(join(root, "more.md"), "| ID | What | State |\n| --- | --- | --- |\n| Y-1 | the door sticks | open |\n");
+  run(["git", "add", "more.md"]);
+  run(["env", "GIT_COMMITTER_DATE=2020-01-01T00:00:00Z", "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Y-1: write down the door"]);
+  const kept = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(registerMirror(root, "own")!).bytes()))).chain.length;
+  const past = await pastOf(root, { register: { sources: ["more.md", "provider:own"] }, provider: { own: { command: "bun provider.ts" } } });
+  expect(past).toHaveLength(kept + 1);
+  expect(past.map((v) => v.open)).toEqual([1, 2, 1, 2]); // the door, then the lamp: open, mended, open again
+  expect(past[0]!.subject).toBe("Y-1: write down the door");
 }, 60_000);

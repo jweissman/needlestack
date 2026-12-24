@@ -60,6 +60,8 @@ export function statsKey(root: string, config: HaystackConfig, extra: string): s
   for (const s of config.register?.sources ?? []) if (!s.startsWith("provider:")) parts.push(stamp(join(root, s)));
   tree(join(root, "docs"), parts);
   tree(join(root, "ratchets"), parts);
+  // The past of a provider's register is part of the report (NS-811); the rest of the mirror is not.
+  tree(join(common, "haystack", "mirror", "register"), parts);
   for (const dir of new Set([join(git, "haystack"), join(common, "haystack")])) tree(dir, parts, SKIP);
   return createHash("sha1").update(parts.join("\n")).digest("hex");
 }

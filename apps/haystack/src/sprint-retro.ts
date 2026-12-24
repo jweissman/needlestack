@@ -7,7 +7,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig, SprintRetroConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
-import { registerVersions, transitions, type RegisterEvent } from "./history.ts";
+import { transitions, type RegisterEvent } from "./history.ts";
+import { pastOf } from "./item-history.ts";
 import { landingHistory } from "./landing-history.ts";
 import { latest, read as readLedger } from "./ledger.ts";
 import { readNotes } from "./notes.ts";
@@ -234,7 +235,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
   const plan = { planned: plannedIds.size, done: c.done, carried: c.carried, left: c.dropped };
 
   // The register's history: what opened and what closed in the window.
-  const events: RegisterEvent[] = transitions(await registerVersions(root, config.register)).events.filter((e) => inWindow(e.at));
+  const events: RegisterEvent[] = transitions(await pastOf(root, config)).events.filter((e) => inWindow(e.at));
   const closedIds = [...new Set(events.filter((e) => e.to === "closed" && (e.change === "created" || e.change === "state")).map((e) => e.id))];
   const delivered = closedIds.map((id) => byId.get(id)).filter((i): i is Item => !!i && isDelivered(i));
   const unplanned = delivered.filter((i) => !plannedIds.has(i.id) && i.kind !== "initiative").map((i) => ({ id: i.id, what: i.what, how: howCameIn(i, added) }));

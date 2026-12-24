@@ -26,9 +26,10 @@ export function loadHandlers(): void {
   handle("punchlist", async ({ ctx, req, receipt }) => {
     const { readAtlas } = await import("./facts.ts");
     const { punchlist } = await import("./punchlist.ts");
-    const { registerVersions, transitions } = await import("./history.ts");
+    const { transitions } = await import("./history.ts");
+    const { pastOf } = await import("./item-history.ts");
     const facts = await readRegister(ctx.root, ctx.config.register);
-    const history = transitions(await registerVersions(ctx.root, ctx.config.register)).items;
+    const history = transitions(await pastOf(ctx.root, ctx.config)).items;
     const list = punchlist(facts.items, {
       kinds: req.inputs?.kind ? [req.inputs.kind] : ctx.config.punchlist?.kinds,
       atlas: (await readAtlas(ctx.root, ctx.config, facts.items)).atlas,
