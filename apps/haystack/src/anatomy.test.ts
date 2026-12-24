@@ -80,6 +80,11 @@ test("progress shows under --verbose, and only when a run is slow otherwise", as
     expect(hs(root, "verify").out).not.toContain("›");
     await Bun.write(join(root, ".haystack"), (await Bun.file(join(root, ".haystack")).text()) + `\n[support.slow]\ncommand = "sleep 1.4"\npermissions = ["repository:read"]\n`);
     expect(hs(root, "slow").out).toContain("› repo:slow");
+    // A check leads with its verdict however slow it was: that it is still running is said on stderr.
+    await Bun.write(join(root, ".haystack"), (await Bun.file(join(root, ".haystack")).text()).replace('command = "grep', 'command = "sleep 1.4; grep'));
+    const ratchets = hs(root, "ratchets");
+    expect(ratchets.out.split("\n")[0]).toMatch(/^[✓✗?] ratchets/);
+    expect(ratchets.err).toContain("› ratchets");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

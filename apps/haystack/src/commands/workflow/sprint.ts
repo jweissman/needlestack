@@ -1,4 +1,3 @@
-import { sprintRun } from "./_sprint.ts";
 import type { Command } from "../registry.ts";
 
 export const command: Command = {
@@ -19,5 +18,5 @@ export const command: Command = {
   examples: ["sprint", "sprint plan --size 6", "sprint retro"],
   see: ["register", "release", "mission", "lease"],
   acts: ["write files", "run what .haystack declares"],
-  run: sprintRun,
+  run: async (call) => (await import("./_sprint.ts")).sprintRun(call),
 };

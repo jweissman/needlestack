@@ -113,9 +113,9 @@ export async function context(root: string, fresh = false, quiet = false): Promi
   };
 }
 
-export function printEvent(e: RunEvent) {
-  if (e.kind === "output") console.log(`  │ ${e.message}`);
-  else console.log(`  ${e.kind === "finding" ? "•" : "›"} ${e.message ?? e.kind}`);
+export function printEvent(e: RunEvent, print: (line: string) => void = console.log) {
+  if (e.kind === "output") print(`  │ ${e.message}`);
+  else print(`  ${e.kind === "finding" ? "•" : "›"} ${e.message ?? e.kind}`);
 }
 
 /** Words for a cause (NS-324): only "product" says the software is wrong, and the product being wrong is the default, so it is never said (NS-484). */
@@ -212,7 +212,8 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   let pending: RunEvent[] = [];
   const held: RunEvent[] = [];
   const flush = () => {
-    for (const e of pending) printEvent(e);
+    // What a check prints leads with its verdict, so that it is slow is said on stderr.
+    for (const e of pending) printEvent(e, folds ? console.error : console.log);
     pending = [];
   };
   const timer = json || verbose ? undefined : setTimeout(flush, 1000);

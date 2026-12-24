@@ -1,4 +1,3 @@
-import { sprintRun } from "./_sprint.ts";
 import type { Command } from "../registry.ts";
 
 export const command: Command = {
@@ -18,5 +17,5 @@ export const command: Command = {
     "streams --all                         every stream with its selector",
   ],
   reads: ["items", "config"],
-  run: sprintRun,
+  run: async (call) => (await import("./_sprint.ts")).sprintRun(call),
 };

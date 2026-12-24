@@ -1,5 +1,4 @@
 import { READS_SCHEMA } from "../kit.ts";
-import { register } from "./_register.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function registerRun(call: Call): Promise<number | undefined> {
@@ -12,7 +11,7 @@ async function registerRun(call: Call): Promise<number | undefined> {
     return ["json", "ratchet", "bar"].some((f) => o.flags.has(f) || o.values.has(f)) ? m.jsonMerge(base, ours, theirs, o.values.get("ratchet")?.[0], o.values.get("bar")?.[0]) : m.registerMerge(base, ours, theirs);
   }
   const ctx = await call.context();
-  return register(ctx, o);
+  return (await import("./_register.ts")).register(ctx, o);
 }
 
 export const command: Command = {
