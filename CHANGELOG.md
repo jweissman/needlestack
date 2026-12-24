@@ -2,6 +2,63 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.7 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.7/install.sh | sh`
+
+### Enhancements
+
+- NS-809: scripts/adopter-times.ts leaves out hs ci, assess, news, doctor and readiness, and keeps no answer: it reads…
+
+### Fixes
+
+- NS-810: A lane, the landing gate's worktree and a throwaway worktree run the main checkout's workspace packages, not…
+- NS-811: Where a provider keeps the register, hs stats --json, mission, decide, punchlist and the sprint retro say…
+- NS-812: hs doctor takes 0.69 s on a copy of Kyrie, twice what hs stats takes there: it asks git for the status three…
+- NS-813: hs boundaries and hs assess lose an import of a folder and one of ./x.js that is x.ts: the first is said to…
+- NS-814: hs assess takes 1.0 s and hs ci 1.2 s on a copy of Kyrie: each opens all 4,948 source files to read what they…
+- NS-815: hs recon leaves out source files and does not say so: it reads the first 3000 in order of name and none over…
+- NS-816: One word stands for two numbers: on the Kyrie copy "open" is 1765 in hs stats, hs kanban and hs readiness and…
+- NS-817: hs stats proof and hs tutor do not see the pins and the map a provider gives: on the Kyrie copy hs stats…
+- NS-818: A report of nothing reads as a report that all is well: hs ratchets prints "✓ ratchets passed" where none is…
+- NS-819: Pins that a provider gives are left out where hs asks the map for its pins: on the Kyrie copy hs register…
+- NS-820: An item from a provider is explained as a row of a file: hs register show says "no state column: read from…
+- NS-822: hs stats register calls the age of 583 of Kyrie's 1765 open items unknown, though the oldest version kept of…
+
+### Other
+
+- NS-821: No test asks every reading command of one register kept twice, in files and by a provider, and fails where…
+
+Commits since v0.4.6:
+
+- 0e3dec8 Close S-37: the retro, its two items, the baselines; the twin test does not judge which check ran last
+- df8ffdd Land NS-821 NS-819 NS-820 NS-822: close their register items
+- 16d9b78 NS-821: every reading command is asked of one register kept in files and given by a provider
+- 4f40101 NS-819: a provider's pins are pins to register show, the kernel, MCP and hs proofs
+- d799069 NS-820: an item from a provider names its provider, and is explained by what the provider gave
+- a52ae7e NS-822: what the oldest version kept already held is a fact, so an item's age there is a bound and not unknown
+- 66d4138 The test of NS-697 looks for its own provider's note, not the first that any test left
+- d1d275d File NS-819 to NS-822 into S-37: what asking twin repositories found
+- 66ba299 Land NS-816 NS-817 NS-818: close their register items
+- 201099e NS-816: one word, one number: open leaves out held work everywhere, and a file's kind is one rule
+- 286e9c6 NS-817: hs stats proof and hs tutor see a provider's pins and map
+- b3c2d8a NS-818: a report of nothing says so
+- 906dd82 File NS-816, NS-817 and NS-818 into S-37: what reading every report on the copy of Kyrie found
+- 250ec62 Land NS-815 NS-814 NS-813: close their register items
+- 7becfd1 NS-815: hs recon counts every source file
+- 4081bcf NS-814: hs ci and hs assess ask git what changed once, and at once
+- 2c9415d NS-813: an import leads where bun takes it, and what a file imports is read once
+- 8ab5af4 File NS-813, NS-814 and NS-815 into S-37: what asking every report on a copy of Kyrie found
+- e1bf11b Land NS-809: close its register item
+- d4c89ec NS-809: only what hs takes is asked
+- 6f68aa0 NS-809: every report of hs is asked on an adopter's clone, and what it says is compared with an earlier hs
+- 139e790 Land NS-811 NS-812 NS-810: close their register items
+- a64d442 Pin what NS-810 and NS-811 hold
+- c0a4e60 NS-811: one place to ask for the register's past, and a provider's is read there too
+- 9297e04 NS-812: hs doctor looks at git once for the whole round
+- 0c00eff NS-810: a worktree runs its own workspace packages, not the main checkout's
+- 2d3b4b4 Close S-36 on v0.4.6 and begin S-37: what hs says of a working copy or a provider's register is true
+
 ## v0.4.6 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.6/install.sh | sh`
