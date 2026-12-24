@@ -1259,6 +1259,17 @@ export function renderParity(r: ParityRun): string {
 
 export const RECEIPT = ".haystack-adoption.json";
 
+/** What a promotion reads of shadow's readiness (shadow.ts, which reads this file). */
+export interface Promotable {
+  disposition: string;
+  blockers: string[];
+  days: number;
+  observed: string[];
+  disagreements: unknown[];
+  cases: { case: string; agreed: boolean }[];
+  unheld?: string;
+}
+
 export interface Promotion {
   ready: boolean;
   disposition: string;
@@ -1271,7 +1282,7 @@ export interface Promotion {
  * the informational job kept for an overlap or retired, and a receipt of the evidence. It never touches a census.
  * Refused, with the reasons, while any blocker remains.
  */
-export function planPromotion(root: string, r: import("./shadow.ts").Readiness, opts: { keepOracle?: boolean } = {}): Promotion {
+export function planPromotion(root: string, r: Promotable, opts: { keepOracle?: boolean } = {}): Promotion {
   if (r.blockers.length) return { ready: false, disposition: r.disposition, files: [], notes: r.blockers };
   const files: PlannedFile[] = [];
   const add = (path: string, why: string, text: string, action?: PlannedFile["action"]) => files.push({ path, why, text, action: action ?? (existsSync(join(root, path)) ? "keep" : "write") });

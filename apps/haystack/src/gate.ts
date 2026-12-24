@@ -3,7 +3,7 @@
 
 import { stateIn } from "./effective.ts";
 import { commandText } from "../../../packages/protocol/src/index.ts";
-import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
+import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, drifted, statusOf, verify, watchList, type Handler, type RunContext, type Verification } from "./execute.ts";
 import { envelope, judgeTrace, outcomeOf, type Cause, type Envelope, type Observation, type Outcome, type Trace } from "./evidence.ts";
 import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
@@ -352,3 +352,47 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
   if (opts.keep !== false && ctx.config.provider) (await import("./facts.ts")).acceptSnapshot(ctx.root, await factsOf(ctx), name, outcomeOf(verdicts));
   return { name, description: gate.description, passed: outcomeOf(verdicts) === "holds", requirements, failures, evidence };
 }
+
+/**
+ * The one resolver from config to the verify gate (NS-395): `[gate.verify]` when configured, else the built-in
+ * checks (the default gate, DEFAULT_VERIFY in gate.ts, judged under their long-standing names). `hs verify`, its
+ * receipts and the kernel's verify op all call this; `run: false` changes how a requirement is observed (judge only,
+ * gate.ts), not which are judged. (`--pure` is a different thing: no local state.)
+ */
+export async function judgeVerify(ctx: RunContext, opts: { run?: boolean } = {}): Promise<{ evidence: Envelope; gate?: GateResult; built?: Verification }> {
+  if (ctx.config.gate?.verify) {
+    const gate = await runGate(opts.run === undefined ? ctx : { ...ctx, run: opts.run }, "verify");
+    return { evidence: gate.evidence, gate };
+  }
+  const built = await verify(ctx);
+  return { evidence: built.evidence, built };
+}
+
+/** hs run gate and hs run verify, registered by handlers.ts: the runner (execute.ts) is what gates run on, so it does not import this file. */
+export const gateHandlers: Record<"gate" | "verify", Handler> = {
+  gate: async ({ ctx, req, event, receipt }) => {
+    const name = req.inputs?.name;
+    if (!name) return receipt("passed", { gates: Object.entries(gates(ctx.config)).map(([n, g]) => ({ name: n, ...g })) });
+    if (!gates(ctx.config)[name]) return receipt("refused", { reason: `no gate named ${name}` });
+    const g = await runGate(ctx, name);
+    for (const r of g.requirements) event("finding", `${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${r.requirement}${r.notRun ? " (not run)" : ""}${r.detail.length ? `: ${r.detail.join("; ")}` : ""}`, r);
+    return receipt(statusOf(g.evidence), { ...g });
+  },
+  verify: async ({ ctx, event, receipt }) => {
+    const j = await judgeVerify(ctx);
+    if (j.gate) {
+      const g = j.gate;
+      for (const f of g.failures) event("finding", f);
+      // The same watch list the intrinsic verify gives, so needle's orient reads either (attention, notices).
+      const watch = await watchList(ctx);
+      for (const n of watch.notices) event("notice", n);
+      return receipt(statusOf(g.evidence), { ...g, ...watch });
+    }
+    const v = j.built!;
+    for (const f of v.failures) event("finding", f);
+    // A gain not held is a gate that guards less than it seems (NS-290): tests held at 149 while 352 passed.
+    for (const d of drifted(v.ratchets)) event("notice", d);
+    for (const n of v.notices) event("notice", n);
+    return receipt(v.failures.length ? statusOf(v.evidence, "failed") : "passed", { ...v, drifted: drifted(v.ratchets) });
+  },
+};

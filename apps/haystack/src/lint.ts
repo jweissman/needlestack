@@ -3,7 +3,7 @@
 // Warnings are things a tool will silently ignore or guess about.
 
 import configKeys from "../../../packages/protocol/src/config-keys.json";
-import { EFFECTS, commandForm, commandText, type CacheRule, type Command, landPublishProblem, mergeRuleFault, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, commandForm, commandText, type CacheRule, type Command, landPublishProblem, mergeRuleFault, type HaystackConfig, type LintIssue } from "../../../packages/protocol/src/index.ts";
 import { discoverScripts, isBuiltin, supportDir } from "./support-scripts.ts";
 import { effectsUncovered } from "./capabilities.ts";
 import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
@@ -15,13 +15,6 @@ import { gateProblems } from "./requirements.ts";
 import { aliasProblems } from "./aliases.ts";
 import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 import { ttlMs } from "./measure.ts";
-
-export interface LintIssue {
-  level: "error" | "warning";
-  where: string;
-  rule: string;
-  message: string;
-}
 
 export interface LintResult {
   errors: LintIssue[];

@@ -21,6 +21,14 @@ export interface RunEvent {
 /** "unknown" (NS-393): the check could not judge (a misconfigured requirement, a runner that left no report); never written as "failed". */
 export type RunStatus = "passed" | "failed" | "unknown" | "refused" | "cancelled" | "error";
 
+/** One thing hs lint says of the register, the atlas or .haystack. */
+export interface LintIssue {
+  level: "error" | "warning";
+  where: string;
+  rule: string;
+  message: string;
+}
+
 export interface Receipt {
   type: "receipt";
   run: string;

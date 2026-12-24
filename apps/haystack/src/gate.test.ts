@@ -3,7 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerRule } from "./gate.ts";
+import { loadHandlers } from "./handlers.ts";
 import type { Item } from "./register.ts";
+
+loadHandlers(); // gate and verify are run by name through execute()
 
 const BIN = join(import.meta.dir, "../../../bin/haystack");
 

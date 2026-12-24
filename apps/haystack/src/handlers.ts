@@ -1,10 +1,10 @@
-// The capabilities and gate rules that belong above core (NS-308). Core (execute.ts, gate.ts) runs checks, verify and
-// receipts and dispatches by name; it never imports workflow or experience. The layers above register what they own
-// here, and every process that dispatches (hs, hs serve, MCP) loads this module once. This is the seed of one command
+// The capabilities and gate rules that the runner does not import (NS-308). Core (execute.ts) runs checks and receipts
+// and dispatches by name; it never imports workflow or experience, nor gate.ts, which runs on it. What those own is
+// registered here, and every process that dispatches (hs, hs serve, MCP) loads this module once. This is the seed of one command
 // registry (NS-295): a name, and the handler that answers it.
 
 import { handle } from "./execute.ts";
-import { rule } from "./gate.ts";
+import { gateHandlers, rule } from "./gate.ts";
 import { readRegister, select } from "./register.ts";
 
 let loaded = false;
@@ -13,6 +13,9 @@ let loaded = false;
 export function loadHandlers(): void {
   if (loaded) return;
   loaded = true;
+
+  handle("gate", gateHandlers.gate);
+  handle("verify", gateHandlers.verify);
 
   handle("register", async ({ ctx, req, receipt }) => {
     const facts = await readRegister(ctx.root, ctx.config.register);

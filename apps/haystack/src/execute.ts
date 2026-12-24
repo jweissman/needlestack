@@ -13,7 +13,6 @@ import { taskOf } from "./invocations.ts";
 import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
 import { headOf, keepHead } from "./head.ts";
 import { record } from "./ledger.ts";
-import type { GateResult } from "./gate.ts";
 import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
 import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
@@ -1101,24 +1100,8 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   };
 }
 
-/**
- * The one resolver from config to the verify gate (NS-395): `[gate.verify]` when configured, else the built-in
- * checks (the default gate, DEFAULT_VERIFY in gate.ts, judged under their long-standing names). `hs verify`, its
- * receipts and the kernel's verify op all call this; `run: false` changes how a requirement is observed (judge only,
- * gate.ts), not which are judged. (`--pure` is a different thing: no local state.)
- */
-export async function judgeVerify(ctx: RunContext, opts: { run?: boolean } = {}): Promise<{ evidence: Envelope; gate?: GateResult; built?: Verification }> {
-  if (ctx.config.gate?.verify) {
-    const { runGate } = await import("./gate.ts");
-    const gate = await runGate(opts.run === undefined ? ctx : { ...ctx, run: opts.run }, "verify");
-    return { evidence: gate.evidence, gate };
-  }
-  const built = await verify(ctx);
-  return { evidence: built.evidence, built };
-}
-
 /** The receipt status of an envelope's outcome, from the one outcome table (evidence.ts, NS-393). `floor`: a status to keep when the envelope holds but the run still failed. */
-function statusOf(e: Envelope, floor?: RunStatus): RunStatus {
+export function statusOf(e: Envelope, floor?: RunStatus): RunStatus {
   const status = outcomeRow(envelopeOutcome(e.verdicts), e.verdicts.flatMap((v) => v.causes ?? [])).status;
   return status === "passed" && floor ? floor : status;
 }
@@ -1161,8 +1144,8 @@ export type Handler = (kit: HandlerKit) => Promise<Receipt>;
 const handlers = new Map<string, Handler>();
 
 /**
- * Registers the handler for a built-in capability owned by a higher layer (workflow or experience). Core runs checks
- * and dispatches; it never imports the layers above it, so they register here instead (handlers.ts, NS-308). This is
+ * Registers the handler for a built-in capability that another file owns: a higher layer's (workflow or
+ * experience), or gate and verify, which gate.ts answers and which this file may not import back. handlers.ts registers them (NS-308). This is
  * the seed of one command registry (NS-295).
  */
 export function handle(name: string, handler: Handler): void {
@@ -1224,32 +1207,6 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
 
   try {
     switch (capability.name) {
-      case "gate": {
-        const { gates, runGate } = await import("./gate.ts");
-        const name = req.inputs?.name;
-        if (!name) return receipt("passed", { gates: Object.entries(gates(ctx.config)).map(([n, g]) => ({ name: n, ...g })) });
-        if (!gates(ctx.config)[name]) return receipt("refused", { reason: `no gate named ${name}` });
-        const g = await runGate(ctx, name);
-        for (const r of g.requirements) event("finding", `${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${r.requirement}${r.notRun ? " (not run)" : ""}${r.detail.length ? `: ${r.detail.join("; ")}` : ""}`, r);
-        return receipt(statusOf(g.evidence), { ...g });
-      }
-      case "verify": {
-        const j = await judgeVerify(ctx);
-        if (j.gate) {
-          const g = j.gate;
-          for (const f of g.failures) event("finding", f);
-          // The same watch list the intrinsic verify gives, so needle's orient reads either (attention, notices).
-          const watch = await watchList(ctx);
-          for (const n of watch.notices) event("notice", n);
-          return receipt(statusOf(g.evidence), { ...g, ...watch });
-        }
-        const v = j.built!;
-        for (const f of v.failures) event("finding", f);
-        // A gain not held is a gate that guards less than it seems (NS-290): tests held at 149 while 352 passed.
-        for (const d of drifted(v.ratchets)) event("notice", d);
-        for (const n of v.notices) event("notice", n);
-        return receipt(v.failures.length ? statusOf(v.evidence, "failed") : "passed", { ...v, drifted: drifted(v.ratchets) });
-      }
       case "pins": {
         const pins = await checkPins(ctx, undefined, req.inputs?.run === "true");
         for (const p of pins) event("finding", `${p.holds ? "✓" : "✗"} pin ${p.name}${p.holds ? "" : `: ${p.detail.join("; ")}`}`, p);

@@ -23,6 +23,7 @@ import { memoScope, prefetch, snapshotScope } from "./gitmemo.ts";
 import type { Landing } from "./land.ts";
 import { ownerless, type Item } from "./register.ts";
 import type { Briefing } from "./briefing.ts";
+import type { Approval } from "./changes.ts";
 import { clause, listed, type Aspect, type Frame } from "./frame.ts";
 
 export interface Entry {
@@ -72,15 +73,6 @@ export interface Signals {
   /** Register sources committed before and unreadable now (NS-421): the rest of this feed is read over partial data. */
   partial?: { source: string; why: string; restore: string }[];
   now: Date;
-}
-
-/** A landing that only a person's word lets through: what it changes, and the branch it is on. */
-export interface Approval {
-  ref: string;
-  landing: string;
-  at: string;
-  status: "config-refused" | "reverts-refused";
-  what: string[];
 }
 
 /** A person's items named one by one; the rest are a count. */

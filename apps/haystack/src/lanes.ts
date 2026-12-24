@@ -11,32 +11,7 @@ import { releaseLeases } from "./leases.ts";
 import { trunkOf, trunkTip } from "./git-trunk.ts";
 import { gitLater, gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 import { linkDependencies } from "./worktree.ts";
-
-export type LaneKind = "clone" | "worktree" | "adopted";
-
-export interface Lane {
-  id: string;
-  kind: LaneKind;
-  branch: string;
-  path: string;
-  base: string;
-  item?: string;
-  created: string;
-  /** NS-563: the paths its working copy was made without. */
-  without?: string[];
-  /** Set by hs land (NS-258): what the lane's branch held when a landing took it onto trunk. */
-  landed?: LandedMark;
-}
-
-export interface LandedMark {
-  at: string;
-  /** The landing receipt id, and the trunk commit the landing produced. */
-  landing: string;
-  trunk: string;
-  sha: string;
-  /** The lane branch's tip that landed: commits after it are new work. */
-  tip: string;
-}
+import { commonDir, readLanes, stateFile, type LandedMark, type Lane, type LaneKind } from "./lane-state.ts";
 
 export interface LaneView extends Lane {
   /** False for a worktree git knows that no one has claimed as a lane. */
@@ -83,15 +58,9 @@ export async function laneHere(root: string): Promise<string | undefined> {
 }
 
 const git = gitStrict;
-export { trunkOf, trunkTip };
+export { commonDir, readLanes, trunkOf, trunkTip };
+export type { LandedMark, Lane, LaneKind };
 const tryGit = gitRaw;
-
-/** The shared .git directory, the same from the main checkout and every worktree. */
-export function commonDir(root: string): string {
-  const dir = commonDirOf(root);
-  if (!dir) throw new Error(`${root} is not in a git repository`);
-  return dir;
-}
 
 /** NS-646: where landings check their batches (throwaway worktrees); never lanes. */
 export const integrationDir = (root: string) => join(commonDir(root), "haystack", "integration");
@@ -119,8 +88,6 @@ export function pruneIntegration(root: string): string[] {
   return gone;
 }
 
-const stateFile = (root: string) => join(commonDir(root), "haystack", "lanes.json");
-
 /**
  * Where new lanes live (NS-452), a steady folder rather than $TMPDIR (macOS cleans that while an agent works):
  * [lanes] root if configured (relative to the repository root, `~` expanded), else HAYSTACK_LANES (one folder per
@@ -138,11 +105,6 @@ export function lanesHome(root: string, configured?: string): string {
     return join(process.env.HAYSTACK_LANES, `${basename(top)}-${tag}`);
   }
   return join(dirname(top), `${basename(top)}.lanes`);
-}
-
-export async function readLanes(root: string): Promise<Lane[]> {
-  const file = Bun.file(stateFile(root));
-  return (await file.exists()) ? ((await file.json()) as { lanes: Lane[] }).lanes : [];
 }
 
 async function writeLanes(root: string, lanes: Lane[]) {

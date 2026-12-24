@@ -8,7 +8,10 @@ import { renderComment } from "./ci.ts";
 import { judgeTrace, outcomeOf, reasons, tally, when } from "./evidence.ts";
 import { verify, type RunContext } from "./execute.ts";
 import { runGate } from "./gate.ts";
+import { loadHandlers } from "./handlers.ts";
 import { read as readLedger } from "./ledger.ts";
+
+loadHandlers(); // gate and verify are run by name through execute()
 
 // NS-296: one evidence envelope. Execution (ran, reused, could not run), evidence (what was observed, from where,
 // at which revision) and the verdict (holds, fails, unknown) are separate; "could not run" is never "false".

@@ -7,10 +7,18 @@
 // Nothing else is: no counts, no ages, no ranking. Each has a key and a state, and a transition is a state that differs.
 
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { Approval } from "./attention.ts";
 import type { Briefing } from "./briefing.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import type { Item } from "./register.ts";
+
+/** A landing that only a person's word lets through: what it changes, and the branch it is on. */
+export interface Approval {
+  ref: string;
+  landing: string;
+  at: string;
+  status: "config-refused" | "reverts-refused";
+  what: string[];
+}
 
 /** One thing worth telling: the state it is in, in a word, and the line that says so. A quiet state is told only when it ends a loud one. */
 export interface Material {
