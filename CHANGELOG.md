@@ -2,6 +2,51 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.5.1 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.1/install.sh | sh`
+
+### Enhancements
+
+- NS-839: Fold twelve commands into the ones they belong to and drop `metric`, each old name still working and naming…
+- NS-871: When a batch fails and its lanes are a stack, the landing says so and offers to land them as one: a stacked…
+- NS-872: A page that the fast reader draws is changed in both at once: the lane's quick checks run parity whenever a…
+- NS-873: `hs land LANE --dry-run` runs the whole gate before it answers: it can also say only what a landing would…
+- NS-874: The names hs reads from a spec are compared with those bun reports whenever a run leaves a report, and a…
+
+### Fixes
+
+- NS-875: hs pins does not find a test that takes a condition before its name: test.skipIf(c)("name"), test.if and…
+- NS-876: What hs check proves is not told to hs pins, hs verify and hs readiness: in a copy of examples/orchard, after…
+- NS-877: hs check --changed passes over a spec that was seen to read the changed file, when that spec also started a…
+- NS-878: hs check says a promise does not hold when its test only skipped itself: '1 of 44 do not hold … it was…
+- NS-879: No recorded run of a spec is ever reused in this repository, so hs check and hs proofs due run every spec…
+
+Commits since v0.5.0:
+
+- 7cfec0a9 A spec that starts hs stays proved through edits elsewhere, and the check of proved breaks functions too (part of NS-879)
+- 2b1679ff S-40's retro, its action filed as NS-880, and the baselines
+- 176b989d Land NS-879 NS-872 NS-877 NS-878: close their register items
+- f3a87436 NS-879: a recorded run is reused where a spec asks git a question, works in a repository of its own, or copies a folder
+- 5faa1414 NS-872: a page that Rust draws is pinned to the one TypeScript draws, so a change to either runs the comparison
+- 9a2539f7 NS-877, NS-878: a changed file a spec was seen to read is one it must run for, and a test that skipped itself breaks no promise
+- c4af4b90 NS-879 is P2: slower, never wrong
+- 43b07ce9 File NS-879: no recorded run is reused where a test setup asks git a question; into S-40
+- 73cf63c4 File NS-877 and NS-878: what hs check --changed passes over, and a skipped test called broken; into S-40
+- 34a4f610 Land NS-876 NS-839 NS-874 NS-875 NS-871 NS-873: close their register items
+- 9b55ed2d A slow check's progress line is no fact to compare (part of NS-876)
+- 10d35244 NS-876: hs pins, hs verify and hs readiness know what hs check proved, or found broken
+- 43c26fe7 The folded recon and handoffs stay MCP tools, and hs pins as a tool takes no flag it would not read (part of NS-839)
+- 721a24ea NS-839: nine commands fold into the ones they belong to, and each old name says its new one
+- 5a0ce85f NS-874: hs check says which tests it reads in a spec that the suite's own report did not have
+- 066e8618 NS-875: a test that takes a condition before its name is read, and the describe it is in
+- 5e45e753 NS-871: a lane that fails under another built on it is told to land with that one, and one that lands inside it is not called a culprit
+- 5ef538f1 NS-873: hs land --dry-run --no-gate says in a second what a landing would refuse, and runs no gate
+- b6757eba File NS-876: what hs check proves is not told to hs pins; into S-40
+- f76f33b6 Close S-39 with its review, and plan S-40: the landing says no early, and test names are read as bun reads them
+- 5b04e9eb File NS-875: a test that takes a condition before its name is not found
+- bb788c0e v0.5.0's notes in the changelog, as published
+
 ## v0.5.0 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.0/install.sh | sh`
