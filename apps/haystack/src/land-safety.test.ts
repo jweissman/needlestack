@@ -128,7 +128,7 @@ describe("hs land, baselines (NS-403)", () => {
     const ctx = await baselineRepo();
     const lane = await newLane(ctx.root, "NS-5");
     sh(lane.path, "rm", "--quiet", "ratchets/errors.json");
-    sh(lane.path, "commit", "--quiet", "-m", "rm");
+    sh(lane.path, "commit", "--quiet", "-m", "rm it");
     const l = await land(ctx, ["NS-5"], { dryRun: true });
     expect(l.status).toBe("config-refused");
     expect(renderLanding(l)).toContain("ratchet errors: ratchets/errors.json is deleted");

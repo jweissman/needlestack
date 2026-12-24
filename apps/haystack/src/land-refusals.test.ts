@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { firstRuns, land, renderLanding } from "./land.ts";
+import { firstRuns, land, renderLanding, saysNothing } from "./land.ts";
 import { takeMeasures, type RunContext } from "./execute.ts";
 import { newLane } from "./lanes.ts";
 import { keepMeasureTime, measureTime } from "./measure.ts";
@@ -142,4 +142,38 @@ test("NS-762: taking a measure records how long it took, which is how a landing 
   const ctx: RunContext = { root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
   await takeMeasures(entering(ctx), "one");
   expect(measureTime(root, "one")).toBeGreaterThanOrEqual(0);
+});
+
+test("NS-784: a commit whose subject says nothing is refused before the gate, by name, and lands once it is reworded", async () => {
+  expect(["x", "", "wip", "WIP.", "tmp", "fixup! NS-1: a thing"].map(saysNothing)).toEqual(Array(6).fill(true));
+  expect(["lint", "fix", "wip: the parser", "NS-1: a thing"].map(saysNothing)).toEqual(Array(4).fill(false));
+
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-land-subject-")));
+  sh(root, "init", "--quiet", "-b", "main");
+  writeFileSync(join(root, ".haystack"), `[support.ok]\ncommand = "true"\n\n[gate.land]\nrequires = ["repo:ok"]\n`);
+  sh(root, "add", ".");
+  sh(root, "commit", "--quiet", "-m", "init");
+  const ctx = { root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
+  const lane = await newLane(root, "NS-5");
+  const commit = (file: string, subject: string) => {
+    writeFileSync(join(lane.path, file), "one\n");
+    sh(lane.path, "add", ".");
+    sh(lane.path, "commit", "--quiet", "-m", subject);
+    return sh(lane.path, "rev-parse", "--short", "HEAD");
+  };
+  commit("a.txt", "a file");
+  const sha = commit("b.txt", "x");
+  const from = sh(root, "rev-parse", "main");
+  for (const dryRun of [true, false]) {
+    const l = await land(ctx, ["NS-5"], { dryRun });
+    expect([l.status, l.gateRuns, l.refusals?.length]).toEqual(["refused", 0, 1]);
+    expect(renderLanding(l)).toContain(`commit ${sha} is called "x"`);
+  }
+  expect(sh(root, "rev-parse", "main")).toBe(from);
+  // A squash writes its own subject, so the lane's are not kept.
+  expect((await land(ctx, ["NS-5"], { dryRun: true, strategy: "squash" })).status).toBe("dry-run");
+
+  sh(lane.path, "commit", "--quiet", "--amend", "-m", "b file");
+  expect((await land(ctx, ["NS-5"])).status).toBe("landed");
+  expect(sh(root, "log", "-1", "--format=%s")).toBe("b file");
 });

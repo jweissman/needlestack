@@ -46,7 +46,7 @@ async function laneFor(ctx: RunContext) {
   const lane = await newLane(ctx.root, "NS-7");
   writeFileSync(join(lane.path, "b.txt"), "two\n");
   sh(lane.path, "add", ".");
-  sh(lane.path, "commit", "--quiet", "-m", "b");
+  sh(lane.path, "commit", "--quiet", "-m", "b too");
 }
 
 const STALL = `for i in 1 2 3; do echo "(fail) t$i [5001.00ms]"; echo "  ^ this test timed out after 5000ms."; done; exit 1`;

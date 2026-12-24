@@ -111,7 +111,7 @@ async function lane(ctx: RunContext, file: string) {
   const l = await newLane(ctx.root, "NS-7");
   writeFileSync(join(l.path, file), "changed\n");
   sh(l.path, "add", ".");
-  sh(l.path, "commit", "--quiet", "-m", "b");
+  sh(l.path, "commit", "--quiet", "-m", "b too");
 }
 
 test("NS-656: a landing runs a failed test file once alone; one that passes is a flake with its load, not a failure", async () => {

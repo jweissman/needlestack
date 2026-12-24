@@ -553,6 +553,15 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
         leaseRefusals.push(...verdict.refused.map((r) => `${c.name}: ${r}`));
         leaseWarnings.push(...verdict.warned.map((r) => `${c.name}: ${r}`));
       }
+    // NS-784: the trunk keeps a lane's commits for good, and no item closes by a subject that says nothing. (A squash makes its own subject.)
+    if (strategy !== "squash" && !leaseRefusals.length) {
+      for (const c of changes)
+        for (const line of git(root, "log", "--no-merges", "--reverse", "--format=%h %s", `${baseOf(c)}..${c.branch}`).split("\n").filter(Boolean)) {
+          const [sha, subject] = [line.split(" ", 1)[0]!, line.slice(line.indexOf(" ") + 1)];
+          if (saysNothing(subject)) refusals.push(`${c.name}: commit ${sha} is called "${subject}", which says nothing of what it does, and ${trunk} would keep it: reword it (git rebase -i, or git commit --amend for the last one)`);
+        }
+      if (refusals.length && !opts.dryRun) throw new RefusedEarly();
+    }
     for (const [i, c] of leaseRefusals.length ? [] : changes.entries()) {
       const base = baseOf(c);
       const commits = Number(git(root, "rev-list", "--count", `${base}..${c.branch}`));
@@ -792,7 +801,7 @@ export async function land(ctx: RunContext, names: string[], opts: LandOptions =
   }
 
   let failure: string | undefined = prepared && !prepared.ok ? `setup failed: ${(prepared.problem ?? []).join(" | ")}`.slice(0, 600) : undefined;
-  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate && change?.loosened.length && !change.accepted ? "config-refused" : !gate && refusals.length ? (refusals[0]!.startsWith("identities") ? "refused" : "reverts-refused") : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : reverts && !reverts.allowed ? "reverts-refused" : opts.dryRun ? "dry-run" : "landed";
+  let status: Landing["status"] = prepared && !prepared.ok ? "setup-failed" : leaseRefusals.length ? "lease-refused" : !gate && change?.loosened.length && !change.accepted ? "config-refused" : !gate && refusals.length ? (refusals[0]!.startsWith("the batch deletes") ? "reverts-refused" : "refused") : !gate ? "nothing-to-land" : !gate.passed ? "gate-failed" : change?.loosened.length && !change.accepted ? "config-refused" : reverts && !reverts.allowed ? "reverts-refused" : opts.dryRun ? "dry-run" : "landed";
   let landedFrom = from;
   let rebased: Landing["rebased"];
   if (status === "landed") {
@@ -899,6 +908,9 @@ export function stalledMachine(failures: string[]): boolean {
 class SetupFailed extends Error {}
 /** NS-622: thrown inside the landing's try when the batch loosens the gate and no person accepted it; nothing is gated. */
 class RefusedEarly extends Error {}
+
+/** NS-784: a subject that says nothing: a character or two, `wip` or `tmp`, or a fixup nobody squashed. One real word ("lint") says something. */
+export const saysNothing = (subject: string): boolean => /^(.{0,2}|(wip|tmp|temp)\W*|(fixup|squash|amend)! .*)$/i.test(subject.trim());
 
 export const idPrefix = (id: string) => /^([A-Za-z]+)[-_]?\d/.exec(id)?.[1] ?? id;
 

@@ -299,6 +299,9 @@ tidy          = true               # after landing (and publishing), remove the 
   the entry fails with the reason and the run's exit is 5. A person names it: `hs land LANE --allow-reverts WHY`, or
   `hs landing enqueue REF --allow-reverts WHY --apply`; the receipt records the files and the reason. The check runs on
   the judged batch, so `hs land --dry-run` predicts it. A `queue_support` task lands outside it.
+- **A subject that says nothing (NS-784).** A lane with a commit called `x`, `wip`, `tmp` or an unsquashed `fixup! …` is
+  refused before the gate, the commit named: trunk would keep it for good, and no item closes by it. Reword it and land
+  again. One real word (`lint`) is enough, and a `squash` landing writes its own subject, so it is not asked.
 - **A config approval travels with the entry.** `hs landing enqueue REF --accept-config --reason R --apply` records
   that a person approved the entry's `.haystack` loosening (the same approval as `hs land --accept-config`), with the
   reason (required). The run passes accept-config to `hs land` for that entry only; `hs landing queue` shows

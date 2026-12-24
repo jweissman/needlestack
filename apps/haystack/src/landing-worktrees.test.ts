@@ -50,7 +50,7 @@ describe("NS-646: integration worktrees", () => {
     const lane = await newLane(ctx.root, "NS-5");
     writeFileSync(join(lane.path, "x.txt"), "x\n");
     sh(lane.path, "add", ".");
-    sh(lane.path, "commit", "--quiet", "-m", "x");
+    sh(lane.path, "commit", "--quiet", "-m", "x is two");
     expect((await land(ctx, ["NS-5"])).status).toBe("gate-failed");
     expect(leftovers(ctx.root)).toEqual([]);
     expect(sh(ctx.root, "worktree", "list", "--porcelain")).not.toContain("integration");

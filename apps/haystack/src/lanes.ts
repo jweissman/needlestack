@@ -219,6 +219,11 @@ export async function listLanes(root: string, opts: LaneOptions = {}): Promise<L
     const counted = (cwd: string, range: string) => memoized(cwd, `rev-list\0${range}`, async () => Number((await gitLater(cwd, "rev-list", "--count", range))?.trim() ?? NaN));
     // A landed lane's commits are on trunk (cherry-picked, squashed or merged): only what came after the landed tip is ahead.
     const from = v.landed && (await gitLater(v.path, "merge-base", "--is-ancestor", v.landed.tip, "HEAD")) !== undefined ? v.landed.tip : v.base;
+    // NS-785: a lane that was rebased, or whose name an earlier lane had, holds trunk's commits since its recorded base: they are not its own.
+    if (trunk !== "HEAD" && commonDirOf(v.path) === commonDirOf(root)) {
+      const sides = (await gitLater(v.path, "rev-list", "--left-right", "--count", `${trunk}...HEAD`, `^${from}`))?.trim().split("\t").map(Number);
+      return void ([v.behind, v.ahead] = [opts.claimedAhead ? undefined : (sides?.[0] ?? NaN), sides?.[1] ?? NaN]);
+    }
     [v.ahead, v.behind] = await Promise.all([counted(v.path, `${from}..HEAD`), opts.claimedAhead ? undefined : counted(root, `${v.base}..${trunk}`)]);
     memoized(v.path, `ahead\0${from}`, () => v.ahead); // NS-773: stats counts the same commits of a clone
   };

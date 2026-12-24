@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { land, renderLanding } from "./land.ts";
-import { listLanes, newLane, renderLanes } from "./lanes.ts";
+import { adoptLane, listLanes, newLane, renderLanes } from "./lanes.ts";
 
 // A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
 setDefaultTimeout(60_000);
@@ -127,4 +127,24 @@ describe("landed lanes (NS-258)", () => {
     expect((await land(ctx, ["L-1"])).status).toBe("landed");
     expect((await view(ctx, "L-1")).ahead).toBe(0);
   });
+});
+
+test("NS-785: a lane that was rebased, or that took the name of a landed one, counts its own commits and not trunk's", async () => {
+  const ctx = repo();
+  const a = { path: `${ctx.root}.lanes/one` };
+  sh(ctx.root, "worktree", "add", "--quiet", "-b", "one", a.path);
+  await adoptLane(ctx.root, a.path, { id: "L-1" });
+  commit(a.path, "a.txt");
+  for (const f of ["one.txt", "two.txt", "three.txt"]) commit(ctx.root, f);
+  sh(a.path, "rebase", "--quiet", "main");
+  expect(await view(ctx, "L-1")).toMatchObject({ ahead: 1, behind: 0 });
+  expect((await listLanes(ctx.root, { claimedAhead: true }))[0]!.ahead).toBe(1); // what hs next prints
+
+  expect((await land(ctx, ["L-1"])).status).toBe("landed");
+  // The same name, begun again from trunk: the landed tip is no part of it.
+  for (const f of ["four.txt", "five.txt"]) commit(ctx.root, f);
+  sh(a.path, "reset", "--quiet", "--hard", "main");
+  expect((await view(ctx, "L-1")).ahead).toBe(0);
+  commit(a.path, "b.txt");
+  expect(await view(ctx, "L-1")).toMatchObject({ ahead: 1, behind: 0 });
 });

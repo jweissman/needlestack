@@ -54,7 +54,7 @@ test("the compiled hs starts itself again: it lands two lanes that edit neighbou
   for (const [name, rows] of [["a", row("P-1", "one, reworded")], ["b", row("P-1", "one") + row("P-2", "two")]] as const) {
     run(repo, "git", "worktree", "add", "-q", "-b", `lane/${name}`, join(dir, name));
     writeFileSync(register(join(dir, name)), head + rows);
-    run(join(dir, name), "git", "commit", "-qam", name);
+    run(join(dir, name), "git", "commit", "-qam", `row ${name}`);
   }
   const landed = run(repo, hs, "land", "lane/a", "lane/b");
   expect(landed.out).not.toContain("conflict");
