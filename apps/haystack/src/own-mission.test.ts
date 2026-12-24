@@ -37,8 +37,8 @@ test("the brief is the active mission, with its asks, the items they became, and
   });
   expect("phase" in mission).toBe(false);
   expect(hs("mission").out).toContain("  slice    the first hour · 2 of 3 left · 1 live defect\n");
-  expect(hs("mission", "slice").out).toContain("the first hour: 2 open of 3; 1 live defect: X-1\n");
-  expect(hs("mission", "asks").out).toContain("  2026-12-01  More light: 1 open of 2: X-1\n");
+  expect(hs("mission", "slice").out).toContain("the first hour: 2 left of 3; 1 live defect: X-1\n");
+  expect(hs("mission", "asks").out).toContain("  2026-12-01  More light: 1 left of 2: X-1\n");
   expect(JSON.parse(hs("mission", "list", "--json").out).missions.map((m: { id: string }) => m.id)).toEqual(["m22-beta"]);
 });
 
