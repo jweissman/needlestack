@@ -28,13 +28,25 @@ function contents(root: string): Map<string, string> {
 }
 
 /**
- * What `read` says of each file's text, opening only those whose content it was not asked about before. `read` depends on nothing but the text; its own
+ * What `read` says of each file's text (a file that is not there is left out), opening only those whose content it was not asked about before. `read` depends on nothing but the text; its own
  * code is part of the key, so that an answer is never one an older hs gave.
  */
 export function readSources<T>(root: string, files: Iterable<string>, name: string, by: string, read: (text: string) => T): Map<string, T> {
   const list = [...files];
-  const open = (f: string) => read(readFileSync(join(root, f), "utf8"));
-  if (list.length < FEW || !haystackDir(root)) return new Map(list.map((f) => [f, open(f)]));
+  const out = new Map<string, T>();
+  const open = (f: string): T | undefined => {
+    try {
+      const said = read(readFileSync(join(root, f), "utf8"));
+      out.set(f, said);
+      return said;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
+  };
+  if (list.length < FEW || !haystackDir(root)) {
+    for (const f of list) open(f);
+    return out;
+  }
   const path = localState(root, FILE);
   let file: File = { version: 1, readers: {} };
   try {
@@ -47,15 +59,16 @@ export function readSources<T>(root: string, files: Iterable<string>, name: stri
   const blobs = contents(root);
   const used: Record<string, unknown> = {};
   let learned = 0;
-  const out = new Map<string, T>();
   for (const f of list) {
     const blob = blobs.get(f);
-    const known = blob !== undefined && Object.hasOwn(had, blob);
-    const said = known ? (had[blob] as T) : open(f);
-    out.set(f, said);
-    if (blob === undefined) continue;
+    if (blob !== undefined && Object.hasOwn(had, blob)) {
+      out.set(f, (used[blob] = had[blob]) as T);
+      continue;
+    }
+    const said = open(f);
+    if (blob === undefined || said === undefined) continue;
     used[blob] = said;
-    if (!known) learned++;
+    learned++;
   }
   if (learned) {
     const all = { ...had, ...used };

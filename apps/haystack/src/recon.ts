@@ -3,6 +3,7 @@
 
 import type { RunContext } from "./execute.ts";
 import { gitRaw } from "./git.ts";
+import { readSources } from "./source-reads.ts";
 import { trunkChanges } from "./trunk-changes.ts";
 
 export interface Recon {
@@ -22,6 +23,9 @@ const TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|tests|__tests__)\//;
 const SOURCE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|exs|scala)$/;
 
 const git = (root: string, ...args: string[]) => gitRaw(root, ...args) ?? "";
+
+/** A text's lines, and how often it says TODO and FIXME. */
+const sizeOf = (text: string): [lines: number, todo: number, fixme: number] => [text.split("\n").length - (text.endsWith("\n") ? 1 : 0), (text.match(/\bTODO\b/g) ?? []).length, (text.match(/\bFIXME\b/g) ?? []).length];
 
 export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
   const { root } = ctx;
@@ -46,18 +50,13 @@ export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
   const here = new Set(tracked);
   for (const { files } of await trunkChanges(ctx, windowDays)) for (const p of files) if (here.has(p)) churn.set(p, (churn.get(p) ?? 0) + 1);
 
-  // Sizes and markers, over tracked source files only (bounded).
+  // Sizes and markers, over every tracked source file (NS-815); one deleted here has none.
   const sizes: { path: string; lines: number }[] = [];
   const markerCounts: { path: string; count: number }[] = [];
   let todo = 0;
   let fixme = 0;
-  for (const p of tracked.filter((p) => SOURCE.test(p)).slice(0, 3000)) {
-    const file = Bun.file(`${root}/${p}`);
-    if (!(await file.exists()) || file.size > 1_000_000) continue;
-    const text = await file.text();
-    sizes.push({ path: p, lines: text.split("\n").length });
-    const t = (text.match(/\bTODO\b/g) ?? []).length;
-    const f = (text.match(/\bFIXME\b/g) ?? []).length;
+  for (const [p, [lines, t, f]] of readSources(root, tracked.filter((p) => SOURCE.test(p)), "sizes", `${sizeOf}`, sizeOf)) {
+    sizes.push({ path: p, lines });
     todo += t;
     fixme += f;
     if (t + f) markerCounts.push({ path: p, count: t + f });

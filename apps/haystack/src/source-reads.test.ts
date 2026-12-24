@@ -67,6 +67,20 @@ test("a reader whose code changed is asked again, and few files are simply opene
   expect(look(files.slice(0, 5), "2").opened).toBe(5);
 });
 
+test("a file that is gone is left out, and hs recon counts every source file, however many (NS-815)", async () => {
+  rmSync(join(root, files[8]!));
+  expect(look().said.has(files[8]!)).toBe(false);
+  git("checkout", "-q", "HEAD", "--", ".");
+  put("src/zz.ts", "// TODO\n".repeat(200_000));
+  for (let i = 0; i < 2700; i++) put(`src/g${i}.ts`, `g${i}\n`);
+  git("add", "-A");
+  const { recon } = await import("./recon.ts");
+  const said = await recon({ root, config: {}, runner: "test", revision: "test" });
+  expect(said.largest[0]).toEqual({ path: "src/zz.ts", lines: 200_000 });
+  expect(said.markers.todo).toBe(200_000);
+  git("reset", "-q", "--hard");
+});
+
 test("the import graph is the same from what is kept as from the files, and follows an edit", async () => {
   put(files[0]!, 'import "./f1";\n');
   git("commit", "-qam", "an import");
