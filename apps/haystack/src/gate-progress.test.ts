@@ -1,5 +1,8 @@
 // NS-518: a long gate says what it runs as it runs it, on stderr, when HAYSTACK_PROGRESS is set; quiet otherwise.
 import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gateProgress, showGateProgress } from "./gate.ts";
 
 const saved = process.env.HAYSTACK_PROGRESS;
@@ -52,4 +55,21 @@ test("the landing runner turns progress on in its own process and never hands it
     showGateProgress(false);
   }
   expect(gateProgress("land")).toBeUndefined();
+});
+
+test("a step that was not run now says whose pass it is, and gives no time (NS-789)", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-progress-")));
+  try {
+    writeFileSync(join(root, ".haystack"), `[support.suite]\ncommand = "true"\ncache_inputs = ["in.txt"]\n\n[gate.g]\nrequires = ["repo:suite"]\n`);
+    writeFileSync(join(root, "in.txt"), "one\n");
+    for (const a of [["init", "-q"], ["add", "-A"], ["commit", "-qm", "one"]]) Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root });
+    const last = () => Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), "gate", "g"], { cwd: root, env: { ...process.env, HAYSTACK_PROGRESS: "1" }, stdin: "ignore" }).stderr.toString().split("\n").findLast((l) => l.includes("✓ repo:suite"));
+    expect(last()).toMatch(/✓ repo:suite \d+\.\ds$/);
+    expect(last()).toMatch(/✓ repo:suite cached \(digest \S+, at \S+\)$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  process.env.HAYSTACK_PROGRESS = "1";
+  const again = { id: "repo:test", value: "", sources: [], revision: "r", at: "", execution: "reused" as const, reused: "its run earlier in this gate" };
+  expect(captured(() => gateProgress("land")!("repo:test")({ passed: true, observations: [again] }))[1]).toEndWith("✓ repo:test its run earlier in this gate");
 });

@@ -233,13 +233,17 @@ let progressOn = false;
 export function showGateProgress(on = true): void {
   progressOn = on;
 }
-export function gateProgress(gate: string): ((req: string) => (r: { passed: boolean; notRun?: boolean }) => void) | undefined {
+export function gateProgress(gate: string): ((req: string) => (r: { passed: boolean; notRun?: boolean; observations?: Observation[] }) => void) | undefined {
   if (!progressOn && !process.env.HAYSTACK_PROGRESS) return undefined;
   const at = () => new Date().toTimeString().slice(0, 8);
   return (req) => {
     const started = performance.now();
     console.error(`${at()} gate ${gate} · ${req} …`);
-    return (r) => console.error(`${at()} gate ${gate} · ${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${req} ${took(performance.now() - started)}`);
+    return (r) => {
+      // What was not run now says whose pass it is: "0.0s" read as if nothing had been checked (NS-789).
+      const reused = r.observations?.find((o) => o.id === req && o.execution === "reused")?.reused;
+      console.error(`${at()} gate ${gate} · ${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${req} ${reused ?? took(performance.now() - started)}`);
+    };
   };
 }
 
