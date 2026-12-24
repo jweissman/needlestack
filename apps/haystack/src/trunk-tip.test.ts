@@ -68,6 +68,9 @@ test("that the trunk is behind its upstream is asked of git once and kept for th
   const kept = join(root, ".git/haystack/behind.txt");
   const pairs = () => (existsSync(kept) ? readFileSync(kept, "utf8").trim().split("\n") : []);
   const sha = (ref: string) => Bun.spawnSync(["git", "rev-parse", ref], { cwd: root }).stdout.toString().trim();
+  // Clones made in one second hold the same commits, which this process then knows from the tests above: this one's are its own.
+  commit(join(temp, `origin${n}`), "kept");
+  git(root, "fetch", "-q");
   expect(trunkTip(root)).toBe("origin/main");
   expect(pairs()).toEqual([`${sha("main")} ${sha("origin/main")}`]);
   commit(root, "of its own");
