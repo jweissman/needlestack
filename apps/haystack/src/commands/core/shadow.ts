@@ -57,5 +57,6 @@ export const command: Command = {
     "shadow --adoption · shadow report --gate-readiness [--days N] [--need N]   hs verify beside the native gate, per revision; when promotion has no known blocker",
   ],
   beyond: ["observations"],
+  acts: ["run what .haystack declares"],
   run: shadowRun,
 };

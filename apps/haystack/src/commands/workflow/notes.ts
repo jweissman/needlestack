@@ -82,5 +82,6 @@ export const command: Command = {
   reads: ["notes"],
   examples: ["notes", "notes --all --json"],
   see: ["note", "register", "tidy"],
+  acts: ["write files"],
   run: notesRun,
 };

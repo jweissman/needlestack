@@ -203,7 +203,7 @@ export const command: Command = {
   reads: ["config", "items"],
   asks: ["file", "file_change", "item", "item_commit", "pin", "spec", "reads", "changed", "leads", "spec_time", "ci_run", "test_file"],
   facts: ["trunk_commit", "import"],
-  acts: ["move branches"],
+  acts: ["run what .haystack declares", "move branches"],
   examples: ["repo nightly", "repo at-stake", "repo at-stake --within 60"],
   aspects: { tasks: "", code: "here", largest: "here", hotspots: "", riskiest: "facts report code-risk", domains: "domains", boundaries: "boundaries", trunk: "here", nightly: "", "at-stake": "", push: "" },
   see: ["recon", "domains", "boundaries"],

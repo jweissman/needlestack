@@ -107,5 +107,6 @@ export const command: Command = {
   reads: ["config"],
   examples: ["support list", "support explain test", "support test --last"],
   see: ["run", "capabilities", "repo"],
+  acts: ["run what .haystack declares"],
   run: supportRun,
 };

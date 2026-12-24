@@ -18,5 +18,6 @@ export const command: Command = {
   asks: ["item", "item_commit", "item_event"],
   examples: ["sprint", "sprint plan --size 6", "sprint retro"],
   see: ["register", "release", "mission", "lease"],
+  acts: ["write files", "run what .haystack declares"],
   run: sprintRun,
 };

@@ -101,5 +101,6 @@ export const command: Command = {
   see: ["decisions"],
   reads: ["items"],
   facts: ["note", "decision", "question"],
+  acts: ["write files"],
   run: decideRun,
 };

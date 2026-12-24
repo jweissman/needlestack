@@ -108,6 +108,7 @@ hs verify — the cheap first gate: register, pins, ratchets, boundaries (CI run
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel verify
+  does      run what .haystack declares
 
   examples  hs verify
             hs verify --pure --json
@@ -180,6 +181,7 @@ hs assess — which promises a change reaches, which of them are to prove again,
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel atlas, pins
   tables    changed, receipt, spec: hs facts TABLE gives the same; this command reads them itself
+  does      run what .haystack declares
 
   examples  hs assess --base main
             hs assess --run --json
@@ -235,7 +237,7 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
   mode      run: runs a named capability and leaves a receipt
   needs     kernel config, items · facts file, file_change, item, item_commit, pin, spec, reads, changed, leads, spec_time, ci_run, test_file
   tables    trunk_commit, import: hs facts TABLE gives the same; this command reads them itself
-  does      move branches
+  does      run what .haystack declares, move branches
 
   examples  hs repo nightly
             hs repo at-stake
@@ -397,7 +399,7 @@ hs pin — one pin: its definition and last reading; add, remove, run
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      plan: reads; writes only with --apply
   needs     kernel config, readings
-  does      run what .haystack declares
+  does      write files, run what .haystack declares
 
   examples  hs pin NAME
             hs pin add NAME --command "bun test x.test.ts"
@@ -450,7 +452,7 @@ hs ratchet — one ratchet: its definition, baseline and last reading; add, remo
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      plan: reads; writes only with --apply
   needs     kernel config, readings
-  does      run what .haystack declares
+  does      write files, run what .haystack declares
 
   examples  hs ratchet tests_haystack
             hs ratchet tests_haystack --trend
@@ -497,7 +499,7 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      run: runs a named capability and leaves a receipt
   needs     kernel pins, readings
-  does      run what .haystack declares
+  does      write files, run what .haystack declares
 
   examples  hs measure
             hs measure source_lines
@@ -576,6 +578,7 @@ hs gate — list the gates, or run one (verify is the default gate)
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel verify, config
+  does      run what .haystack declares
 
   examples  hs gate
             hs gate land
@@ -601,6 +604,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   tables    import: hs facts TABLE gives the same; this command reads them itself
+  does      write files
 
   examples  hs boundaries
             hs boundaries layers --json
@@ -624,7 +628,7 @@ hs release — the release: what it would hold, its version and preconditions; -
   mode      plan: reads; writes only with --apply
   needs     kernel items, config
   tables    trunk_commit, ci_run: hs facts TABLE gives the same; this command reads them itself
-  does      ask GitHub
+  does      run what .haystack declares, ask GitHub
 
   examples  hs release
             hs release --gate
@@ -672,6 +676,7 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel atlas, items, pins, readings
   tables    changed: hs facts TABLE gives the same; this command reads them itself
+  does      write files, run what .haystack declares, ask GitHub
 
   examples  hs ci --base main
             hs ci --workflow
@@ -816,6 +821,7 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
   needs     kernel mission
+  does      write files, run what .haystack declares
 
   examples  hs mission
             hs mission path
@@ -887,6 +893,7 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
   family    register: the work: items, the notes they come from, and the views of them
   mode      plan: reads; writes only with --apply
   needs     kernel notes
+  does      write files
 
   examples  hs notes
             hs notes --all --json
@@ -910,6 +917,7 @@ hs decide — every open question that needs a person's ruling, one line each; r
   mode      plan: reads; writes only with --apply
   needs     kernel items
   tables    note, decision, question: hs facts TABLE gives the same; this command reads them itself
+  does      write files
 
   examples  hs decide
             hs decide D1 --ruling "ship it" --apply
@@ -961,6 +969,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
   needs     kernel items, sprint, notes · facts item, item_commit, item_event
+  does      write files, run what .haystack declares
 
   examples  hs sprint
             hs sprint plan --size 6
@@ -1015,7 +1024,6 @@ hs lease — item-id ranges for lanes: parallel lanes never allocate the same id
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
   tables    lease: hs facts TABLE gives the same; this command reads them itself
-  does      move branches, write files
 
   examples  hs lease list
             hs lease ids --lane help --count 20
@@ -1038,7 +1046,7 @@ hs land — stack lanes on trunk, gate the batch once, fast-forward, receipt
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      land: moves trunk
   tables    lane, landing: hs facts TABLE gives the same; this command reads them itself
-  does      move branches, make worktrees, run what .haystack declares
+  does      write files, run what .haystack declares, make worktrees, move branches
 
   examples  hs land --dry-run
             hs land --dry-run --json
@@ -1075,7 +1083,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, batches, ho
   family    landing: work in flight: lanes, their leases, landing them on trunk, CI
   mode      plan: reads; writes only with --apply
   tables    queue_event, landing, lane, item: hs facts TABLE gives the same; this command reads them itself
-  does      move branches
+  does      write files, run what .haystack declares, make worktrees, move branches
 
   examples  hs landing queue
             hs landing history --days 3
@@ -1247,6 +1255,7 @@ hs kernel — the plumbing contract: NDJSON queries over stdio against a warm sn
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      serve: answers requests until stopped
   needs     kernel hello, summary, items, item, atlas, pins, providers, verify
+  does      run what .haystack declares
 
   examples  hs kernel summary
             hs kernel items '{"state":"open"}'
@@ -1265,6 +1274,7 @@ hs mcp — an MCP server over stdio: read, order and run the project
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      serve: answers requests until stopped
   needs     kernel items, atlas, verify
+  does      write files, run what .haystack declares
 
   examples  hs mcp
             hs mcp --grant read
@@ -1358,6 +1368,7 @@ hs support — the repository's own tasks: support list, support explain NAME, s
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
   needs     kernel config
+  does      run what .haystack declares
 
   examples  hs support list
             hs support explain test

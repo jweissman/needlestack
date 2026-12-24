@@ -58,7 +58,7 @@ export const command: Command = {
   usage: ["measure [--all] [--fresh] [--json]   (--all: every pin that holds by name, however many)", "measure NAME", "measure add NAME --command C [--unit U] [--inputs \"glob,glob\"] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
-  acts: ["run what .haystack declares"],
+  acts: ["write files", "run what .haystack declares"],
   examples: ["measure", "measure source_lines"],
   booleans: ["all"],
   see: ["ratchet", "gate", "verify"],

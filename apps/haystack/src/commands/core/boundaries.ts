@@ -57,5 +57,6 @@ export const command: Command = {
   facts: ["import"],
   examples: ["boundaries", "boundaries layers --json", "boundaries layers --mermaid"],
   see: ["domains", "verify", "lint"],
+  acts: ["write files"],
   run: boundariesRun,
 };

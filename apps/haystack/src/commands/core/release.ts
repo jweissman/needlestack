@@ -60,7 +60,7 @@ export const command: Command = {
   ],
   reads: ["items", "config"],
   facts: ["trunk_commit", "ci_run"],
-  acts: ["ask GitHub"],
+  acts: ["run what .haystack declares", "ask GitHub"],
   examples: ["release", "release --gate", "release status"],
   see: ["sprint", "verify", "gate"],
   run: releaseRun,

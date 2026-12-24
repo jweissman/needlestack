@@ -12,5 +12,6 @@ export const command: Command = {
   usage: ["metric NAME ...", "metric add NAME --command C [--apply]"],
   reads: ["config", "readings"],
   hidden: true,
+  acts: ["write files"],
   run: pinlikeRun,
 };

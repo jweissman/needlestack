@@ -37,5 +37,6 @@ export const command: Command = {
   reads: ["verify", "config"],
   examples: ["gate", "gate land"],
   see: ["verify", "land", "release"],
+  acts: ["run what .haystack declares"],
   run: gateRun,
 };

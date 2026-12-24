@@ -80,5 +80,6 @@ export const command: Command = {
   facts: ["changed"],
   examples: ["ci --base main", "ci --workflow"],
   see: ["verify", "assess", "pins"],
+  acts: ["write files", "run what .haystack declares", "ask GitHub"],
   run: (call) => memoUntilRun(() => ciRun(call)),
 };

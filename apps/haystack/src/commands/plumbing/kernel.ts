@@ -30,5 +30,6 @@ export const command: Command = {
   reads: ["hello", "summary", "items", "item", "atlas", "pins", "providers", "verify"],
   examples: ["kernel summary", "kernel items '{\"state\":\"open\"}'"],
   see: ["mcp", "capabilities"],
+  acts: ["run what .haystack declares"],
   run: kernelRun,
 };

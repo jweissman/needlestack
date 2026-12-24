@@ -141,5 +141,6 @@ export const command: Command = {
   examples: ["mission", "mission path", "mission list"],
   aspects: { path: "", goal: "here", brief: "", forced: "here", targets: "here", scope: "here", slice: "here", asks: "here", epics: "register epics", initiatives: "sprint initiatives", velocity: "stats register", eta: "here", status: "here", list: "" },
   see: ["gate", "sprint", "register"],
+  acts: ["write files", "run what .haystack declares"],
   run: missionRun,
 };

@@ -13,7 +13,7 @@ export const command: Command = {
   undo: { add: "ratchet remove: takes it out of .haystack; its baseline file stays, and is named" },
   usage: ["ratchet [--grep PATTERN]   the ratchets (those that match)", "ratchet NAME [--json]", "ratchet NAME --run", "ratchet NAME --update", "ratchet NAME --adopt   (replace a lost baseline with today's value)", "ratchet NAME --trend [--json]       its readings by revision", "ratchet add NAME --command C [--compare nonincreasing|nondecreasing] [--apply]", "ratchet remove NAME [--apply]   take it out of .haystack; its baseline file stays, and is named (refused while a gate requires it)"],
   reads: ["config", "readings"],
-  acts: ["run what .haystack declares"],
+  acts: ["write files", "run what .haystack declares"],
   examples: ["ratchet tests_haystack", "ratchet tests_haystack --trend", "ratchet add NAME --command \"grep -rc TODO src\""],
   see: ["ratchets", "measure"],
   run: pinlikeRun,

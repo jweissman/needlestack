@@ -63,7 +63,7 @@ export const command: Command = {
     "                                      exit 5: the batch deletes files trunk touched in the last [land] reverts_days (default 3); --allow-reverts WHY names it",
     "land --dry-run                        in a lane: the landing gate's exact checks on this lane stacked on trunk; moves, closes and records nothing", "land CHANGE                           else, with [land] support, the repository's own landing procedure"],
   facts: ["lane", "landing"],
-  acts: ["move branches", "make worktrees", "run what .haystack declares"],
+  acts: ["write files", "run what .haystack declares", "make worktrees", "move branches"],
   examples: ["land --dry-run", "land --dry-run --json"],
   see: ["lane", "landing", "gate"],
   run: landRun,

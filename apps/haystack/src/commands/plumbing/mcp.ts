@@ -23,5 +23,6 @@ export const command: Command = {
   reads: ["items", "atlas", "verify"],
   examples: ["mcp", "mcp --grant read"],
   see: ["kernel", "capabilities"],
+  acts: ["write files", "run what .haystack declares"],
   run: mcpRun,
 };

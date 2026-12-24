@@ -21,5 +21,6 @@ export const command: Command = {
   reads: ["verify"],
   examples: ["verify", "verify --pure --json"],
   see: ["gate", "pins", "ratchets", "lint"],
+  acts: ["run what .haystack declares"],
   run: verifyRun,
 };

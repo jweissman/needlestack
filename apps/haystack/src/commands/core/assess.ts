@@ -28,5 +28,6 @@ export const command: Command = {
   facts: ["changed", "receipt", "spec"],
   examples: ["assess --base main", "assess --run --json"],
   see: ["check", "ci", "pins"],
+  acts: ["run what .haystack declares"],
   run: (call) => memoUntilRun(() => assessRun(call)),
 };

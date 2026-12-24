@@ -122,7 +122,7 @@ export const command: Command = {
     "                                      give up a queued, held, failed, remote-red or unpublished entry for good: it leaves the view (--all shows it), the log keeps it",
   ],
   facts: ["queue_event", "landing", "lane", "item"],
-  acts: ["move branches"],
+  acts: ["write files", "run what .haystack declares", "make worktrees", "move branches"],
   examples: ["landing queue", "landing history --days 3", "landing run"],
   aspects: { queue: "", history: "", batches: "", run: "", lanes: "lane list" },
   see: ["land", "lane", "gate"],
