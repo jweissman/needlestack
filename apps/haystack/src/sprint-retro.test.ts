@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { releaseFacts, describeRelease, matchRun, nextPatch, actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
+import { releaseFacts, describeRelease, matchRun, actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
 import type { Item } from "./register.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -320,8 +320,6 @@ test("release: [sprint.retro] release is optional by default; anything but requi
   expect(retroConfig({}).release).toBe("optional");
   expect(retroConfig({ sprint: { retro: { release: "required" } } }).release).toBe("required");
   expect(() => retroConfig({ sprint: { retro: { release: "always" as never } } })).toThrow(/expected "required" or "optional"/);
-  expect(nextPatch("v0.2.2")).toBe("0.2.3");
-  expect(nextPatch(undefined)).toBe("0.1.0");
 });
 
 test("release: a run is matched by its tag, its commit or the dispatch span that holds the tag commit; success wins", () => {
@@ -347,8 +345,8 @@ test("release facts: no tag holding the landing says so and names the release co
   git(["tag", "-d", "v0.2.2"]);
   git(["tag", "v0.2.2", "HEAD~1"]);
   const f = releaseFacts(root, { from: new Date(`${day(3)}T00:00:00`) }, () => undefined);
-  expect(f).toMatchObject({ lastLanding: landing, contains: false, proven: false, latest: "v0.2.2", command: "gh workflow run release.yml -f version=0.2.3" });
-  expect(describeRelease(f)).toContain("gh workflow run release.yml -f version=0.2.3");
+  expect(f).toMatchObject({ lastLanding: landing, contains: false, proven: false, latest: "v0.2.2", command: "hs release --apply" });
+  expect(describeRelease(f)).toContain("hs release --apply");
   expect(describeRelease(f)).not.toMatch(/git (tag|push)/);
 });
 
@@ -390,13 +388,13 @@ test("sprint cycle: with release = required it refuses without a release, --no-r
   git(["add", "-A"]);
   git(["commit", "-qm", "required"]);
   const report = JSON.parse((await hs("sprint", "retro", "--json")).stdout).report;
-  expect(report.release).toMatchObject({ contains: false, proven: false, command: "gh workflow run release.yml -f version=0.1.0" });
+  expect(report.release).toMatchObject({ contains: false, proven: false, command: "hs release --apply" });
   expect((await hs("sprint", "retro")).stdout).toContain("| release |");
   expect((await hs("sprint", "retro", "--apply", "--answers", (() => { write("ans.md", answersText); return join(root, "ans.md"); })())).code).toBe(0);
   const refused = await hs("sprint", "cycle", "--apply", "--force");
   expect(refused.code).not.toBe(0);
   expect(refused.stderr).toContain("no proven release");
-  expect(refused.stderr).toContain("gh workflow run release.yml");
+  expect(refused.stderr).toContain("hs release --apply");
   expect((await hs("sprint", "cycle", "--apply", "--force", "--no-release")).stderr).toContain("--no-release needs --reason");
   const done = await hs("sprint", "cycle", "--apply", "--force", "--no-release", "--reason", "owner cut none this week");
   expect(done.code).toBe(0);

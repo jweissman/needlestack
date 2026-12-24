@@ -99,11 +99,6 @@ export interface ReleaseFacts {
   command: string;
 }
 
-export const nextPatch = (latest: string | undefined) => {
-  const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(latest ?? "");
-  return m ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : "0.1.0";
-};
-
 /** Runs of release.yml that belong to a tag: its own push run, one at its commit, or the dispatch run whose span holds the tag commit's time. */
 export function matchRun(runs: { conclusion?: string; status?: string; url: string; headBranch?: string; headSha?: string; createdAt?: string; updatedAt?: string }[], tag: string, sha: string, at: Date): ReleaseRun | undefined {
   const slack = 120_000;
@@ -131,7 +126,7 @@ export const dayStart = (day: string) => new Date(`${day}T00:00:00Z`);
 export function releaseFacts(root: string, window: { from: Date; to?: Date }, lookup: ReleaseRunLookup = ghReleaseRun): ReleaseFacts {
   const tags = (git(root, "tag", "--list", "v*", "--sort=-v:refname") ?? "").split("\n").map((t) => t.trim()).filter((t) => /^v\d/.test(t));
   const latest = tags[0];
-  const command = `gh workflow run release.yml -f version=${nextPatch(latest)}`;
+  const command = "hs release --apply"; // it works out the version, and refuses while a precondition does not hold
   const log = git(root, "log", "--first-parent", `--since=${window.from.toISOString()}`, ...(window.to ? [`--until=${window.to.toISOString()}`] : []), "--extended-regexp", "--grep=^Land .*: close (its|their) register item", "-1", "--format=%H");
   const lastLanding = log?.trim() || undefined;
   const base = { ...(lastLanding ? { lastLanding } : {}), ...(latest ? { latest } : {}), command };
