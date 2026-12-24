@@ -211,7 +211,8 @@ requires = [
   # Raised to 37,000 at the S-30 close (35,291: the frame, NS-748, and the review's fixes). The owner had said the number may go up; what it is for is unchanged.
   # Raised to 38,500 in S-33 (37,066 with plans of reports and the relations' contracts, NS-770), on the owner's word that the number may go up: this is the
   # interface that lets the work behind it move into SQL and Rust, one relation at a time.
-  "measure:source_lines <= 38500",
+  # To 39,500 in S-38 (38,704): the specs nearest an edit (NS-825) and a failed provider named everywhere (NS-827), after the unused code went.
+  "measure:source_lines <= 39500",
   # NS-597: no everyday read more than three times its baseline (ratchets/read_times.json): 3.67 was read under ordinary load, so 2 would fail releases on noise; a real regression is larger. Here and not in land: land runs under other lanes' load.
   "measure:read_times <= 3",
   # NS-664: 1 with bytecode; without it 2.2 on a Mac, 4.7 on Linux. 111 modules when set. It was 2.5 × an empty program, a Mac's number (1.67 there):
@@ -356,3 +357,7 @@ dir = "docs/missions"
 trunk_status = "trunk"
 publish = "push"
 tidy = true
+
+# What hs repo at-stake --within SECONDS and hs assess take a spec to cost.
+[assess]
+timings = "test/timings.json"

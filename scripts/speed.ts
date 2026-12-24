@@ -53,6 +53,12 @@ export function timeCase(native: string, stub: string, root: string, command: st
   return out;
 }
 
+/** Native holds when it answered itself and its median is within the factor of the hand-over's. Pure: the rule is tested on given times, not on this machine's. */
+export function verdict(t: { hs: number[]; native: number[]; handedOver: boolean }, factor = 1.2): Pick<Case, "hs" | "native" | "handedOver" | "ok"> {
+  const [hs, native] = [median(t.hs), median(t.native)];
+  return { hs, native, handedOver: t.handedOver, ok: !t.handedOver && native <= hs * factor };
+}
+
 export function speed(native: string, shapes: Shape[], runs = 7, factor = 1.2): Case[] {
   const dir = mkdtempSync(join(tmpdir(), "ns616-stub-"));
   const stub = join(dir, "fallback.sh");
@@ -60,11 +66,7 @@ export function speed(native: string, shapes: Shape[], runs = 7, factor = 1.2): 
   chmodSync(stub, 0o755);
   try {
     return shapes.flatMap((s) =>
-      s.commands.map((command) => {
-        const t = timeCase(native, stub, s.root, command, runs);
-        const [a, b] = [median(t.hs), median(t.native)];
-        return { shape: s.name, command: command.join(" "), hs: a, native: b, handedOver: t.handedOver, ok: !t.handedOver && b <= a * factor };
-      }),
+      s.commands.map((command) => ({ shape: s.name, command: command.join(" "), ...verdict(timeCase(native, stub, s.root, command, runs), factor) })),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
