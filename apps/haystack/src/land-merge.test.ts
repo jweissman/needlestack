@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { citing, land, renderLanding } from "./land.ts";
+import { citing, renderLanding } from "./landing-record.ts";
+import { land } from "./land.ts";
 
 // A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
 setDefaultTimeout(60_000);

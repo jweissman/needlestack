@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { land, movedInert, renderLanding } from "./land.ts";
+import { land, movedInert } from "./land.ts";
+import { renderLanding } from "./landing-record.ts";
 
 // A landing is some 50 git commands, and a test here may make several: 20 s was too few on a loaded machine, with nothing hung.
 setDefaultTimeout(60_000);

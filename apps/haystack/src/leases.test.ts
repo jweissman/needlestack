@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { land, renderLanding } from "./land.ts";
+import { land } from "./land.ts";
+import { renderLanding } from "./landing-record.ts";
 import { newLane, removeLane } from "./lanes.ts";
 import { judgeIds, leaseIds, readLeases } from "./leases.ts";
 

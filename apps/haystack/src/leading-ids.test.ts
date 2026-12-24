@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { leadingIds } from "./land.ts";
+import { leadingIds } from "./landing-record.ts";
 
 const ns = new Set(["NS"]);
 

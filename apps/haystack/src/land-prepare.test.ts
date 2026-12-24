@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { land, renderLanding } from "./land.ts";
+import { land } from "./land.ts";
+import { renderLanding } from "./landing-record.ts";
 import { newLane } from "./lanes.ts";
 
 // NS-557: the integration worktree is prepared as [land] (else [adopt]) link and setup say, once, before the gate.

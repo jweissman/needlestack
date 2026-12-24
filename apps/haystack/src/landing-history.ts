@@ -2,7 +2,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { closedOf, leftOut, proposedOf, type Landing } from "./land.ts";
+import { closedOf, leftOut, proposedOf, type Landing } from "./landing-record.ts";
 import { commonDir } from "./lanes.ts";
 import { gitRaw, gitText } from "./git.ts";
 

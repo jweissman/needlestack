@@ -20,7 +20,7 @@ import { verdictWords } from "./evidence.ts";
 import { openWork } from "./effective.ts";
 import { gitText } from "./git.ts";
 import { memoScope, prefetch, snapshotScope } from "./gitmemo.ts";
-import type { Landing } from "./land.ts";
+import type { Landing } from "./landing-record.ts";
 import { ownerless, type Item } from "./register.ts";
 import type { Briefing } from "./briefing.ts";
 import type { Approval } from "./changes.ts";
@@ -240,7 +240,7 @@ async function look(ctx: import("./execute.ts").RunContext, now: Date) {
   const stopTheLine = stopTheLineOf(items);
   const work = s.next.find((n) => n.for !== "human");
   const { landingHistory } = await import("./landing-history.ts");
-  const { closedOf } = await import("./land.ts");
+  const { closedOf } = await import("./landing-record.ts");
   const receipts = await landingHistory(ctx.root, new Date(0)).catch(() => []);
   const day = now.getTime() - 86_400_000;
   // An initiative is not something to do; what holds others back comes first, then the plan's own order.

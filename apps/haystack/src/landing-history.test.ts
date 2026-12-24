@@ -1,7 +1,7 @@
 // NS-568: hs landing history shows local times, as the run's progress lines do, and says so once. No host zone is assumed:
 // each test sets TZ itself.
 import { afterEach, describe, expect, test } from "bun:test";
-import type { Landing } from "./land.ts";
+import type { Landing } from "./landing-record.ts";
 import { renderHistory } from "./landing-history.ts";
 
 const was = process.env.TZ;

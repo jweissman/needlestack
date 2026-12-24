@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inputsChanged, receiptStale, worktreeDigest } from "./worktree.ts";
-import type { Landing } from "./land.ts";
+import type { Landing } from "./landing-record.ts";
 import { recoveredClosures } from "./landing-history.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {

@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
-import { closedOf, proposedOf } from "./land.ts";
+import { closedOf, proposedOf } from "./landing-record.ts";
 import { gitRaw } from "./git.ts";
 import { blobs, isPartial, type Row } from "./history.ts";
 import { providedVersions, registerProviders } from "./item-history.ts";

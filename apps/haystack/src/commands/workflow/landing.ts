@@ -73,7 +73,7 @@ async function landingRun(call: Call): Promise<number | undefined> {
   }
   if (action === "history") {
     const h = await import("../../landing-history.ts");
-    const { closedOf, proposedOf } = await import("../../land.ts");
+    const { closedOf, proposedOf } = await import("../../landing-record.ts");
     const since = o.values.get("since")?.[0];
     const days = Number(one(o, "days") ?? 7);
     if (!Number.isFinite(days) || days < 0) throw new Error("--days wants a number of days");

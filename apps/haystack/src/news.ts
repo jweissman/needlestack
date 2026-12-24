@@ -91,7 +91,7 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   if (ini) news.initiatives = ini;
 
   const { landingHistory } = await import("./landing-history.ts");
-  const { closedOf } = await import("./land.ts");
+  const { closedOf } = await import("./landing-record.ts");
   const landed = (await landingHistory(ctx.root, since)).filter((l) => l.status === "landed");
   const closed = [...new Set(landed.flatMap((l) => closedOf(l)))];
   const label = o.label ?? "the last day";

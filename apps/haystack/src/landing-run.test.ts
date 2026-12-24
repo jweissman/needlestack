@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { commonDir } from "./lanes.ts";
 import { readQueue, transition } from "./landing-queue.ts";
 import { leaseName } from "./landing-run.ts";
-import { whyNothing } from "./land.ts";
+import { whyNothing } from "./landing-record.ts";
 import { withLock } from "./lock.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
