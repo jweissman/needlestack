@@ -125,7 +125,7 @@ A question can also name the current state of this checkout, and join it to the 
 
 | Table | One row for each |
 | --- | --- |
-| `item` | register item, with its capability, components, stream, facet and epics |
+| `item` | register item, with its capability, components, stream, facet and epics; `names` holds the other items its text names |
 | `capability` | capability of the atlas, with its section |
 | `pin` | proof of a pin: the claim, what it asks, its spec and its test |
 | `proves` | item and spec that proves it, with the pin and test between them |

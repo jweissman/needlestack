@@ -191,6 +191,15 @@ test("a column that shares a table's name does not fill the table", () => {
   expect(relationsOf("with x (spec) as (select 1) select i.id from item i, capability c where i.id in (select item from lane)").now).toEqual(["item", "capability", "lane"]);
 });
 
+test("an item's row says which other items its text names, each as a word of its own (NS-788)", async () => {
+  try {
+    put("r.md", `${REGISTER.trimEnd()}\n${["| N-1 | after A-1, (A-2) and A-1 again; not A-11, xA-1, A-1-b nor N-1 itself | debt | open | P3 | lamp |", "| R.7 | nothing | debt | open | P3 | lamp |", "| N-2 | see R.7. | debt | open | P3 | lamp |", "| N-3 | R.70 and aR.7 | debt | open | P3 | lamp |"].join("\n")}\n`);
+    expect((await question("select id, names from item where id in ('N-1', 'N-2', 'N-3') order by id")).rows).toEqual([{ id: "N-1", names: "A-1 A-2" }, { id: "N-2", names: "R.7" }, { id: "N-3", names: "" }]);
+  } finally {
+    put("r.md", REGISTER);
+  }
+});
+
 test("a file's lines are counted once for its content, and counted again when it changes, staged or not (NS-727)", async () => {
   const lines = async (path: string) => (await question("select lines from file where path = $path", { path })).rows[0]?.lines;
   put("src/long.ts", "1\n2\n3\n");

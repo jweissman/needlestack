@@ -7,7 +7,7 @@ export const FACT_TABLES = ["receipt", "reading", "invocation", "queue_event", "
 export const CURRENT = {
   /** components, epics, tags and needs hold several words; facet, stream and epics are worked out as `hs register --where` does. */
   /** disposition: why it was closed, where the register says (empty: delivered). */
-  item: "id, pri, state, kind, capability, components, stream, facet, epics, tags, needs, initiative, owner, section, source, line, what, disposition",
+  item: "id, pri, state, kind, capability, components, stream, facet, epics, tags, needs, initiative, owner, section, source, line, what, disposition, names",
   capability: "id, title, section, status",
   /**
    * asks: what the claim is about, by its words: limit, agreement, budget, condition or presence. holds: 1 or 0 as hs pins

@@ -48,6 +48,14 @@ export const kindOf = (path: string): string => {
   return /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path) ? "test" : "code";
 };
 
+/** The other items an item's text names, each as a word of its own: NS-36 is not in NS-366. Read out of each text once: looking for every id in every text was 0.5 s of a brief (NS-788). */
+function namesIn(all: string[]): (item: { id: string; what: string }) => string {
+  const ids = new Set(all);
+  // An id with a dot or a space in it is more than one word, and is looked for.
+  const odd = all.filter((id) => !/^[\w-]+$/.test(id)).map((id) => [id, new RegExp(`(?<![\\w-])${RegExp.escape(id)}(?![\\w-])`)] as const);
+  return ({ id, what }) => [...new Set([...(what.match(/[\w-]+/g) ?? []).filter((w) => ids.has(w)), ...odd.filter(([, found]) => found.test(what)).map(([o]) => o)])].filter((w) => w !== id).join(" ");
+}
+
 /** The paths git has, what is staged of each plain file that is as staged, and whether a path is there to read. One `ls-files` and the status already asked
  * say it for nearly all, so only what they cannot vouch for is asked of the disk: asking about every file took 45 ms of a brief (NS-775). Those are what the
  * status names, links, and what git was told not to look at (skip-worktree, assume-unchanged: a tag other than H). */
@@ -149,7 +157,8 @@ export async function currentOf(context: RunContext, questions: string[], tables
     const parts = componentsOf(config);
     if (parts) for (const [m, here] of placeItems(register.items, parts).placed) for (const { item } of here) component.set(item.id, [...(component.get(item.id) ?? []), m]);
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
-    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition]);
+    const naming = rows.item && seen("names") ? namesIn(register.items.map((i) => i.id)) : undefined;
+    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition, naming?.(i) ?? null]);
     const pins: unknown[][] = [];
     // Whether each holds is read only when asked: it opens every proof file the atlas names (NS-764).
     const holding = rows.pin && (seen("holds") || seen("held_by") || seen("fault")) ? await status.then(() => holdingOf(root, atlas, providers, context.revision)) : undefined;

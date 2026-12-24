@@ -89,7 +89,7 @@ ${FIRST}`,
     description: "open items that commits since they were filed name, or that closed items cite: look at what is left of each before it is planned as work (hs context ID)",
     sql: `with filed as (select item, min(datetime(at)) at from item_event where change = 'created' group by item),
 named as (select i.id, count(distinct c.sha) commits, c.subject last, max(datetime(c.at)) at from item i join filed f on f.item = i.id join item_commit c on c.item = i.id and datetime(c.at) > f.at group by i.id),
-cited as (select i.id, group_concat(d.id, ' ') by_closed from item i join item d on d.state = 'closed' and d.id <> i.id and ${NAMES("d.what", "i.id")} where i.state <> 'closed' group by i.id)
+cited as (select i.id, group_concat(d.id, ' ') by_closed from (select id, names from item where state = 'closed' and names <> '') d cross join item i on ${HOLDS("d.names", "i.id")} where i.state <> 'closed' group by i.id)
 select i.id, coalesce(n.commits, 0) commits, n.last last_commit, substr(n.at, 1, 10) at, c.by_closed closed_items from item i left join named n on n.id = i.id left join cited c on c.id = i.id
 where i.state <> 'closed' and i.kind <> 'initiative' and (n.id is not null or c.id is not null) order by commits desc, i.id`,
   },
