@@ -6,6 +6,7 @@ import { currentOf } from "./current.ts";
 import type { RunContext } from "./execute.ts";
 import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
 import type { Name } from "./fact-tables.ts";
+import { memoScope } from "./gitmemo.ts";
 import { entering } from "./observation.ts";
 import type { Coverage } from "./gold.ts";
 import { GOLD, PLANS, type Answers, type PlanName, type Step } from "./plans.ts";
@@ -22,7 +23,8 @@ export interface Question { sql: string; params?: Record<string, Value> }
  * the file is opened, since counting a file's lines keeps them there; the rest when a question comes to them. Undefined where hs keeps no history and one of
  * `sqls` asks for it.
  */
-async function reading<T>(context: RunContext, sqls: string[], first: string[], use: (ask: (q: Question) => Promise<Asked>) => Promise<T>): Promise<T | undefined> {
+const reading: typeof read = (...given) => memoScope(() => read(...given)); // one status and one tip of the trunk for all of it (NS-774)
+async function read<T>(context: RunContext, sqls: string[], first: string[], use: (ask: (q: Question) => Promise<Asked>) => Promise<T>): Promise<T | undefined> {
   const ctx = entering(context);
   let path = ":memory:";
   // Only a question of what happened brings the warehouse up to date.

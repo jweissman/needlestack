@@ -369,8 +369,7 @@ function judge(world: World, store: Store, changes: Changes, moves: (input: numb
 }
 
 /** What is known of each spec now, without running any; and how each named test ended, for a pin. */
-export function known(root: string, specs?: string[], also: string[] = []): { specs: Known[]; tests: (spec: string) => Record<string, TestEnd> } {
-  const store = load(root);
+export function known(root: string, specs?: string[], also: string[] = [], store = load(root)): { specs: Known[]; tests: (spec: string) => Record<string, TestEnd> } {
   const world = new World(root);
   const names = [...new Set([...(specs ?? Object.keys(store.specs)), ...also])].sort();
   const changes = new Changes(world, store);
@@ -385,14 +384,16 @@ export function known(root: string, specs?: string[], also: string[] = []): { sp
  * What the recorded specs read: each thing read (how, path) with the specs that read it, by their place in `specs`; and whether a spec's record says
  * everything. A list of names is a GLOB pattern over paths. Kept folded, as the store has it: Kyrie's 18,000 things read by 1,124 specs are 2.1 million pairs (NS-709).
  */
-export function recordedReads(root: string): { of(spec: string): "whole" | "partial" | "none"; read(): { specs: string[]; things: [how: string, path: string, by: number[]][] } } {
-  const { specs, inputs } = load(root);
+export function recordedReads(root: string): { /** The records themselves, for `known` to judge without reading them again (NS-774). */ store: Store; of(spec: string): "whole" | "partial" | "none"; read(): { specs: string[]; things: [how: string, path: string, by: number[]][] } } {
+  const store = load(root);
+  const { specs, inputs } = store;
   const listed = ([how, path]: Input): string => {
     const [cwd, pattern] = how === "g" ? (JSON.parse(path) as string[]) : [path, "*"];
     return `${cwd === "." ? "" : `${cwd}/`}${pattern!.replace(/\*\*\/|\{[^}]*\}|\[[^\]]*\]/g, "*")}`;
   };
   const row = inputs.map((i) => (i[0] === "v" || i[0] === "q" ? undefined : i[0] === "f" || i[0] === "m" ? ["file", i[1]] : ["list", listed(i)]));
   return {
+    store,
     of: (s) => (!Object.hasOwn(specs, s) ? "none" : specs[s]!.open ? "partial" : "whole"),
     read: () => {
       const by: number[][] = inputs.map(() => []);

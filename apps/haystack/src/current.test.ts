@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
 import { gzipSync } from "node:zlib";
 import { context } from "./commands/kit.ts";
 import { current } from "./current.ts";
@@ -172,6 +173,14 @@ test("a repository whose specs read two million files between them is still aske
     const began = performance.now();
     expect(ask(":memory:", sql, { path: "src/0.ts" }, now.fill).rows).toEqual([{ n: 999, first: "t1.test.ts" }]);
     expect(performance.now() - began).toBeLessThan(1500); // written out pair by pair it took over 2 s, and before that it never answered
+    // What changed is looked up in what was read, whichever of the two reports asks: never every pair written out and then matched (NS-774).
+    for (const name of ["at-stake", "reached"]) {
+      const db = new Database(":memory:");
+      (await current(await context(big), REPORTS[name]!.sql)).fill(db);
+      const plan = (db.query(`explain query plan ${REPORTS[name]!.sql}`).all() as { detail: string }[]).map((p) => p.detail);
+      expect(plan.filter((d) => /^SCAN t\b/.test(d)), name).toEqual([]);
+      db.close();
+    }
   } finally {
     rmSync(big, { recursive: true, force: true });
   }

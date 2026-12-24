@@ -2,9 +2,13 @@
 
 import type { Gold } from "./gold.ts";
 
-/** Each spec recorded as reading a changed file, or as looking through names that one of them adds to or takes from; and a changed spec itself. */
-const HIT = `hit as (select r.spec, c.path from changed c join reads r on r.path = c.path where r.how = 'file'
-union select r.spec, c.path from changed c join reads r on c.path glob r.path where r.how = 'list' and c.how <> 'M'`;
+/**
+ * Each spec recorded as reading a changed file, or as looking through names that one of them adds to or takes from.
+ * `cross join` keeps the order: the changed files first, each looked up in what was read. SQLite would write out every pair of a spec and a file it read
+ * first, two million of them in a real adopter, and took 280 ms for what takes 3 (NS-774).
+ */
+const HIT = `hit as (select r.spec, c.path from changed c cross join reads r on r.path = c.path where r.how = 'file'
+union select r.spec, c.path from changed c cross join reads r on c.path glob r.path where r.how = 'list' and c.how <> 'M'`;
 
 export const STAKE_REPORTS = {
   "at-stake": {

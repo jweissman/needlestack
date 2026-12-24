@@ -14,7 +14,8 @@ import { readAtlas } from "./facts.ts";
 import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
 import { numberFiles, numbersIn } from "./item-history.ts";
-import { statusZ } from "./gitmemo.ts";
+import { memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
+import { trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { entering, observed, observing } from "./observation.ts";
@@ -97,10 +98,14 @@ export async function currentOf(context: RunContext, questions: string[], tables
   const wanted = new Set(tables);
   if (!wanted.size) return { fill() {}, coverage: [], notes: [] };
   const rows = Object.fromEntries([...wanted].map((t) => [t, [] as unknown[][]])) as Record<Name, unknown[][]>;
-  const { root, config, revision } = context;
+  const { root, config } = context;
+  // git answers while the rest is read (NS-774): its status with the trunk's place, then what the two trees differ in.
+  const diff = (tip: string) => ({ [`diff\0${tip}`]: { args: ["diff", "--name-status", "--no-renames", "-z", "--merge-base", tip, "HEAD"], parse: (o: string) => o } });
+  const status = prefetch(root, { ...statusJob, ...(wanted.has("changed") ? trunkRefJob(trunkOf(root, config.land?.trunk)) : {}) });
+  const trees = status.then(() => (wanted.has("changed") ? prefetch(root, diff(trunkTip(root, config.land?.trunk))) : undefined));
   const coverage: Coverage[] = [];
   const say = (of: string, says: string, missing = true) => coverage.push({ scope: "checkout", of, missing, says });
-  say("worktree", `current state: this checkout at ${revision.replace(/^(\w{9})\w+/, "$1")}`, false);
+  let record: ReturnType<typeof recordedReads> | undefined;
   const ctx = entering(context); // a command that said it only observes starts no provider here either
   /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
   const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
@@ -117,7 +122,7 @@ export async function currentOf(context: RunContext, questions: string[], tables
     if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition]);
     const pins: unknown[][] = [];
     // Whether each holds is read only when asked: it opens every proof file the atlas names (NS-764).
-    const holding = rows.pin && (seen("holds") || seen("held_by") || seen("fault")) ? await holdingOf(root, atlas, providers, revision) : undefined;
+    const holding = rows.pin && (seen("holds") || seen("held_by") || seen("fault")) ? await status.then(() => holdingOf(root, atlas, providers, context.revision)) : undefined;
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
       for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim), ...(holding?.(given, cap.id, p.id) ?? [null, null, null])]);
@@ -137,25 +142,27 @@ export async function currentOf(context: RunContext, questions: string[], tables
     }
     if (wanted.has("spec")) {
       const pinned = new Set(pins.map((p) => p[1] as string));
-      const record = recordedReads(root);
-      const specs = known(root, undefined, [...pinned]).specs;
-      rows.spec.push(...specs.map((s) => [s.spec, s.state, s.why, record.of(s.spec), s.last?.ended, s.last?.ms, s.last?.at]));
-      const blind = [...pinned].filter((s) => record.of(s) !== "whole").length;
+      const kept = (record = recordedReads(root));
+      await status;
+      const specs = known(root, undefined, [...pinned], kept.store).specs;
+      rows.spec.push(...specs.map((s) => [s.spec, s.state, s.why, kept.of(s.spec), s.last?.ended, s.last?.ms, s.last?.at]));
+      const blind = [...pinned].filter((s) => kept.of(s) !== "whole").length;
       if (blind) say("proofs", `${blind} of ${pinned.size} pinned specs have no whole record of what they read, so a change can reach one unseen: hs proofs run SPEC`);
     }
   }
   if (wanted.has("ratchet")) {
     if (observing(ctx) && config.provider) say("ratchets", "a provider's ratchets are not here: hs facts, asked by a person, reads them");
     // Read as last recorded: a question runs no measure. A provider's come with its facts.
-    const all = [...(await measureRatchets(observed({ ...context, revision, config: { ...config, provider: undefined } }))), ...(await providedRatchets(ctx))];
+    const all = [...(await measureRatchets(observed({ ...context, revision: context.revision, config: { ...config, provider: undefined } }))), ...(await providedRatchets(ctx))];
     rows.ratchet.push(...all.map((r) => [r.name, r.status, r.reading, r.baseline, r.compare, r.file ?? config.ratchet?.[r.name]?.baseline ?? config.ratchet?.[r.name]?.source, r.detail]));
   }
-  const reads = wanted.has("reads") ? recordedReads(root).read() : undefined;
+  const reads = wanted.has("reads") ? (record ?? recordedReads(root)).read() : undefined;
   if (wanted.has("changed")) {
     // Two trees compared, then the one status this command has asked for: git walks the files once.
     const how = new Map<string, string>();
-    const base = gitRaw(root, "merge-base", trunkTip(root, config.land?.trunk), "HEAD")?.trim();
-    const words = base ? (gitRaw(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD") ?? "").split("\0") : [];
+    await trees;
+    const tip = trunkTip(root, config.land?.trunk);
+    const words = (memoized(root, `diff\0${tip}`, () => gitRaw(root, ...diff(tip)[`diff\0${tip}`]!.args)) ?? "").split("\0");
     for (let i = 0; i + 1 < words.length; i += 2) how.set(words[i + 1]!, words[i]!);
     const fields = (statusZ(root) ?? "").split("\0").filter(Boolean);
     for (let i = 0; i < fields.length; i++) {
@@ -232,6 +239,8 @@ export async function currentOf(context: RunContext, questions: string[], tables
       for (const name of new Set([...was.keys(), ...now.keys()])) if (was.get(name) !== now.get(name)) rows.moved.push([file, name, was.get(name), now.get(name)]);
     }
   }
+  await trees;
+  coverage.unshift({ scope: "checkout", of: "worktree", missing: false, says: `current state: this checkout at ${context.revision.replace(/^(\w{9})\w+/, "$1")}` });
   return {
     coverage,
     notes: coverage.map((c) => c.says),
