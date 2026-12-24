@@ -19,6 +19,14 @@ const HOLDS = (list: string, w: string) => `instr(' ' || coalesce(${list}, '') |
 /** Whether `text` names `w` as a word of its own: NS-36 is not in NS-366, nor a.ts in data.ts. */
 const NAMES = (text: string, w: string) => `(instr(${text}, ${w}) > 0 and ' ' || ${text} || ' ' glob '*[^A-Za-z0-9_-]' || ${w} || '[^A-Za-z0-9_-]*')`;
 
+/**
+ * The files `text` names, by path or by a name at most three files have, and the tests named for them: what its writer pointed at comes before any guess.
+ */
+const NAMED = (text: string) => `called as materialized (select path, name, ${NAMES(text, "path")} whole from (select path, replace(path, rtrim(path, replace(path, '/', '')), '') name from file where kind in ('code', 'test')) where instr(${text}, name) > 0 and ${NAMES(text, "name")}),
+named as materialized (select path from called c where whole or (not exists (select 1 from called o where o.name = c.name and o.whole) and (select count(*) from called o where o.name = c.name) <= 3)),
+named_or_its_test (path, says, w) as (select path, 'named here', 2 from named
+union all select f.path, 'the test of ' || n.path, 1 from named n join file f on f.kind = 'test' and f.path <> n.path and replace(replace(replace(f.path, '.test.', '.'), '.spec.', '.'), '_test.', '.') = n.path where f.path not in (select path from named))`;
+
 /** The commits that are an item's own: those whose subject starts with it, or names it and at most one other. A list of ten items is a summary, not work on each. */
 const OWN = "own as materialized (select item, sha, at, subject from item_commit where leads or sha in (select sha from item_commit group by sha having count(*) <= 2))";
 /** How rare a word of `term` row `t` is among the things of its kind; counted as the rows are made, so the table is not grouped for it (NS-775). */
@@ -42,21 +50,23 @@ export const CONTEXT_REPORTS: Record<string, ReportConfig> = {
     params: { top: 8 },
     sql: `with me as (select id, pri, state, kind, what, source, line, capability, needs from item where id = $id), asked as (select term from term where kind = 'item' and id = $id),
 ${GUESS(`(case when i.capability = (select capability from me) then 1.5 else 1 end) * (case when ${NAMES("(select what from me)", "i.id")} or ${NAMES("i.what", "$id")} then 3 else 1 end)`, "$id")},
+${NAMED("(select what from me)")},
 mine as (select path, count(*) commits, substr(sha, 1, 9) sha, max(at) from (select f.path, f.sha, f.at from own c cross join file_change f on f.sha = c.sha where c.item = $id order by f.path, f.at, f.rowid limit -1) group by path),
 said (n, part, id, says, source, weight) as (
 select 1, 'item', id, ${ROW("me")}, ${AT("me")}, 0 from me
 union all select 2, 'needs', i.id, ${ROW("i")}, ${AT("i")}, i.state <> 'closed' from item i, me where ${HOLDS("me.needs", "i.id")}
 union all select 3, 'holds up', i.id, ${ROW("i")}, ${AT("i")}, 0 from item i where ${HOLDS("i.needs", "$id")} and i.state <> 'closed'
 union all select 4, 'proof', v.pin, p.claim, v.spec, 0 from (select distinct pin, spec from proves where item = $id) v join (select distinct id, claim from pin) p on p.id = v.pin
-union all select 5, 'specs of ' || me.capability, p.spec, count(distinct p.id) || case count(distinct p.id) when 1 then ' pin: ' else ' pins, one is: ' end || min(p.claim), p.spec, count(distinct a.term) + count(distinct p.id) / 100.0
+union all select 5, 'names', path, says, path, w from named_or_its_test
+union all select 6, 'specs of ' || me.capability, p.spec, count(distinct p.id) || case count(distinct p.id) when 1 then ' pin: ' else ' pins, one is: ' end || min(p.claim), p.spec, count(distinct a.term) + count(distinct p.id) / 100.0
 from me join pin p on p.capability = me.capability left join term t on t.kind = 'pin' and t.id = p.id left join asked a on a.term = t.term where not exists (select 1 from proves where item = $id) group by p.spec
-union all select 6, 'touched', path, commits || case commits when 1 then ' commit' else ' commits' end, sha, commits from mine
-union all select 7, 'likely', path, ${WHY}, path, w from guess where path not in (select path from mine) and (select state from me) <> 'closed'
-union all select 8, 'attempt', substr(sha, 1, 9), subject, substr(sha, 1, 9), julianday(at) from item_commit where item = $id
-union all select 8, 'attempt', c.branch, 'a landing: ' || l.status, substr(l.head, 1, 9), julianday(l.at) from landing_change c join landing l on l.key = c.landing where c.item = $id and l.status <> 'landed'
-union all select 9, 'lane', id, branch, path, 0 from lane where item = $id
-union all select 10, 'named by', i.id, ${ROW("i")}, ${AT("i")}, i.state <> 'closed' from item i where ${NAMES("i.what", "$id")} and i.id <> $id
-union all select 11, 'document', path, title || case when proposed then ' (proposed)' else '' end, path, coalesce(julianday(date), length(replace(items, ' ', '')) - length(items)) from doc where ${HOLDS("items", "$id")})
+union all select 7, 'touched', path, commits || case commits when 1 then ' commit' else ' commits' end, sha, commits from mine
+union all select 8, 'likely', path, ${WHY}, path, w from guess where path not in (select path from mine) and path not in (select path from named_or_its_test) and (select state from me) <> 'closed'
+union all select 9, 'attempt', substr(sha, 1, 9), subject, substr(sha, 1, 9), julianday(at) from item_commit where item = $id
+union all select 9, 'attempt', c.branch, 'a landing: ' || l.status, substr(l.head, 1, 9), julianday(l.at) from landing_change c join landing l on l.key = c.landing where c.item = $id and l.status <> 'landed'
+union all select 10, 'lane', id, branch, path, 0 from lane where item = $id
+union all select 11, 'named by', i.id, ${ROW("i")}, ${AT("i")}, i.state <> 'closed' from item i where ${NAMES("i.what", "$id")} and i.id <> $id
+union all select 12, 'document', path, title || case when proposed then ' (proposed)' else '' end, path, coalesce(julianday(date), length(replace(items, ' ', '')) - length(items)) from doc where ${HOLDS("items", "$id")})
 ${FIRST}`,
   },
   "context-path": {

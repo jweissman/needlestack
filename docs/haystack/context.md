@@ -14,6 +14,8 @@ can ask it again or change it. `--top N` shows more of each part and `--json` ke
 
 ## How far to trust it
 
+- **`names` is not a guess.** It holds the files the item's own words name, by path or by a name at most three files have, each with the test named for it. They come before
+  the capability's specs, and are left out of `likely`.
 - **`likely` is a guess.** It ranks the files changed for the ten worked items whose words are most like yours, then those whose names hold your words. It was measured on the
   150 items last worked on in two repositories, using only the history before each, by whether its first eight files held one the work did change:
 

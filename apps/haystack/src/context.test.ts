@@ -32,7 +32,7 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "hs-context-"));
   git("init", "-q", "-b", "main");
   const head = "| ID | What | Kind | State | Pri | Capability | Needs |\n| --- | --- | --- | --- | --- | --- | --- |\n";
-  const items = row("K-1", "The oven heats evenly", "closed") + row("K-2", "The kettle whistles when water boils", "closed") + row("K-3", "The kettle stops whistling once lifted", "open", "K-1") + row("K-30", "Plates stack without wobbling", "open", "K-3") + row("K-4", "Tidy src/oven.ts, as K-3 asks", "open");
+  const items = row("K-1", "The oven heats evenly", "closed") + row("K-2", "The kettle whistles when water boils", "closed") + row("K-3", "The kettle stops whistling once lifted", "open", "K-1") + row("K-30", "Plates stack without wobbling", "open", "K-3") + row("K-4", "Tidy src/oven.ts, as K-3 asks", "open") + row("K-5", "`oven.ts` leaves its door open, unlike src/plates.ts; see also shoven.ts", "open");
   commit("start", {
     ".haystack": '[register]\nsources = ["docs/register.md"]\n\n[atlas]\nsources = ["docs/atlas.md"]\n\n[boundary.components]\nmodules = { all = ["src/**"] }\nfiles = ["src/**/*.ts"]\nignore = ["**/*.test.ts"]\n',
     "docs/register.md": `# Register\n\n${head}${items}`,
@@ -45,6 +45,14 @@ beforeAll(() => {
   commit("K-3: first try", { "docs/try.md": "# A try\n" });
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("a file the item names comes first, with the test named for it, and is not guessed at again", async () => {
+  const c = await brief("K-5");
+  expect(ids(c, "names")).toEqual(["src/oven.ts", "src/plates.ts", "src/oven.test.ts"]); // by its name or its path, and shoven.ts is not oven.ts
+  expect(c.parts.find((p) => p.part === "names")!.rows.at(-1)!.says).toBe("the test of src/oven.ts");
+  expect(ids(c, "likely")).not.toContain("src/oven.ts");
+  expect(ids(await brief("K-3"), "names")).toEqual([]);
+});
 
 test("an item's brief: what it needs and holds up, earlier work, what names it, and the files its likest item changed", async () => {
   const c = await brief("k-3");
@@ -84,7 +92,7 @@ test("words find items, documents and files whatever their number or case, and s
 test("each word's row says how many things of its kind have it and how many have any, as counting the table would", async () => {
   const sql = "select count(*) rows, count(distinct kind) kinds, sum(things <> (select count(*) from term u where u.kind = t.kind and u.term = t.term) or kind_things <> (select count(distinct id) from term u where u.kind = t.kind)) wrong, max(case when kind = 'item' and term = 'kettle' then things || ' of ' || kind_things end) kettle from term t";
   const now = await current({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" }, sql);
-  expect(ask(":memory:", sql, {}, now.fill).rows).toEqual([{ rows: expect.any(Number), kinds: 3, wrong: 0, kettle: "2 of 5" }]); // NS-775
+  expect(ask(":memory:", sql, {}, now.fill).rows).toEqual([{ rows: expect.any(Number), kinds: 3, wrong: 0, kettle: "2 of 6" }]); // NS-775
 });
 
 test("a question about an item, or about words, is given their rows alone and answers as it does of the whole table (NS-781)", async () => {
