@@ -21,7 +21,8 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["run"],
   summary: "what this change may affect, what proves it, what ran, what nothing covers",
-  usage: ["assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers"],
+  usage: ["assess [--base REF] [--run] [--json | --ids]  what this change may affect, what proves it, what ran here, what nothing covers", "                                      (--ids: the specs of what is not proved, for hs proofs run -)"],
+  ids: { "": "must_run" },
   reads: ["atlas", "pins"],
   facts: ["changed", "receipt"],
   examples: ["assess --base main", "assess --run --json"],

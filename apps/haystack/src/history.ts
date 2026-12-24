@@ -288,7 +288,7 @@ async function extendWindow(root: string, sources: string[], limit: number, cach
 }
 
 /** The state after replaying links: every row by id. */
-function replay(links: Link[]): Map<string, Row> {
+export function replay(links: Link[]): Map<string, Row> {
   const rows = new Map<string, Row>();
   for (const l of links) {
     for (const id of l.gone) rows.delete(id);

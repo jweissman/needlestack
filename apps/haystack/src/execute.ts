@@ -909,12 +909,12 @@ export const ratchetReason = (r: RatchetResult): string | undefined => {
         : `${r.name} regressed ${r.baseline} → ${r.reading} (${r.compare})${r.file ? `; held at ${r.file}:${r.line} by provider ${r.provider}` : ""}${named}`;
 };
 
-/** The smallest command that re-runs one pin: its capability's proofs, its own command, or the provider. */
-export const pinNext = (p: Pick<PinResult, "name">): string =>
-  p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pin ${p.name} --run --fresh`;
+/** The smallest command that re-runs one pin: its capability's proofs, its own command, or the provider. A pin a provider vouches for is opened: that says what proves it (NS-805). */
+export const pinNext = (p: Pick<PinResult, "name" | "proof">): string =>
+  p.proof === "provider" ? `hs pin ${p.name}` : p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pin ${p.name} --run --fresh`;
 
 /** The next steps for one pin: a provider's census disappearance says restore or retire (NS-480), else `pinNext`. */
-export function pinNexts(p: Pick<PinResult, "name"> & { detail?: string[] }): string[] {
+export function pinNexts(p: Pick<PinResult, "name" | "proof"> & { detail?: string[] }): string[] {
   const gone = p.name.startsWith("provider:") ? (p.detail ?? []).map(censusGone).find(Boolean) : undefined;
   return gone ? censusNext(gone) : [pinNext(p)];
 }

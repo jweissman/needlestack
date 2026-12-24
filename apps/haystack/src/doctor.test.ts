@@ -20,6 +20,8 @@ test("program constraints: too many initiatives, work waiting on a person, and i
   expect(f.map((x) => `${x.check} ${x.verdict}`)).toEqual(["initiatives warn", "review warn", "lanes info", "intake warn"]);
   expect(f[1]!.says).toContain("NS-1 (5d)");
   expect(f[3]!.says).toContain("2 filed against 1 closed");
+  // Git does not see a provider's items open and close: that is not "0 filed" (NS-806).
+  expect(programConstraints(items, { ...flow, unseen_sources: ["provider:own"] }, [], { ...LIMITS, open_budget: 0 }, now).at(-1)).toEqual({ check: "intake", verdict: "ok", says: "1 open (budget 0); what was filed and closed: hs stats register" });
   // Within the limits, each says ok; the owner may set them in [doctor].
   const calm = programConstraints(items.slice(1), { opened: [], closed: [] }, [], LIMITS, now);
   expect(calm.map((x) => x.verdict)).toEqual(["ok", "ok", "ok"]);

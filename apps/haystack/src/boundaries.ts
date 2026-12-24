@@ -288,13 +288,14 @@ export async function sourceFiles(root: string, b: BoundaryConfig): Promise<Set<
   return files;
 }
 
-/** Every file the boundary covers, and its imports resolved to files. */
-export async function importGraph(root: string, b: BoundaryConfig, read?: Set<string>, of = placer(b)): Promise<Edge[]> {
+/** Every file the boundary covers, and its imports resolved to files. `also` is given each file's text: opening them is nearly all of the time. */
+export async function importGraph(root: string, b: BoundaryConfig, read?: Set<string>, of = placer(b), also?: (from: string, text: string) => void): Promise<Edge[]> {
   const adapter = ADAPTERS[b.language ?? "typescript"]!;
   const files = read ?? (await sourceFiles(root, b));
   const edges: Edge[] = [];
   for (const from of files) {
     const text = readFileSync(join(root, from), "utf8");
+    also?.(from, text);
     for (const { to, typeOnly } of adapter.imports(root, from, text, b)) {
       if (typeOnly && b.types === false) continue;
       edges.push({ from, to, a: of(from), b: of(to) });

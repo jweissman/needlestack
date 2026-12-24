@@ -29,6 +29,8 @@ export interface CiReport {
   pins: AtlasPinResult[];
   ratchets: RatchetResult[];
   items: RegisterChange[];
+  /** Why the register was not compared with the base (NS-802): then `items` holds only those a commit names. */
+  uncompared?: string;
   /** Changed code no promise's proof reaches (NS-321, hs assess). */
   unclaimed?: string[];
 }
@@ -54,8 +56,9 @@ export function commitMessages(root: string, base: string): string {
   return git(root, "log", "--format=%B", `${base}..HEAD`) ?? "";
 }
 
+/** The register's files at REV; what a provider gave there is providedAt's to say. */
 export function registerAt(root: string, config: RegisterConfig, rev: string): Item[] {
-  const rows = expandSources(root, config.sources).flatMap((s) => parseRegister(git(root, "show", `${rev}:${s}`) ?? "", s));
+  const rows = expandSources(root, config.sources).filter((s) => !s.startsWith("provider:")).flatMap((s) => parseRegister(git(root, "show", `${rev}:${s}`) ?? "", s));
   return normalize(rows, config).items;
 }
 
@@ -69,7 +72,7 @@ export function touchedPins(atlas: Atlas, results: AtlasPinResult[], changed: st
 }
 
 /** Items added or moved between two registers, then items named in MESSAGES. */
-export function registerChanges(before: Item[], after: Item[], messages = ""): RegisterChange[] {
+export function registerChanges(before: Pick<Item, "id" | "state" | "what">[], after: Item[], messages = ""): RegisterChange[] {
   const was = new Map(before.map((i) => [i.id, i]));
   const out: RegisterChange[] = [];
   for (const i of after) {
@@ -102,7 +105,14 @@ export function evidenceOf(r: CiReport, revision = "HEAD", at = new Date().toISO
 /** Fails closed: a ratchet that could not be measured stops the check as a regression does, and says which it was. */
 export const failed = (r: CiReport) => outcomeOf(evidenceOf(r).verdicts) !== "holds";
 
-const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+/** A comment has 65,536 characters at GitHub: each list says its first rows, and how many more there are; --json has them all. */
+const ROWS = 50;
+const cut = (s: string, n = 200) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const cell = (s: string) => cut(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
+const first = <T>(rows: T[], line: (r: T) => string, urgent: (r: T) => boolean = () => false): string[] => [
+  ...[...rows.filter(urgent), ...rows.filter((r) => !urgent(r))].slice(0, ROWS).map(line),
+  ...(rows.length > ROWS ? ["", `… and ${rows.length - ROWS} more: \`hs ci --json\` has them all`] : []),
+];
 
 function delta(r: RatchetResult): string {
   if (r.reading === undefined || r.baseline === undefined || r.reading === r.baseline) return "";
@@ -118,24 +128,19 @@ export function renderComment(r: CiReport): string {
   if (!r.pins.length) out.push("No pin's proving test changed.", "");
   else {
     out.push("| | pin | claim |", "| --- | --- | --- |");
-    for (const p of r.pins) out.push(`| ${p.holds ? "✓" : "✗"} | \`${p.name}\` | ${cell(p.claim)}${p.detail.length ? ` — ${cell(p.detail.join("; "))}` : ""} |`);
-    out.push("");
+    out.push(...first(r.pins, (p) => `| ${p.holds ? "✓" : "✗"} | \`${p.name}\` | ${cell(p.claim)}${p.detail.length ? ` — ${cell(p.detail.join("; "))}` : ""} |`, (p) => !p.holds), "");
   }
   out.push("**Ratchets**", "");
   if (!r.ratchets.length) out.push("No ratchets defined.", "");
   else {
     out.push("| | ratchet | reading | baseline | Δ | status |", "| --- | --- | ---: | ---: | ---: | --- |");
-    for (const x of r.ratchets) {
-      const mark = x.status === "regressed" ? "✗" : x.status === "error" ? "?" : "✓";
-      out.push(`| ${mark} | \`${x.name}\` | ${x.reading ?? "?"} | ${x.baseline ?? "—"} | ${delta(x)} | ${x.status}${x.detail ? ` — ${cell(x.detail)}` : ""} |`);
-    }
-    out.push("");
+    const mark = (x: RatchetResult) => (x.status === "regressed" ? "✗" : x.status === "error" ? "?" : "✓");
+    out.push(...first(r.ratchets, (x) => `| ${mark(x)} | \`${x.name}\` | ${x.reading ?? "?"} | ${x.baseline ?? "—"} | ${delta(x)} | ${x.status}${x.detail ? ` — ${cell(x.detail)}` : ""} |`, (x) => mark(x) !== "✓"), "");
   }
   out.push("**Register items**", "");
-  if (!r.items.length) out.push("No register item added, moved or named.");
-  else
-    for (const i of r.items)
-      out.push(`- **${i.id}** ${i.mentioned ? `(${i.to}, named in a commit)` : i.from === null ? `added as ${i.to}` : i.from === i.to ? `reworded (${i.to})` : `${i.from} → ${i.to}`}: ${i.what}`);
+  if (r.uncompared) out.push(`Not compared with \`${r.base.slice(0, 7)}\`: ${r.uncompared}`, "");
+  if (!r.items.length) out.push(r.uncompared ? "No commit here names an item." : "No register item added, moved or named.");
+  else out.push(...first(r.items, (i) => `- **${i.id}** ${i.mentioned ? `(${i.to}, named in a commit)` : i.from === null ? `added as ${i.to}` : i.from === i.to ? `reworded (${i.to})` : `${i.from} → ${i.to}`}: ${cut(i.what)}`));
   if (r.unclaimed?.length) {
     out.push("", `**Changed, and no promise's proof reaches it** (${r.unclaimed.length})`, "");
     for (const f of r.unclaimed.slice(0, 15)) out.push(`- \`${f}\``);

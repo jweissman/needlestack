@@ -152,7 +152,7 @@ export function limitsOf(config: RunContext["config"]): Limits {
 /** Pure: the program constraints as findings. */
 export function programConstraints(
   items: { id: string; kind: string; state: string }[],
-  flow: { opened: { id: string }[]; closed: { id: string }[] },
+  flow: { opened: { id: string }[]; closed: { id: string }[]; unseen_sources?: string[] },
   lanes: { id: string; item?: string; created: string; ahead?: number }[],
   limits: Limits,
   now: Date,
@@ -174,7 +174,9 @@ export function programConstraints(
   const open = items.filter((i) => i.kind !== "initiative" && i.state !== "closed").length;
   const filed = flow.opened.length;
   const closed = flow.closed.length;
-  out.push(
+  // Git does not see a provider's items open and close: how many did is not known here, and is not 0 (NS-806).
+  if (flow.unseen_sources?.length) out.push({ check: "intake", verdict: "ok", says: `${open} open (budget ${limits.open_budget}); what was filed and closed: hs stats register` });
+  else out.push(
     open > limits.open_budget && filed > closed
       ? { check: "intake", verdict: "warn", says: `${open} open (budget ${limits.open_budget}) and ${filed} filed against ${closed} closed this week: merge or retire one for each new item`, next: "hs tidy" }
       : { check: "intake", verdict: "ok", says: `${open} open (budget ${limits.open_budget}); ${filed} filed, ${closed} closed this week` },

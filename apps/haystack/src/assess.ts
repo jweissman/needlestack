@@ -21,8 +21,11 @@ export interface Promise_ {
   capability: string;
   proofs: { file: string; test: string }[];
   /** Set when a provider vouches for it: the revision the provider's result was taken at. */
-  provider?: { name: string; revision: string; holds: boolean };
+  provider?: { name: string; revision: string; holds: boolean; blind?: Blind };
 }
+
+/** Why a provider's result says nothing of a changed file, when it does not (NS-804): what it said was said before the edit, or it never reads the file. */
+export type Blind = (file: string) => { says: string; next: string } | undefined;
 
 export interface Run {
   current?: boolean;
@@ -42,8 +45,9 @@ export interface Affected {
   state: State;
   /** In words: "proved at this revision", "its proof failed here", "not run here; last ran at abc1234". */
   says: string;
-  /** The provider that vouches for it, when one does: its proof runs with hs verify. */
+  /** The provider that vouches for it, when one does: its proof runs with hs verify, unless `next` says how. */
   provider?: string;
+  next?: string;
 }
 
 export interface Assessment {
@@ -51,6 +55,8 @@ export interface Assessment {
   revision: string;
   changed: string[];
   affected: Affected[];
+  /** The specs of the promises affected and not proved: what --ids prints. */
+  must_run: string[];
   /** Changed code that no proof reaches. */
   unclaimed: string[];
   /** Changed code we cannot trace (no import reader for its language): named, not judged. */
@@ -117,8 +123,8 @@ const TEST = /(\.|_)(test|spec)\.[a-z]+$|(^|\/)tests?\/|_test\.(go|py)$|(^|\/)te
 const CODE = /\.(m?[jt]sx?|cjs|mts|cts|py|go|rb|rs|java|kt|swift|c|cc|cpp|h)$/;
 const TRACED = /\.(m?[jt]sx?|cjs|mts|cts)$/;
 
-/** Every file a file reaches through its imports, itself included. */
-export function reach(graph: Map<string, string[]>, from: string): Set<string> {
+/** Every file one leads to through the graph, itself included. */
+function reach(graph: Map<string, string[]>, from: string): Set<string> {
   const seen = new Set<string>([from]);
   const stack = [from];
   while (stack.length) for (const to of graph.get(stack.pop()!) ?? []) if (!seen.has(to)) (seen.add(to), stack.push(to));
@@ -138,27 +144,30 @@ export function assess(input: {
   exists?: (file: string) => boolean;
   /** The command that writes a file, for one that is generated. */
   madeBy?: (file: string) => string | undefined;
+  /** How these specs last ended, all of them, on the files as they are now; undefined where one did not run on these. */
+  ended?: (specs: string[]) => "proved" | "failed" | undefined;
 }): Assessment {
   const changed = new Set(input.changed);
-  const reached = new Map<string, Set<string>>();
-  const reachOf = (file: string) => reached.get(file) ?? reached.set(file, reach(input.graph, file)).get(file)!;
+  // Walked back from the few files that changed, not on from every proof.
+  const importers = new Map<string, string[]>();
+  for (const [from, tos] of input.graph) for (const to of tos) importers.get(to)?.push(from) ?? importers.set(to, [from]);
+  const reachedBy = new Map([...changed].map((f) => [f, reach(importers, f)]));
   const affected: Affected[] = [];
+  const must_run = new Set<string>();
   for (const p of input.promises) {
-    let why: string | undefined;
-    for (const proof of p.proofs) {
-      if (changed.has(proof.file)) why ??= `${proof.file} changed`;
-      else {
-        const hit = [...reachOf(proof.file)].find((f) => changed.has(f));
-        if (hit) why ??= `${hit} changed`;
-      }
-    }
-    if (!why) continue;
-    affected.push({ id: p.id, claim: p.claim, capability: p.capability, why, ...stateOf(p, input), ...(p.provider ? { provider: p.provider.name } : {}) });
+    const hits = new Set<string>();
+    for (const { file } of p.proofs) for (const f of [file, ...changed]) if (reachedBy.get(f)?.has(file)) hits.add(f);
+    if (!hits.size) continue;
+    const blind = [...hits].map((f) => p.provider?.blind?.(f)).find((x) => x);
+    const ended = blind && input.ended?.(p.proofs.map((x) => x.file));
+    affected.push({ id: p.id, claim: p.claim, capability: p.capability, why: `${[...hits][0]} changed`, ...(ended ? { state: ended, says: ended === "proved" ? "its spec passed on the files as they are" : "its spec failed on the files as they are" } : blind ? { state: "not run" as const, says: blind.says } : stateOf(p, input)), ...(p.provider ? { provider: p.provider.name } : {}), ...(blind && !ended ? { next: blind.next } : {}) });
+    if (affected.at(-1)!.state !== "proved") for (const proof of p.proofs) if (TEST.test(proof.file)) must_run.add(proof.file);
   }
   const order: Record<State, number> = { failed: 0, "not run": 1, proved: 2 };
   affected.sort((a, b) => order[a.state] - order[b.state] || a.id.localeCompare(b.id));
   // Code no proof reaches, among what changed: tests and docs are not code a promise covers.
-  const covered = new Set(input.promises.flatMap((p) => p.proofs.flatMap((proof) => [...reachOf(proof.file)])));
+  const proofs = input.promises.flatMap((p) => p.proofs.map((proof) => proof.file));
+  const covered = { has: (f: string) => proofs.some((file) => reachedBy.get(f)!.has(file)) };
   const generated = new Map<string, string[]>();
   for (const f of input.changed) {
     const command = input.madeBy?.(f);
@@ -167,8 +176,8 @@ export function assess(input: {
   const code = input.changed.filter((f) => !input.madeBy?.(f) && CODE.test(f) && !TEST.test(f) && (input.exists?.(f) ?? true));
   const unclaimed = code.filter((f) => TRACED.test(f) && !covered.has(f));
   const untraced = code.filter((f) => !TRACED.test(f) && !covered.has(f));
-  const next = [...new Set(affected.filter((a) => a.state !== "proved").map((a) => (a.provider ? "hs verify" : "hs assess --run")))];
-  return { base: input.base, revision: input.revision, changed: input.changed, affected, unclaimed, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
+  const next = [...new Set(affected.filter((a) => a.state !== "proved").map((a) => a.next ?? (a.provider ? "hs verify" : "hs assess --run")))];
+  return { base: input.base, revision: input.revision, changed: input.changed, affected, must_run: [...must_run].sort(), unclaimed, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
 }
 
 function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file: string; test: string }) => Run | undefined }): { state: State; says: string } {
@@ -183,10 +192,36 @@ function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file
   return { state: "not run", says: last ? last.revision === input.revision ? "not run against these inputs" : `not run here; last ran at ${last.revision.slice(0, 7)}` : "never run" };
 }
 
+/** Of each provider: what its last result cannot have seen of the edits no commit holds. A commit runs it again, whatever changed; an edit only if it says it reads the file. */
+async function blindnessOf(ctx: import("./execute.ts").RunContext, results: { provider: string; at: string; input?: string }[], base?: string): Promise<Map<string, Blind>> {
+  const out = new Map<string, Blind>();
+  if (!ctx.revision.endsWith("+dirty")) return out;
+  const { changedFiles } = await import("./ci.ts");
+  const { providerKey, providersOf } = await import("./providers.ts");
+  const { statSync } = await import("node:fs");
+  const { dirname } = await import("node:path");
+  const edited = new Set(changedFiles(ctx.root, "HEAD"));
+  const later = (f: string, at: string) => ((statSync(`${ctx.root}/${f}`, { throwIfNoEntry: false }) ?? statSync(`${ctx.root}/${dirname(f)}`, { throwIfNoEntry: false }))?.mtimeMs ?? Infinity) > Date.parse(at);
+  for (const [name, p] of providersOf(ctx.config)) {
+    const result = results.find((r) => r.provider === name);
+    if (!result) continue;
+    const key = await providerKey(ctx.root, name, p, ctx.revision);
+    const globs = (p.inputs ?? []).map((g) => ({ not: g.startsWith("!"), glob: new Bun.Glob(g.replace(/^!/, "")) }));
+    const reads = (f: string) => globs.some((g) => !g.not && g.glob.match(f)) && !globs.some((g) => g.not && g.glob.match(f));
+    out.set(name, (f) => {
+      if (!edited.has(f)) return undefined;
+      if (key && !reads(f)) return { says: `${name} does not read ${f}, so it says nothing of this edit`, next: `hs assess ${base ? `--base ${base} ` : ""}--ids | hs proofs run -` };
+      // With nothing declared there is no key: a file no later than the run was there to be seen.
+      return (key ? result.input === key : !later(f, result.at)) ? undefined : { says: `${name} said so before this edit`, next: "hs verify" };
+    });
+  }
+  return out;
+}
+
 /** The promises an atlas holds, written and provided, with their proofs. */
-export function promisesOf(atlas: Atlas, provided: { provider: string; revision: string; pins: { name: string; holds: boolean; capability: string; claim: string }[]; proofs: Record<string, { file: string; test: string }[]> }[] = []): Promise_[] {
+export function promisesOf(atlas: Atlas, provided: { provider: string; revision: string; pins: { name: string; holds: boolean; capability: string; claim: string }[]; proofs: Record<string, { file: string; test: string }[]> }[] = [], blind: Map<string, Blind> = new Map()): Promise_[] {
   const written = atlasPins(atlas).map(({ capability, pin }) => ({ id: pin.id, claim: pin.claim, capability, proofs: pin.proofs }));
-  const vouched = provided.flatMap((r) => r.pins.map((p) => ({ id: p.name, claim: p.claim, capability: p.capability, proofs: r.proofs[p.name] ?? [], provider: { name: r.provider, revision: r.revision, holds: p.holds } })));
+  const vouched = provided.flatMap((r) => r.pins.map((p) => ({ id: p.name, claim: p.claim, capability: p.capability, proofs: r.proofs[p.name] ?? [], provider: { name: r.provider, revision: r.revision, holds: p.holds, blind: blind.get(r.provider) } })));
   return [...written, ...vouched];
 }
 
@@ -210,14 +245,20 @@ function renderLanes(l: LaneAdvice): string[] {
   return out;
 }
 
+const SHOWN = 8;
+
 /** The assessment for a person: what it may affect, what proves it, what ran, what nothing covers, what to do. */
 export function renderAssessment(a: Assessment): string {
   const out = [`Change since ${a.base.slice(0, 7)}: ${a.changed.length} file${a.changed.length === 1 ? "" : "s"}`, ""];
   if (!a.affected.length) out.push("No promise's proof is touched by this change.");
   else {
     out.push(`Promises it may affect (${a.affected.length})`);
-    for (const x of a.affected.slice(0, 30)) out.push(`  ${MARK[x.state]} ${x.claim}`, `      ${x.why}; ${x.says}`);
-    if (a.affected.length > 30) out.push(`  … and ${a.affected.length - 30} more (--json lists them all)`);
+    // Those with one reason are said together, a few of them, and the reason once.
+    for (const [reason, same] of Map.groupBy(a.affected, (x) => `${x.why}; ${x.says}`)) {
+      for (const x of same.slice(0, SHOWN)) out.push(`  ${MARK[x.state]} ${x.claim.length > 110 ? `${x.claim.slice(0, 109)}…` : x.claim}`);
+      if (same.length > SHOWN) out.push(`  … and ${same.length - SHOWN} more (--json lists them all)`);
+      out.push(`      ${reason}`);
+    }
   }
   if (a.unclaimed.length) {
     out.push("", `Changed, and no promise's proof reaches it (${a.unclaimed.length})`);
@@ -250,31 +291,37 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const changed = changedFiles(ctx.root, base);
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
   const { atlas, providers } = await readAtlas(ctx.root, ctx.config, items);
-  const edges = await importGraph(ctx.root, { modules: {}, files: ["**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"], ignore: ["**/node_modules/**", "**/dist/**"] } as never);
-  const graph = new Map<string, string[]>();
-  for (const e of edges) graph.set(e.from, [...(graph.get(e.from) ?? []), e.to]);
   // A test that runs a file reaches it as surely as one that imports it: a quoted path to a source file in the
   // repository (an end-to-end harness spawning "apps/x/src/cli.ts") is an edge too.
-  const { readFileSync } = await import("node:fs");
-  for (const from of new Set(edges.map((e) => e.from))) {
-    let text = "";
-    try {
-      text = readFileSync(`${ctx.root}/${from}`, "utf8");
-    } catch {}
-    for (const m of text.matchAll(/["'`]((?:[\w.-]+\/)+[\w.-]+\.(?:m?[jt]sx?|cts|mts))["'`]/g)) {
-      const to = m[1]!.replace(/^\.\//, "");
-      if (to !== from && !to.startsWith("../") && existsSync(`${ctx.root}/${to}`)) graph.set(from, [...(graph.get(from) ?? []), to]);
-    }
-  }
-  const promises = promisesOf(atlas, providers);
+  const quoted: [from: string, to: string][] = [];
+  const quotes = (from: string, text: string) => {
+    for (const m of text.matchAll(/["'`]((?:[\w.-]+\/)+[\w.-]+\.(?:m?[jt]sx?|cts|mts))["'`]/g)) quoted.push([from, m[1]!.replace(/^\.\//, "")]);
+  };
+  const edges = await importGraph(ctx.root, { modules: {}, files: ["**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"], ignore: ["**/node_modules/**", "**/dist/**"] } as never, undefined, undefined, quotes);
+  const graph = new Map<string, string[]>();
+  const link = (from: string, to: string) => void (graph.get(from)?.push(to) ?? graph.set(from, [to]));
+  for (const e of edges) link(e.from, e.to);
+  for (const [from, to] of quoted) if (to !== from && !to.startsWith("../") && existsSync(`${ctx.root}/${to}`)) link(from, to);
+  const promises = promisesOf(atlas, providers, await blindnessOf(ctx, providers, opts.base));
+  let ended: Parameters<typeof assess>[0]["ended"];
   const answer = () => {
     const newest = new Map<string, Run>();
     const recorded = readings(ctx.root, { kind: "pin" });
     const inputs = recorded.length ? dirtyProofInputs(ctx.root, ctx.revision) : undefined;
     for (const r of recorded) if (r.holds !== undefined)
       newest.set(r.name, { holds: r.holds, revision: r.revision, at: r.at, current: pinReadingMatches(r, ctx.revision, inputs) });
-    return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun: (p) => newest.get(runName(p)), exists: (f) => existsSync(`${ctx.root}/${f}`), madeBy: generatedBy(ctx.config.land?.merge) });
+    return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun: (p) => newest.get(runName(p)), exists: (f) => existsSync(`${ctx.root}/${f}`), madeBy: generatedBy(ctx.config.land?.merge), ended });
   };
+  // What a provider cannot have seen, a recorded run of the spec may have (hs proofs).
+  const seen = async () => {
+    const byId = new Map(promises.map((p) => [p.id, p.proofs.map((x) => x.file)]));
+    const specs = [...new Set(answer().affected.flatMap((a) => (a.next ? byId.get(a.id)! : [])))];
+    if (!specs.length) return;
+    const told = await (await import("./asking.ts")).asked(ctx, "select file, state from spec where file in (select value from json_each($specs))", { specs: JSON.stringify(specs) });
+    const states = new Map((told?.rows ?? []).map((r) => [r.file, r.state]));
+    ended = (of) => (of.some((f) => states.get(f) === "failed") ? "failed" : of.length && of.every((f) => states.get(f) === "proved") ? "proved" : undefined);
+  };
+  await seen();
   // NS-370: with [assess] declared, the repository's lanes and timings decide what runs here.
   const cfg = ctx.config.assess;
   let timed: { seconds: Map<string, number>; problem?: string } = { seconds: new Map() };

@@ -13,7 +13,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { gitOk } from "./git.ts";
 import { commonDirOf, prefetch, refShaFromFiles } from "./gitmemo.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
-import { blobs, fetchVersions, git, isPartial, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
+import { blobs, fetchVersions, git, isPartial, openOf, registerKey, replay, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
 import { trunkOf, trunkRefJob, trunkTip } from "./git-trunk.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
@@ -40,6 +40,26 @@ export const providedVersions = (root: string, name: string): Version[] => {
 };
 /** The providers the register is read through. */
 export const registerProviders = (register: HaystackConfig["register"]): string[] => (register?.sources ?? []).filter((s) => s.startsWith("provider:")).map((s) => s.slice("provider:".length));
+
+/** What of a repository a provider's register depends on, as git pathspecs; none where it does not say, and then any commit may change it. */
+const inputsOf = (p: ProviderConfig): string[] => (p.inputs?.length ? ["--", ...p.inputs.map((i) => (i.startsWith("!") ? `:(exclude,glob)${i.slice(1)}` : `:(glob)${i}`))] : []);
+
+/**
+ * The register as its providers gave it at `rev` (NS-802): the version kept for the last commit up to there that could have changed it. Where none is
+ * kept, `unread` names the provider: nobody knows what was in it, which is not that nothing was.
+ */
+export async function providedAt(root: string, config: HaystackConfig, rev: string): Promise<{ rows: Row[]; unread?: string }> {
+  const rows: Row[] = [];
+  const names = registerProviders(config.register);
+  for (const [name, p] of providersOf(config).filter(([n]) => names.includes(n))) {
+    const versions = providedVersions(root, name);
+    const sha = versions.length ? (await git(root, ["log", "--first-parent", "-n1", "--format=%H", rev, ...inputsOf(p)])).out.trim() : "";
+    const upTo = sha ? versions.findIndex((v) => v.sha === sha) : -1;
+    if (upTo < 0) return { rows: [], unread: name };
+    rows.push(...replay(versions.slice(0, upTo + 1)).values());
+  }
+  return { rows };
+}
 
 const TIMEOUT_MS = 120_000;
 async function shell(command: string, cwd: string, ms: number): Promise<string | undefined> {
@@ -95,8 +115,7 @@ export async function refreshRegister(root: string, config: HaystackConfig, limi
 async function refreshOne(root: string, config: HaystackConfig, name: string, p: ProviderConfig, path: string, limit: number): Promise<Refreshed> {
   const kept = readKept(path);
   const have = new Set([...kept.chain.map((v) => v.sha), ...kept.failed]);
-  const touching = p.inputs?.length ? ["--", ...p.inputs.map((i) => (i.startsWith("!") ? `:(exclude,glob)${i.slice(1)}` : `:(glob)${i}`))] : [];
-  const log = await git(root, ["log", "--first-parent", `-n${limit}`, "--format=%H%x09%cI%x09%s", trunkTip(root, config.land?.trunk), ...touching]);
+  const log = await git(root, ["log", "--first-parent", `-n${limit}`, "--format=%H%x09%cI%x09%s", trunkTip(root, config.land?.trunk), ...inputsOf(p)]);
   if (!log.ok) return { ok: false, lines: [`${name}: git log failed`] };
   const window = log.out.split("\n").filter(Boolean).reverse().map((l) => { const [sha, at, ...s] = l.split("\t"); return { sha: sha!, at: at!, subject: s.join("\t") }; });
   const wanted = window.filter((c) => !have.has(c.sha));

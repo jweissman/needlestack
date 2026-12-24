@@ -10,12 +10,20 @@ async function validateRun(call: Call): Promise<number | undefined> {
     await (await import("../_bare.ts")).validateOverview(ctx);
     return 0;
   }
+  const { allCapabilities } = await import("../../atlas.ts");
   const { pinsFor, runAtlasPins } = await import("../../pins.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const atlas = (await (await import("../../facts.ts")).readAtlas(ctx.root, ctx.config, facts.items)).atlas;
   const only = pinsFor(atlas, action, facts.items);
   if (typeof only === "string") throw new Error(only);
   const results = await runAtlasPins(ctx.root, atlas, ctx.revision, only, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine);
+  // Pins a provider vouches for are not run here (NS-805): that is said, with what does run them, and nothing passes.
+  if (!results.length) {
+    const provided = [...allCapabilities(atlas).values()].flatMap(({ cap }) => (cap.provided ?? []).map((pin) => ({ cap: cap.id, pin })));
+    const own = provided.filter(({ pin }) => pin.id === action);
+    const specs = [...new Set((own.length ? own : provided.filter(({ cap, pin }) => only(cap, pin))).flatMap(({ pin }) => pin.proofs.map((x) => x.file)))];
+    if (specs.length) throw new Error(`what is claimed about ${action} is a provider's to prove, so nothing ran: \`hs verify\` asks it; \`hs proofs run ${specs.slice(0, 3).join(" ")}\` runs ${specs.length > 3 ? `the first 3 of the ${specs.length} specs that prove it` : "what proves it"}`);
+  }
   if (json) console.log(JSON.stringify(results, null, 2));
   else {
     if (!results.length) console.log(`no pins claim anything about ${action}: write one under its capability in the atlas`);

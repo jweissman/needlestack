@@ -633,7 +633,8 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
 ```
 hs assess — what this change may affect, what proves it, what ran, what nothing covers
 
-  hs assess [--base REF] [--run] [--json]  what this change may affect, what proves it, what ran here, what nothing covers
+  hs assess [--base REF] [--run] [--json | --ids]  what this change may affect, what proves it, what ran here, what nothing covers
+                                           (--ids: the specs of what is not proved, for hs proofs run -)
 
   family    adoption: starting, adopting and leaving hs
   mode      check: reads, runs checks, and exits 1 when one fails
@@ -642,6 +643,7 @@ hs assess — what this change may affect, what proves it, what ran, what nothin
 
   examples  hs assess --base main
             hs assess --run --json
+  ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs ci, hs validate, hs pins
   near      hs init, hs adopt, hs provider, hs update, hs tutor, hs guru, hs ideas
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed

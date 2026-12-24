@@ -39,7 +39,8 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
     const pin = (e.digest.pins as { name: string; holds: boolean }[] | undefined)?.find((p) => !p.holds);
     if (pin) {
       const { pinNext } = await import("../../execute.ts");
-      const next = pinNext({ name: pin.name });
+      // A receipt keeps a pin's name alone: one that is neither a capability's nor declared here is a provider's (NS-805).
+      const next = pinNext({ name: pin.name, ...(/[/:]/.test(pin.name) || ctx.config.pin?.[pin.name] ? {} : { proof: "provider" as const }) });
       return { intent: "fix", command: next, why: `a claim no longer holds: ${cut(pin.name)}` };
     }
     const rat = (e.digest.ratchets as { name: string; status?: string; reading?: number; baseline?: number }[] | undefined)?.find((r) => r.status === "regressed" || r.status === "error");

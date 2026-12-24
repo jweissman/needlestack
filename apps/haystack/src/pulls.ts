@@ -3,6 +3,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { since } from "./execute.ts";
 import { gitText } from "./git.ts";
 import { gitDirOf } from "./gitmemo.ts";
 
@@ -66,7 +67,6 @@ export function renderPulls(root: string, now = new Date()): string[] {
   const s = readPulls(root);
   if (!s) return [`pull requests: not observed; \`${REFRESH}\` observes them`];
   const age = now.getTime() - Date.parse(s.observed_at);
-  const mins = Math.max(0, Math.round(age / 60_000));
-  const head = `pull requests: ${s.pulls.length} open, observed ${mins}m ago from ${s.source}${age > PULLS_FRESH_MS ? `; stale, \`${REFRESH}\` refreshes` : ""}`;
+  const head = `pull requests: ${s.pulls.length} open, observed ${since(s.observed_at, now.getTime())} from ${s.source}${age > PULLS_FRESH_MS ? `; stale, \`${REFRESH}\` refreshes` : ""}`;
   return [head, ...s.pulls.map((p) => `  #${p.number} ${p.draft ? "draft · " : ""}${p.checks} · ${p.reviews.includes("CHANGES_REQUESTED") ? "changes requested" : p.reviews.includes("APPROVED") ? "approved" : "no approval"}  ${p.title} (${p.author})`)];
 }

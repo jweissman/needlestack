@@ -514,7 +514,7 @@ export async function warnCapability(ctx: RunContext, capability: string | undef
 
 /** One pin's proof strength and freshness, in words (NS-300). */
 function proofLine(p: { proof?: string; stale?: string }, revision: string, last?: { holds?: boolean; revision: string }): string {
-  if (p.proof === "provider") return "provider: vouched for by the repository's own runner (hs verify runs it)";
+  if (p.proof === "provider") return "provider: vouched for by the repository's own runner (hs verify asks it; hs proofs run SPEC runs what proves it)";
   if (p.proof === "reference") return p.stale ? `reference: its test exists; it last ran at another revision (${p.stale}), so that run is stale · hs pins --run runs it` : "reference: declared and present, no recorded run · hs pins --run runs it";
   if (!last) return p.proof === "runner" ? "runner: ran and passed at this revision" : "never run here";
   return `runner: ${last.holds ? "ran and passed" : "ran and failed"} at ${last.revision}${last.revision === revision ? " (this revision)" : " (stale: another revision)"}`;
@@ -524,7 +524,7 @@ type CheckVerb = "define" | "remove" | "show" | "run" | "tighten";
 
 /** Per-name verbs on one pin, ratchet or measure. */
 export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure", name: string, o: Options, verb: CheckVerb): Promise<number> {
-  const { checkPins, isExistence, takeMeasures, measureRatchets, readBaseline, ratchetMark, ratchetOutcome, withVerdict } = await import("../execute.ts");
+  const { checkPins, isExistence, pinNext, takeMeasures, measureRatchets, readBaseline, ratchetMark, ratchetOutcome, withVerdict } = await import("../execute.ts");
   const json = o.flags.has("json");
   if (verb === "remove") {
     const { planCheckRemove } = await import("../checks.ts");
@@ -545,8 +545,12 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
   }
   const def = ctx.config[kind]?.[name];
   // An atlas or provided pin has no [pin] entry: show its claim and how it holds (NS-300).
-  if (!def && kind === "pin" && verb === "show") {
+  if (!def && kind === "pin" && (verb === "show" || verb === "run")) {
     const p = (await checkPins(ctx, name))[0];
+    if (p && verb === "run") {
+      const specs = p.proof === "provider" ? `\`hs verify\` asks its provider again${p.sources?.length ? `, \`hs proofs run ${p.sources.join(" ")}\` runs what proves it` : ""}` : `\`${pinNext({ name })}\` runs its proofs`;
+      throw new Error(`pin ${name} has no command in .haystack to run: ${specs}`);
+    }
     if (p) {
       if (json) console.log(JSON.stringify({ kind, ...p }, null, 2));
       else {

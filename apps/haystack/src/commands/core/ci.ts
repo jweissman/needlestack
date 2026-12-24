@@ -35,12 +35,22 @@ async function ciRun(call: Call): Promise<number | undefined> {
   const read = await readAtlas(root, ctx.config, items);
   const atlas = read.atlas;
   const atlasChanged = !!ctx.config.atlas?.source && changed.includes(ctx.config.atlas.source);
+  // What a provider gave at the base, where that is kept; else its items stand as they are, so that none is called new (NS-802).
+  const { providedAt, registerProviders } = await import("../../item-history.ts");
+  const past = await providedAt(root, ctx.config, base);
+  // One that has given nothing to read here, or was at fault, says nothing of now either: no item is listed, and that is said.
+  const { selectProviders } = await import("../../providers.ts");
+  const silent = selectProviders(root, registerProviders(ctx.config.register)).find((s) => !s.result);
+  const uncompared = silent ? `the provider ${silent.provider} gives no register here (${silent.fault}); \`hs verify\` runs it`
+    : past.unread && `the register comes from the provider ${past.unread}, and what it gave there is not kept here; \`hs facts refresh register\` reads it`;
+  const provided = past.unread ? items.filter((i) => i.source.startsWith("provider:")) : past.rows;
   const report = {
     base,
     changed,
     pins: ci.touchedPins(atlas, [...(await checkAtlasPins(root, atlas, ctx.revision)), ...asPins(read.providers)], changed, atlasChanged),
     ratchets: await measureRatchets(ctx),
-    items: ci.registerChanges(ci.registerAt(root, ctx.config.register ?? {}, base), items, ci.commitMessages(root, base)),
+    items: ci.registerChanges([...ci.registerAt(root, ctx.config.register ?? {}, base), ...provided], items, ci.commitMessages(root, base)),
+    ...(uncompared ? { uncompared } : {}),
     unclaimed: (await (await import("../../assess.ts")).gather(ctx, { base })).unclaimed,
   };
   const pulls = await import("../../pulls.ts");

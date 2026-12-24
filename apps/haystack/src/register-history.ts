@@ -7,7 +7,8 @@ import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { closedOf, proposedOf } from "./land.ts";
 import { gitRaw } from "./git.ts";
-import { blobs, isPartial } from "./history.ts";
+import { blobs, isPartial, type Row } from "./history.ts";
+import { providedVersions, registerProviders } from "./item-history.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
 import { haystackDir, localState, stampSchemas } from "./state.ts";
@@ -35,6 +36,8 @@ export interface History {
   /** Commits of the register source examined, and whether the cap cut the walk short. */
   examined: number;
   capped: boolean;
+  /** The register comes from a provider: the oldest version of it that is kept, or none (NS-803). */
+  provider?: { name: string; oldest?: string };
   /** Versions this partial clone does not hold. */
   absent?: number;
   /** Set where the clone is cut short: what it says of the beginning is the latest it can have been. */
@@ -133,6 +136,9 @@ function citations(root: string, config: RegisterConfig, id: string, sources: st
   return hits.sort((a, b) => (at(a) === at(b) ? Number(a.slice(at(a).length + 1)) - Number(b.slice(at(b).length + 1)) : at(a) < at(b) ? -1 : 1));
 }
 
+const changesOf = (a: Row, b: Row): Change["changes"] =>
+  WATCHED.flatMap((f) => (String(a[f] ?? "") !== String(b[f] ?? "") ? [{ field: f, from: String(a[f] ?? ""), to: String(b[f] ?? "") }] : []));
+
 export async function registerHistory(root: string, config: RegisterConfig, id: string): Promise<History | undefined> {
   const sources = expandSources(root, config.sources).filter((s) => !s.startsWith("provider:"));
   const log = sources.length
@@ -164,10 +170,25 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
     if (row && !prev) events.push({ ...c, event: "added", changes: [] });
     else if (!row && prev) events.push({ ...c, event: "removed", changes: [] });
     else if (row && prev) {
-      const changes = WATCHED.flatMap((f) => (String(row![f] ?? "") !== String(prev![f] ?? "") ? [{ field: f, from: String(prev![f] ?? ""), to: String(row![f] ?? "") }] : []));
+      const changes = changesOf(prev, row);
       if (changes.length) events.push({ ...c, event: "changed", changes });
     }
     prev = row;
+  }
+
+  // A provider's register, as hs facts refresh register kept it: what changed from one version to the next.
+  const [name] = registerProviders(config);
+  const kept = name ? providedVersions(root, name) : [];
+  let was: Row | undefined;
+  for (const v of kept) {
+    const c = { sha: v.sha, date: v.at, subject: v.subject };
+    const now = v.changed.find((r) => r.id === id);
+    if (now && was) {
+      const changes = changesOf(was, now);
+      if (changes.length) events.push({ ...c, event: "changed", changes });
+    } else if (now && !v.boundary) events.push({ ...c, event: "added", changes: [] });
+    else if (was && v.gone.includes(id)) events.push({ ...c, event: "removed", changes: [] });
+    was = now ?? (v.gone.includes(id) ? undefined : was);
   }
 
   const landings = (await landingHistory(root, new Date(0)))
@@ -192,7 +213,8 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
   if (!events.length && !landings.length && !lanes.length && !cited.length && !hits.length) return undefined;
   return {
     id,
-    examined: commits.length - absent,
+    examined: commits.length - absent + kept.length,
+    ...(name ? { provider: { name, ...(kept[0] ? { oldest: kept[0].at } : {}) } } : {}),
     ...(absent ? { absent } : {}),
     capped: commits.length >= HISTORY_COMMITS,
     ...(git(root, ["rev-parse", "--is-shallow-repository"]).trim() === "true" ? { shallow: true } : {}),
@@ -209,10 +231,16 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
 const day = (d: string) => d.slice(0, 10);
 const cut = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** Why no commit is seen to add the item. */
+function unseen(h: History): string {
+  if (h.provider) return h.provider.oldest ? `by ${day(h.provider.oldest)}, in the oldest of the ${h.examined} versions kept of what ${h.provider.name} gave; hs facts refresh register --commits N reads older ones` : `not known: the register comes from the provider ${h.provider.name}, and none of its past is kept here; hs facts refresh register reads it`;
+  return h.events.length || h.capped || h.absent || h.shallow ? `before the last ${h.examined} commits of the register (history is capped)` : "in no commit of the register yet";
+}
+
 export function renderRegisterHistory(h: History): string {
   const out: string[] = [h.id];
   const first = h.events[0];
-  if (!first || first.event !== "added") out.push(`  added      before the last ${h.examined} commits of the register (history is capped)`);
+  if (first?.event !== "added") out.push(`  added      ${unseen(h)}`);
   for (const e of h.events) {
     const at = `${day(e.date)}  ${e.sha.slice(0, 7)}`;
     if (e.event === "added") out.push(`  added      ${at}  ${e.subject}`);
