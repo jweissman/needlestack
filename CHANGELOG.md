@@ -2,6 +2,104 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.4.8 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.8/install.sh | sh`
+
+### Enhancements
+
+- NS-823: hs decides in about twenty places by hand whether an item is open, and some leave out what its initiative…
+- NS-824: The copy of Kyrie is of 22 December: bring it to their main at the start of each sprint, ask every report…
+- NS-825: hs repo at-stake names no spec where none has been recorded: on Kyrie an edit of src/campaign/items.ts says…
+- NS-833: `hs check` (the owner, 24 December): one command that runs every gadget (register, pins, ratchets…
+- NS-844: One drawing for each widget (count, share, held, trend, verdict, rows, span, text) in frame.ts: four…
+
+### Fixes
+
+- NS-826: hs register merge --ratchet stops a rebase on a number the trunk itself loosened: base 10, trunk 12 (ruled…
+- NS-827: Where a provider fails and none of its results was ever accepted, some commands answer as if the repository…
+- NS-828: hs register merge --ratchet lower judges every number as one that may only fall, also one whose record says…
+- NS-829: In a folder that is no git repository and has no .haystack, hs answers as if it were one, from whatever lies…
+- NS-830: A gate that fails on CI names the failing test and not what it said: `digest` in `anatomy.ts` keeps only the…
+- NS-831: `hs next` files an open P0 under `learn` when it is in no sprint, so a repository without sprints never gets…
+- NS-832: The brief on an item buries the file its words name: `hs context NS-830` puts `anatomy.ts`, named in the…
+- NS-834: One change, three answers to what it touches. Reproduction, with .haystack and src/campaign/items.ts changed…
+- NS-835: Three counts of the same mission targets: on 24 December `hs stats` said 4 of 9 hold, `hs mission` 7 of 9 and…
+- NS-837: A command's `acts` is not held to what it does: ratchets, ci, gate and verify run what .haystack declares…
+- NS-838: Our own suite writes to the log of commands run: more than half of its 4,489 lines from 22 to 24 December…
+- NS-840: On a provider's map no promise could ever count as proved: a provider names a nested test `group test`, the…
+- NS-842: `test/unread.test.ts` "every reading command names the fault of a provider that gave nothing" (NS-827) fails…
+- NS-843: Seven commands take --json and print prose with exit 0: support, plan, pin, ratchet, initiatives, profile and…
+- NS-848: Under GitHub Actions bun writes a test file's header as `::group::a.test.ts:`, which failedTests does not…
+- NS-849: hs repo at-stake leaves out what no record settles. On Kyrie at 960c3e978, with one line added in…
+- NS-850: Four answers contradict themselves or another report (Kyrie, 960c3e978). `hs ci --base HEAD~3` says "`hs…
+- NS-853: hs check says that the register, pins, ratchets and boundaries hold whatever its verify gate judged. With…
+- NS-854: A count over a partial register does not say so. With two committed register files, one of them moved away…
+- NS-855: A report over nights and its coverage can be about different runs. With three good nights on main and three…
+- NS-856: Facts brought up to date differ from rebuilt ones where a results file of the CI mirror went or came back.…
+- NS-857: A repository's own report can break what the one it stands in for declares, and a view leaves the row out…
+
+### Friction
+
+- NS-836: `hs ratchets` and `hs ci` read like reports and run whatever the ratchets measure, here the whole test suite…
+- NS-852: When a test that no promise names fails in a spec that hs check ran, hs check prints…
+
+Commits since v0.4.7:
+
+- 492b826 Close S-38: the retro, its three items, the baselines; NS-858 filed
+- 32f32b7 Land NS-853 NS-854 NS-855 NS-856 NS-857: close their register items
+- cf1d0e6 NS-853, NS-854, NS-855, NS-856, NS-857: an answer and what is said of it come from one reading
+- 4b062da S-38: take on the five findings of an outside review
+- e61ebc6 Land NS-852 NS-849 NS-850 NS-838 NS-837 NS-835: close their register items
+- 7ae093f NS-837: every command says what it does, and a test watches that it does
+- 21a0e54 NS-835: one judgement of a mission's targets, so every command gives the same count
+- 83836e0 NS-838: what our tests and tasks run here is not counted in the log of commands run
+- fcbb0d1 NS-852: hs check says which unpromised test failed, and why
+- 09c1733 NS-849, NS-850: at-stake runs what assess requires, and four answers stop contradicting themselves
+- fa3b924 S-38: take on NS-835, NS-837, NS-838; what NS-841 would need
+- 5e93034 S-38: take on NS-849, NS-850, NS-852; NS-851 filed; the envelope's design is accepted
+- e34136c Land NS-844: close its register item
+- 87f1350 The suite starts its slowest files first, by their kept times (part of NS-825)
+- 2402b92 NS-844: one bar and one title order for every report
+- f30d396 S-38: take on NS-844
+- e795774 Land NS-834 NS-836 NS-843 NS-848: close their register items
+- babc91a NS-843, NS-848: --json is JSON or it is refused, and hs reads the test headers CI writes
+- 1098231 NS-836: hs ratchets and hs ci start no test suite to read a number from
+- 96eb88b NS-834: one answer to what a change reaches: hs assess, hs ci and hs check --changed
+- 7b07552 File the test header CI writes that hs cannot read
+- 79f258e Propose one envelope, five kinds of answer and eight widgets; file the steps
+- 883209f S-38: take on NS-836
+- b4156f0 Land NS-842: close its register item
+- 4d5cc74 NS-842: hs stats never keeps an answer made without the register
+- 6bb6ddd The provider guard's failures have a cause: hs stats keeps an answer made without the register
+- 267762a Land NS-833 NS-840: close their register items
+- ee8d461 NS-833, NS-840: hs check says whether everything the feature map promises is true
+- 75b73d7 File the provider guard that fails now and then
+- e81cd26 File the defect and the friction hs check turned up
+- aa216ac Land NS-832 NS-831: close their register items
+- ddd2ec0 The repository's own plan, where it has one, ranks its P0s before hs next does (part of NS-831)
+- efed65c The inventory of every command: what each answers, and whether it earns its place
+- 44a21c7 NS-832: the brief on an item leads with the files its words name, and their tests
+- c31a4ce NS-831: an open P0 is a fix step in hs next, sprint or no sprint
+- 72caff9 Land NS-830: close its register item
+- 9655626 NS-830: a gate that fails says what the test said, not only its name
+- ac88bbb File NS-831 to NS-839: what the inventory of every command found, and hs check
+- 808d12b Land NS-829: close its register item
+- 09b49cb Our own suite's times are kept, so at-stake --within can choose; the speed rule is tested on given times (part of NS-825)
+- 8ba9717 NS-829: a folder that is no repository is refused, never answered from what lies beneath it
+- 1f7db24 File NS-830 into S-38: a gate that fails on CI does not say what the test said
+- 3527069 File NS-829 into S-38: a folder that is no repository is answered from whatever lies beneath it
+- 8d62781 Land NS-827 NS-826 NS-828 NS-825: close their register items
+- d9010b0 NS-827: a provider that fails is named by every command that reads, never taken for an empty register
+- 20760a7 NS-826, NS-828: a merged ratchet is judged by its own direction, and by the trunk's value where that is given
+- d23b64f NS-825: hs repo at-stake --within SECONDS names the specs nearest an edit whose kept times fit
+- 762efa9 File NS-827 and NS-828 into S-38: a failed provider passed over in silence, and a floor merged as a ceiling
+- 377c419 Land NS-823: close its register item
+- 426be05 NS-823: a mission's asks say left too
+- 1a5b552 NS-823: two tests said the old count
+- ec577d0 NS-823: one function says what is open, and a test finds a count made by hand
+- 0e3adb6 Close S-37 on v0.4.7 and open S-38: what to run for this edit
+
 ## v0.4.7 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.7/install.sh | sh`
