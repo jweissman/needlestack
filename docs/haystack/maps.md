@@ -23,6 +23,11 @@ open items, its closed ones, and its claims with their state.
 
 Readiness does not count it. A retired capability that still has something open or broken is counted like any other, since someone still wants it.
 
+Open work is counted as every report counts it: neither closed nor held. What is
+held is said beside it (`240 open, 60 held`). `hs atlas unfiled` lists the
+capabilities no item is filed under; *quiet*, below, is another question: no item
+asks for anything there, though a defect may be filed.
+
 The atlas can be **authored**, or **projected**. In a projection, items of kind
 `feature`, grouped by their hashtags in the order applied, *are* the map. That's
 how Kyrie works, and Haystack reads it the same way.

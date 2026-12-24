@@ -6,7 +6,7 @@
 
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { join } from "node:path";
 import { allCapabilities, placer, type Atlas } from "./atlas.ts";
 import { pickBoundary, place as placeItems } from "./domains.ts";
 import { factsOf, lintFacts, measureRatchets, providedRatchets, type RunContext } from "./execute.ts";
@@ -21,11 +21,13 @@ import { CURRENT, type Name } from "./fact-tables.ts";
 import { entering, observed, observing } from "./observation.ts";
 import { journeys } from "./cold.ts";
 import { asksOf } from "./pin-syntax.ts";
+import { stateIn } from "./effective.ts";
 import { checkAtlasPins } from "./pins.ts";
 import type { ProviderResult } from "./providers.ts";
 import { known, worldOf, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
 import type { Coverage } from "./gold.ts";
+import { kindOf } from "./source-reads.ts";
 import { termsOf } from "./terms.ts";
 import { lineCounts, relationsOf } from "./warehouse.ts";
 import { readNotes } from "./notes.ts";
@@ -37,16 +39,6 @@ export function componentsOf(config: RunContext["config"]): BoundaryConfig | und
   const all = (config.boundary ?? {}) as Record<string, BoundaryConfig>;
   return all.components ?? all[pickBoundary(all)?.name ?? ""];
 }
-
-const DOC = new Set([".md", ".mdx", ".txt", ".rst", ".adoc", ".html"]);
-const CODE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".py", ".go", ".rb", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".sh", ".sql", ".css", ".scss", ".vue", ".svelte", ".glsl", ".wgsl"]);
-/** What a file is for, by its name: test files say so in their name or their directory. */
-export const kindOf = (path: string): string => {
-  const ext = extname(path).toLowerCase();
-  if (DOC.has(ext)) return "doc";
-  if (!CODE.has(ext)) return "data";
-  return /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path) ? "test" : "code";
-};
 
 /** The other items an item's text names, each as a word of its own: NS-36 is not in NS-366. Read out of each text once: looking for every id in every text was 0.5 s of a brief (NS-788). */
 function namesIn(all: string[]): (item: { id: string; what: string }) => string {
@@ -157,8 +149,9 @@ export async function currentOf(context: RunContext, questions: string[], tables
     const parts = componentsOf(config);
     if (parts) for (const [m, here] of placeItems(register.items, parts).placed) for (const { item } of here) component.set(item.id, [...(component.get(item.id) ?? []), m]);
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
+    const state = stateIn(register.items);
     const naming = rows.item && seen("names") ? namesIn(register.items.map((i) => i.id)) : undefined;
-    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition, naming?.(i) ?? null]);
+    if (rows.item) rows.item = register.items.map((i) => [i.id, i.pri, state(i), i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition, naming?.(i) ?? null]);
     const pins: unknown[][] = [];
     // Whether each holds is read only when asked: it opens every proof file the atlas names (NS-764).
     const holding = rows.pin && (seen("holds") || seen("held_by") || seen("fault")) ? await status.then(() => holdingOf(root, atlas, providers, context.revision)) : undefined;

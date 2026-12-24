@@ -2,6 +2,7 @@
 // owner, open items in no capability. Published as haystack/<project>/tidy for the mouse (and anyone) to read.
 // Look-alikes are a shortlist to look at, not a verdict: embeddings or a person decide (NS-199).
 
+import { stateIn } from "./effective.ts";
 import { ownerless, type Item } from "./register.ts";
 
 const STOP = new Set(
@@ -59,13 +60,16 @@ function mixed(i: Item): Tidy["mixed"][number] | undefined {
 }
 
 export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {
-  const open = items.filter((i) => i.state !== "closed" && !i.id.startsWith("I-") && i.kind !== "initiative");
+  const state = stateIn(items);
+  const work = items.filter((i) => i.state !== "closed" && !i.id.startsWith("I-") && i.kind !== "initiative");
+  // A held item can still be the twin of an open one; what it lacks is asked of it when it is taken up again (NS-816).
+  const open = work.filter((i) => state(i) !== "held");
   const lookalikes: Tidy["lookalikes"] = [];
   // Each text is split once, and each word knows the items before this one that hold it: pairs that share nothing are never looked at (NS-725).
-  const sets = open.map((i) => words(i.what));
+  const sets = work.map((i) => words(i.what));
   const holds = new Map<string, number[]>();
   const pairs: [x: number, y: number, o: number][] = [];
-  for (let y = 0; y < open.length; y++) {
+  for (let y = 0; y < work.length; y++) {
     const shared = new Map<number, number>();
     for (const w of sets[y]!) {
       const before = holds.get(w);
@@ -79,7 +83,7 @@ export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {
       if (sets[x]!.size >= 3 && o >= threshold) pairs.push([x, y, o]);
     }
   }
-  for (const [x, y, o] of pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1])) lookalikes.push({ a: open[x]!.id, b: open[y]!.id, overlap: Math.round(o * 100) / 100 });
+  for (const [x, y, o] of pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1])) lookalikes.push({ a: work[x]!.id, b: work[y]!.id, overlap: Math.round(o * 100) / 100 });
   lookalikes.sort((p, q) => q.overlap - p.overlap);
   return {
     lookalikes: lookalikes.slice(0, 10),

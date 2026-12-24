@@ -13,6 +13,13 @@ pub struct Effective {
     pub blockers: Vec<String>,
 }
 
+/// Whether each item is held, by its own state or by its initiative's, in the order of `items`.
+pub fn held(items: &[Item]) -> Vec<bool> {
+    let parents: HashSet<&str> = items.iter().filter(|i| i.state == "held").map(|i| i.id.as_str()).collect();
+    let inherited = |i: &Item| i.state != "closed" && i.kind != "initiative" && i.initiative.as_deref().is_some_and(|p| parents.contains(p));
+    items.iter().map(|i| i.state == "held" || inherited(i)).collect()
+}
+
 pub fn effective(items: &[Item]) -> HashMap<&str, Effective> {
     let mut by_id: HashMap<&str, &Item> = HashMap::new();
     for item in items {
@@ -20,7 +27,7 @@ pub fn effective(items: &[Item]) -> HashMap<&str, Effective> {
     }
     let unfinished = |id: &str| by_id.get(id).is_none_or(|i| i.state != "closed");
     let mut out = HashMap::new();
-    for i in items {
+    for (i, held) in items.iter().zip(held(items)) {
         let parent = i.initiative.as_deref().and_then(|p| by_id.get(p));
         let mut blockers: Vec<String> = i.needs.iter().filter(|id| unfinished(id)).cloned().collect();
         for id in parent.iter().flat_map(|p| p.needs.iter()) {
@@ -28,10 +35,9 @@ pub fn effective(items: &[Item]) -> HashMap<&str, Effective> {
                 blockers.push(id.clone());
             }
         }
-        let inherited = i.state != "closed" && i.kind != "initiative" && parent.is_some_and(|p| p.state == "held");
         out.insert(
             i.id.as_str(),
-            Effective { state: if inherited { "held".to_owned() } else { i.state.clone() }, blockers },
+            Effective { state: if held { "held".to_owned() } else { i.state.clone() }, blockers },
         );
     }
     out

@@ -1,3 +1,4 @@
+import { stateIn } from "../../effective.ts";
 import { readRegister } from "../../register.ts";
 import { one, READS_SCHEMA } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -29,7 +30,7 @@ async function atlasRun(call: Call): Promise<number | undefined> {
   }
   // The whole map, as it was before it was one screen: asked for by --all, or by a flag that says what of it to print.
   const whole = o.flags.has("all") || o.flags.has("items") || o.flags.has("open") || one(o, "depth") !== undefined;
-  const opts = { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined };
+  const opts = { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined, state: stateIn(facts.items) };
   if (whole && !found && word === undefined) return console.log(renderAtlas(view, opts)), 0;
   // One part of the map, the same way: its headings and capabilities, without the line about the whole.
   if (whole && found && "node" in found) return console.log(renderAtlas({ ...view, stale: undefined, nodes: [found.node], unmapped: [] }, opts).split("\n").slice(2).join("\n")), 0;
@@ -48,11 +49,11 @@ export const command: Command = {
   mode: "show",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["items", "open", "all", "short"],
-  aspects: { quiet: "here", unpinned: "here", unmapped: "here" },
+  aspects: { unfiled: "here", unpinned: "here", unmapped: "here" },
   summary: "the feature map with the register rolled up onto it",
   usage: [
     "atlas [--short | --json]              where the work is on the feature map: each part's delivered and open items (--short: one line)",
-    "atlas [NAME] [--all]                  one part of the map, or quiet (no item filed), unpinned (no test proves a claim), unmapped",
+    "atlas [NAME] [--all]                  one part of the map, or unfiled (no item filed), unpinned (no test proves a claim), unmapped",
     "atlas [--all] [--items] [--open] [--depth N]   the whole map, every heading and capability; --items with their items and pins",
   ],
   plumbing: { schema: READS_SCHEMA, json: "object", exits: { 0: "the map was written", 2: "not a use of the command, or hs failed (a message on stderr)" } },

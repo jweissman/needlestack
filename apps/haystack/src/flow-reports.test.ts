@@ -57,9 +57,9 @@ test("weeks count real openings and closings, are at least so many where the his
   expect(a).toMatchObject({ week: day(6), known: "whole", opened: 1, closed: 0, in_commits: 1 });
   expect(b).toMatchObject({ week: day(13), known: "whole", opened: 0, closed: 1, median_days_to_close: null, in_commits: 1 });
   expect(c).toMatchObject({ week: day(20), known: "part", opened: 0, closed: 0 });
-  expect(d).toMatchObject({ known: "none", opened: null, closed: null, open_at_end: null });
+  expect(d).toMatchObject({ known: "none", opened: null, closed: null, unclosed_at_end: null });
   // Counted back from now: five are open; A-3 came this week, A-1 closed the week before.
-  expect([a.open_at_end, b.open_at_end, c.open_at_end]).toEqual([5, 4, 5]);
+  expect([a.unclosed_at_end, b.unclosed_at_end, c.unclosed_at_end]).toEqual([5, 4, 5]);
 });
 
 test("hs stats register shows both, and says which ages are bounds; --json carries the same", () => {
@@ -74,7 +74,7 @@ test("hs stats register shows both, and says which ages are bounds; --json carri
 });
 
 test("the view is given its rows: a day the register writes beside a state counts where it is the earlier, and no history is no flow", async () => {
-  const rows: Record<string, Record<string, unknown>[]> = { "item-ages": [{ id: "X-1", opened: "2026-01-20", how: "named", days: 11 }, { id: "X-2", opened: null, how: "unknown", days: null }], "weekly-flow": [{ week: "2026-01-24", known: "none", opened: null, closed: null, open_at_end: null, held_at_end: null, median_days_to_close: null, in_commits: 2 }] };
+  const rows: Record<string, Record<string, unknown>[]> = { "item-ages": [{ id: "X-1", opened: "2026-01-20", how: "named", days: 11 }, { id: "X-2", opened: null, how: "unknown", days: null }], "weekly-flow": [{ week: "2026-01-24", known: "none", opened: null, closed: null, unclosed_at_end: null, held_at_end: null, median_days_to_close: null, in_commits: 2 }] };
   const told = (name: string) => ({ asked: true, rows: rows[name]!, coverage: [{ scope: "checkout", of: "worktree", missing: false, says: "current state: here" }, { scope: "history", of: "register", missing: true, says: "a gap" }] });
   const f = (await flowOf((async () => ({ ages: told("item-ages"), weeks: told("weekly-flow") })) as never, new Map([["X-1", "2026-01-01"], ["X-2", "2026-01-30"]]), new Date("2026-01-31T12:00:00Z")))!;
   expect(f.ages).toMatchObject({ filed: 2, at_least: 0, unknown: 0, oldest: [{ id: "X-1", days: 30, at_least: false }, { id: "X-2", days: 1, at_least: false }] });
@@ -109,10 +109,10 @@ test("opened less closed is what not closed changed by, with work held, reopened
     [3, "on", row("A-1", "closed"), row("A-2", "closed"), row("A-3", "open"), row("A-4", "closed")],
   ]);
   const [a, b, c] = e.whole(() => report("weekly-flow", "weeks=3")) as Record<string, number>[];
-  expect(a).toMatchObject({ opened: 1, reopened: 1, closed: 3, open_at_end: 1, held_at_end: 0, median_days_to_close: 9 });
-  expect(b).toMatchObject({ opened: 1, reopened: 0, closed: 1, open_at_end: 3, held_at_end: 1 });
-  expect(c!.open_at_end).toBe(3);
-  for (const [w, before] of [[a, b], [b, c]] as const) expect(before!.open_at_end! + w!.opened! - w!.closed!).toBe(w!.open_at_end!);
+  expect(a).toMatchObject({ opened: 1, reopened: 1, closed: 3, unclosed_at_end: 1, held_at_end: 0, median_days_to_close: 9 });
+  expect(b).toMatchObject({ opened: 1, reopened: 0, closed: 1, unclosed_at_end: 3, held_at_end: 1 });
+  expect(c!.unclosed_at_end).toBe(3);
+  for (const [w, before] of [[a, b], [b, c]] as const) expect(before!.unclosed_at_end! + w!.opened! - w!.closed!).toBe(w!.unclosed_at_end!);
   e.done();
 });
 
@@ -120,7 +120,7 @@ test("a shallow clone takes its edge for a bound: nothing was filed, opened or c
   const e = elsewhere([[60, "begin", row("A-1", "open"), row("A-2", "closed")], [1, "again", row("A-1", "open"), row("A-2", "closed"), row("A-3", "open")]]);
   e.shallow(() => {
     expect(report("item-ages").map((r) => r.how)).toEqual(["present", "present"]);
-    expect(report("weekly-flow", "weeks=1")[0]).toMatchObject({ known: "part", opened: 0, closed: 0, open_at_end: 2 });
+    expect(report("weekly-flow", "weeks=1")[0]).toMatchObject({ known: "part", opened: 0, closed: 0, unclosed_at_end: 2 });
     expect(hs("register", "history", "A-1")).toContain("this clone is shallow, so what it added first may be older");
   });
   expect(e.whole(() => hs("register", "history", "A-1"))).not.toContain("shallow");

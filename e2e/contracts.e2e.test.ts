@@ -174,7 +174,7 @@ describe("a held initiative's child stays parked in every view (NS-427)", () => 
   test("stats and kanban count it as held, not open (text and JSON)", async () => {
     const s = (await f.hs("stats", "--json")).json();
     expect(s.register.by_state).toEqual({ held: 1, open: 1 });
-    expect((await f.hs("stats", "all")).stdout).toContain("1 open (1 held)");
+    expect((await f.hs("stats", "all")).stdout).toContain("1 open · 1 held");
     const board = (await f.hs("kanban", "--json")).json() as { title: string; cards: { id: string }[] }[];
     const ids = Object.fromEntries(board.map((c) => [c.title, c.cards.map((x) => x.id)]));
     expect(ids).toEqual({ open: ["D-1"], active: [], held: ["H-0"], closed: [] });

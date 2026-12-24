@@ -44,7 +44,7 @@ describe("atlas", () => {
     ]);
   });
 
-  test("register items roll up through every level; quiet capabilities and unmapped items show", () => {
+  test("register items roll up through every level; capabilities with none filed and unmapped items show", () => {
     const { atlas } = parseAtlas(ATLAS, "a.md");
     const items = [
       item("D1", { capability: "viewport.zoom", pri: "P1" }),
@@ -53,7 +53,7 @@ describe("atlas", () => {
       item("X1", { capability: "nowhere" }),
     ];
     const v = atlasView(atlas, items);
-    expect(v.nodes[0]!.rollup).toMatchObject({ items: 3, open: 2, closed: 1, defects: 1, wanted: 1, urgent: 1, quiet: 2, capabilities: 4 });
+    expect(v.nodes[0]!.rollup).toMatchObject({ items: 3, open: 2, closed: 1, defects: 1, wanted: 1, urgent: 1, unfiled: 2, capabilities: 4 });
     expect(v.nodes[0]!.children[0]!.children[1]!.rollup).toMatchObject({ items: 1, wanted: 1 });
     expect(v.unmapped.map((i) => i.id)).toEqual(["X1"]);
   });

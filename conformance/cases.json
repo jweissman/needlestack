@@ -13,7 +13,9 @@
     "C-3      P2  requirement open    receipt        A receipt lists every fruit with a | between columns",
     "C-4      P3  requirement held    basket         Sell by weight, in “kilos” 🍎",
     "C-5      P3  direction   open                   Prices from a file",
-    "6 items",
+    "I-2      P3  initiative  held                   A second stand",
+    "C-6      P3  requirement open    basket         The second stand has its own prices",
+    "8 items",
     ""
    ]
   },
@@ -127,6 +129,33 @@
     "      ],",
     "      \"tags\": [],",
     "      \"line\": 10",
+    "    },",
+    "    {",
+    "      \"id\": \"I-2\",",
+    "      \"what\": \"A second stand\",",
+    "      \"kind\": \"initiative\",",
+    "      \"state\": \"held\",",
+    "      \"pri\": \"P3\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"owner\": \"human\",",
+    "      \"needs\": [],",
+    "      \"tags\": [],",
+    "      \"line\": 11",
+    "    },",
+    "    {",
+    "      \"id\": \"C-6\",",
+    "      \"what\": \"The second stand has its own prices\",",
+    "      \"kind\": \"requirement\",",
+    "      \"state\": \"open\",",
+    "      \"pri\": \"P3\",",
+    "      \"section\": \"The stand's register\",",
+    "      \"source\": \"docs/register.md\",",
+    "      \"capability\": \"basket\",",
+    "      \"initiative\": \"I-2\",",
+    "      \"needs\": [],",
+    "      \"tags\": [],",
+    "      \"line\": 12",
     "    }",
     "  ],",
     "  \"faults\": []",
@@ -146,14 +175,15 @@
     "  \"source\": \"docs/atlas.md\",",
     "  \"derived\": false,",
     "  \"totals\": {",
-    "    \"items\": 4,",
-    "    \"open\": 3,",
+    "    \"items\": 5,",
+    "    \"open\": 2,",
+    "    \"held\": 2,",
     "    \"closed\": 1,",
     "    \"refused\": 0,",
     "    \"defects\": 1,",
-    "    \"wanted\": 2,",
+    "    \"wanted\": 1,",
     "    \"urgent\": 1,",
-    "    \"quiet\": 0,",
+    "    \"unfiled\": 0,",
     "    \"capabilities\": 2,",
     "    \"aspects\": 1,",
     "    \"sections\": 1,",
@@ -168,14 +198,15 @@
     "      \"depth\": 0,",
     "      \"line\": 3,",
     "      \"rollup\": {",
-    "        \"items\": 4,",
-    "        \"open\": 3,",
+    "        \"items\": 5,",
+    "        \"open\": 2,",
+    "        \"held\": 2,",
     "        \"closed\": 1,",
     "        \"refused\": 0,",
     "        \"defects\": 1,",
-    "        \"wanted\": 2,",
+    "        \"wanted\": 1,",
     "        \"urgent\": 1,",
-    "        \"quiet\": 0,",
+    "        \"unfiled\": 0,",
     "        \"capabilities\": 2",
     "      },",
     "      \"direct\": [],",
@@ -188,14 +219,15 @@
     "          \"depth\": 1,",
     "          \"line\": 5,",
     "          \"rollup\": {",
-    "            \"items\": 4,",
-    "            \"open\": 3,",
+    "            \"items\": 5,",
+    "            \"open\": 2,",
+    "            \"held\": 2,",
     "            \"closed\": 1,",
     "            \"refused\": 0,",
     "            \"defects\": 1,",
-    "            \"wanted\": 2,",
+    "            \"wanted\": 1,",
     "            \"urgent\": 1,",
-    "            \"quiet\": 0,",
+    "            \"unfiled\": 0,",
     "            \"capabilities\": 2",
     "          },",
     "          \"direct\": [],",
@@ -218,14 +250,15 @@
     "                }",
     "              ],",
     "              \"rollup\": {",
-    "                \"items\": 2,",
-    "                \"open\": 2,",
+    "                \"items\": 3,",
+    "                \"open\": 1,",
+    "                \"held\": 2,",
     "                \"closed\": 0,",
     "                \"refused\": 0,",
     "                \"defects\": 1,",
-    "                \"wanted\": 1,",
+    "                \"wanted\": 0,",
     "                \"urgent\": 1,",
-    "                \"quiet\": 0,",
+    "                \"unfiled\": 0,",
     "                \"capabilities\": 1",
     "              },",
     "              \"items\": [",
@@ -257,6 +290,20 @@
     "                  \"needs\": [],",
     "                  \"tags\": [],",
     "                  \"line\": 9",
+    "                },",
+    "                {",
+    "                  \"id\": \"C-6\",",
+    "                  \"what\": \"The second stand has its own prices\",",
+    "                  \"kind\": \"requirement\",",
+    "                  \"state\": \"open\",",
+    "                  \"pri\": \"P3\",",
+    "                  \"section\": \"The stand's register\",",
+    "                  \"source\": \"docs/register.md\",",
+    "                  \"capability\": \"basket\",",
+    "                  \"initiative\": \"I-2\",",
+    "                  \"needs\": [],",
+    "                  \"tags\": [],",
+    "                  \"line\": 12",
     "                }",
     "              ]",
     "            },",
@@ -280,12 +327,13 @@
     "              \"rollup\": {",
     "                \"items\": 2,",
     "                \"open\": 1,",
+    "                \"held\": 0,",
     "                \"closed\": 1,",
     "                \"refused\": 0,",
     "                \"defects\": 0,",
     "                \"wanted\": 1,",
     "                \"urgent\": 0,",
-    "                \"quiet\": 0,",
+    "                \"unfiled\": 0,",
     "                \"capabilities\": 1",
     "              },",
     "              \"items\": [",
@@ -362,12 +410,6 @@
     "  \"warnings\": [",
     "    {",
     "      \"level\": \"warning\",",
-    "      \"where\": \"docs/register.md:5\",",
-    "      \"rule\": \"id-prefix\",",
-    "      \"message\": \"I-1 does not share this table's C- prefix\"",
-    "    },",
-    "    {",
-    "      \"level\": \"warning\",",
     "      \"where\": \"docs/register.md\",",
     "      \"rule\": \"no-capability\",",
     "      \"message\": \"1 open item(s) have no capability and cannot be placed: C-5\"",
@@ -378,7 +420,7 @@
     "      \"docs/register.md\"",
     "    ],",
     "    \"tables\": 1,",
-    "    \"rows\": 6,",
+    "    \"rows\": 8,",
     "    \"atlas\": \"docs/atlas.md\"",
     "  }",
     "}",
@@ -396,7 +438,8 @@
     "C-1      P1  defect      open    basket         Adding zero apples is allowed",
     "C-3      P2  requirement open    receipt        A receipt lists every fruit with a | between columns",
     "C-5      P3  direction   open                   Prices from a file",
-    "3 items",
+    "C-6      P3  requirement open    basket         The second stand has its own prices",
+    "4 items",
     ""
    ]
   },
@@ -427,7 +470,8 @@
    "stdout": [
     "C-1      P1  defect      open    basket         Adding zero apples is allowed",
     "C-4      P3  requirement held    basket         Sell by weight, in “kilos” 🍎",
-    "2 items",
+    "C-6      P3  requirement open    basket         The second stand has its own prices",
+    "3 items",
     ""
    ]
   },
@@ -489,11 +533,11 @@
    "response": {
     "id": 0,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "protocol": 1,
      "tool": "<tool>",
-     "revision": "015a1298",
+     "revision": "42c655e8",
      "ops": [
       "hello",
       "summary",
@@ -519,18 +563,18 @@
    "response": {
     "id": 1,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
-     "items": 5,
-     "initiatives": 1,
+     "items": 6,
+     "initiatives": 2,
      "by_state": {
-      "open": 3,
+      "open": 4,
       "closed": 1,
       "held": 1
      },
      "by_kind": {
       "defect": 2,
-      "requirement": 2,
+      "requirement": 3,
       "direction": 1
      },
      "capabilities": 2,
@@ -549,9 +593,9 @@
    "response": {
     "id": 2,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
-     "total": 6,
+     "total": 8,
      "offset": 0,
      "items": [
       {
@@ -629,6 +673,29 @@
        ],
        "source": "docs/register.md",
        "line": 10
+      },
+      {
+       "id": "I-2",
+       "what": "A second stand",
+       "kind": "initiative",
+       "state": "held",
+       "pri": "P3",
+       "needs": [],
+       "owner": "human",
+       "source": "docs/register.md",
+       "line": 11
+      },
+      {
+       "id": "C-6",
+       "what": "The second stand has its own prices",
+       "kind": "requirement",
+       "state": "open",
+       "pri": "P3",
+       "capability": "basket",
+       "initiative": "I-2",
+       "needs": [],
+       "source": "docs/register.md",
+       "line": 12
       }
      ]
     }
@@ -646,9 +713,9 @@
    "response": {
     "id": 3,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
-     "total": 3,
+     "total": 4,
      "offset": 25,
      "items": []
     }
@@ -666,7 +733,7 @@
    "response": {
     "id": 4,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "total": 1,
      "offset": 0,
@@ -703,7 +770,7 @@
    "response": {
     "id": 5,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "total": 3,
      "offset": 0,
@@ -758,7 +825,7 @@
    "response": {
     "id": 6,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "id": "C-1",
      "what": "Adding zero apples is allowed",
@@ -817,18 +884,19 @@
    "response": {
     "id": 9,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "source": "docs/atlas.md",
      "totals": {
-      "items": 4,
-      "open": 3,
+      "items": 5,
+      "open": 2,
+      "held": 2,
       "closed": 1,
       "refused": 0,
       "defects": 1,
-      "wanted": 2,
+      "wanted": 1,
       "urgent": 1,
-      "quiet": 0,
+      "unfiled": 0,
       "capabilities": 2,
       "aspects": 1,
       "sections": 1,
@@ -843,14 +911,15 @@
        "path": "I",
        "title": "The stand",
        "rollup": {
-        "items": 4,
-        "open": 3,
+        "items": 5,
+        "open": 2,
+        "held": 2,
         "closed": 1,
         "refused": 0,
         "defects": 1,
-        "wanted": 2,
+        "wanted": 1,
         "urgent": 1,
-        "quiet": 0,
+        "unfiled": 0,
         "capabilities": 2
        },
        "children": 1
@@ -869,18 +938,19 @@
    "response": {
     "id": 10,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "source": "docs/atlas.md",
      "totals": {
-      "items": 4,
-      "open": 3,
+      "items": 5,
+      "open": 2,
+      "held": 2,
       "closed": 1,
       "refused": 0,
       "defects": 1,
-      "wanted": 2,
+      "wanted": 1,
       "urgent": 1,
-      "quiet": 0,
+      "unfiled": 0,
       "capabilities": 2,
       "aspects": 1,
       "sections": 1,
@@ -895,14 +965,15 @@
        "path": "I",
        "title": "The stand",
        "rollup": {
-        "items": 4,
-        "open": 3,
+        "items": 5,
+        "open": 2,
+        "held": 2,
         "closed": 1,
         "refused": 0,
         "defects": 1,
-        "wanted": 2,
+        "wanted": 1,
         "urgent": 1,
-        "quiet": 0,
+        "unfiled": 0,
         "capabilities": 2
        },
        "direct": [],
@@ -912,14 +983,15 @@
          "path": "I.A",
          "title": "I.A Selling",
          "rollup": {
-          "items": 4,
-          "open": 3,
+          "items": 5,
+          "open": 2,
+          "held": 2,
           "closed": 1,
           "refused": 0,
           "defects": 1,
-          "wanted": 2,
+          "wanted": 1,
           "urgent": 1,
-          "quiet": 0,
+          "unfiled": 0,
           "capabilities": 2
          },
          "direct": [],
@@ -929,19 +1001,21 @@
            "title": "Basket",
            "pins": 1,
            "rollup": {
-            "items": 2,
-            "open": 2,
+            "items": 3,
+            "open": 1,
+            "held": 2,
             "closed": 0,
             "refused": 0,
             "defects": 1,
-            "wanted": 1,
+            "wanted": 0,
             "urgent": 1,
-            "quiet": 0,
+            "unfiled": 0,
             "capabilities": 1
            },
            "items": [
             "C-1",
-            "C-4"
+            "C-4",
+            "C-6"
            ]
           },
           {
@@ -951,12 +1025,13 @@
            "rollup": {
             "items": 2,
             "open": 1,
+            "held": 0,
             "closed": 1,
             "refused": 0,
             "defects": 0,
             "wanted": 1,
             "urgent": 0,
-            "quiet": 0,
+            "unfiled": 0,
             "capabilities": 1
            },
            "items": [
@@ -984,18 +1059,19 @@
    "response": {
     "id": 11,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "source": "docs/atlas.md",
      "totals": {
-      "items": 4,
-      "open": 3,
+      "items": 5,
+      "open": 2,
+      "held": 2,
       "closed": 1,
       "refused": 0,
       "defects": 1,
-      "wanted": 2,
+      "wanted": 1,
       "urgent": 1,
-      "quiet": 0,
+      "unfiled": 0,
       "capabilities": 2,
       "aspects": 1,
       "sections": 1,
@@ -1010,14 +1086,15 @@
        "path": "I.A",
        "title": "I.A Selling",
        "rollup": {
-        "items": 4,
-        "open": 3,
+        "items": 5,
+        "open": 2,
+        "held": 2,
         "closed": 1,
         "refused": 0,
         "defects": 1,
-        "wanted": 2,
+        "wanted": 1,
         "urgent": 1,
-        "quiet": 0,
+        "unfiled": 0,
         "capabilities": 2
        },
        "direct": [],
@@ -1027,19 +1104,21 @@
          "title": "Basket",
          "pins": 1,
          "rollup": {
-          "items": 2,
-          "open": 2,
+          "items": 3,
+          "open": 1,
+          "held": 2,
           "closed": 0,
           "refused": 0,
           "defects": 1,
-          "wanted": 1,
+          "wanted": 0,
           "urgent": 1,
-          "quiet": 0,
+          "unfiled": 0,
           "capabilities": 1
          },
          "items": [
           "C-1",
-          "C-4"
+          "C-4",
+          "C-6"
          ]
         },
         {
@@ -1049,12 +1128,13 @@
          "rollup": {
           "items": 2,
           "open": 1,
+          "held": 0,
           "closed": 1,
           "refused": 0,
           "defects": 0,
           "wanted": 1,
           "urgent": 0,
-          "quiet": 0,
+          "unfiled": 0,
           "capabilities": 1
          },
          "items": [
@@ -1095,7 +1175,7 @@
    "response": {
     "id": 13,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "total": 2,
      "offset": 0,
@@ -1136,7 +1216,7 @@
    "response": {
     "id": 14,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "total": 1,
      "offset": 0,
@@ -1163,7 +1243,7 @@
    "response": {
     "id": 15,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": []
    }
   },
@@ -1177,7 +1257,7 @@
    "response": {
     "id": 16,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "outcome": "holds",
      "verdicts": [
@@ -1212,7 +1292,7 @@
    "response": {
     "id": 17,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "sections": [
       "atlas",
@@ -1235,7 +1315,7 @@
    "response": {
     "id": 18,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "section": "register",
      "value": {
@@ -1270,7 +1350,7 @@
    "response": {
     "id": 20,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "sprint": {
       "id": "S-1",
@@ -1310,7 +1390,7 @@
    "response": {
     "id": 21,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "total": 2,
      "untriaged": 1,
@@ -1343,7 +1423,7 @@
    "response": {
     "id": 22,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "latest": []
     }
@@ -1401,7 +1481,7 @@
    "response": {
     "id": 26,
     "ok": true,
-    "snapshot": "015a1298:<stamp>",
+    "snapshot": "42c655e8:<stamp>",
     "result": {
      "total": 1,
      "offset": 0,
@@ -1463,7 +1543,7 @@
      "rule": "register",
      "outcome": "fails",
      "explanation": [
-      "register: docs/register.md:11: duplicate id C-1 (first at docs/register.md:6)"
+      "register: docs/register.md:13: duplicate id C-1 (first at docs/register.md:6)"
      ],
      "causes": [
       "product"
@@ -1497,7 +1577,7 @@
      "rule": "register",
      "outcome": "fails",
      "explanation": [
-      "register: docs/register.md: docs/register.md was committed (last at 015a1298) and is gone; restore it (git checkout 015a1298 -- docs/register.md) or point [register] sources at its new path"
+      "register: docs/register.md: docs/register.md was committed (last at 42c655e8) and is gone; restore it (git checkout 42c655e8 -- docs/register.md) or point [register] sources at its new path"
      ],
      "causes": [
       "product"

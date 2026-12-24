@@ -39,22 +39,22 @@ test("a long list shows its first few and how many more, and --all prints every 
   expect(hs("decisions").out).toContain("… 4 more: hs decisions --all");
   expect(hs("decisions", "--all").out).toContain("2026-11-10-ruling-10");
   expect(hs("decisions", "supersedes").out).toContain("Ruling 21 on the lamp → ruling 20");
-  expect(hs("tidy", "ownerless", "--all").out.match(/^ {2}D-\d+/gm)!.length).toBe(21);
+  expect(hs("tidy", "ownerless", "--all").out.match(/^ {2}D-\d+/gm)!.length).toBe(20);
 });
 
 test("hs atlas says where the work is, a part of it opens by its name, and --all is the whole map (NS-766)", () => {
   const front = hs("atlas").out;
-  expect(front).toContain("1 delivered, 21 open");
-  expect(front).toMatch(/rooms +0 of 21 delivered · 21 open\n +stairs +1 of 1 delivered · none open/);
+  expect(front).toContain("1 delivered, 20 open, 1 held");
+  expect(front).toMatch(/rooms +0 of 21 delivered · 20 open, 1 held\n +stairs +1 of 1 delivered · none open/);
   expect(front).toContain("1 of 3 capabilities have no item filed");
-  expect(hs("atlas", "rooms").out).toMatch(/^ATLAS rooms {2}Rooms: 0 of 21 delivered · 21 open.*\n {2}lamp /);
+  expect(hs("atlas", "rooms").out).toMatch(/^ATLAS rooms {2}Rooms: 0 of 21 delivered · 20 open, 1 held.*\n {2}lamp /);
   // What a heading adds in brackets is no part of its name.
   expect(hs("atlas", "house").code).toBe(0);
   expect(hs("atlas", "lamp").out).toContain("hs readiness lamp opens it");
-  expect(hs("atlas", "quiet").out).toContain("bell  The bell");
+  expect(hs("atlas", "unfiled").out).toContain("bell  The bell");
   expect(hs("atlas", "--all").out).toContain("A. Rooms");
   expect(hs("atlas", "rooms", "--all").out).toStartWith("  A. Rooms");
-  expect(hs("atlas", "--short").out).toBe("1 of 22 delivered  🐞 21  ✨ 0  🧭 3");
+  expect(hs("atlas", "--short").out).toBe("1 of 22 delivered  🐞 20  ✨ 0  🧭 3");
   const bad = hs("atlas", "rooom");
   expect([bad.code, bad.out]).toEqual([2, ""]);
   expect(bad.err).toContain('does not take "rooom" (did you mean rooms?)');

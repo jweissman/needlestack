@@ -39,10 +39,10 @@ const frame = (name: string, root: string, headline: string, on: Partial<Frame> 
 
 type Node = AtlasView["nodes"][number];
 /** The words of hs atlas that are not the name of a part of the map. */
-export const ATLAS_WORDS = ["quiet", "unpinned", "unmapped"];
+export const ATLAS_WORDS = ["unfiled", "unpinned", "unmapped"];
 
 const delivered = (r: Node["rollup"]) => r.closed - r.refused;
-const says = (r: Node["rollup"]) => (r.items - r.refused ? `${delivered(r)} of ${r.items - r.refused} delivered · ${r.open ? `${r.open} open` : "none open"}` : "nothing filed");
+const says = (r: Node["rollup"]) => (r.items - r.refused ? `${delivered(r)} of ${r.items - r.refused} delivered · ${r.open ? `${r.open} open` : "none open"}${r.held ? `, ${r.held} held` : ""}` : "nothing filed");
 const flat = (nodes: Node[]): Node[] => nodes.flatMap((n) => [n, ...flat(n.children)]);
 const leaves = (nodes: Node[]) => flat(nodes).flatMap((n) => n.capabilities);
 const pinned = (c: Node["capabilities"][number]) => !!(c.pins?.length || c.provided?.length);
@@ -66,11 +66,11 @@ export function atlasFrame(v: AtlasView, root: string): Frame {
   const sections = v.nodes.flatMap((n) => (n.children.length ? n.children : [n]));
   const [shown, more] = rows(byOpen(sections.length <= FEW + 1 ? sections : v.nodes), "atlas --all");
   const bare = leaves(v.nodes).filter((c) => !pinned(c)).length;
-  return frame("ATLAS", root, `${t.closed - t.refused} delivered, ${t.open} open`, {
+  return frame("ATLAS", root, `${t.closed - t.refused} delivered, ${t.open} open${t.held ? `, ${t.held} held` : ""}`, {
     lede: v.stale ? [`⚠ ${title(v.stale, 100)}`] : [],
     aspects: [
       ...shown.map((n) => ({ name: names.get(n)!, value: says(n.rollup) })),
-      ...(t.quiet ? [{ name: "quiet", value: `${t.quiet} of ${count(t.capabilities, "capability", "capabilities")} have no item filed` }] : []),
+      ...(t.unfiled ? [{ name: "unfiled", value: `${t.unfiled} of ${count(t.capabilities, "capability", "capabilities")} have no item filed` }] : []),
       ...(bare ? [{ name: "unpinned", value: `${bare} of ${t.capabilities} have no pin (a test that proves a claim)` }] : []),
       ...(v.unmapped.length ? [{ name: "unmapped", value: `${count(v.unmapped.length, "item")} not on the map` }] : []),
       way("hs atlas NAME opens a part", "--all prints the whole map"),
@@ -79,11 +79,11 @@ export function atlasFrame(v: AtlasView, root: string): Frame {
   });
 }
 
-/** One of quiet, unpinned and unmapped, as a list. */
+/** One of unfiled, unpinned and unmapped, as a list. */
 export function atlasWord(v: AtlasView, root: string, word: string, whole: boolean): Frame {
   if (word === "unmapped") return frame("ATLAS unmapped", root, `${count(v.unmapped.length, "item")} not on the map`, { after: listed(v.unmapped, (i) => itemLine(i), "atlas unmapped --all", { whole, most: 12 }) });
-  const all = leaves(v.nodes).filter((c) => (word === "quiet" ? !c.rollup.items : !pinned(c)));
-  return frame(`ATLAS ${word}`, root, `${count(all.length, "capability", "capabilities")} ${word === "quiet" ? "with no item filed" : "with no pin"}`, {
+  const all = leaves(v.nodes).filter((c) => (word === "unfiled" ? !c.rollup.items : !pinned(c)));
+  return frame(`ATLAS ${word}`, root, `${count(all.length, "capability", "capabilities")} ${word === "unfiled" ? "with no item filed" : "with no pin"}`, {
     after: [...listed(all, (c) => `${c.id}  ${title(c.title)}`, `atlas ${word} --all`, { whole, most: 12 }), ...(all.length ? [`hs readiness ${all[0]!.id} opens one`] : [])],
   });
 }

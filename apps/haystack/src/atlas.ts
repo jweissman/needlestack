@@ -14,6 +14,7 @@
 
 import type { Capability as ProvidedCapability } from "../../../packages/provider/src/index.ts";
 import { closedNotDelivered, type Item } from "./register.ts";
+import { stateIn } from "./effective.ts";
 import { emojiFor, padTo, writtenEmoji } from "./emoji.ts";
 import { parsePin, type AtlasPin } from "./pin-syntax.ts";
 
@@ -55,14 +56,17 @@ export interface Atlas {
 
 export interface Rollup {
   items: number;
+  /** Neither closed nor held, as every report counts open work (NS-816). */
   open: number;
+  held: number;
   closed: number;
   /** Of the closed, those not delivered: a wontfix, a duplicate, superseded (NS-753). */
   refused: number;
   defects: number;
   wanted: number;
   urgent: number;
-  quiet: number;
+  /** Capabilities no item is filed under. Quiet is readiness's word: none asks for anything there. */
+  unfiled: number;
   capabilities: number;
 }
 
@@ -261,23 +265,29 @@ const isWanted = (i: Item) => i.kind === "requirement" || i.kind === "direction"
 
 export function rollup(items: Item[], capIds: string[]): Rollup {
   const set = new Set(capIds);
-  return tally(items.filter((i) => i.kind !== "initiative" && i.capability && set.has(i.capability)), capIds, items);
+  return tally(items.filter((i) => i.kind !== "initiative" && i.capability && set.has(i.capability)), capIds, items, stateIn(items));
 }
 
-/** A rollup of the items already chosen (`mine`); `all` says which capabilities are quiet. */
+/** Open, as every report counts it: neither closed nor held (NS-816). */
+const isOpen = (state: string) => state !== "closed" && state !== "held";
+type StateOf = (i: Item) => string;
+
+/** A rollup of the items already chosen (`mine`); `all` says which capabilities have none. */
 /** `all` is every item, or the set of capabilities any item names (a view passes the set, built once: NS-325). */
-function tally(mine: Item[], capIds: string[], all: Item[] | Set<string>): Rollup {
+function tally(mine: Item[], capIds: string[], all: Item[] | Set<string>, state: StateOf): Rollup {
   const used = all instanceof Set ? all : new Set(all.map((i) => i.capability).filter((c): c is string => !!c));
-  const open = mine.filter((i) => i.state !== "closed");
+  const open = mine.filter((i) => isOpen(state(i)));
+  const held = mine.filter((i) => state(i) === "held").length;
   return {
     items: mine.length,
     open: open.length,
-    closed: mine.length - open.length,
+    held,
+    closed: mine.length - open.length - held,
     refused: mine.filter(closedNotDelivered).length,
     defects: open.filter(isDefect).length,
     wanted: open.filter(isWanted).length,
     urgent: open.filter((i) => URGENT.test(i.pri)).length,
-    quiet: capIds.filter((c) => !used.has(c)).length,
+    unfiled: capIds.filter((c) => !used.has(c)).length,
     capabilities: capIds.length,
   };
 }
@@ -302,6 +312,7 @@ export interface AtlasView {
 export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, string> = {}): AtlasView {
   // An item that is itself a leaf (a projected atlas's feature or scenario) is its own capability.
   const leaves = allCapabilities(atlas);
+  const state = stateIn(items);
   const work = items.filter((i) => i.kind !== "initiative").map((i) => (i.capability || (i.kind !== "feature" && !leaves.has(i.id)) ? i : { ...i, capability: i.id }));
   // Where each item lands; the item itself keeps the register's own word.
   const place = placer(atlas, aliases);
@@ -309,7 +320,7 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
   const byTag = (i: Item) => (i.tags ?? []).map((t) => place(t)).find((p) => p?.node);
   const at = new Map(work.map((i) => [i, place(i.capability) ?? (i.capability ? undefined : byTag(i))] as const));
   // Rollups count items by where they land, so an aliased item counts once, under its target.
-  const quietOf = new Set(work.map((i) => at.get(i)?.cap).filter((c): c is string => !!c));
+  const filed = new Set(work.map((i) => at.get(i)?.cap).filter((c): c is string => !!c));
   // Indexes built once, so a node's rollup costs its own items, not the whole register (NS-325: this was
   // nodes × items, and each tally capabilities × items).
   const order = new Map(work.map((i, k) => [i, k]));
@@ -334,11 +345,11 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
     ...(n.key ? { key: n.key } : {}),
     depth: n.depth,
     line: n.line,
-    rollup: tally(under(n), capabilitiesOf(n).map((c) => c.id), quietOf),
+    rollup: tally(under(n), capabilitiesOf(n).map((c) => c.id), filed, state),
     direct: byNode.get(n.path) ?? [],
     capabilities: n.capabilities.map((c) => {
       const mine = byCap.get(c.id) ?? [];
-      return { ...c, rollup: tally(mine, [c.id], quietOf), items: mine };
+      return { ...c, rollup: tally(mine, [c.id], filed, state), items: mine };
     }),
     children: n.children.map(view),
   });
@@ -349,7 +360,7 @@ export function atlasView(atlas: Atlas, items: Item[], aliases: Record<string, s
     source: atlas.source,
     derived: atlas.source === null,
     totals: {
-      ...tally(work.filter((i) => at.get(i)), [...known.keys()], quietOf),
+      ...tally(work.filter((i) => at.get(i)), [...known.keys()], filed, state),
       aspects: atlas.roots.length,
       sections: count(atlas.roots, 1),
       pinned: [...known.values()].filter((k) => k.cap.pins?.length || k.cap.provided?.length).length,
@@ -370,6 +381,7 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 function summary(r: Rollup): string {
   if (!r.items) return "no items";
   const parts = [`${r.open} open`];
+  if (r.held) parts.push(`${r.held} held`);
   if (r.defects) parts.push(`${r.defects} defect${r.defects === 1 ? "" : "s"}`);
   if (r.wanted) parts.push(`${r.wanted} wanted`);
   if (r.urgent) parts.push(`${r.urgent} P0/P1`);
@@ -382,11 +394,12 @@ const pinCount = (c: AtlasCapability) => {
   return n ? `${n} pin${n === 1 ? "" : "s"}${c.provided?.length ? ` (${c.provided.length} provided)` : ""}` : "no pins";
 };
 
-export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolean; depth?: number } = {}): string {
+export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolean; depth?: number; state?: StateOf } = {}): string {
+  const state = opts.state ?? ((i: Item) => i.state);
   const t = v.totals;
   const out = [
     ...(v.stale ? [`⚠ ${v.stale}`] : []),
-    `ATLAS  ${v.source ?? "derived from the register (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open)${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.quiet ? ` · ${t.quiet} quiet` : ""} · ${t.pinned}/${t.capabilities} pinned (${t.pins} pins)`,
+    `ATLAS  ${v.source ?? "derived from the register (add [atlas] source to author one)"} · ${t.aspects} aspects · ${t.sections} sections · ${t.capabilities} capabilities · ${t.items} items (${t.open} open${t.held ? `, ${t.held} held` : ""})${v.unmapped.length ? ` · ${v.unmapped.length} unmapped` : ""}${t.unfiled ? ` · ${t.unfiled} with none filed` : ""} · ${t.pinned}/${t.capabilities} pinned (${t.pins} pins)`,
     "",
   ];
   const walk = (n: AtlasView["nodes"][number]) => {
@@ -400,16 +413,16 @@ export function renderAtlas(v: AtlasView, opts: { items?: boolean; open?: boolea
     out.push(`${padTo(cut(head, 54), 54)} ${bar(...done(n.rollup))} ${done(n.rollup).join("/").padStart(6)}  ${summary(n.rollup)}${here}`);
     if (n.depth === 0 && n.description) out.push(`${indent}   ${cut(n.description, 90)}`);
     if (opts.items)
-      for (const i of n.direct.filter((i) => !opts.open || i.state !== "closed"))
+      for (const i of n.direct.filter((i) => !opts.open || isOpen(state(i))))
         out.push(`${indent}   ${i.state === "closed" ? "✓" : "○"} ${i.id.padEnd(7)} ${i.pri.padEnd(3)} ${i.kind.padEnd(11)} ${cut(i.what, 70)}`);
     for (const c of n.capabilities) {
       if (opts.open && !c.rollup.open) continue;
       const ci = `${indent}   ${c.id}`;
       const ci2 = c.status ? `${indent}   ${c.status === "met" ? "✓" : c.status === "retired" ? "·" : "○"} ${c.id} ${c.status}` : ci;
-      out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${done(c.rollup).join("/").padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "quiet: nothing tracked"} · ${pinCount(c)}`);
+      out.push(`${cut(ci2, 54).padEnd(54)} ${" ".repeat(8)} ${done(c.rollup).join("/").padStart(6)}  ${c.rollup.items ? summary(c.rollup) : "nothing filed"} · ${pinCount(c)}`);
       if (opts.items) for (const p of [...(c.pins ?? []), ...(c.provided ?? [])]) out.push(`${indent}      ⚲ ${cut(p.claim, 50).padEnd(50)} → ${cut(p.proofs.map((x) => `${x.file} › ${x.test}`).join("; "), 60)}`);
       if (opts.items)
-        for (const i of c.items.filter((i) => !opts.open || i.state !== "closed"))
+        for (const i of c.items.filter((i) => !opts.open || isOpen(state(i))))
           out.push(`${indent}      ${i.state === "closed" ? "✓" : "○"} ${i.id.padEnd(7)} ${i.pri.padEnd(3)} ${i.kind.padEnd(11)} ${cut(i.what, 70)}`);
     }
     for (const child of n.children) walk(child);

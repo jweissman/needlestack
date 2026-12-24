@@ -44,8 +44,8 @@ export function renderFlow(f: Flow): string[] {
   }
   const shown = f.weeks.filter((w, i) => w.known !== "none" || w.in_commits || i === 0);
   const cell = (v: number | null, w: Week) => (v === null ? "?" : `${w.known === "part" ? "≥" : ""}${v}`).padStart(7);
-  out.push("  week from    opened closed   open   held  days to close  items in commits");
-  for (const w of shown) out.push(`  ${w.week}  ${cell(w.opened, w)}${cell(w.closed, w)}${(w.open_at_end === null ? "?" : String(w.open_at_end)).padStart(7)}${(w.held_at_end === null ? "?" : String(w.held_at_end)).padStart(7)}${(w.median_days_to_close === null ? "–" : one(w.median_days_to_close)).padStart(15)}${String(w.in_commits).padStart(18)}`);
+  out.push("  week from    opened closed   left   held  days to close  items in commits");
+  for (const w of shown) out.push(`  ${w.week}  ${cell(w.opened, w)}${cell(w.closed, w)}${(w.unclosed_at_end === null ? "?" : String(w.unclosed_at_end)).padStart(7)}${(w.held_at_end === null ? "?" : String(w.held_at_end)).padStart(7)}${(w.median_days_to_close === null ? "–" : one(w.median_days_to_close)).padStart(15)}${String(w.in_commits).padStart(18)}`);
   const whole = f.weeks.filter((w) => w.known === "whole");
   if (whole.length > 1) {
     const mean = (k: "opened" | "closed") => whole.reduce((n, w) => n + w[k]!, 0) / whole.length;

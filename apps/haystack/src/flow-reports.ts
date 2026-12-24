@@ -32,7 +32,7 @@ from dated where state not in ('closed', 'held') and kind <> 'initiative' order 
    */
   "weekly-flow": {
     description: "the last $weeks weeks, newest first: items (or those of $ids) opened (reopened among them) and closed, those not closed at the week's end and how many of them were held, the median days from filed to closed, and items that a commit led with (known: whole, part or none of the week is in the register's history, and days: how many of them are)",
-    returns: { week: "text", known: ["whole", "part", "none"], days: "number?", opened: "number?", reopened: "number?", closed: "number?", open_at_end: "number?", held_at_end: "number?", median_days_to_close: "number?", in_commits: "number" },
+    returns: { week: "text", known: ["whole", "part", "none"], days: "number?", opened: "number?", reopened: "number?", closed: "number?", unclosed_at_end: "number?", held_at_end: "number?", median_days_to_close: "number?", in_commits: "number" },
     params: { weeks: 6, ids: "" },
     sql: `with recursive week(k, a, b) as (select 0, date('now', '-6 days'), date('now', '+1 day') union all select k + 1, date(a, '-7 days'), a from week where k + 1 < $weeks),
 start as (select sha from item_event where change = 'created' order by datetime(at), rowid limit 1),
@@ -45,7 +45,7 @@ said as (select w.*, case when w.a > d then 'whole' when w.b > d then 'part' els
 select a week, known, case when known <> 'none' then cast(julianday(b) - julianday(max(a, (select d from began))) as int) end days, case when known <> 'none' then (select count(*) from moved where not there and at >= a and at < b and (change = 'created' or from_state = 'closed')) end opened,
   case when known <> 'none' then (select count(*) from moved where not there and at >= a and at < b and change = 'state' and from_state = 'closed') end reopened,
   case when known <> 'none' then (select count(*) from shut where at >= a and at < b) end closed,
-  case when known <> 'none' then (select n from now_open) - (select coalesce(sum((to_state <> 'closed') - coalesce(from_state <> 'closed', 0)), 0) from moved where at >= b) end open_at_end,
+  case when known <> 'none' then (select n from now_open) - (select coalesce(sum((to_state <> 'closed') - coalesce(from_state <> 'closed', 0)), 0) from moved where at >= b) end unclosed_at_end,
   case when known <> 'none' then (select held from now_open) - (select coalesce(sum((to_state = 'held') - coalesce(from_state = 'held', 0)), 0) from moved where at >= b) end held_at_end,
   (select round(avg(days), 1) from (select days, row_number() over (order by days) n, count(*) over () all_of from shut where at >= a and at < b and days is not null) where n in ((all_of + 1) / 2, (all_of + 2) / 2)) median_days_to_close,
   (select count(distinct item) from item_commit where leads and datetime(at) >= a and datetime(at) < b and ($ids = '' or item in (select value from json_each(nullif($ids, ''))))) in_commits

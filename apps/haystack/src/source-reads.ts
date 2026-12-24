@@ -2,7 +2,7 @@
 // commit. On a large repository nearly every file is as git has it, so its imports are known without opening it.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { indexZ, statusLines, statusZ } from "./gitmemo.ts";
 import { haystackDir, localState, stampSchemas } from "./state.ts";
 
@@ -85,3 +85,13 @@ export function readSources<T>(root: string, files: Iterable<string>, name: stri
   }
   return out;
 }
+
+const DOC = new Set([".md", ".mdx", ".txt", ".rst", ".adoc", ".html"]);
+const CODE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".py", ".go", ".rb", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".sh", ".sql", ".css", ".scss", ".vue", ".svelte", ".glsl", ".wgsl"]);
+/** What a file is for, by its name: test files say so in their name or their directory. */
+export const kindOf = (path: string): string => {
+  const ext = extname(path).toLowerCase();
+  if (DOC.has(ext)) return "doc";
+  if (!CODE.has(ext)) return "data";
+  return /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path) ? "test" : "code";
+};

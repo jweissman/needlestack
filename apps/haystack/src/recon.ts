@@ -3,7 +3,7 @@
 
 import type { RunContext } from "./execute.ts";
 import { gitRaw } from "./git.ts";
-import { readSources } from "./source-reads.ts";
+import { kindOf, readSources } from "./source-reads.ts";
 import { trunkChanges } from "./trunk-changes.ts";
 
 export interface Recon {
@@ -19,9 +19,6 @@ export interface Recon {
 /** A commit that says an agent wrote it, or wrote it with someone. */
 const BY_AGENT = /^Written by agent:(\S+)|^Co-Authored-By:\s*(Claude|Codex|Copilot|Cursor|Gemini|Devin|Aider)\b/im;
 
-const TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(test|tests|__tests__)\//;
-const SOURCE = /\.([cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|c|cc|cpp|h|cs|php|ex|exs|scala)$/;
-
 const git = (root: string, ...args: string[]) => gitRaw(root, ...args) ?? "";
 
 /** A text's lines, and how often it says TODO and FIXME. */
@@ -30,6 +27,8 @@ const sizeOf = (text: string): [lines: number, todo: number, fixme: number] => [
 export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
   const { root } = ctx;
   const tracked = git(root, "ls-files").split("\n").filter(Boolean);
+  // What a file is for is the file table's to say, so hs repo and hs recon count the same (NS-816).
+  const kinds = new Map(tracked.map((p) => [p, kindOf(p)]));
   const areas = new Map<string, { files: number; tests: number }>();
   const ext: Record<string, number> = {};
   for (const p of tracked) {
@@ -37,13 +36,13 @@ export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
     const area = parts.length > 2 && ["apps", "packages", "libs", "services", "src"].includes(parts[0]!) ? `${parts[0]}/${parts[1]}` : parts.length > 1 ? parts[0]! : "(root)";
     const a = areas.get(area) ?? { files: 0, tests: 0 };
     a.files++;
-    if (TEST.test(p)) a.tests++;
+    if (kinds.get(p) === "test") a.tests++;
     areas.set(area, a);
     const e = /\.([^./]+)$/.exec(p)?.[1] ?? "(none)";
     ext[e] = (ext[e] ?? 0) + 1;
   }
-  const testFiles = tracked.filter((p) => TEST.test(p)).length;
-  const sourceFiles = tracked.filter((p) => SOURCE.test(p) && !TEST.test(p)).length;
+  const testFiles = tracked.filter((p) => kinds.get(p) === "test").length;
+  const sourceFiles = tracked.filter((p) => kinds.get(p) === "code").length;
 
   // Churn: how often each file changed in the window.
   const churn = new Map<string, number>();
@@ -55,7 +54,7 @@ export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
   const markerCounts: { path: string; count: number }[] = [];
   let todo = 0;
   let fixme = 0;
-  for (const [p, [lines, t, f]] of readSources(root, tracked.filter((p) => SOURCE.test(p)), "sizes", `${sizeOf}`, sizeOf)) {
+  for (const [p, [lines, t, f]] of readSources(root, tracked.filter((p) => kinds.get(p) === "code" || kinds.get(p) === "test"), "sizes", `${sizeOf}`, sizeOf)) {
     sizes.push({ path: p, lines });
     todo += t;
     fixme += f;

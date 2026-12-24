@@ -266,7 +266,7 @@ hs lint — can every downstream tool read the register and atlas?
 hs atlas — the feature map with the register rolled up onto it
 
   hs atlas [--short | --json]              where the work is on the feature map: each part's delivered and open items (--short: one line)
-  hs atlas [NAME] [--all]                  one part of the map, or quiet (no item filed), unpinned (no test proves a claim), unmapped
+  hs atlas [NAME] [--all]                  one part of the map, or unfiled (no item filed), unpinned (no test proves a claim), unmapped
   hs atlas [--all] [--items] [--open] [--depth N]   the whole map, every heading and capability; --items with their items and pins
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
@@ -277,7 +277,7 @@ hs atlas — the feature map with the register rolled up onto it
             hs atlas --all
             hs atlas --items --depth 2
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
-  words     quiet, unpinned, unmapped
+  words     unfiled, unpinned, unmapped
   see also  hs pins, hs register, hs lint
   near      hs verify, hs proofs, hs pin, hs ratchets, hs ratchet, hs measure, hs validate, hs gate, hs boundaries
   surface   plumbing: --json carries "schema": 1 at the top level

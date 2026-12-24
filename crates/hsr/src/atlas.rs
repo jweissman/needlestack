@@ -498,12 +498,13 @@ fn parse(atlas: &mut Atlas, source: &str, text: &str) {
 #[derive(Default)]
 struct Tally {
     items: usize,
+    held: usize,
     closed: usize,
     refused: usize,
     defects: usize,
     wanted: usize,
     urgent: usize,
-    quiet: usize,
+    unfiled: usize,
     capabilities: usize,
     pinned: usize,
     pins: usize,
@@ -511,8 +512,12 @@ struct Tally {
 }
 
 impl Tally {
-    fn count(&mut self, item: &Item) {
+    fn count(&mut self, item: &Item, held: bool) {
         self.items += 1;
+        if held {
+            self.held += 1;
+            return;
+        }
         if item.state == "closed" {
             self.closed += 1;
             self.refused += usize::from(item.disposition.as_deref().is_some_and(|d| d != "delivered"));
@@ -526,12 +531,13 @@ impl Tally {
 
     fn add(&mut self, other: &Self) {
         self.items += other.items;
+        self.held += other.held;
         self.closed += other.closed;
         self.refused += other.refused;
         self.defects += other.defects;
         self.wanted += other.wanted;
         self.urgent += other.urgent;
-        self.quiet += other.quiet;
+        self.unfiled += other.unfiled;
         self.capabilities += other.capabilities;
         self.pinned += other.pinned;
         self.pins += other.pins;
@@ -541,13 +547,14 @@ impl Tally {
     fn output(&self) -> Rollup {
         Rollup {
             items: self.items,
-            open: self.items - self.closed,
+            open: self.items - self.closed - self.held,
+            held: self.held,
             closed: self.closed,
             refused: self.refused,
             defects: self.defects,
             wanted: self.wanted,
             urgent: self.urgent,
-            quiet: self.quiet,
+            unfiled: self.unfiled,
             capabilities: self.capabilities,
         }
     }
@@ -602,12 +609,13 @@ pub(crate) fn with_placement<'a, T>(
 pub struct Rollup {
     items: usize,
     open: usize,
+    held: usize,
     closed: usize,
     refused: usize,
     defects: usize,
     wanted: usize,
     urgent: usize,
-    quiet: usize,
+    unfiled: usize,
     capabilities: usize,
 }
 
@@ -657,14 +665,14 @@ struct Placement<'a> {
 }
 
 impl Placement<'_> {
-    fn roll_up(&mut self, node: &Node, items: &[Item]) -> (NodeView, Tally) {
+    fn roll_up(&mut self, node: &Node, items: &[Item], held: &[bool]) -> (NodeView, Tally) {
         let direct = self.direct.remove(node.path.as_str()).unwrap_or_default();
         let mut tally = Tally {
             sections: usize::from(node.depth == 1),
             ..Default::default()
         };
         for &index in &direct {
-            tally.count(&items[index]);
+            tally.count(&items[index], held[index]);
         }
         let capabilities = node
             .capabilities
@@ -676,13 +684,13 @@ impl Placement<'_> {
                     + provider_group.map_or(0, |group| self.provider_groups[group].len());
                 let mut counts = Tally {
                     capabilities: 1,
-                    quiet: usize::from(indices.is_empty()),
+                    unfiled: usize::from(indices.is_empty()),
                     pins,
                     pinned: usize::from(pins > 0),
                     ..Default::default()
                 };
                 for &index in &indices {
-                    counts.count(&items[index]);
+                    counts.count(&items[index], held[index]);
                 }
                 tally.add(&counts);
                 CapView {
@@ -696,7 +704,7 @@ impl Placement<'_> {
             .children
             .iter()
             .map(|node| {
-                let (view, counts) = self.roll_up(node, items);
+                let (view, counts) = self.roll_up(node, items, held);
                 tally.add(&counts);
                 view
             })
@@ -767,12 +775,13 @@ fn project_items<'a>(
             });
         }
     }
+    let held = crate::plan::held(items);
     let mut tally = Tally::default();
     let nodes = atlas
         .nodes
         .iter()
         .map(|node| {
-            let (view, counts) = placement.roll_up(node, items);
+            let (view, counts) = placement.roll_up(node, items, &held);
             tally.add(&counts);
             view
         })
