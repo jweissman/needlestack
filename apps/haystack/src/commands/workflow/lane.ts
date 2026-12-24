@@ -1,9 +1,9 @@
 import { basename } from "node:path";
-import { show } from "../../frame.ts";
+import type { Report } from "../../report.ts";
 import { grepOf, matches, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
-async function laneRun(call: Call): Promise<number | undefined> {
+async function laneRun(call: Call): Promise<Report | number | undefined> {
   const { o, root, json, action, name } = call;
   const ctx = await call.context();
   const lanes = await import("../../lanes.ts");
@@ -16,12 +16,11 @@ async function laneRun(call: Call): Promise<number | undefined> {
     const facts = await readRegister(root, ctx.config.register).catch(() => ({ items: [] }));
     const grep = grepOf(o);
     const all = lanes.annotateLanes(await lanes.listLanes(root, opts), new Map(facts.items.map((i) => [i.id, i.state]))).filter((l) => matches(grep, l.id, l.item, l.branch));
-    if (json) return console.log(JSON.stringify(all, null, 2)), 0;
     // A lane whose worktree is gone is a record to clear, not work in flight: counted, and listed with --all.
     const gone = o.flags.has("all") || grep ? [] : all.filter((l) => l.missing);
     const here = all.filter((l) => !gone.includes(l));
     const ids = gone.map((l) => l.id);
-    return show({
+    const page = {
       name: "LANES",
       about: `${basename(root)} · ${here.length} here`,
       aspects: [],
@@ -29,8 +28,8 @@ async function laneRun(call: Call): Promise<number | undefined> {
         ...lanes.renderLanes(here).split("\n"),
         ...(gone.length ? [`${gone.length} more ${gone.length === 1 ? "is" : "are"} recorded and the worktree is gone (--all lists them): hs lane remove ${ids[0]}`] : []),
       ],
-    });
-    return 0;
+    };
+    return { data: all, page };
   }
   if (action === "add" && name) {
     // NS-449: the funnel, checked where it is cheapest: before anything is built. A lane without --item is not checked.

@@ -1,8 +1,9 @@
 import { readRegister } from "../../register.ts";
+import type { Report } from "../../report.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
-async function kanbanRun(call: Call): Promise<number | undefined> {
+async function kanbanRun(call: Call): Promise<Report> {
   const { o, json, action: word } = call;
   const ctx = await call.context();
   // The register as a board (kanban.ts): columns by state, or --by owner|initiative|stream|kind; --sprint for the sprint's.
@@ -19,15 +20,14 @@ async function kanbanRun(call: Call): Promise<number | undefined> {
   // All of the closed ones when they are asked for by name: a board keeps only the last few.
   const found = word === undefined ? undefined : board(facts.items, { by, streamOf: streams.length ? S.streamOf(streams, ctx.config.health) : undefined, sprint: sp ? new Set(sp.streams.flatMap((x) => x.ids)) : undefined, closed: Number.MAX_SAFE_INTEGER }).find((c) => L.columnWord(c) === word);
   if (word !== undefined && !found) throw new Error(`hs kanban does not take "${word}"\n  it takes: ${cols.map(L.columnWord).join(" · ")}`);
-  if (json) return console.log(JSON.stringify((found ? [found] : cols).map((c) => ({ title: c.title, cards: c.cards.map((i) => ({ id: i.id, what: i.what, state: i.state, pri: i.pri })) })), null, 2)), 0;
+  const data = (found ? [found] : cols).map((c) => ({ title: c.title, cards: c.cards.map((i) => ({ id: i.id, what: i.what, state: i.state, pri: i.pri })) }));
   const whole = o.flags.has("all");
   const limit = one(o, "limit");
   if (!found && (whole || limit !== undefined)) {
-    console.log(`${sp ? `SPRINT ${sp.id}\n\n` : ""}${renderBoard(cols, { width: Math.min(process.stdout.columns || 110, 140), by, color: (await import("../../style.ts")).colourOn(), limit: limit === undefined ? Number.MAX_SAFE_INTEGER : Number(limit) })}`);
-    return 0;
+    const drawn = renderBoard(cols, { width: Math.min(process.stdout.columns || 110, 140), by, color: (await import("../../style.ts")).colourOn(), limit: limit === undefined ? Number.MAX_SAFE_INTEGER : Number(limit) });
+    return { data, page: `${sp ? `SPRINT ${sp.id}\n\n` : ""}${drawn}` };
   }
-  const { show } = await import("../../frame.ts");
-  return show(found ? L.kanbanColumn(ctx.root, found, whole) : L.kanbanFrame(ctx.root, cols, by, sp?.id), { name: "kanban", aspects: { ...command.aspects, ...Object.fromEntries(cols.map((c) => [L.columnWord(c), "here"])) } });
+  return { data, page: found ? L.kanbanColumn(ctx.root, found, whole) : L.kanbanFrame(ctx.root, cols, by, sp?.id), of: { name: "kanban", aspects: { ...command.aspects, ...Object.fromEntries(cols.map((c) => [L.columnWord(c), "here"])) } } };
 }
 
 export const command: Command = {

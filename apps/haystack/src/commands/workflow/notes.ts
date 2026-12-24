@@ -1,5 +1,6 @@
 import { readRegister } from "../../register.ts";
 import type { Item } from "../../register.ts";
+import type { Report } from "../../report.ts";
 import { grepOf, matches, need, one, warnNearby } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -32,8 +33,8 @@ async function noteToItem(call: Call, items: Item[]): Promise<number> {
   return 0;
 }
 
-async function notesRun(call: Call): Promise<number | undefined> {
-  const { o, json, action } = call;
+async function notesRun(call: Call): Promise<Report | number> {
+  const { o, action } = call;
   const ctx = await call.context();
   const { readNotes, planTriage, applyTriage } = await import("../../notes.ts");
   if (action === "triage") {
@@ -63,10 +64,8 @@ async function notesRun(call: Call): Promise<number | undefined> {
   const all = await readNotes(ctx.root, ctx.config.register ?? {});
   const grep = grepOf(o);
   const shown = (o.flags.has("all") ? all : all.filter((n) => !n.triaged)).filter((n) => matches(grep, n.author, n.text, n.triaged));
-  if (json) console.log(JSON.stringify(shown, null, 2));
-  else if (!shown.length) console.log(all.length ? "every note is triaged" : "no notes yet — haystack note -m \"…\"");
-  else for (const n of shown) console.log(`${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text}${n.triaged ? `  → ${n.triaged}` : ""}`);
-  return 0;
+  const lines = shown.map((n) => `${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text}${n.triaged ? `  → ${n.triaged}` : ""}`);
+  return { data: shown, page: lines.join("\n") || (all.length ? "every note is triaged" : "no notes yet — haystack note -m \"…\"") };
 }
 
 export const command: Command = {

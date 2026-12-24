@@ -1,19 +1,18 @@
 import { basename } from "node:path";
-import { show } from "../../frame.ts";
 import { readRegister } from "../../register.ts";
+import type { Report } from "../../report.ts";
 import type { Call, Command } from "../registry.ts";
 
-async function handoffsRun(call: Call): Promise<number | undefined> {
-  const { o, json } = call;
+async function handoffsRun(call: Call): Promise<Report | number> {
+  const { o } = call;
   const ctx = await call.context();
   const { readNotes } = await import("../../notes.ts");
   const { frictionReport, frictionFrame } = await import("../../friction.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const report = frictionReport(await readNotes(ctx.root, ctx.config.register ?? {}), Object.fromEntries(facts.items.map((i) => [i.id, i.kind])));
-  if (o.flags.has("count")) console.log(report.handoffs.length);
-  else if (json) console.log(JSON.stringify(report, null, 2));
-  else return show(frictionFrame(report, basename(ctx.root), call.action !== undefined), command, call.action);
-  return 0;
+  // A count is printed as a number, with or without --json.
+  if (o.flags.has("count")) return console.log(report.handoffs.length), 0;
+  return { data: report, page: frictionFrame(report, basename(ctx.root), call.action !== undefined), of: command, word: call.action };
 }
 
 export const command: Command = {
