@@ -38,6 +38,9 @@ test("a register that was not read is never answered as an empty one: next says 
       expect([r.code, r.out]).toEqual([2, ""]);
       expect(r.err).toContain("the register was not read, so there is no readiness to give: provider:native: ");
     }
+    // The measures a repository shows are its own, and need no register (NS-798).
+    const measures = hs("readiness", "measures");
+    expect([measures.code, measures.out]).toEqual([0, expect.stringContaining("READINESS measures")]);
     expect(hs("doctor").out).toMatch(/register +✗ not read: provider:native: /);
     for (const page of [["register", "punchlist"], ["news"], ["decide"], ["atlas"], ["stats"]]) expect(`${page.join(" ")}: ${hs(...page).err}`).toContain("hs: the register was not read, so what is above leaves it out: provider:native: ");
     // Bare hs answers from what stats kept, and says it in its first line.
