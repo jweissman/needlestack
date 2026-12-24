@@ -93,6 +93,14 @@ baseline = "ratchets/porcelain_gaps.json"
 compare = "nonincreasing"
 inputs = ["apps/haystack/src/commands/**/*", "scripts/porcelain-gaps.ts"]
 
+[ratchet.printing]
+description = "Calls of console.log outside the drawing (report.ts, frame.ts) may not increase: a command returns a report (NS-846)"
+command = "grep -rho 'console\\.log(' apps/haystack/src --include='*.ts' --exclude='*.test.ts' --exclude=frame.ts --exclude=report.ts | wc -l | tr -d ' '"
+shell = true
+baseline = "ratchets/printing.json"
+compare = "nonincreasing"
+inputs = ["apps/haystack/src/**/*.ts"]
+
 [ratchet.tests_haystack]
 description = "Passing haystack tests may not decrease"
 # NS-450: read from repo:test's output, so a landing runs the suite once. `bun test` (bunfig.toml's pathIgnorePatterns leave out
