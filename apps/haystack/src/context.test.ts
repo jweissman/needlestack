@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { contextOf, itemHere, renderContext, type Context } from "./context.ts";
-import { current } from "./current.ts";
+import { askedAll, report } from "./asking.ts";
+import { current, currentOf } from "./current.ts";
 import { ask } from "./fact-reports.ts";
 import { termsOf } from "./terms.ts";
 
@@ -84,6 +85,24 @@ test("each word's row says how many things of its kind have it and how many have
   const sql = "select count(*) rows, count(distinct kind) kinds, sum(things <> (select count(*) from term u where u.kind = t.kind and u.term = t.term) or kind_things <> (select count(distinct id) from term u where u.kind = t.kind)) wrong, max(case when kind = 'item' and term = 'kettle' then things || ' of ' || kind_things end) kettle from term t";
   const now = await current({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" }, sql);
   expect(ask(":memory:", sql, {}, now.fill).rows).toEqual([{ rows: expect.any(Number), kinds: 3, wrong: 0, kettle: "2 of 5" }]); // NS-775
+});
+
+test("a question about an item, or about words, is given their rows alone and answers as it does of the whole table (NS-781)", async () => {
+  const ctx = { fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
+  for (const [name, params] of [["context-item", { id: "K-3" }], ["context-item", { id: "K-1" }], ["context-words", { words: '["kettle","oven"]' }]] as const) {
+    const { about, ...whole } = report(ctx, name, params);
+    expect(about).toBeDefined();
+    const [few, all] = [await askedAll(ctx, [{ ...whole, about }]), await askedAll(ctx, [whole])];
+    expect(all![0]!.rows.length).toBeGreaterThan(1);
+    expect(few).toEqual(all);
+  }
+  // A repository's own report of the name may read any word; so may a question of no report.
+  expect(report({ ...ctx, config: { ...ctx.config, report: { "context-item": { sql: "select 1" } } } }, "context-item", { id: "K-3" }).about).toBeUndefined();
+  const sql = "select count(*) rows, sum(abs(norm - (select sqrt(sum(ln(1.0 * u.kind_things / u.things) * ln(1.0 * u.kind_things / u.things))) from term u where u.kind = t.kind and u.id = t.id)) > 1e-9) wrong from term t";
+  const count = async (words?: string[]) => ask(":memory:", sql, {}, (await currentOf(ctx, [sql], ["term"], words && { words })).fill).rows[0] as { rows: number; wrong: number };
+  const every = await count();
+  expect(every.wrong).toBe(0);
+  expect((await count(["kettle"])).rows).toBeLessThan(every.rows);
 });
 
 test("a tracked file that is not there is left out, whatever git was told of it, and so is a link to nothing", async () => {

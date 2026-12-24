@@ -44,8 +44,8 @@ export const CURRENT = {
   sprint_item: "sprint, item, stream, started, ends, closed",
   /** Each kept number (a ratchet's baseline, or a file [facts] numbers names) that differs from the trunk's. */
   moved: "file, name, was, value",
-  /** The words each thing can be found by (terms.ts). kind: item (what it says), pin (its claim), document (its title) or file (its name and folder). things: how many of its kind have the word; kind_things: how many have any (NS-775: a word's rarity). */
-  term: "kind, id, term, things, kind_things",
+  /** The words each thing can be found by (terms.ts). kind: item (what it says), pin (its claim), document (its title) or file (its name and folder). things: how many of its kind have the word; kind_things: how many have any (NS-775: a word's rarity). norm: how much all the thing's words weigh together, the root of their squared rarities' sum. */
+  term: "kind, id, term, things, kind_things, norm",
   /** Each number the repository checks in (JSON baseline, ratchet and census files). gated: 1 if a ratchet or boundary checks its file (NS-764). */
   held: "path, name, value, gated",
   /**

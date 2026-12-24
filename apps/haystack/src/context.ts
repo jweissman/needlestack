@@ -61,7 +61,7 @@ export async function contextOf(ctx: RunContext, words: string[], top?: number):
   const name = `context-${about}`;
   const given = { ...params, ...(top === undefined ? {} : { top }) };
   const q = report(ctx, name, given);
-  const a = await asked(ctx, q.sql, q.params);
+  const a = await asked(ctx, q.sql, q.params, q.about);
   if (!a) return undefined;
   const parts: Part[] = [];
   for (const r of a.rows as { part: string; id: string; says: string; source: string; whole: number }[]) {

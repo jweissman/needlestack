@@ -26,12 +26,14 @@ const RARE = "ln(1.0 * t.kind_things / t.things)";
 const ASKED = "t.term in (select term from asked)";
 /** Files work on the words of `asked` likely touches: those changed for the ten worked items most like them (`boost` weighs an item i), and those the words name. */
 const GUESS = (boost: string, but = "''") => `${OWN},
-alike as materialized (select t.id, sum(${RARE} * ${RARE}) w from term t where t.kind = 'item' and ${ASKED} and t.id in (select item from own) group by t.id),
-size as materialized (select t.id, sqrt(sum(${RARE} * ${RARE})) n from term t where t.kind = 'item' and t.id in (select id from alike) group by t.id),
-near as materialized (select i.id, a.w / size.n * ${boost} w from alike a cross join size on size.id = a.id cross join item i on i.id = a.id where i.id <> ${but} and i.id in (select item from own) order by w desc limit 10),
+alike as materialized (select t.id, sum(${RARE} * ${RARE}) / max(t.norm) w from term t where t.kind = 'item' and ${ASKED} and t.id in (select item from own) group by t.id),
+near as materialized (select i.id, a.w * ${boost} w from alike a cross join item i on i.id = a.id where i.id <> ${but} and i.id in (select item from own) order by w desc limit 10),
 guess as (select g.path, sum(g.w) w, group_concat(g.id, ', ') ids from (select f.path, near.id, near.w / (select sum(w) from near) w from near join own c on c.item = near.id join file_change f on f.sha = c.sha group by f.path, near.id
 union all select t.id, null, 0.05 * sum(${RARE}) from term t where t.kind = 'file' and ${ASKED} group by t.id) g join file on file.path = g.path and file.kind in ('code', 'test') group by g.path)`;
 const WHY = "coalesce('changed for ' || guess.ids, 'its name has these words')";
+
+/** What each is about: it reads `term` only by the words of the item `id`, or of `words`, so it is given their rows alone (NS-781). */
+export const ABOUT: Record<string, "id" | "words"> = { "context-item": "id", "context-words": "words" };
 
 export const CONTEXT_REPORTS: Record<string, ReportConfig> = {
   "context-item": {

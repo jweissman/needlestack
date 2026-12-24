@@ -2,7 +2,8 @@
 // they cannot show out. hs facts prints what this returns; any other command that shows a fact asks here too, and adds words.
 // askPlan (NS-770) answers reports that feed one another.
 
-import { currentOf } from "./current.ts";
+import { currentOf, type About } from "./current.ts";
+import { ABOUT } from "./context-reports.ts";
 import type { RunContext } from "./execute.ts";
 import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
 import type { Name } from "./fact-tables.ts";
@@ -17,7 +18,12 @@ export type { Value };
 /** `notes` is `coverage` in words alone. */
 export type Asked = Answer & { coverage: Coverage[]; notes: string[] };
 
-export interface Question { sql: string; params?: Record<string, Value> }
+export interface Question {
+  sql: string;
+  params?: Record<string, Value>;
+  /** Of `term`, it reads only the rows of these words: an item's, or those given (NS-781). */
+  about?: About;
+}
 
 /**
  * One reading: what happened comes from one state of the file (NS-735), and each table of what is so now is read once. Those `first` needs are read before
@@ -25,7 +31,7 @@ export interface Question { sql: string; params?: Record<string, Value> }
  * `sqls` asks for it.
  */
 const reading: typeof read = (...given) => memoScope(() => read(...given)); // one status and one tip of the trunk for all of it (NS-774)
-async function read<T>(context: RunContext, sqls: string[], first: string[], use: (ask: (q: Question) => Promise<Asked>) => Promise<T>): Promise<T | undefined> {
+async function read<T>(context: RunContext, sqls: string[], first: string[], use: (ask: (q: Question) => Promise<Asked>) => Promise<T>, about?: About): Promise<T | undefined> {
   const ctx = entering(context);
   // git is asked together what the parts below ask it for, and walks the files while the history is brought up to date (NS-780).
   const now = first.flatMap((s) => relationsOf(s).now);
@@ -42,7 +48,7 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
   const load = async (wanted: string[]) => {
     const tables = [...new Set(wanted.flatMap((s) => relationsOf(s).now))].filter((t) => !told.has(t));
     // Every question of the reading says which columns it sees, so a table read for the first is whole enough for the last.
-    const now = await currentOf(ctx, sqls, tables);
+    const now = await currentOf(ctx, sqls, tables, about);
     for (const t of tables) told.set(t, now.coverage);
     return now;
   };
@@ -72,16 +78,28 @@ export const askedAll = (ctx: RunContext, questions: Question[]): Promise<Asked[
     const out: Asked[] = [];
     for (const q of questions) out.push(await ask(q));
     return out;
-  });
+  }, questions.length === 1 ? questions[0]!.about : undefined);
 };
 
-export const asked = async (ctx: RunContext, sql: string, params?: Record<string, Value>): Promise<Asked | undefined> => (await askedAll(ctx, [{ sql, params }]))?.[0];
+export const asked = async (ctx: RunContext, sql: string, params?: Record<string, Value>, about?: About): Promise<Asked | undefined> => (await askedAll(ctx, [{ sql, params, about }]))?.[0];
+
+const wordsIn = (json: string): string[] => {
+  try {
+    return [JSON.parse(json)].flat().map(String);
+  } catch {
+    return []; // the question itself says what is wrong with it
+  }
+};
 
 /** A named report as a question, with its own values for what `params` leaves out. */
 export function report(ctx: RunContext, name: string, params: Record<string, Value> = {}): Question {
   const r = reportsOf(ctx.config.report)[name];
   if (!r) throw new QuestionError(`no report "${name}"`);
-  return { sql: r.sql, params: { ...r.params, ...params } };
+  const given: Record<string, Value> = { ...r.params, ...params };
+  // A repository's own report of that name may read any word.
+  const by = ctx.config.report?.[name] ? undefined : ABOUT[name];
+  const about = by === undefined || given[by] === undefined ? undefined : by === "id" ? { item: String(given.id) } : { words: wordsIn(String(given.words)) };
+  return { sql: r.sql, params: given, ...(about ? { about } : {}) };
 }
 
 /** The steps of a plan (plans.ts), each asked of one reading. `params` go to every step whose report has them; a step takes the rest from the rows of one before it. */

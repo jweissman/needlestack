@@ -102,8 +102,11 @@ export interface Current { fill(db: Database): void; coverage: Coverage[]; reado
 /** The current tables these questions read: `fill` makes them on its connection, `coverage` (`notes`, in words alone) says what they cannot show. */
 export const current = (context: RunContext, ...questions: string[]): Promise<Current> => currentOf(context, questions, questions.flatMap((q) => relationsOf(q).now));
 
+/** The words a question is about: those of an item, or these. */
+export type About = { item: string } | { words: string[] };
+
 /** Of what these questions read, these tables alone: the others are there already, or are not needed yet. */
-export async function currentOf(context: RunContext, questions: string[], tables: Name[]): Promise<Current> {
+export async function currentOf(context: RunContext, questions: string[], tables: Name[], about?: About): Promise<Current> {
   const sql = questions.join("\n");
   const wanted = new Set(tables);
   if (!wanted.size) return { fill() {}, coverage: [], notes: [] };
@@ -120,15 +123,18 @@ export async function currentOf(context: RunContext, questions: string[], tables
   /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
   const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
   // With each word go how many things of its kind have it and how many have any, which say how rare it is (NS-775).
-  const kinds = new Map<string, { things: Set<string>; having: Map<string, number> }>();
+  const kinds = new Map<string, { things: Set<string>; having: Map<string, number>; said: [id: string, words: string[]][] }>();
+  let asked = about && "words" in about ? new Set(about.words) : undefined;
   const found = (kind: string, id: string, text: string) => {
     if (!rows.term) return;
-    const k = kinds.get(kind) ?? { things: new Set<string>(), having: new Map<string, number>() };
+    const k = kinds.get(kind) ?? { things: new Set<string>(), having: new Map<string, number>(), said: [] };
     kinds.set(kind, k);
     // In the words' own order, so a sum over one thing's rows adds them the same way each time.
     const words = termsOf(text).sort();
     if (words.length) k.things.add(id);
-    for (const t of words) rows.term.push([kind, id, t]), k.having.set(t, (k.having.get(t) ?? 0) + 1);
+    if (about && "item" in about && kind === "item" && id === about.item) asked = new Set(words);
+    k.said.push([id, words]);
+    for (const t of words) k.having.set(t, (k.having.get(t) ?? 0) + 1);
   };
   // Each spec on record is judged while git answers, which the facts below wait for (NS-780).
   if (wanted.has("spec")) record = recordedReads(root);
@@ -266,9 +272,14 @@ export async function currentOf(context: RunContext, questions: string[], tables
   }
   await trees;
   coverage.unshift({ scope: "checkout", of: "worktree", missing: false, says: `current state: this checkout at ${context.revision.replace(/^(\w{9})\w+/, "$1")}` });
-  for (const r of rows.term ?? []) {
-    const k = kinds.get(r[0] as string)!;
-    r.push(k.having.get(r[2] as string), k.things.size);
+  // A question about a few words is given their rows alone: all of them are 250,000 on a large repository, and took a third of a brief (NS-781).
+  if (rows.term && about) asked ??= new Set();
+  if (rows.term) for (const [kind, { things, having, said }] of kinds) for (const [id, words] of said) {
+    const its = asked ? words.filter((t) => asked!.has(t)) : words;
+    if (!its.length) continue;
+    let sum = 0;
+    for (const t of words) sum += Math.log(things.size / having.get(t)!) ** 2;
+    for (const t of its) rows.term.push([kind, id, t, having.get(t), things.size, Math.sqrt(sum)]);
   }
   return {
     coverage,
