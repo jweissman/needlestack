@@ -12,7 +12,8 @@ import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
 /** The first $top rows of each part, heaviest first, with how many the part has. `said` is (n, part, id, says, source, weight). */
 const FIRST = `select part, id, says, source, whole from (select n, part, id, says, source, count(*) over (partition by n) whole, row_number() over (partition by n order by weight desc, id) k from said) where k <= $top order by n, k`;
 const ROW = (i: string) => `trim(${i}.pri || ' ' || ${i}.state || ' ' || ${i}.kind) || ' · ' || ${i}.what`;
-const AT = (i: string) => `${i}.source || ':' || ${i}.line`;
+/** Where an item can be opened: a provider's has a count for a line, which opens nothing (NS-820). */
+const AT = (i: string) => `case when ${i}.source like 'provider:%' then replace(${i}.source, ':', ' ') else ${i}.source || ':' || ${i}.line end`;
 /** Whether `list`, several words in one text, holds the word `w`. */
 const HOLDS = (list: string, w: string) => `instr(' ' || coalesce(${list}, '') || ' ', ' ' || ${w} || ' ') > 0`;
 /** Whether `text` names `w` as a word of its own: NS-36 is not in NS-366, nor a.ts in data.ts. */
@@ -87,7 +88,7 @@ ${FIRST}`,
   },
   "begun": {
     description: "open items that commits since they were filed name, or that closed items cite: look at what is left of each before it is planned as work (hs context ID)",
-    sql: `with filed as (select item, min(datetime(at)) at from item_event where change = 'created' group by item),
+    sql: `with filed as (select item, min(datetime(at)) at from item_event where change in ('created', 'there') group by item),
 named as (select i.id, count(distinct c.sha) commits, c.subject last, max(datetime(c.at)) at from item i join filed f on f.item = i.id join item_commit c on c.item = i.id and datetime(c.at) > f.at group by i.id),
 cited as (select i.id, group_concat(d.id, ' ') by_closed from (select id, names from item where state = 'closed' and names <> '') d cross join item i on ${HOLDS("d.names", "i.id")} where i.state <> 'closed' group by i.id)
 select i.id, coalesce(n.commits, 0) commits, n.last last_commit, substr(n.at, 1, 10) at, c.by_closed closed_items from item i left join named n on n.id = i.id left join cited c on c.id = i.id
