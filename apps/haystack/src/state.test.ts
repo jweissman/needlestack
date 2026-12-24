@@ -5,7 +5,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inventory, STORES } from "./state.ts";
+import { fromRows, inventory, STORES, type StoreRow } from "./state.ts";
 
 const HS = new URL("./cli.ts", import.meta.url).pathname;
 const root = mkdtempSync(join(tmpdir(), "hs-state-"));
@@ -48,6 +48,12 @@ test("hs verify --pure reuses nothing and leaves nothing: no local state, no spo
   expect(readdirSync(state).sort()).toEqual(before);
 
   expect(hs("state").stdout.toString()).toContain("cache is always safe to delete");
+  // NS-687: hs state shows what hs facts store gives, so the rows alone make the inventory again (sizes move as commands log themselves).
+  writeFileSync(join(state, "stray"), "x");
+  const { rows } = JSON.parse(hs("facts", "store", "--json").stdout.toString()) as { rows: StoreRow[] };
+  const steady = (i: ReturnType<typeof inventory>) => ({ stores: i.stores.map(({ bytes, present, ...s }) => s), undeclared: i.undeclared });
+  expect(steady(fromRows(state, rows))).toEqual(steady(inventory(root)));
+  expect(inventory(root).undeclared).toEqual(["stray"]);
   // Every store has a class and a schema; no two declare the same path.
   expect(new Set(STORES.map((s) => s.path)).size).toBe(STORES.length);
 });

@@ -1413,7 +1413,7 @@ hs state — what hs keeps in <git-dir>/haystack, by class
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
-  needs     no plumbing gives state
+  needs     facts store
 
   examples  hs state
             hs state --json

@@ -146,6 +146,16 @@ export function inventory(root: string): { dir: string | undefined; stores: Stor
   return { dir, stores, undeclared };
 }
 
+/** A row of the store table (fact-tables.ts). */
+export type StoreRow = { path: string; class: StateClass | "other"; present: number; bytes: number; version: number; on_disk: number | null; newer: number; what: string };
+
+/** The inventory again, from the store table's rows. */
+export const fromRows = (dir: string | undefined, rows: StoreRow[]): ReturnType<typeof inventory> => ({
+  dir,
+  stores: rows.flatMap((r) => (r.class === "other" ? [] : [{ path: r.path, class: r.class, version: r.version, what: r.what, present: !!r.present, bytes: r.bytes, newer: !!r.newer, ...(r.on_disk !== null ? { onDisk: r.on_disk } : {}) }])),
+  undeclared: rows.filter((r) => r.class === "other").map((r) => r.path),
+});
+
 const human = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
 /** What each kind is, in the words of the front page; the files and how each is kept are behind the word. */

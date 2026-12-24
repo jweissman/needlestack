@@ -146,6 +146,7 @@ A question can also name the current state of this checkout, and join it to the 
 | `term` | word that an item, pin, document or file can be found by, with how many of its kind have it (`things`) and how many have any word (`kind_things`), and how much its own words weigh together (`norm`) |
 | `held` | number checked in as a baseline or census, with whether a ratchet or boundary checks its file |
 | `journey` | cold journey declared, and where its last runs stand |
+| `store` | file hs declares under `<git-dir>/haystack`, with its kind and size, and each file there that no store declares (`class` = `other`); what `hs state` shows |
 
 Whoever joins a relation needs more than its name. For those that hs's own [plans](#reports-that-feed-one-another) read, `hs facts --json` gives, under `relations`,
 what one row is, its key, whose record it is, and how it says that it is incomplete. A table above is of this checkout; any other is

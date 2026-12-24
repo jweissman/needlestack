@@ -228,6 +228,11 @@ export async function currentOf(context: RunContext, questions: string[], tables
     const { heldNumbers } = await import("./init.ts");
     for (const f of await heldNumbers(root, config)) rows.held.push(...f.held.map(([name, value]) => [f.path, name, value, f.gated ? 1 : 0]));
   }
+  if (wanted.has("store")) {
+    const { inventory } = await import("./state.ts");
+    const { stores, undeclared } = inventory(root);
+    rows.store.push(...stores.map((s) => [s.path, s.class, s.present ? 1 : 0, s.bytes, s.version, s.onDisk, s.newer ? 1 : 0, s.what]), ...undeclared.map((path) => [path, "other", 1, null, null, null, 0, null]));
+  }
   if (wanted.has("journey")) rows.journey.push(...journeys(root, config).map((j) => [j.name, j.counted ? 1 : 0, j.runs, j.passes ? 1 : 0, j.score, j.tried]));
   rows.note?.push(...(wanted.has("note") ? await readNotes(root, config.register) : []).map((n) => [n.at, n.author, n.triaged, n.line, n.text]));
   if (wanted.has("lane")) {

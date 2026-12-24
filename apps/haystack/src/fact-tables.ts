@@ -50,6 +50,8 @@ export const CURRENT = {
   moved: "file, name, was, value",
   /** The words each thing can be found by (terms.ts). kind: item (what it says), pin (its claim), document (its title) or file (its name and folder). things: how many of its kind have the word; kind_things: how many have any (NS-775: a word's rarity). norm: how much all the thing's words weigh together, the root of their squared rarities' sum. */
   term: "kind, id, term, things, kind_things, norm",
+  /** What hs keeps in <git-dir>/haystack (hs state). class: what kind it is, or other where no store declares the file. on_disk: the schema written there; newer: 1 if a newer hs wrote it. */
+  store: "path, class, present, bytes, version, on_disk, newer, what",
   /** Each number the repository checks in (JSON baseline, ratchet and census files). gated: 1 if a ratchet or boundary checks its file (NS-764). */
   held: "path, name, value, gated",
   /**
