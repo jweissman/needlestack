@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -122,6 +122,28 @@ describe("hs land, baselines (NS-403)", () => {
     const l = await land(ctx, ["NS-5"], { dryRun: true });
     expect(l.status).toBe("config-refused");
     expect(renderLanding(l)).toContain("census: ratchets/census.json drops 1 items (NS-2)");
+  });
+
+  test("a pin that moved to another capability is told from one that is gone, and both are still refused (NS-800)", async () => {
+    const ctx = await baselineRepo();
+    const map = (a: string[], b: string[]) => `# Atlas\n\n## I. Core\n- \`one\` One\n${a.map((x) => `  - pin: ${x}\n`).join("")}- \`two\` Two\n${b.map((x) => `  - pin: ${x}\n`).join("")}`;
+    const [stays, goes, weak] = ["words stay whole → a.test.ts › whole", "spaces go → a.test.ts › spaces", "case is kept → a.test.ts › case"];
+    writeFileSync(join(ctx.root, ".haystack"), `${readFileSync(join(ctx.root, ".haystack"), "utf8")}\n[atlas]\nsource = "atlas.md"\n`);
+    writeFileSync(join(ctx.root, "atlas.md"), map([stays, goes, weak], []));
+    writeFileSync(join(ctx.root, "ratchets/census.json"), JSON.stringify({ items: ["NS-1"], pins: ["one/words-stay-whole", "one/spaces-go", "one/case-is-kept"] }));
+    sh(ctx.root, "add", ".");
+    sh(ctx.root, "commit", "--quiet", "-m", "an atlas with pins");
+    const lane = await newLane(ctx.root, "NS-5");
+    // One moves as it is; one moves with another proof, which is not the same pin; one stays.
+    writeFileSync(join(lane.path, "atlas.md"), map([stays], [goes, "case is kept → a.test.ts › something easier"]));
+    writeFileSync(join(lane.path, "ratchets/census.json"), JSON.stringify({ items: ["NS-1"], pins: ["one/words-stay-whole", "two/spaces-go", "two/case-is-kept"] }));
+    sh(lane.path, "add", ".");
+    sh(lane.path, "commit", "--quiet", "-m", "move two pins");
+    const l = await land(ctx, ["NS-5"], { dryRun: true });
+    expect(l.status).toBe("config-refused");
+    const said = renderLanding(l);
+    expect(said).toContain("moves 1 pin to another capability, with the same claim and the same proof (one/spaces-go → two/spaces-go)");
+    expect(said).toContain("drops 1 pins (one/case-is-kept)");
   });
 
   test("a deleted baseline is refused", async () => {

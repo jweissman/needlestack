@@ -335,6 +335,58 @@ export async function missionReport(ctx: RunContext, items: Item[], o: { run?: b
   return { mission: await missionView(ctx, items, active[0]!, o) };
 }
 
+/** One condition of the goal that is not known to hold, and what is open for it. `open` is left out where hs cannot tell what would be. */
+export interface PathStep { requirement: string; outcome: "fails" | "unknown"; open?: string[]; why: string }
+
+/** The one thing a requirement names (`ratchet:tests` → tests), which an item about it would name too; `pins` alone names nothing. */
+const named = (req: string): string | undefined => /^(?!register:)[a-z]+:\s*([\w./-]+)/i.exec(req.trim())?.[1];
+
+/**
+ * Pure (NS-801). What stands between here and the mission's goal: each target that does not hold, first those with nothing open for them,
+ * then those with work open, then those hs does not know. A register rule's items are the ones it was judged on; another check's are the open
+ * items that name it. Nothing is guessed: a check that names nothing (`pins`) says what is wrong instead of who has it.
+ */
+export function pathTo(targets: TargetView[], items: Pick<Item, "id" | "state" | "what">[]): PathStep[] {
+  const live = items.filter((i) => i.state !== "closed");
+  const ids = new Set(live.map((i) => i.id));
+  const steps = targets.flatMap((t): PathStep[] => {
+    if (t.outcome === "holds") return [];
+    const { requirement, outcome } = t;
+    const why = t.detail[0] ?? "";
+    if (outcome === "unknown") return [{ requirement, outcome, why }];
+    if (staticTarget(requirement)) return [{ requirement, outcome, open: t.detail.map((d) => d.split(" ")[0]!).filter((id) => ids.has(id)), why }];
+    const name = named(requirement);
+    if (!name) return [{ requirement, outcome, why }];
+    const word = new RegExp(`(?<![\\w./-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w/-])`);
+    return [{ requirement, outcome, open: live.filter((i) => word.test(i.what)).map((i) => i.id), why }];
+  });
+  const place = (s: PathStep) => (s.outcome === "unknown" ? 3 : s.open === undefined ? 2 : s.open.length ? 1 : 0);
+  return steps.map((s, k) => ({ s, k })).sort((a, b) => place(a.s) - place(b.s) || a.k - b.k).map(({ s }) => s);
+}
+
+/** hs mission path: the steps, each with its items, or with what to run where nothing is open. */
+export function pathFrame(v: MissionView, steps: PathStep[], items: Pick<Item, "id" | "what">[]): Frame {
+  const what = new Map(items.map((i) => [i.id, i.what]));
+  const bare = steps.filter((s) => s.open?.length === 0).length;
+  const [fails, unknown] = [steps.filter((s) => s.outcome === "fails").length, steps.filter((s) => s.outcome === "unknown").length];
+  const says = [...(fails ? [`${fails} ${fails === 1 ? "does" : "do"} not`] : []), ...(bare ? [`nothing is open for ${bare} of these`] : []), ...(unknown ? [`${unknown} not known`] : [])];
+  const lines = (s: PathStep): string[] => {
+    if (s.outcome === "unknown") return [`not known: ${s.why}`];
+    if (!s.open) return [s.why];
+    if (!s.open.length) return [s.why, `nothing is open for this: hs register add --what "${s.requirement} does not hold: …" --apply files it`].filter(Boolean);
+    return listed(s.open, (id) => `${id}  ${clause(what.get(id) ?? "", 90)}`, "mission path --json", { most: 5 });
+  };
+  const about = [v.name ?? v.id, ...(v.name ? [v.id] : [])].join(" · ");
+  if (!v.targets.length) return { name: "MISSION path", about, lede: ["the brief lists no targets, so there is no condition to compare with: add targets to its front matter"], aspects: [] };
+  return {
+    name: "MISSION path",
+    about,
+    lede: [`${v.holding.held} of ${many(v.holding.total, "target")} hold${says.length ? `; ${says.join(", ")}` : ": nothing stands between here and the goal"}`],
+    aspects: [],
+    after: steps.flatMap((s) => [`${s.outcome === "fails" ? "✗" : "?"} ${s.requirement}`, ...lines(s).map((l) => `    ${l}`)]),
+  };
+}
+
 const few = (ids: string[]) => `${ids.slice(0, 6).join(" ")}${ids.length > 6 ? ` and ${ids.length - 6} more` : ""}`;
 
 /** What `hs mission` shows. With `only`, one aspect: its lines whole. */

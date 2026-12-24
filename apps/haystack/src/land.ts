@@ -18,6 +18,8 @@ import { slotWaited } from "./slots.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import type { RunContext } from "./execute.ts";
 import { expandSources, planSetState, readRegister, type Item } from "./register.ts";
+import { allCapabilities, parseAtlas } from "./atlas.ts";
+import type { AtlasPin } from "./pin-syntax.ts";
 import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
 import { crossedBounds, DEFAULT_VERIFY, gates, runGate, type GateResult } from "./gate.ts";
 import { measureTime, readings } from "./measure.ts";
@@ -321,12 +323,40 @@ export function baselineLoosening(cwd: string, from: string, head: string, confi
       if (typeof was.knot === "number" && typeof now.knot === "number" && now.knot > was.knot) out.push(`${f.label}: ${f.path} knot ${was.knot} → ${now.knot} (+${now.knot - was.knot})`);
     } else {
       for (const [k, v] of Object.entries(was)) {
-        const lost = strings(v).filter((x) => !strings(now[k]).includes(x));
+        const gone = strings(v).filter((x) => !strings(now[k]).includes(x));
+        const moved = k === "pins" && gone.length ? movedPins(cwd, from, head, config.atlas?.source, gone) : new Map<string, string>();
+        const lost = gone.filter((x) => !moved.has(x));
+        const under = (id: string) => id.slice(0, id.indexOf("/"));
+        const ways = Map.groupBy(moved, ([a, b]) => `${under(a)} → ${under(b)}`);
+        const which = moved.size <= 2 ? [...moved].map(([a, b]) => `${a} → ${b}`) : [...ways].sort((a, b) => b[1].length - a[1].length).map(([way, l]) => `${way} ${l.length}`);
+        if (moved.size) out.push(`${f.label}: ${f.path} moves ${moved.size} ${moved.size === 1 ? "pin" : "pins"} to another capability, with the same claim and the same proof (${which.join(", ")})`);
         if (lost.length) out.push(`${f.label}: ${f.path} drops ${lost.length} ${k} (${lost.slice(0, 5).join(", ")}${lost.length > 5 ? ", …" : ""})`);
       }
     }
   }
   return out;
+}
+
+/**
+ * NS-800: of the pins whose names are gone, those the map now has under another capability, claim and proofs unchanged. A pin's name holds its
+ * capability, so a move reads as a loss; a person asked to approve it should see which it is. Any other change of a pin stays a loss.
+ */
+function movedPins(cwd: string, from: string, head: string, source: string | undefined, gone: string[]): Map<string, string> {
+  const at = (rev: string) => {
+    const text = source ? showAt(cwd, rev, source) : undefined;
+    return text === undefined ? [] : [...allCapabilities(parseAtlas(text, source!).atlas).values()].flatMap(({ cap }) => cap.pins ?? []);
+  };
+  const same = (p: AtlasPin) => JSON.stringify([p.claim, p.proofs]);
+  const [was, now] = [new Map(at(from).map((p) => [p.id, p])), at(head)];
+  const known = new Set(was.keys());
+  const added = new Map(now.filter((p) => !known.has(p.id)).map((p) => [same(p), p.id]));
+  return new Map(gone.flatMap((id) => {
+    const p = was.get(id);
+    const to = p && added.get(same(p));
+    // One new pin stands for one that is gone: of two alike, the other is lost.
+    if (!to || !added.delete(same(p))) return [];
+    return [[id, to] as const];
+  }));
 }
 
 const whoAmI = (root: string) => gitText(root, "config", "user.name") || process.env.USER || "unknown";

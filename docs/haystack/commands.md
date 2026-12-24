@@ -771,6 +771,7 @@ hs update — replace the installed hs with the newest release, checked, both fi
 hs mission — the active mission: goal, targets, scope, status and ETA; list, show, new, advance
 
   hs mission [--short | --json]            the active mission: goal, scope, targets, slice, asks and ETA
+  hs mission path [--json]                 each target that does not hold, and what is open for it: first those with nothing open
   hs mission list [--json]                 the mission register
   hs mission show ID [--json]              one mission as it stands
   hs mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]
@@ -784,10 +785,10 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
   needs     kernel mission
 
   examples  hs mission
+            hs mission path
             hs mission list
-            hs mission show m1
   ids       --ids prints the ids alone, one a line (hs mission list); a command that takes ids reads them from stdin as -
-  words     goal, brief, forced, targets, scope, slice, asks, epics (hs register epics), initiatives (hs sprint initiatives), velocity (hs stats register), eta, status, list
+  words     path, goal, brief, forced, targets, scope, slice, asks, epics (hs register epics), initiatives (hs sprint initiatives), velocity (hs stats register), eta, status, list
   see also  hs gate, hs sprint, hs register
   near      hs release, hs plan, hs decide, hs decisions
   undo      new ↔ none: a mission ends when hs mission advance opens the next

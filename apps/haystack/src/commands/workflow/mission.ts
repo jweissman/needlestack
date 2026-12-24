@@ -30,6 +30,14 @@ async function missionRun(call: Call): Promise<number | undefined> {
       // Not configured is an error above; here it is configured and there is no single active mission.
       await M.activeRow(ctx.root, m); // throws the sentence that says why
     }
+    if (action === "path") {
+      if (o.flags.has("short")) throw new Error("--short is one line and takes no word");
+      const all = await items();
+      const path = M.pathTo(mission!.targets, all);
+      if (call.json) out(call, { mission: mission!.id, holding: mission!.holding, path }, "");
+      else return show(M.pathFrame(mission!, path, all));
+      return 0;
+    }
     if (call.json) out(call, { mission }, "");
     else if (action === "brief") console.log((await Bun.file(`${ctx.root}/${mission!.brief}`).text()).trimEnd());
     else {
@@ -117,6 +125,7 @@ export const command: Command = {
   undo: { new: "none: a mission ends when hs mission advance opens the next" },
   usage: [
     "mission [--short | --json]            the active mission: goal, scope, targets, slice, asks and ETA",
+    "mission path [--json]                 each target that does not hold, and what is open for it: first those with nothing open",
     "mission list [--json]                 the mission register",
     "mission show ID [--json]              one mission as it stands",
     "mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]",
@@ -127,8 +136,8 @@ export const command: Command = {
   ],
   reads: ["mission"],
   booleans: ["force", "revision", "short"],
-  examples: ["mission", "mission list", "mission show m1"],
-  aspects: { goal: "here", brief: "", forced: "here", targets: "here", scope: "here", slice: "here", asks: "here", epics: "register epics", initiatives: "sprint initiatives", velocity: "stats register", eta: "here", status: "here", list: "" },
+  examples: ["mission", "mission path", "mission list"],
+  aspects: { path: "", goal: "here", brief: "", forced: "here", targets: "here", scope: "here", slice: "here", asks: "here", epics: "register epics", initiatives: "sprint initiatives", velocity: "stats register", eta: "here", status: "here", list: "" },
   see: ["gate", "sprint", "register"],
   run: missionRun,
 };

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { etaText, judge, pace } from "./missions.ts";
+import { etaText, judge, pace, pathTo } from "./missions.ts";
 import { lint } from "./lint.ts";
 import { lintMissions, parseBrief } from "./mission-register.ts";
 
@@ -289,4 +289,47 @@ test("a target may ask that nothing in the scope is open; a mission whose target
   write("docs/register.md", register(14));
   expect((await hs("gate", "mission")).code).toBe(0);
   expect((await lint(root, await readHaystackConfig(root))).errors).toEqual([]);
+});
+
+test("hs mission path says which conditions of the goal do not hold, first those with nothing open for them, and what is open for the others (NS-801)", async () => {
+  const holds = { outcome: "holds" as const, detail: [] };
+  const items = [
+    { id: "R-1", state: "open", what: "the suite is slow: ratchet suite_ms rose" },
+    { id: "R-2", state: "closed", what: "suite_ms again" },
+    { id: "R-3", state: "open", what: "not_suite_ms is another number" },
+  ];
+  const steps = pathTo(
+    [
+      { requirement: "lint", ...holds },
+      { requirement: "ratchets", outcome: "fails", detail: ["size: 12 > 10"] },
+      { requirement: "ratchet:suite_ms", outcome: "fails", detail: ["9 > 8"] },
+      { requirement: "pins", outcome: "unknown", detail: ["not observed here; `hs verify` observes it"] },
+      { requirement: "register: no open P0", outcome: "fails", detail: ["R-3 P0 defect open: not_suite_ms is another number"] },
+      { requirement: "measure:start <= 100", outcome: "fails", detail: ["start = 140 ms"] },
+    ],
+    items,
+  );
+  // No claim that nothing is open for a check that names nothing, nor for one that is not known.
+  expect(steps.map((s) => [s.requirement, s.open])).toEqual([
+    ["measure:start <= 100", []],
+    ["ratchet:suite_ms", ["R-1"]],
+    ["register: no open P0", ["R-3"]],
+    ["ratchets", undefined],
+    ["pins", undefined],
+  ]);
+
+  fixture();
+  write("docs/missions/1/alpha/r2/brief.md", brief({ targets: ["register: no open P0 in runtime", "register: no open in scope"] }));
+  const r = await hs("mission", "path");
+  expect([r.code, r.stderr]).toEqual([0, ""]);
+  expect(r.stdout).toStartWith("MISSION path  keen-otter · m1-alpha-r2\n  1 of 2 targets hold; 1 does not\n  ✗ register: no open in scope\n");
+  expect(r.stdout).toContain("R-10  item 10");
+  expect(r.stdout).not.toContain("no open P0");
+  const j = JSON.parse((await hs("mission", "path", "--json")).stdout);
+  expect(j).toMatchObject({ mission: "m1-alpha-r2", holding: { held: 1, total: 2 }, path: [{ requirement: "register: no open in scope", outcome: "fails", open: ["R-10", "R-11", "R-12", "R-13", "R-14"] }] });
+  // A goal whose every condition holds has nothing in its way, and one with no conditions is not said to.
+  write("docs/missions/1/alpha/r2/brief.md", brief({ targets: ["register: no open P0 in runtime"] }));
+  expect((await hs("mission", "path")).stdout).toContain("1 of 1 target hold: nothing stands between here and the goal");
+  write("docs/missions/1/alpha/r2/brief.md", brief().replace(/targets:\n.*\n/, "targets: []\n"));
+  expect((await hs("mission", "path")).stdout).toContain("the brief lists no targets, so there is no condition to compare with");
 });

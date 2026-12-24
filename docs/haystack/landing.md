@@ -302,6 +302,9 @@ tidy          = true               # after landing (and publishing), remove the 
 - **A subject that says nothing (NS-784).** A lane with a commit called `x`, `wip`, `tmp` or an unsquashed `fixup! …` is
   refused before the gate, the commit named: trunk would keep it for good, and no item closes by it. Reword it and land
   again. One real word (`lint`) is enough, and a `squash` landing writes its own subject, so it is not asked.
+- **A pin that moved is said to have moved (NS-800).** A pin's name holds its capability, so filing it under another one takes a name out of the
+  census. The refusal says how many moved with claim and proof unchanged, and from where to where; one whose proof changed too counts as gone.
+  Both still need a person's approval.
 - **A config approval travels with the entry.** `hs landing enqueue REF --accept-config --reason R --apply` records
   that a person approved the entry's `.haystack` loosening (the same approval as `hs land --accept-config`), with the
   reason (required). The run passes accept-config to `hs land` for that entry only; `hs landing queue` shows

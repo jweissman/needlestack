@@ -1,6 +1,6 @@
 # The way to a goal
 
-2026-12-24. Proposed. The owner, on critical paths: "we could still help identify critical paths. And indeed try to analyze our own path to
+2026-12-24. The first slice is built (NS-801); what comes later is proposed. The owner, on critical paths: "we could still help identify critical paths. And indeed try to analyze our own path to
 maturity here!" This says what such a path can be made of today, and proposes a first slice.
 
 ## The usual critical path has nothing to stand on
@@ -33,16 +33,20 @@ The last part is what nobody sees today. A condition that does not hold, with no
 
 ## The first slice
 
-`hs mission path`: one line for each target that does not hold, those with nothing open first.
+`hs mission path`: each target that does not hold. First come those with nothing open for them, then those with work open, then those hs
+does not know.
 
 ```
-PATH  m1-alpha-r2 · 8 of 9 targets hold
-  ✗ register: no open in scope       1 open: NS-673 (not before 2026-12-29)
+MISSION path  steady-heron · m1-alpha-r2
+  8 of 9 targets hold; 1 does not
+  ✗ register: no open in scope
+      NS-673  Rust fills the warehouse's current-state tables for the questions people really ask…
 ```
 
-- For a `register:` target, the items are those its own selector picks, so nothing is guessed.
-- For `lint`, `pins`, `ratchets` and a measure's bound, the items are those that name the check; where there are none, it says "nothing open
-  for this", and gives the command that files one.
+- For a `register:` target, the items are those it was judged on, so nothing is guessed.
+- For a check with a name (`ratchet:tests`, `measure:startup <= 1.5`), they are the open items that use that name. With none, it says that
+  nothing is open for this, and gives the command that files an item.
+- For one without a name (`pins`, `lint`), it says what is wrong, and does not claim to know who has it.
 - It gives no date and no percentage. `hs mission` has an estimate already.
 
 ## Later, if the first slice is used
