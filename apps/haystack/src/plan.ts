@@ -60,22 +60,14 @@ const PRI: Record<string, number> = { P0: 100, P1: 60, P2: 30, P3: 10 };
 const priWeight = (p: string) => PRI[p.toUpperCase()] ?? 20;
 const isClosed = (i: PlanItem | undefined) => i?.state === "closed";
 
-export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(), sprint?: { id: string; ids: Set<string> }): Plan {
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const initiatives = items.filter((i) => i.kind === "initiative");
-  const tasks = items.filter((i) => i.kind !== "initiative");
-
-  // An item waits on its own needs and on its initiative's needs (effective.ts); held is own or inherited.
-  const eff = effectiveOf(items);
-  const unmet = (i: PlanItem): string[] => eff.get(i.id)!.blockers.map((b) => b.id);
-
-  // Who waits on whom, transitively, among open items.
+/** Who waits on whom, transitively, among open items: what closing each would open. */
+function unblocking(tasks: PlanItem[], unmet: (i: PlanItem) => string[]): (id: string) => string[] {
   const dependents = new Map<string, Set<string>>();
   for (const t of tasks) {
     if (isClosed(t)) continue;
     for (const n of unmet(t)) dependents.set(n, (dependents.get(n) ?? new Set()).add(t.id));
   }
-  const unblocks = (id: string): string[] => {
+  return (id) => {
     // Depth-first, preorder, with an explicit stack: a long needs chain must not overflow the call stack.
     const out = new Set<string>();
     const stack: Iterator<string>[] = [(dependents.get(id) ?? []).values()];
@@ -90,72 +82,30 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
     }
     return [...out];
   };
+}
 
-  const busy = (id: string) => {
-    const w = work.get(id);
-    return !!w && (w.status === "queued" || w.status === "running" || w.awaitingReview);
-  };
+/** One ready item with its score, and a reason for each thing that added to it. */
+function candidate(t: PlanItem, { work, parent, opens, sprint, byId }: { work?: ItemWork; parent?: PlanItem; opens: string[]; sprint?: { id: string; ids: Set<string> }; byId: Map<string, PlanItem> }): Candidate {
+  const reasons: string[] = [t.pri || "no priority"];
+  let score = priWeight(t.pri);
+  const add = (n: number, why: string) => void ((score += n), reasons.push(why));
+  // A failed, cancelled or rejected agent attempt goes to a person before any agent tries again.
+  const lastAttempt = work && (work.status === "failed" || work.status === "cancelled" || work.status === "rejected") ? work : undefined;
+  if (lastAttempt) add(0, `last agent attempt ${lastAttempt.status} (job ${lastAttempt.job}): review before retrying`);
+  const active = parent?.state === "active";
+  if (parent) add(priWeight(parent.pri) / 2 + (active ? 15 : 0), `${parent.id} ${parent.pri}${active ? ", active" : ""}`);
+  if (opens.length) add(opens.length * 8, `unblocks ${opens.length}: ${opens.slice(0, 4).join(" ")}${opens.length > 4 ? " …" : ""}`);
+  if (t.kind === "friction" || t.kind === "defect") add(5, t.kind);
+  if (t.state === "active") add(10, "already active");
+  // A human decision that unblocks agents is worth more than its own priority says.
+  if (t.owner === "human" && opens.some((o) => byId.get(o)?.owner === "agent")) add(10, "decision unblocks agent work");
+  // The running sprint (hs sprint): what the team chose to finish now comes before what merely could be.
+  if (sprint?.ids.has(t.id)) add(15, `in sprint ${sprint.id}`);
+  return { item: t, score, reasons, unblocks: opens, for: t.owner === "agent" && !lastAttempt ? "agent" : "human" };
+}
 
-  const next: Candidate[] = [];
-  const inProgress: Plan["inProgress"] = [];
-  const blocked: Plan["blocked"] = [];
-  const held: PlanItem[] = [];
-  for (const t of tasks) {
-    if (isClosed(t)) continue;
-    const parent = t.initiative ? byId.get(t.initiative) : undefined;
-    if (parent && isClosed(parent)) continue;
-    if (eff.get(t.id)!.state === "held") {
-      held.push(t);
-      continue;
-    }
-    const w = work.get(t.id);
-    if (busy(t.id)) {
-      inProgress.push({ item: t, work: w! });
-      continue;
-    }
-    const waiting = unmet(t);
-    if (waiting.length) {
-      blocked.push({ item: t, on: waiting });
-      continue;
-    }
-    const reasons: string[] = [t.pri || "no priority"];
-    // A failed, cancelled or rejected agent attempt goes to a person before any agent tries again.
-    const lastAttempt = w && (w.status === "failed" || w.status === "cancelled" || w.status === "rejected") ? w : undefined;
-    if (lastAttempt) reasons.push(`last agent attempt ${lastAttempt.status} (job ${lastAttempt.job}): review before retrying`);
-    let score = priWeight(t.pri);
-    if (parent) {
-      score += priWeight(parent.pri) / 2;
-      reasons.push(`${parent.id} ${parent.pri}${parent.state === "active" ? ", active" : ""}`);
-      if (parent.state === "active") score += 15;
-    }
-    const opens = unblocks(t.id);
-    if (opens.length) {
-      score += opens.length * 8;
-      reasons.push(`unblocks ${opens.length}: ${opens.slice(0, 4).join(" ")}${opens.length > 4 ? " …" : ""}`);
-    }
-    if (t.kind === "friction" || t.kind === "defect") {
-      score += 5;
-      reasons.push(t.kind);
-    }
-    if (t.state === "active") {
-      score += 10;
-      reasons.push("already active");
-    }
-    // A human decision that unblocks agents is worth more than its own priority says.
-    if (t.owner === "human" && opens.some((o) => byId.get(o)?.owner === "agent")) {
-      score += 10;
-      reasons.push("decision unblocks agent work");
-    }
-    // The running sprint (hs sprint): what the team chose to finish now comes before what merely could be.
-    if (sprint?.ids.has(t.id)) {
-      score += 15;
-      reasons.push(`in sprint ${sprint.id}`);
-    }
-    next.push({ item: t, score, reasons, unblocks: opens, for: t.owner === "agent" && !lastAttempt ? "agent" : "human" });
-  }
-  next.sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id, undefined, { numeric: true }));
-
-  // Group once by initiative, not once per initiative per list.
+/** Each initiative with its members, by where they stand. The lists are grouped once, not once per initiative per list. */
+function initiativeViews(initiatives: PlanItem[], tasks: PlanItem[], byId: Map<string, PlanItem>, at: Pick<Plan, "next" | "inProgress" | "blocked">): InitiativeView[] {
   const group = <T>(rows: T[], of: (r: T) => string | undefined): Map<string, T[]> => {
     const m = new Map<string, T[]>();
     for (const r of rows) {
@@ -165,10 +115,10 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
     return m;
   };
   const membersOf = group(tasks, (t) => t.initiative);
-  const progressOf = group(inProgress, (p) => p.item.initiative);
-  const readyOf = group(next, (c) => c.item.initiative);
-  const blockedOf = group(blocked, (b) => b.item.initiative);
-  const views: InitiativeView[] = initiatives.map((ini) => {
+  const progressOf = group(at.inProgress, (p) => p.item.initiative);
+  const readyOf = group(at.next, (c) => c.item.initiative);
+  const blockedOf = group(at.blocked, (b) => b.item.initiative);
+  const views = initiatives.map((ini): InitiativeView => {
     const members = membersOf.get(ini.id) ?? [];
     return {
       id: ini.id,
@@ -183,10 +133,37 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
       waitingOn: ini.needs.filter((n) => !isClosed(byId.get(n))),
     };
   });
-  views.sort((a, b) => priWeight(b.pri) - priWeight(a.pri) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  return views.sort((a, b) => priWeight(b.pri) - priWeight(a.pri) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
+
+const busy = (w: ItemWork | undefined): w is ItemWork => !!w && (w.status === "queued" || w.status === "running" || !!w.awaitingReview);
+
+export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(), sprint?: { id: string; ids: Set<string> }): Plan {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const tasks = items.filter((i) => i.kind !== "initiative");
+  // An item waits on its own needs and on its initiative's needs (effective.ts); held is own or inherited.
+  const eff = effectiveOf(items);
+  const unmet = (i: PlanItem): string[] => eff.get(i.id)!.blockers.map((b) => b.id);
+  const unblocks = unblocking(tasks, unmet);
+
+  const next: Candidate[] = [];
+  const inProgress: Plan["inProgress"] = [];
+  const blocked: Plan["blocked"] = [];
+  const held: PlanItem[] = [];
+  for (const t of tasks) {
+    const parent = t.initiative ? byId.get(t.initiative) : undefined;
+    if (isClosed(t) || isClosed(parent)) continue;
+    const w = work.get(t.id);
+    const waiting = unmet(t);
+    if (eff.get(t.id)!.state === "held") held.push(t);
+    else if (busy(w)) inProgress.push({ item: t, work: w });
+    else if (waiting.length) blocked.push({ item: t, on: waiting });
+    else next.push(candidate(t, { work: w, parent, opens: unblocks(t.id), sprint, byId }));
+  }
+  next.sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id, undefined, { numeric: true }));
 
   return {
-    initiatives: views,
+    initiatives: initiativeViews(items.filter((i) => i.kind === "initiative"), tasks, byId, { next, inProgress, blocked }),
     next,
     inProgress,
     blocked,
