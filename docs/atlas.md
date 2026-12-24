@@ -8,6 +8,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### A. Register
 - `register` The Markdown register — parse, edit, lint, history
+  - pin: the register's own listing counts what is held as every report does → apps/haystack/src/shared-facts.test.ts › `a register listing reads an item its initiative holds as held, and register set --where the row as written` (NS-867)
   - pin: structural faults are reported, not repaired → apps/haystack/src/register.test.ts › register > structural faults are reported, not repaired
   - pin: initiatives and needs resolve and never loop → apps/haystack/src/register.test.ts › register > initiatives and needs must resolve and must not loop
   - pin: mutations patch the Markdown in place → apps/haystack/src/register.test.ts › register > mutations patch the Markdown in place
@@ -86,6 +87,8 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a failure no promise names is said with its test and its reason → apps/haystack/src/check.test.ts › `a spec red in a test no promise names is a failure too, and is named` (NS-852)
   - pin: hs check says nothing good of what its gate did not judge → apps/haystack/src/says-what-it-judged.accept.test.ts › `hs check under a gate of one register rule says nothing good of ratchets, pins or boundaries, and names the rule` (NS-853)
   - pin: a spec is proved only while everything it read is as it was → apps/haystack/src/proofs.test.ts › `a spec that passed is proved while everything it read is as it was, and each way of reading is seen`
+  - pin: a promised test is taken from a suite's report only when the run just made names it once, as passed → apps/haystack/src/spec-report.test.ts › `nothing is proved but by a test named once, as passed, in a whole report` (NS-841)
+  - pin: every test a spec declares is found, under the describe it is in → apps/haystack/src/pins.test.ts › `a template in a template, a quote in a pattern and text that looks like a test hide no test and add none (NS-870)`
   - pin: a member that came, went or changed concerns only the specs that ran code naming it, and those that name it themselves → apps/haystack/src/proofs.test.ts › `a member that came, went or has another value concerns the specs that ran code naming it, and those that name it themselves (NS-776)`
   - pin: a program a spec starts counts with all it imports → apps/haystack/src/proofs-programs.test.ts › `a program a spec starts counts with all it imports, extension or not`
   - pin: a folder that a run writes the same file into again has not changed, on the first run too → apps/haystack/src/proofs.test.ts › `the first run ever, too, knows a folder one spec writes the same file into again has not changed for those that list it (NS-779)`
@@ -130,6 +133,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: what my changes reach, and what to run, is one screen → apps/haystack/src/plans.test.ts › `hs repo at-stake says what my changes reach, what that proves, what no record can say, and what to run` (NS-772)
   - pin: at-stake and assess name the same specs to run, those with no record too → apps/haystack/src/plans.test.ts › `hs repo at-stake and hs assess name the same specs to run, one with no record among them, and hs ci gives the command that shows them (NS-849)` (NS-849)
   - pin: what to run first is what stands nearest my edit and fits in the time I have → apps/haystack/src/within.test.ts › `the nearest specs come first, the cheapest among equals, until the time is spent; the rest is counted` (NS-825)
+  - pin: an edit to a Rust crate reaches the specs that run the program it builds → apps/haystack/src/within.test.ts › `a spec that names a program cargo builds here is reached by an edit to its crate, or to a crate it needs` (NS-860)
   - pin: everyday reads never open the warehouse → apps/haystack/src/warehouse.test.ts › `hs facts lists every table; everyday reads never make or open the warehouse`
   - pin: a report's coverage speaks of the runs it chose and no others → apps/haystack/src/one-reading.accept.test.ts › `newer runs of another branch, their results not kept, are not in the coverage of a branch's report` (NS-855)
   - pin: facts brought up to date are what a rebuild gives, also when a results file went or came back → apps/haystack/src/one-reading.accept.test.ts › `a test file moved away after it was read: the next question says what a rebuild says` (NS-856)
@@ -139,6 +143,7 @@ nest further (####); a capability is a list line naming its id in backticks.
 
 ### C. Landing
 - `landing` Batch, bisect and land changes as a repository-defined procedure
+  - pin: a bisection blames every lane that fails by itself and no other → apps/haystack/src/land-parts.test.ts › `a bisection blames every lane that fails by itself and no other, for each way up to six can fail` (NS-869)
   - pin: the register merges by row id, so a state change and a new row never conflict, and `hs land` stacks lanes that touch different rows → apps/haystack/src/register-merge.test.ts › `hs register merge (NS-95) > a state change on one side and a new row on the other merge by row id, in place`; apps/haystack/src/register-merge.test.ts › `the driver under git > hs land stacks two lanes that each touch a different register row without conflict`
   - pin: files both sides changed are put together as `[land.merge]` says; any other names the file that conflicts → apps/haystack/src/land-merge.test.ts › `any other file still conflicts, and so does one whose command fails; each is named`
   - pin: an installed hs merges the register by row as one run from source does → e2e/binary.e2e.test.ts › `the compiled hs starts itself again: it lands two lanes that edit neighbouring register rows, and its release runs the gate (NS-674)`
