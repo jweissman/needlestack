@@ -2,6 +2,106 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.5.0 (2026-12-24)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.0/install.sh | sh`
+
+### Enhancements
+
+- NS-845: One reserved key, hs, on every --json: report, about, at, says, verdict, gaps, next, beside the keys there…
+- NS-846: Commands return a Report and do not print: five kinds (board, list, card, verdict, act), each with its…
+- NS-860: A lane finds the tests its change can reach in e2e and the conformance contract too, with hs check --changed…
+- NS-861: Every report that says how good or how whole its answer is takes that from the rows or the receipt it…
+- NS-864: A report explains itself: every status word on the front page of a command is plain English or is explained…
+- NS-868: hs release calls a release that changes what --json prints a patch: it knows a sprint and a mission's close…
+
+### Fixes
+
+- NS-851: Two counts under one word (Kyrie, 960c3e978). `hs atlas startup` says 66 of 116 delivered and `hs readiness…
+- NS-858: hs doctor takes a misspelled check for a question: one word that names no check goes to the local model, and…
+- NS-862: hs readiness does not say what it means (the owner, 24 December). On Kyrie at 960c3e978 it prints "2 of 192…
+- NS-863: Capability is three things: a line of the feature map (hs atlas, hs readiness), a command built into hs (`hs…
+- NS-866: A boundary passes with a tick while a whole new folder is in none of its modules, so nothing it imports is…
+- NS-867: hs register --state, --where and --by read the state column and leave out what an initiative holds, so they…
+- NS-870: hs pins calls a test gone that is there: a template inside a template, or a quote in a regular expression…
+
+### Friction
+
+- NS-841: Where a ratchet reads the whole suite's output, `hs check` runs the pinned specs twice: once inside that…
+
+### Other
+
+- NS-865: Ratchet zero (the owner, 24 December): no two files of hs import each other (four pairs do), nothing hs…
+- NS-869: The longest functions are taken apart, each into steps with a name: land() was 461 lines and the landing…
+
+Commits since v0.4.8:
+
+- 09be48e9 A slow check still leads with its verdict, and three commands load their parts when they are run
+- 317d5438 S-39's retro, its four actions, and the baselines as they are now
+- 173df6a9 Pin NS-867: main's hs can see its test now
+- 7740fcaa Land NS-870 NS-867 NS-841: close their register items
+- f48594c2 NS-867's pin follows the reader that can see its test (NS-870): a landing judges by the hs that main has
+- 421d9120 The names of tests are matched where they are read, so hs check's report does not load the store of proofs (part of NS-841)
+- f30ae368 Source lines may reach 40,500, for the functions taken apart; those of 80 lines or more are 26 of 36
+- fc75e694 NS-869: stats() is one function for each section of the report, gathered in the order it was
+- e2cf3d7c NS-869: a reading of what is so now is one method for each source, and currentOf says which run and in what order
+- df7a4af9 NS-869: lint is one function for each family of findings, called in the order they are reported
+- 245b1e7a Pins for NS-841, NS-860, NS-867, NS-869 and NS-870
+- ccf9e035 NS-870: a template in a template or a quote in a pattern no longer hides a spec's tests or puts them under the wrong describe
+- 4561ab6d The lists of files in .haystack hold one file to a line, so that two lanes that each add a file do not conflict
+- 244e0180 NS-869: hs register is a file of its own, one function for each of its verbs, and the kit every command loads is 670 lines down to 385
+- 5cc06390 NS-869: each of the kernel's larger operations is a function of its own
+- a9114070 NS-867: the register listing reads the state every report reads, so an item its initiative holds is held there too
+- 3c142b92 NS-841: hs check takes a promised test from the report of the suite it just ran, instead of running its spec again
+- 40c9c151 Land NS-869 NS-860: close their register items
+- c83d6825 NS-860: an edit to a Rust crate reaches the specs that name the program it builds
+- cf99db2c NS-869: the warehouse is filled by one function for each of its sources
+- 5fcb95da NS-869: the plan's score, what an item opens and each initiative's view are functions of their own
+- 5b664b3c NS-869: the MCP server's tools are three lists: those that read, those a grant opens, and the one that runs a capability
+- 388cadfc The sprint's close names hs release --apply, which works out the version: it said 0.4.9 where hs release says 0.5.0
+- 8791763b NS-869: hs sprint is one function for each of its parts, and what a sprint needs to close is in one place
+- 49d8e783 NS-869: a run of the landing queue is one method per decision, and what it asks of trunk, CI and the remote is a file of its own
+- ab9053a7 A ratchet counts the functions of 80 lines or more: 36, and it may only fall (NS-869)
+- 959180b4 NS-869: land() is one step after another: the batch, its judgement, what it loosens and the record it leaves are files of their own
+- 3e300993 Note: held_by flipped between two reads under load
+- 5efd6ea4 File NS-870: the reader of a spec's tests misses some and misplaces others
+- cfeae1f2 NS-867 changes what a script reads: #breaks
+- 12018dce Take NS-860 into S-39
+- 8fd02be4 File NS-869, and take NS-867 and NS-841 into S-39
+- 0e6a9e47 Land NS-864 NS-863 NS-858 NS-861 NS-865 NS-846 NS-866 NS-868: close their register items
+- 781dfaae NS-868: an item tagged #breaks makes the release a minor, and the notes leave the register's tags out
+- 4a635a37 The test of kept copies does not count what a slow read says of itself as a difference, and shows where two answers part
+- 6340c6b5 NS-866: a boundary may ask that every file it reads be in a module, and fails when a new folder is in none
+- 3bc54ce4 NS-846: hs domains WORD --json refuses a word that is no module and answers for the one named; hs baselines --json exits 1 where a file is not valid JSON
+- 1144cac8 A ratchet counts the calls of console.log outside the drawing: 321, and it may only fall
+- 31695be8 hs kanban, lane, notes, decisions and handoffs return a report for their lists
+- c3e3808f hs epics, streams and punchlist return a report and print nothing themselves
+- 060befe2 hs trend, baselines and domains return a report and print nothing themselves
+- c5c06e13 A command may return a report, which one place draws, writes as JSON and takes its exit code from
+- 1e8bc66b NS-865: Unused locals, unused parameters and a path that returns nothing are type errors
+- 646c2f0e Nothing hs's listed commands show is out of plumbing's reach: hs state asks the new store table
+- 23e0c19a No two files of hs import each other: the largest knot is 0
+- ec0d2d89 NS-861: the shared facts tell urgent defects from urgent items, and specs not proved from specs this change needs
+- cbcf8c98 a test asks the reports that share a fact for it, side by side, and names those that differ
+- 14a3fc76 every --json answer names in hs.gaps a register file that is gone, and stats keeps no answer made without it
+- 6852b480 a mission's open scope leaves out held items, which are still counted as left to do
+- 9e9189f2 hs attention counts as open what every report does: an item its initiative holds is not
+- c56a6232 hs assess and hs check --changed count a change from the trunk, as hs repo at-stake does
+- 01d03149 NS-858: hs doctor refuses a word that is no check, and --json answers for the check that was named
+- d9f3efb7 NS-864: a report says what our own nouns mean, where it uses one and has not explained it
+- c0954686 NS-863: hs explain answers for any word a report prints, and a capability is a line of the feature map and nothing else
+- 0358a9f6 Mark NS-845 #breaks: it changes what a script reads (the last commit said so and did not do it)
+- d2d75789 File NS-868, and mark NS-845 as the item that breaks what a script reads
+- 70f3e3b9 File NS-865 to NS-867, and take the first two into S-39
+- 92fd74d0 Land NS-862: close its register item
+- b915ed67 NS-862: hs readiness says what each state means where it counts it, and an urgent defect is no longer called broken
+- 86d57e07 Land NS-851 NS-845: close their register items
+- a784a2ea NS-845: what reads hs's JSON reads the envelope, and the Rust reader prints it
+- 8fc2dc3a NS-845: every --json begins with one hs key, and a list is under rows
+- e12c1855 NS-851: done and delivered are two words for two counts, and nothing measured has no tick
+- b5f35412 Open S-39: one JSON shape, and reports that explain themselves; NS-862 to NS-864 filed
+- b73d825e The notes of v0.4.8 say what changes for a script that calls hs
+
 ## v0.4.8 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.4.8/install.sh | sh`
