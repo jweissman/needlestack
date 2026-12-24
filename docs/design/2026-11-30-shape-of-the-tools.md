@@ -144,10 +144,10 @@ code):
 
 Open questions:
 
-- Who owns approval per environment?
+- Who owns approval per environment? — ruled 2026-12-24: closed with the question of how long receipts are kept: hs has no environments; a change to .haystack is approved in review, by the repository's own people
 - Should probe results ever reach a cloud needle, or stay inside the
-  environment's own needle?
-- How long are probe receipts kept?
+  environment's own needle? — ruled 2026-12-24: closed with the question of how long receipts are kept: there is no needle to reach
+- How long are probe receipts kept? — ruled 2026-12-24: closed, not built: no probe exists, and needle, which was to run them, is retired. A measure with observed and stale_after (NS-794) reads a number an environment publishes; ask again when an adopter wants more
 
 ---
 

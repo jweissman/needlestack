@@ -85,6 +85,6 @@ view `status`, `morning`, or `support status` without creating duplicate impleme
 
 1. **land and landing.** Should `hs land LANE` enqueue and run through the queue, so the queue is the only way to
    land, and the one-shot stacker moves under plumbing? Today's session went through the queue for every landing;
-   the one-shot path was only ever called by it.
+   the one-shot path was only ever called by it. — ruled 2026-12-24: keep both: hs land is the one-shot, and today every landing here uses it; the queue is for several people or agents landing at once. Both run the same gate
 2. **validate.** Should `hs validate ITEM|CAPABILITY` fold into `hs pins --run [ITEM|CAPABILITY]`, leaving one word
-   for running proofs?
+   for running proofs? — ruled 2026-12-24: keep both: hs validate runs the proofs of an item or capability and writes evidence, hs pins reads what pins claim. A reader that never runs anything is a promise worth more than one word fewer (hs pin NAME --run runs a declared pin)

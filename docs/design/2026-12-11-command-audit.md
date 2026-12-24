@@ -98,6 +98,6 @@ The audit then becomes a check that hs runs on itself.
 ## Open
 
 - Does `hs` alone print the status, or the help? The proposal is status. This is the git habit, and the help is one
-  word away.
+  word away. — ruled 2026-12-24: the status, as proposed and as built: bare hs prints hs stats, with a line of commands under it
 - Should `hs repo push` exist at all, or is publishing only the landing runner's job? The proposal keeps both: the runner
-  uses it, and a person sometimes needs it alone.
+  uses it, and a person sometimes needs it alone. — ruled 2026-12-24: keep it: a dry run unless --apply, one git push and nothing else. The landing runner publishes with a push of its own, tied to the exact change it gated; this one is for a person
