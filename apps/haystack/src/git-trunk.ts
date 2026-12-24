@@ -1,8 +1,11 @@
 // Which trunk a repository has, and where to measure from. It is a fact about git, so it sits below lanes: what reads the register's history
 // asks it too (NS-754).
 
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { memoized, refExistsFromFiles, refShaFromFiles } from "./gitmemo.ts";
 import { gitOk as ok, gitRaw as tryGit } from "./git.ts";
+import { haystackDir } from "./state.ts";
 
 /** The trunk lanes branch from: the configured one, else main, else the current HEAD. */
 export function trunkOf(root: string, trunk?: string): string {
@@ -29,8 +32,25 @@ export function trunkTip(root: string, trunk?: string): string {
     if (!there || there === here) return name;
     // One commit is behind another for good, and asking took 80 ms in a clone with thousands of packs.
     const pair = `${here} ${there}`;
-    if (!behind.has(pair)) behind.set(pair, ok(root, "merge-base", "--is-ancestor", here, there));
+    if (!behind.has(pair)) behind.set(pair, isBehind(root, pair, () => ok(root, "merge-base", "--is-ancestor", here, there)));
     return behind.get(pair) ? upstream : name;
   });
 }
 const behind = new Map<string, boolean>();
+
+/** A yes is kept for the next command too (NS-787). A no is not: a shallow clone says it of commits it has yet to fetch. */
+function isBehind(root: string, pair: string, ask: () => boolean): boolean {
+  const dir = haystackDir(root);
+  const file = dir && join(dir, "behind.txt");
+  let kept: string[] = [];
+  try {
+    kept = file ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+  } catch {}
+  if (kept.includes(pair)) return true;
+  if (!ask()) return false;
+  try {
+    // Written whole beside it and renamed, so a reader sees one state or the other; the last few are enough.
+    if (file) mkdirSync(dir, { recursive: true }), writeFileSync(`${file}.${process.pid}.tmp`, `${[...kept.slice(-19), pair].join("\n")}\n`), renameSync(`${file}.${process.pid}.tmp`, file);
+  } catch {}
+  return true;
+}

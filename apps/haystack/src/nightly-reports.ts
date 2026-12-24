@@ -33,7 +33,9 @@ order by o, file, at desc`,
   "proves-now": {
     description: "the pins that spec files prove in this checkout now, with the unclosed items of their capability ($files: a JSON list of paths)",
     returns: { spec: "text", pin: "text", claim: "text", capability: "text", items: "text" },
-    sql: `select distinct p.spec, p.id pin, p.claim, p.capability, coalesce((select group_concat(id, ' ') from (select i.id from item i where i.capability = p.capability and i.state <> 'closed' order by i.id)), '') items
-from pin p where p.spec in (select value from json_each($files)) order by p.spec, p.id`,
+    // The items are gathered once for all capabilities: a look through the register for each pin was 42 ms of hs repo at-stake's 380 (NS-787).
+    sql: `with undone as materialized (select capability, group_concat(id, ' ') items from (select capability, id from item where state <> 'closed' order by capability, id) group by capability)
+select distinct p.spec, p.id pin, p.claim, p.capability, coalesce(u.items, '') items from pin p left join undone u on u.capability = p.capability
+where p.spec in (select value from json_each($files)) order by p.spec, p.id`,
   },
 } as const satisfies Record<string, Gold>;

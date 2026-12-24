@@ -7,7 +7,8 @@ import { ABOUT } from "./context-reports.ts";
 import type { RunContext } from "./execute.ts";
 import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
 import type { Name } from "./fact-tables.ts";
-import { memoScope, prefetch, statusJob } from "./gitmemo.ts";
+import { trunkOf, trunkRefJob } from "./git-trunk.ts";
+import { indexJob, memoScope, prefetch, statusJob } from "./gitmemo.ts";
 import { worktreesJob } from "./lanes.ts";
 import { entering } from "./observation.ts";
 import type { Coverage } from "./gold.ts";
@@ -35,10 +36,17 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
   const ctx = entering(context);
   // git is asked together what the parts below ask it for, and walks the files while the history is brought up to date (NS-780).
   const now = first.flatMap((s) => relationsOf(s).now);
-  if (now.length) void prefetch(ctx.root, { ...statusJob, ...(now.includes("lane") ? worktreesJob : {}) });
+  const history = sqls.some((s) => relationsOf(s).history.length);
+  if (now.length || history)
+    void prefetch(ctx.root, {
+      ...(now.length ? statusJob : {}),
+      ...(now.includes("lane") ? worktreesJob : {}),
+      ...(now.some((t) => /^(file|doc|term)$/.test(t)) ? indexJob : {}),
+      ...(history ? trunkRefJob(trunkOf(ctx.root, ctx.config.land?.trunk)) : {}),
+    });
   let path = ":memory:";
   // Only a question of what happened brings the warehouse up to date.
-  if (sqls.some((s) => relationsOf(s).history.length)) {
+  if (history) {
     const db = await warehouse(ctx.root, ctx.config);
     if (!db) return undefined;
     db.close();

@@ -1,10 +1,12 @@
 // NS-783: a clone with no records is where hs proofs starts for everybody, and in S-33 it called no spec of an adopter proved after its first
 // recording, while every test here passed: each had recorded a few files, twice. This one is of an adopter's size and shapes, recorded once.
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { lookup, run } from "./proofs.ts";
+import { gzipSync } from "node:zlib";
+import { Marks } from "./marks.ts";
+import { FILE, known, lookup, run } from "./proofs.ts";
 
 setDefaultTimeout(120_000);
 const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-first-")));
@@ -59,4 +61,17 @@ test("a repository of an adopter's size, recorded for the first time and once, h
   expect(due.length).toBeGreaterThan(0);
   expect(due.map((k) => k.why).filter((w) => !/area[34]/.test(w!))).toEqual([]);
   expect(due.length).toBeLessThan(SPECS / 10);
+});
+
+test("records in the form before this one are read as they are, and the next run writes them in the new (NS-786)", async () => {
+  const [now, before] = [join(root, ".git/haystack", FILE), join(root, ".git/haystack/proofs.json.gz")];
+  const said = known(root).specs;
+  const store = JSON.parse(Bun.zstdDecompressSync(readFileSync(now)).toString());
+  for (const k of Object.values(store.specs) as { inputs: string | number[] }[]) k.inputs = Marks.read(k.inputs as string, store.inputs.length).places();
+  writeFileSync(before, gzipSync(JSON.stringify({ ...store, version: 4 })));
+  rmSync(now);
+  expect(known(root).specs).toEqual(said);
+  expect((await run(root, [specs[0]!], "second")).failed).toEqual([]);
+  expect([existsSync(now), existsSync(before)]).toEqual([true, false]);
+  expect(known(root).specs.map((k) => k.state)).toEqual(said.map((k) => k.state));
 });

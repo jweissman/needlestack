@@ -6,6 +6,8 @@ import { asked, report, type Value } from "./asking.ts";
 import type { RunContext } from "./execute.ts";
 import { clause, draw, wrap, type Surface } from "./frame.ts";
 import { gitRaw } from "./git.ts";
+import { trunkOf, trunkRefJob } from "./git-trunk.ts";
+import { indexJob, indexZ, memoScope, prefetch, statusJob } from "./gitmemo.ts";
 import { leading } from "./item-history.ts";
 import { laneHere, readLanes, trunkTip } from "./lanes.ts";
 import { readRegister } from "./register.ts";
@@ -43,7 +45,8 @@ async function subjectOf(ctx: RunContext, words: string[]): Promise<{ about: Con
     const item = (await readRegister(ctx.root, ctx.config.register)).items.find((i) => i.id.toLowerCase() === only.toLowerCase());
     if (item) return { about: "item", subject: item.id, params: { id: item.id }, notes };
     const path = only.replace(/^\.\//, "").replace(/\/+$/, "");
-    if (path && !path.startsWith("/") && gitRaw(ctx.root, "--literal-pathspecs", "ls-files", "-z", "--", path)) return { about: "path", subject: path, params: { path }, notes };
+    await prefetch(ctx.root, indexJob);
+    if (path && indexZ(ctx.root).some(([p]) => p === path || p.startsWith(`${path}/`))) return { about: "path", subject: path, params: { path }, notes };
     if (/^[A-Za-z]\w*-\d+$/.test(only)) throw new Error(`no item ${only} in the register (hs context takes an item, a committed path, or words)`);
     if (only.includes("/")) notes.push(`no committed file or folder ${only}: read as words`);
   }
@@ -56,7 +59,10 @@ async function subjectOf(ctx: RunContext, words: string[]): Promise<{ about: Con
 const quoted = (v: Value) => (/^[\w./:-]+$/.test(String(v)) ? String(v) : `'${String(v).replaceAll("'", "'\\''")}'`);
 
 /** The brief for these words; undefined where hs keeps no history (no git repository). */
-export async function contextOf(ctx: RunContext, words: string[], top?: number): Promise<Context | undefined> {
+export const contextOf = (...given: Parameters<typeof brief>): ReturnType<typeof brief> => memoScope(() => brief(...given));
+async function brief(ctx: RunContext, words: string[], top?: number): Promise<Context | undefined> {
+  // Every brief needs these, whatever the words turn out to be: git starts on them while that is found out (NS-787).
+  void prefetch(ctx.root, { ...statusJob, ...indexJob, ...trunkRefJob(trunkOf(ctx.root, ctx.config.land?.trunk)) });
   const { about, subject, params, notes } = await subjectOf(ctx, words);
   const name = `context-${about}`;
   const given = { ...params, ...(top === undefined ? {} : { top }) };

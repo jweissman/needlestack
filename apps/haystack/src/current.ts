@@ -14,7 +14,7 @@ import { readAtlas } from "./facts.ts";
 import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
 import { numberFiles, numbersIn } from "./item-history.ts";
-import { memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
+import { indexJob, indexZ, memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
@@ -52,7 +52,7 @@ export const kindOf = (path: string): string => {
  * say it for nearly all, so only what they cannot vouch for is asked of the disk: asking about every file took 45 ms of a brief (NS-775). Those are what the
  * status names, links, and what git was told not to look at (skip-worktree, assume-unchanged: a tag other than H). */
 function tracked(root: string) {
-  const listed = (gitRaw(root, "ls-files", "-s", "-v", "-z") ?? "").split("\0").filter(Boolean).map((l) => [l.slice(l.indexOf("\t") + 1), l] as const);
+  const listed = indexZ(root);
   const status = statusZ(root);
   const changed = new Set((status ?? "").split("\0").flatMap((f) => [f, f.slice(3)]));
   const plain = listed.filter(([path, l]) => l.slice(2, 5) === "100" && !changed.has(path));
@@ -242,10 +242,11 @@ export async function currentOf(context: RunContext, questions: string[], tables
   if (wanted.has("sprint_item")) for (const s of readSprints(root, config)) for (const t of s.streams) rows.sprint_item.push(...t.ids.map((id) => [s.id, id, t.name, s.start, s.end, s.closed]));
   if (wanted.has("file") || wanted.has("term")) {
     const parts = componentsOf(config);
+    await prefetch(root, indexJob);
     if (wanted.has("file")) await status; // asked once: `tracked` reads what it found
     const listing = wanted.has("file") ? tracked(root) : undefined;
     const lines = listing && seen("lines") ? lineCounter(root, listing) : undefined;
-    for (const path of listing?.paths ?? (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter(Boolean)) {
+    for (const path of listing?.paths ?? indexZ(root).map(([p]) => p)) {
       found("file", path, path.split("/").slice(-2).join(" "));
       if (!wanted.has("file")) continue;
       const kind = kindOf(path);

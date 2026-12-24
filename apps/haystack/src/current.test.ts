@@ -167,7 +167,7 @@ test("a repository whose specs read two million files between them is still aske
     const inputs = Array.from({ length: 2000 }, (_, i) => ["f", `src/${i}.ts`]);
     const all = inputs.map((_, i) => i);
     const specs = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`t${i}.test.ts`, { inputs: i ? all : all.slice(1), tests: {} }]));
-    writeFileSync(store, gzipSync(JSON.stringify({ version: VERSION, inputs, specs }), { level: 1 }));
+    writeFileSync(store, Bun.zstdCompressSync(JSON.stringify({ version: VERSION, inputs, specs })));
     const sql = "select count(*) n, min(spec) first from reads where path = $path";
     const now = await current(await context(big), sql);
     const began = performance.now();

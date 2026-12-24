@@ -207,6 +207,16 @@ export async function prefetch(root: string, jobs: Record<string, { args: string
 /** The `git status` job for `prefetch`; `statusZ` finds it. */
 export const statusJob = { "statusZ": { args: ["status", "--porcelain=v1", "-z", "--untracked-files=all"], parse: (o: string) => (counted("git status"), o) } };
 
+type Staged = readonly [path: string, line: string];
+/** What git has staged: the job for `prefetch`; `indexZ` finds it (NS-787). */
+export const indexJob = { "indexZ": { args: ["ls-files", "-s", "-v", "-z"], parse: (o: string): Staged[] => o.split("\0").filter(Boolean).map((l) => [l.slice(l.indexOf("\t") + 1), l]) } };
+/** Each entry of the index, with the line that says its tag, mode, blob and stage; none when git cannot say. A path in conflict comes once for each stage. */
+export const indexZ = (root: string): Staged[] =>
+  memoized(root, "indexZ", () => {
+    const r = Bun.spawnSync(["git", ...indexJob.indexZ.args], { cwd: root, stderr: "ignore" });
+    return r.exitCode === 0 ? indexJob.indexZ.parse(r.stdout.toString()) : null;
+  }) ?? [];
+
 const BRANCH_ARGS = (trunk: string) => ["for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})\t%(upstream:short)\t%(upstream:track,nobracket)`, "refs/heads"];
 const parseBranchRows = (out: string) =>
   out.split("\n").filter(Boolean).map((l) => {

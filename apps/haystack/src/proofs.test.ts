@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { specResults } from "./pins.ts";
-import { known, predictions, run, World } from "./proofs.ts";
+import { FILE, known, predictions, run, World } from "./proofs.ts";
 
 let root = "";
 const put = (path: string, text: string) => {
@@ -195,7 +195,7 @@ test("every run runs every spec, and says which a lookup would have skipped and 
 test("only specs that are due run, and only after ten full runs that were right: never in CI, nor for 30 days after a wrong one", async () => {
   const log = join(root, ".git", "haystack", "proofs.ndjson");
   // These runs are without CI, so what they record is of another environment than the tests around them: all of it is put back.
-  const store = join(root, ".git", "haystack", "proofs.json.gz");
+  const store = join(root, ".git", "haystack", FILE);
   const was = [readFileSync(log), readFileSync(store)] as const;
   const runs = (n: number, wrong: string[] = [], at = new Date().toISOString()) => Array.from({ length: n }, () => `${JSON.stringify({ at, skipped: 1, wrong })}\n`).join("");
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "CI")) as Record<string, string>;

@@ -5,7 +5,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import type { HaystackConfig, RegisterConfig } from "../../../packages/protocol/src/index.ts";
-import { gitRaw } from "./git.ts";
+import { indexJob, indexZ, prefetch } from "./gitmemo.ts";
 import { type Item } from "./register.ts";
 
 export interface Question {
@@ -95,7 +95,8 @@ export async function documents(root: string, config: HaystackConfig): Promise<{
   if (!named && ["docs/design", "docs/decisions"].some((d) => existsSync(`${root}/${d}`))) return docs(root);
   const globs = (named ?? ["**/*.md"]).map((g) => new Bun.Glob(g));
   const own = new Set([...(config.register?.sources ?? []), config.atlas?.source]);
-  const paths = (gitRaw(root, "ls-files", "-z") ?? "").split("\0").filter((p) => p && !own.has(p) && globs.some((g) => g.match(p)));
+  await prefetch(root, indexJob);
+  const paths = [...new Set(indexZ(root).map(([p]) => p))].filter((p) => !own.has(p) && globs.some((g) => g.match(p)));
   const read = await Promise.all(paths.sort().map(async (path) => ({ path, text: await Bun.file(`${root}/${path}`).text().catch(() => undefined) })));
   return read.flatMap(({ path, text }) => (text === undefined ? [] : [{ path, lines: text.split("\n") }]));
 }

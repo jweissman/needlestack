@@ -61,22 +61,25 @@ ${FIRST}`,
   "context-path": {
     description: "the brief for one file or folder ($path): what it is, who imports it and what it imports, the specs named for it, that read it or that changed with it, and what they prove, what changes with it, the items it was changed for, and what names it, each with its source",
     params: { top: 8 },
-    sql: `with here as (select path, kind, component, lines from file where path = $path or substr(path, 1, length($path) + 1) = $path || '/'),
-edge as materialized (select distinct from_path f, to_path t from import),
+    sql: `with here as materialized (select path, kind, component, lines from file where path = $path or substr(path, 1, length($path) + 1) = $path || '/'),
+into_it as (select distinct from_path f, to_path t from import where to_path in (select path from here)),
+out_of_it as (select distinct from_path f, to_path t from import where from_path in (select path from here)),
 ${OWN},
-done as (select distinct f.sha from file_change f join here on here.path = f.path),
+done as materialized (select distinct f.sha from here cross join file_change f on f.path = here.path),
 size as (select sha, count(*) files from file_change where sha in (select sha from done) group by sha),
+beside as materialized (select f.path, file.kind, count(*) n, max(f.sha) sha, sum(1.0 / size.files) w from size cross join file_change f on f.sha = size.sha cross join file on file.path = f.path
+where size.files <= 20 and f.path not in (select path from here) group by f.path, file.kind),
 spec_of (spec, how, w) as (
 select f.path, 'is named for it', 9 from file f join here on f.kind = 'test' and replace(replace(replace(f.path, '.test.', '.'), '.spec.', '.'), '_test.', '.') = here.path and here.kind <> 'test'
 union all select path, 'is one', 9 from here where kind = 'test'
-union all select distinct r.spec, 'reads it', 5 from reads r join here on r.how = 'file' and here.path = r.path
-union all select f.path, 'changed with it in ' || count(*) || case count(*) when 1 then ' commit' else ' commits' end, sum(1.0 / size.files) from size join file_change f on f.sha = size.sha join file on file.path = f.path and file.kind = 'test' where size.files <= 20 and f.path not in (select path from here) group by f.path),
+union all select distinct r.spec, 'reads it', 5 from here cross join reads r on r.path = here.path where r.how = 'file'
+union all select path, 'changed with it in ' || n || case n when 1 then ' commit' else ' commits' end, w from beside where kind = 'test'),
 said (n, part, id, says, source, weight) as (
 select 1, 'file', path, kind || coalesce(' · ' || component, '') || coalesce(' · ' || lines || ' lines', ''), path, lines from here
-union all select 2, 'imported by', f, 'imports ' || group_concat(t, ', '), f, count(*) from edge join here on here.path = t where f not in (select path from here) group by f
-union all select 3, 'imports', t, 'for ' || group_concat(f, ', '), t, count(*) from edge join here on here.path = f where t not in (select path from here) group by t
+union all select 2, 'imported by', f, 'imports ' || group_concat(t, ', '), f, count(*) from into_it where f not in (select path from here) group by f
+union all select 3, 'imports', t, 'for ' || group_concat(f, ', '), t, count(*) from out_of_it where t not in (select path from here) group by t
 union all select 4, 'spec', o.spec, max(o.how) || coalesce('; proves: ' || min(p.claim), ''), o.spec, sum(o.w) from spec_of o left join (select spec, min(claim) claim from pin group by spec) p on p.spec = o.spec group by o.spec
-union all select 5, 'changes with', f.path, 'in ' || count(*) || ' commits', substr(max(f.sha), 1, 9), sum(1.0 / size.files) from size join file_change f on f.sha = size.sha join file on file.path = f.path and file.kind = 'code' where size.files <= 20 and f.path not in (select path from here) group by f.path having count(*) > 1
+union all select 5, 'changes with', path, 'in ' || n || ' commits', substr(sha, 1, 9), w from beside where kind = 'code' and n > 1
 union all select 6, 'changed for', i.id, ${ROW("i")}, substr(c.sha, 1, 9), max(julianday(c.at)) from done join own c on c.sha = done.sha join item i on i.id = c.item group by i.id
 union all select 7, 'open work', i.id, ${ROW("i")}, ${AT("i")}, 0 from item i where i.state <> 'closed' and ${NAMES("i.what", "$path")}
 union all select 8, 'document', path, title, path, coalesce(julianday(date), 0) from doc where ${NAMES("text", "$path")})

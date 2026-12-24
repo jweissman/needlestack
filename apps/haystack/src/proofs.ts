@@ -8,10 +8,11 @@
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync } from "node:zlib";
 import { commonDirOf } from "./gitmemo.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import { Looks } from "./looks.ts";
+import { Marks } from "./marks.ts";
 import { fileHashes } from "./measure.ts";
 import { specResults, type TestEnd } from "./pins.ts";
 import { Texts } from "./proof-texts.ts";
@@ -20,7 +21,9 @@ import recorder from "./spec-reads.ts" with { type: "text" };
 import { changeOf, ranIn, readersOf, shapeOf, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
 
-export const [FILE, LOG, VERSION] = ["proofs.json.gz", "proofs.ndjson", 4];
+export const [FILE, LOG, VERSION] = ["proofs.json.zst", "proofs.ndjson", 5];
+/** Version 4: the same records, each naming its inputs in a list of numbers. Read until the new file is written, which takes its place. */
+const BEFORE = "proofs.json.gz";
 const TIMEOUT_MS = 30_000;
 const [KEEP_MS, WINDOW_MS, EARNED] = [90 * 86_400_000, 30 * 86_400_000, 10];
 
@@ -35,8 +38,8 @@ interface Kept {
   ms: number;
   ended: "passed" | "failed";
   tests: Record<string, TestEnd>;
-  /** Indexes into the store's inputs. */
-  inputs: number[];
+  /** Which of the store's inputs. */
+  inputs: Marks;
   /** Why its inputs do not say everything: it always runs. */
   open?: string;
   /** Runs in a shared process since its record was made alone. */
@@ -55,12 +58,19 @@ export interface Known {
 const dirOf = (root: string): string | undefined => (isPure() || !commonDirOf(root) ? undefined : join(commonDirOf(root)!, "haystack"));
 
 function load(root: string): Store {
-  try {
-    const s = JSON.parse(gunzipSync(readFileSync(join(dirOf(root)!, FILE))).toString("utf8")) as Store;
-    if (s.version === VERSION) return s;
-  } catch {}
+  const dir = dirOf(root);
+  for (const [file, open, version] of dir ? ([[FILE, Bun.zstdDecompressSync, VERSION], [BEFORE, gunzipSync, 4]] as const) : [])
+    try {
+      const s = JSON.parse(open(readFileSync(join(dir!, file))).toString("utf8")) as Omit<Store, "specs"> & { specs: Record<string, Omit<Kept, "inputs"> & { inputs: Marks | string | number[] }> };
+      if (s.version !== version) continue;
+      for (const k of Object.values(s.specs)) k.inputs = typeof k.inputs === "string" ? Marks.read(k.inputs, s.inputs.length) : Marks.of(k.inputs as number[], s.inputs.length);
+      return s as Store;
+    } catch {}
   return { version: VERSION, inputs: [], specs: {} };
 }
+
+/** The inputs a record names. */
+const inputsIn = (store: Store, k: Kept): Input[] => k.inputs.places().map((i) => store.inputs[i]!);
 
 const sha = (b: string | Uint8Array) => new Bun.CryptoHasher("sha1").update(b).digest("hex").slice(0, 20);
 
@@ -424,31 +434,32 @@ class Changes {
 }
 
 /**
- * Which inputs are not as they were, each asked of the disk once and then known by its number: the specs of a real adopter name
- * 18,000 inputs two million times, and a look through a map of long names for each was most of what a lookup cost (NS-765).
+ * Which of a record's inputs are not as they were, each asked of the disk once: the specs of a real adopter name 18,000 inputs two million times, and
+ * a look at each of those was most of what a lookup cost (NS-765, NS-786).
  */
-function movedIn(world: World, store: Store): (input: number) => boolean {
-  const said = new Uint8Array(store.inputs.length); // 0 not asked, 1 as it was, 2 moved
-  return (i) => {
-    if (!said[i]) {
+function movedIn(world: World, store: Store): (inputs: Marks) => number[] {
+  const [asked, moved] = [Marks.none(store.inputs.length), Marks.none(store.inputs.length)];
+  return (inputs) => {
+    inputs.less(asked).each((i) => {
       const [how, path, was] = store.inputs[i]!;
-      said[i] = world.state(how, path) === was ? 1 : 2;
-    }
-    return said[i] === 2;
+      if (world.state(how, path) !== was) moved.add(i);
+    });
+    asked.join(inputs);
+    return inputs.and(moved).places();
   };
 }
 
-function judge(world: World, store: Store, changes: Changes, moves: (input: number) => boolean, spec: string): Known {
+function judge(world: World, store: Store, changes: Changes, moves: (inputs: Marks) => number[], spec: string): Known {
   const k = Object.hasOwn(store.specs, spec) ? store.specs[spec]! : undefined;
   if (!existsSync(world.at(spec))) return { spec, state: "must run", why: "there is no such file" };
   if (!k) return { spec, state: "must run", why: "no recorded run" };
   const last = { at: k.at, revision: k.revision, ended: k.ended, ms: k.ms };
   if (k.open) return { spec, state: "must run", why: k.open, last };
-  const changed = k.inputs.filter(moves).map((i) => ({ i, input: store.inputs[i]! }));
+  const changed = moves(k.inputs).map((i) => ({ i, input: store.inputs[i]! }));
   const plain = changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path));
   const reached = (i: number, path: string) => {
     const through = changes.through(i);
-    const by = through.size ? k.inputs.find((x) => through.has(x)) : undefined;
+    const by = [...through.keys()].find((x) => k.inputs.has(x));
     return by === undefined ? undefined : `${path} (${through.get(by)}, which ${store.inputs[by]![1]} names)`;
   };
   // What a change to code concerns is dear to work out: it is asked only when nothing else has settled that the spec must run (NS-732).
@@ -459,9 +470,9 @@ function judge(world: World, store: Store, changes: Changes, moves: (input: numb
 
 /** What `known` will look at for these specs (all of them, unless named), looked at together. */
 export function worldOf(root: string, store: Store, specs = Object.keys(store.specs)): Promise<World> {
-  const need = new Uint8Array(store.inputs.length);
-  for (const s of specs) if (Object.hasOwn(store.specs, s)) for (const i of store.specs[s]!.inputs) need[i] = 1;
-  return new World(root).all(store.inputs.filter((_, i) => need[i]));
+  const need = Marks.none(store.inputs.length);
+  for (const s of specs) if (Object.hasOwn(store.specs, s)) need.join(store.specs[s]!.inputs);
+  return new World(root).all(need.places().map((i) => store.inputs[i]!));
 }
 
 /** `known`, with everything it needs looked at together first. */
@@ -499,7 +510,7 @@ export function recordedReads(root: string): { /** The records themselves, for `
     read: () => {
       const by: number[][] = inputs.map(() => []);
       const names = Object.keys(specs);
-      names.forEach((s, at) => { for (const i of specs[s]!.inputs) by[i]!.push(at); });
+      names.forEach((s, at) => { specs[s]!.inputs.each((i) => void by[i]!.push(at)); });
       return { specs: names, things: row.flatMap((r, i): [string, string, number[]][] => (r && by[i]!.length ? [[r[0]!, r[1]!, by[i]!]] : [])) };
     },
   };
@@ -609,14 +620,14 @@ export async function run(root: string, specs: string[], revision: string, { slo
         const was = shared && Object.hasOwn(store.specs, spec) ? store.specs[spec] : undefined;
         if (shared && (!was || !s || !r)) {
           // Nothing to add to, or nothing seen: what is known of it stays as it was, but for a failure.
-          if (was && ended === "failed") fresh.set(spec, { kept: { ...was, at, revision, ended, tests }, inputs: was.inputs.map((i) => store.inputs[i]!) });
+          if (was && ended === "failed") fresh.set(spec, { kept: { ...was, at, revision, ended, tests }, inputs: inputsIn(store, was) });
           else if (ended === "failed") lost.push(spec);
           continue;
         }
         const why = open ?? was?.open;
         fresh.set(spec, {
           kept: { at, revision, ms: was?.ms ?? r?.ms ?? 0, ended, tests, ...(why ? { open: why } : {}), ...(was ? { shared: (was.shared ?? 0) + 1 } : {}) },
-          inputs: was ? merged(world, changes, was.inputs.map((i) => store.inputs[i]!), saw) : saw,
+          inputs: was ? merged(world, changes, inputsIn(store, was), saw) : saw,
         });
       }
     }
@@ -643,13 +654,14 @@ function withLoading(world: World, store: Store, s: Seen): Seen {
   const { spec, reads, open, ran } = s.before;
   const real = realpathSync(world.root); // once: a spec has some 1,700 modules
   const short = (p: string) => (p.startsWith(real + sep) ? p.slice(real.length + 1) : relative(real, p));
-  const its = store.specs[short(realpathSync(spec))]?.inputs.map((i) => store.inputs[i]!) ?? [];
+  const had = store.specs[short(realpathSync(spec))];
+  const its = had ? inputsIn(store, had) : [];
   const ends = new Map(its.filter((i) => i[0] === "m" && world.state("m", i[1]) === i[2]).map((i) => [i[1], new Set(unpack(i[3]!).slice(1))]));
   const read = new Set(its.map((i) => `${i[0]}${i[1]}`));
   const out: Seen = { ...s, reads: [...s.reads, ...reads.filter((r) => r[0] === "g" || r[0] === "q" || !read.has(`${r[0]}${short(r.slice(2))}`))], open: [...s.open, ...(store.specs[short(realpathSync(spec))]?.open ? [] : open)], ran: { ...s.ran } };
   for (const [path, [last, ...more]] of Object.entries(ran ?? {})) {
-    const had = ends.get(short(path));
-    const left = more.filter((e) => !had?.has(e));
+    const theirs = ends.get(short(path));
+    const left = more.filter((e) => !theirs?.has(e));
     if (left.length) out.ran![path] = [last!, ...(out.ran![path]?.slice(1) ?? []), ...left];
   }
   return out;
@@ -734,8 +746,8 @@ async function keep(root: string, dir: string, world: World, fresh: Map<string, 
       if (n === undefined) index.set(key, (n = inputs.push(i) - 1));
       return n;
     };
-    const specs: Record<string, Kept> = {};
-    for (const [s, k] of Object.entries(old.specs)) if (!fresh.has(s) && Date.parse(k.at) > Date.now() - KEEP_MS) specs[s] = { ...k, inputs: k.inputs.map((i) => at(old.inputs[i]!)) };
+    const specs: Record<string, Omit<Kept, "inputs"> & { inputs: number[] }> = {};
+    for (const [s, k] of Object.entries(old.specs)) if (!fresh.has(s) && Date.parse(k.at) > Date.now() - KEEP_MS) specs[s] = { ...k, inputs: inputsIn(old, k).map(at) };
     for (const [s, f] of fresh) specs[s] = { ...f.kept, inputs: f.inputs.map(at) };
     const texts = new Texts(dir, false);
     texts.keep(new Map(inputs.filter((i) => i[0] === "m" && i[2] !== "absent").map((i) => [i[2], i[1]])), (hash, path) => {
@@ -747,6 +759,8 @@ async function keep(root: string, dir: string, world: World, fresh: Map<string, 
       }
     });
     texts.close();
-    await writeAtomic(join(dir, FILE), gzipSync(JSON.stringify({ version: VERSION, inputs, specs } satisfies Store)));
+    const marked = Object.fromEntries(Object.entries(specs).map(([s, k]) => [s, { ...k, inputs: Marks.of(k.inputs, inputs.length).toString() }]));
+    await writeAtomic(join(dir, FILE), Bun.zstdCompressSync(JSON.stringify({ version: VERSION, inputs, specs: marked })));
+    rmSync(join(dir, BEFORE), { force: true });
   });
 }

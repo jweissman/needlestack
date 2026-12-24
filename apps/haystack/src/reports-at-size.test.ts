@@ -81,7 +81,7 @@ beforeAll(async () => {
   writeFileSync(join(store, "mirror/github/runs.ndjson"), `${runs.join("\n")}\n`);
   const inputs = Array.from({ length: SIZE.files }, (_, f) => ["f", code(f)]);
   const specs = Object.fromEntries(Array.from({ length: SIZE.specs }, (_, s) => [spec(s), { inputs: inputs.map((_, f) => f).filter((f) => (f + s) % 4), tests: {} }]));
-  writeFileSync(join(store, PROOFS), gzipSync(JSON.stringify({ version: VERSION, inputs, specs }), { level: 1 }));
+  writeFileSync(join(store, PROOFS), Bun.zstdCompressSync(JSON.stringify({ version: VERSION, inputs, specs })));
   for (let f = 0; f < 5; f++) writeFileSync(join(root, code(f)), "export const at = -1;\n");
   (await warehouse(root, (await context(root)).config))!.close();
 }, 120_000);

@@ -11,10 +11,10 @@ import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { gitOk } from "./git.ts";
-import { commonDirOf } from "./gitmemo.ts";
+import { commonDirOf, prefetch, refShaFromFiles } from "./gitmemo.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
 import { blobs, fetchVersions, git, isPartial, openOf, registerKey, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
-import { trunkTip } from "./git-trunk.ts";
+import { trunkOf, trunkRefJob, trunkTip } from "./git-trunk.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
 import { expandSources, normalize, providerRows } from "./register.ts";
@@ -204,7 +204,9 @@ export function putEvents(db: Database, source: string, versions: Version[]): vo
 
 /** Brings the trunk's commits, the files they changed, the items they name, what happened to the register's items and the numbers they moved up to the trunk. Each file and the log remember the commit they were read to; history that was rewritten is read again. */
 export async function readTrunk(root: string, config: HaystackConfig, known: Map<string, { head: string }>): Promise<(db: Database, now: string) => void> {
-  const to = (await git(root, ["rev-parse", "--verify", "--quiet", trunkTip(root, config.land?.trunk)])).out.trim();
+  await prefetch(root, trunkRefJob(trunkOf(root, config.land?.trunk))); // it may have been asked already
+  const tip = trunkTip(root, config.land?.trunk);
+  const to = refShaFromFiles(root, `refs/heads/${tip}`) ?? refShaFromFiles(root, `refs/remotes/${tip}`) ?? (await git(root, ["rev-parse", "--verify", "--quiet", tip])).out.trim();
   if (!to) return () => {};
   // Usually nothing moved, and then git is asked nothing more: whether a commit is its own ancestor took 250 ms in a clone with 1,131 packs (NS-709).
   const since = new Map<string, boolean>();

@@ -1,7 +1,7 @@
 // NS-724: what is read is measured from the trunk's upstream while the local trunk only lags behind it.
 
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { context } from "./commands/kit.ts";
@@ -62,4 +62,20 @@ test("a checkout with no local main measures from origin's", () => {
   expect(trunkTip(root)).toBe("origin/main");
   git(root, "remote", "remove", "origin");
   expect(trunkTip(root)).toBe("HEAD");
+});
+
+test("that the trunk is behind its upstream is asked of git once and kept for the next command; that it is not, is asked again (NS-787)", () => {
+  const kept = join(root, ".git/haystack/behind.txt");
+  const pairs = () => (existsSync(kept) ? readFileSync(kept, "utf8").trim().split("\n") : []);
+  const sha = (ref: string) => Bun.spawnSync(["git", "rev-parse", ref], { cwd: root }).stdout.toString().trim();
+  expect(trunkTip(root)).toBe("origin/main");
+  expect(pairs()).toEqual([`${sha("main")} ${sha("origin/main")}`]);
+  commit(root, "of its own");
+  const no = `${sha("main")} ${sha("origin/main")}`;
+  expect(trunkTip(root)).toBe("main");
+  expect(pairs()).not.toContain(no);
+  // What is kept is believed: this pair is not true, and says so only by being read.
+  commit(root, "another");
+  writeFileSync(kept, `${sha("main")} ${sha("origin/main")}\n`);
+  expect(trunkTip(root)).toBe("origin/main");
 });
