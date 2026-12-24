@@ -135,7 +135,7 @@ const CAUSE_WORDS: Record<string, string> = { broke: "a check broke", refused: "
 const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
 
 /** What judged what, from a receipt's own outputs: the evidence verdicts, or the pins and ratchets a lighter command keeps. */
-function verdictsOf(r: Receipt): { rule: string; outcome: string; explanation: string[]; causes?: string[]; next?: string[] }[] {
+export function verdictsOf(r: Receipt): { rule: string; outcome: string; explanation: string[]; causes?: string[]; next?: string[] }[] {
   const o = r.outputs as { evidence?: { verdicts?: { rule: string; outcome: string; explanation: string[] }[] }; pins?: PinResult[]; ratchets?: (RatchetResult & { verdict?: string })[] } | undefined;
   if (o?.evidence?.verdicts) return o.evidence.verdicts;
   if (r.capability.name === "pins" && o?.pins) {

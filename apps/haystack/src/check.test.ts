@@ -1,0 +1,108 @@
+// NS-833: hs check runs what verify judges and then the specs the feature map names, and never calls a promise kept that it did not look at.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { byCapability, fitting, type Claim, type Did } from "./check.ts";
+import { endOf } from "./proofs.ts";
+
+const CLI = join(import.meta.dir, "cli.ts");
+let root: string;
+const write = (p: string, t: string) => (mkdirSync(dirname(join(root, p)), { recursive: true }), writeFileSync(join(root, p), t));
+const hs = (...a: string[]) => {
+  const p = Bun.spawnSync([process.execPath, CLI, ...a], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", COLUMNS: "200", HAYSTACK_OFFLINE: "1" } });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+const LAMP = 'import { expect, test } from "bun:test";\ntest("it lights", () => { expect(1).toBe(1); });\n';
+const BELL = (n: number) => `import { expect, test } from "bun:test";\ntest("it rings", () => { expect(1).toBe(${n}); });\ntest("it stops", () => { expect(1).toBe(1); });\n`;
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), "hs-check-"));
+  write(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "a.md"\n\n[support.check]\ncommand = "true"\npermissions = ["repository:read"]\n');
+  write("r.md", "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| D-1 | a fault | defect | open | P2 | bell |\n");
+  write("a.md", "# A\n\n## I. House\n\n- `lamp` Lamp\n  - pin: the lamp lights → lamp.test.ts › it lights\n- `bell` Bell\n  - pin: the bell rings → bell.test.ts › it rings\n  - pin: the bell stops → bell.test.ts › it stops\n");
+  write("lamp.test.ts", LAMP);
+  write("bell.test.ts", BELL(1));
+  for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one"]]) Bun.spawnSync(["git", ...a], { cwd: root });
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("what fits: what failed last first, then the cheapest; one with no time is taken for a slow one", () => {
+  const ms = new Map([["a", 900], ["b", 100], ["c", 300], ["d", 5000]]);
+  expect(fitting(["a", "b", "c", "d"], ms, new Set(), 1, 1)).toEqual({ run: ["b", "c"], left: ["a", "d"] });
+  expect(fitting(["a", "b", "c", "d"], ms, new Set(["a"]), 1, 1)).toEqual({ run: ["a", "b"], left: ["c", "d"] });
+  expect(fitting(["a", "b", "c", "d"], ms, new Set(), 1, 2)).toEqual({ run: ["b", "c", "a"].sort((x, y) => ms.get(x)! - ms.get(y)!), left: ["d"] }); // two at once: 1.0 s holds b and a, or c
+  expect(fitting(["new", "b"], ms, new Set(), 1, 1).left).toEqual([]);
+  expect(fitting(["b", "c", "d", "new"], ms, new Set(), 1, 1).left).toEqual(["d", "new"]);
+});
+
+test("a promise holds when every test it names passed; one that was not looked at is neither held nor broken", () => {
+  const claim = (id: string, ...proofs: [string, string][]): Claim => ({ capability: "bell", id, claim: id, proofs: proofs.map(([file, t]) => ({ file, test: t })) });
+  const did: Record<string, Did> = { "a.test.ts": "passed", "b.test.ts": "failed", "c.test.ts": "left", "d.test.ts": "gone", "e.test.ts": "proved" };
+  const [p] = byCapability([claim("held", ["a.test.ts", "x"], ["e.test.ts", "x"]), claim("half", ["a.test.ts", "x"], ["c.test.ts", "x"]), claim("red", ["b.test.ts", "y"]), claim("its spec failed on another test", ["b.test.ts", "x"]), claim("gone", ["d.test.ts", "x"])], (s) => did[s]!, (_, t) => (t === "x" ? "passed" : "failed"));
+  expect(p).toMatchObject({ claims: 5, held: 2, unsaid: 1 });
+  expect(p!.broke.map((b) => b.claim)).toEqual(["red", "gone"]);
+});
+
+test("hs check runs verify, the repository's own check task and the specs the map names; a red one says its promise, its test and why (NS-833)", () => {
+  const good = hs("check");
+  expect(good.out).toMatch(/^✓ CHECK/);
+  expect(good.out).toMatch(/verify +✓[\s\S]*repo:check +✓[\s\S]*promises +✓ 3 of 3 proved[\s\S]*specs +2 run/);
+  expect(good.code).toBe(0);
+
+  write("bell.test.ts", BELL(2));
+  const bad = hs("check");
+  expect(bad.code).toBe(1);
+  expect(bad.out).toMatch(/^✗ CHECK/);
+  expect(bad.out).toMatch(/2 of 3 proved[\s\S]*bell +✗ 1 of 2 do not hold\n +the bell rings\n +bell\.test\.ts › it rings\n +error: .*Expected: 2 · Received: 1/);
+  // One part alone: neither the gadgets nor another part's specs.
+  const lamp = hs("check", "lamp");
+  expect([lamp.code, /verify/.test(lamp.out), /1 of 1 proved/.test(lamp.out)]).toEqual([0, false, true]);
+  expect(hs("check", "D-1").code).toBe(1); // an item is its capability's promises
+  expect(JSON.parse(hs("check", "bell", "--json").out)).toMatchObject({ schema: 1, holds: false, specs: { run: 1, failed: ["bell.test.ts"] } });
+}, 60_000);
+
+test("a nested test is the same test however its name is joined, and one that is not there is said to be missing", () => {
+  write("bell.test.ts", `import { describe, expect, test } from "bun:test";\ndescribe("it", () => { test("rings", () => { expect(1).toBe(1); }); });\n`);
+  const r = hs("check", "bell"); // the map says "it rings", the run "it > rings"; "it stops" is no longer there
+  write("bell.test.ts", BELL(1));
+  expect(r.out).toMatch(/1 of 2 proved[\s\S]*the bell stops\n +bell\.test\.ts › it stops\n +the spec ran, and has no test of this name/);
+  expect(r.code).toBe(1);
+  const made = { "works on oak > now": "passed", "works on ash > now": "failed", "works on elm": "passed" } as const;
+  expect([endOf(made, "works on ${tree} now"), endOf(made, "works on ${tree}"), endOf({ "works on elm": "passed" }, "works on ${tree}"), endOf({ "works on elm": "passed" }, "works (on) ${tree}")]).toEqual(["failed", "failed", "passed", undefined]);
+  expect([endOf({ "a > b": "passed" }, "a b"), endOf({ "a > b": "passed" }, "a › b"), endOf({ "a > b": "passed", "a b > c": "failed", "a > b c": "passed" }, "a b c"), endOf({ "a > b": "passed" }, "a")]).toEqual(["passed", "passed", "failed", undefined]);
+}, 60_000);
+
+test("a spec red in a test no promise names is a failure too, and is named", () => {
+  write("lamp.test.ts", `${LAMP}test("it hums", () => { expect(1).toBe(2); });\n`);
+  const r = hs("check", "lamp");
+  write("lamp.test.ts", LAMP);
+  expect(r.code).toBe(1);
+  expect(r.out).toMatch(/1 of 1 proved[\s\S]*specs +✗ 1 run[\s\S]*lamp\.test\.ts failed in a test no promise names/);
+}, 60_000);
+
+test("two specs that fail in two groups each say why", () => {
+  const more = Array.from({ length: 8 }, (_, i) => `more${i}.test.ts`);
+  write("lamp.test.ts", LAMP.replace("toBe(1)", "toBe(3)"));
+  write("bell.test.ts", BELL(2));
+  for (const m of more) write(m, LAMP);
+  const map = "# A\n\n## I. House\n\n- `bell` Bell\n  - pin: the bell rings → bell.test.ts › it rings\n  - pin: the lamp lights → lamp.test.ts › it lights\n";
+  const was = readFileSync(join(root, "a.md"), "utf8");
+  write("a.md", map + more.map((m, i) => `  - pin: more ${i} → ${m} › it lights\n`).join(""));
+  const r = hs("check", "bell");
+  write("a.md", was);
+  write("lamp.test.ts", LAMP);
+  write("bell.test.ts", BELL(1));
+  expect(r.out).toContain("Expected: 2 · Received: 1");
+  expect(r.out).toContain("Expected: 3 · Received: 1");
+}, 60_000);
+
+test("a budget that leaves a promise out is no pass, and says so; a word that names nothing is refused", () => {
+  write("bell.test.ts", BELL(1));
+  hs("check", "bell");
+  const some = hs("check", "--within", "0.001");
+  expect(some.out).toMatch(/^\? CHECK/);
+  expect(some.out).toMatch(/left +\? \d specs? did not fit, so \d promises were not looked at: hs check runs them all/);
+  expect(some.code).toBe(0);
+  for (const words of [["check", "nosuch"], ["check", "--within", "soon"]]) expect(hs(...words)).toMatchObject({ code: 2, out: "" });
+}, 60_000);

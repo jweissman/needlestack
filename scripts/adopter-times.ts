@@ -20,7 +20,7 @@ const ASKED = [
 ];
 /** Commands with no report of their own to ask for here, and why. */
 export const NOT_ASKED: Record<string, string> = {
-  ...Object.fromEntries(["verify", "gate", "measure", "run", "validate", "adopt", "provider", "shadow", "ratchet"].map((c) => [c, "runs what the repository declares"])),
+  ...Object.fromEntries(["verify", "check", "gate", "measure", "run", "validate", "adopt", "provider", "shadow", "ratchet"].map((c) => [c, "runs what the repository declares"])),
   ...Object.fromEntries(["release", "update"].map((c) => [c, "asks the network"])),
   ...Object.fromEntries(["init", "offboard", "site", "note", "land"].map((c) => [c, "is there to write"])),
   ...Object.fromEntries(["kernel", "mcp"].map((c) => [c, "serves until it is stopped"])),

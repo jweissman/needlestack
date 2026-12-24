@@ -1,0 +1,100 @@
+import { basename } from "node:path";
+import { one, verdictsOf } from "../kit.ts";
+import type { Call, Command } from "../registry.ts";
+import type { Checked, Claim, Did } from "../../check.ts";
+
+/** What hs verify, or the repository's own check task, found: its word, and what broke. */
+async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number]> {
+  const { execute, terminalWords } = await import("../../execute.ts");
+  const { failureLines, failuresOf } = await import("../../anatomy.ts");
+  const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const r = await execute(ctx, terminalWords({ run, capability, inputs: {}, args: [], origin: "direct" }), () => {});
+  const failures = failuresOf(verdictsOf(r).filter((v) => v.outcome !== "holds"));
+  const ok = r.status === "passed";
+  const lines = failures.length ? failureLines(failures).map((l) => l.replace(/^ {2}/, "")) : [];
+  return { name, ok, says: ok ? [capability === "verify" ? "the register, pins, ratchets and boundaries hold" : "the repository's own check passed"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
+}
+
+async function checkRun(call: Call): Promise<number | undefined> {
+  const { o, json, root } = call;
+  const about = o.words[1];
+  if (o.words.length > 2) return undefined;
+  const within = one(o, "within");
+  if (within !== undefined && !(Number(within) > 0)) return console.error("hs check: --within takes a number of seconds"), 2;
+  const C = await import("../../check.ts");
+  const ctx = await call.context();
+  const say = (s: string) => json || console.error(s);
+  const gadgets: Checked["gadgets"] = [];
+  if (!about) {
+    say("  › verify");
+    gadgets.push(await gadget(ctx, "verify", "verify"));
+    // A repository that has its own `check` task meant it by this name: it is one of the parts, not hidden by this command.
+    if (ctx.config.support?.check) say("  › repo:check"), gadgets.push(await gadget(ctx, "repo:check", "repo:check"));
+  }
+  // Read after verify: what a provider gives is current once verify has judged it.
+  const { readRegister } = await import("../../register.ts");
+  const { readAtlas } = await import("../../facts.ts");
+  const { allPins, pinsFor } = await import("../../pins.ts");
+  const items = (await readRegister(root, ctx.config.register)).items;
+  const { atlas } = await readAtlas(root, ctx.config, items);
+  const only = about ? pinsFor(atlas, about, items) : () => true;
+  if (typeof only === "string") return console.error(`hs check: ${only}`), 2;
+  const claims: Claim[] = allPins(atlas).filter(({ capability, pin }) => pin.proofs.length && only(capability, pin)).map(({ capability, pin }) => ({ capability, id: pin.id, claim: pin.claim, proofs: pin.proofs }));
+  if (about && !claims.length) return console.error(`hs check: no test proves anything about ${about}: hs atlas ${about} shows what is claimed`), 1;
+
+  const proofs = await import("../../proofs.ts");
+  const { there, gone, notOurs } = C.sorted(root, C.specsOf(claims));
+  const known = (await proofs.lookup(root, there)).specs;
+  const skip = o.flags.has("all") || proofs.notEarned(root) ? [] : known.filter((k) => k.state === "proved").map((k) => k.spec);
+  const due = there.filter((s) => !skip.includes(s));
+  const workers = C.workersHere();
+  const ms = new Map(known.flatMap((k) => (k.last?.ms ? [[k.spec, k.last.ms] as const] : [])));
+  if (ctx.config.assess?.timings) for (const [s, sec] of (await (await import("../../lint.ts")).readTimings(root, ctx.config.assess.timings)).seconds) if (!ms.has(s)) ms.set(s, sec * 1000);
+  const { run, left } = within ? C.fitting(due, ms, new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec)), Number(within), workers) : { run: due, left: [] };
+  const slots = await import("../../slots.ts");
+  const expected = Math.max(run.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...run.map((s) => ms.get(s) ?? 0)) / 1000;
+  const untimed = run.some((s) => !ms.has(s));
+  if (run.length) say(`  › ${run.length} spec${run.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
+  const go = (slot?: string) => proofs.run(root, run, ctx.revision, { slot, workers });
+  // A long run waits for the machine's one heavy slot, as a suite does; half a minute of one part does not wait minutes behind a suite.
+  const long = untimed ? run.length > 10 : expected > 30;
+  const ran = !run.length ? undefined : long && !slots.slotsOff()
+    ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, root), slots: slots.slotCount(ctx.config.machine), task: "check", root }, go)
+    : await go();
+  const { tests } = await proofs.lookup(root, there);
+  const failed = new Set(ran?.failed);
+  const did = new Map<string, Did>([...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
+  const { failedTests } = await import("../../flakes.ts");
+  const why = Object.fromEntries((ran?.said ?? []).flatMap((t) => failedTests(t) ?? []).flatMap((f) => (f.why ? [[`${f.file} › ${proofs.plainName(f.test)}`, f.why]] : [])));
+  const found: Checked = {
+    about: about ? `${basename(root)} · ${about}` : basename(root),
+    gadgets, seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
+    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(tests(s), t) ?? "absent", (s, t) => why[`${s} › ${proofs.plainName(t)}`]),
+    specs: { run: run.length, failed: [...failed], proved: skip.length, left, elsewhere: notOurs.length },
+  };
+  const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
+  if (json) console.log(JSON.stringify({ schema: 1, holds: !C.broken(found) && !C.partial(found), ...found }, null, 2));
+  else console.log((await import("../../frame.ts")).draw(C.checkFrame(found, `hs check${about ? ` ${about}` : ""}`), command));
+  return code;
+}
+
+export const command: Command = {
+  name: "check",
+  group: "core",
+  family: "proof",
+  order: 15,
+  mode: "check",
+  summary: "is everything we promise true? verify, then every spec the feature map names, said by capability",
+  booleans: ["all"],
+  usage: [
+    "check [--within SECONDS] [--json]     what hs verify judges, your own check task if you have one, then the specs the feature map's pins name",
+    "check ITEM|CAPABILITY|ASPECT          the specs of that part alone",
+    "    --within SECONDS                  those that failed last, then the cheapest, that fit; what did not is said, and never called a pass",
+    "    --all                             also what is proved: once ten full runs here have been right, a spec whose inputs are unchanged is not run again",
+  ],
+  reads: ["pins", "verify"],
+  acts: ["run what .haystack declares"],
+  examples: ["check", "check landing", "check --within 60"],
+  see: ["verify", "proofs", "gate"],
+  run: checkRun,
+};

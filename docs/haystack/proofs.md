@@ -36,6 +36,17 @@ many. It is faster, and each spec adds what it was seen to use to the record it 
 Recording has a cost, so after a change that every spec is due for, one run takes longer than the plain suite would (on Kyrie,
 90 s against 54 s). The runs after it are short again.
 
+## hs check: is every promise true?
+
+`hs verify` asks whether the test a pin names is there. `hs check` runs it. It runs what verify judges, then the repository's own `[support.check]` task if there is
+one, then every spec the pins name, side by side, each isolated and recorded as `hs proofs run` does. It says by capability which promises do not hold, with the test and its error.
+
+- `hs check landing` or `hs check NS-12` runs the specs of one capability or item, and nothing else.
+- `--within 60` runs the specs that failed last time, then the cheapest, that fit in a minute by their kept times. What was left out is counted and the report is
+  marked `?`, never `✓`. It exits 0, since that budget was asked for; anything not looked at without a budget exits 1.
+- Its runs count towards the ten that let hs skip a spec whose inputs have not changed (below). From then on it skips them, except in CI and with `--all`.
+- A run expected to take more than half a minute waits for the machine's heavy slot, as a suite does.
+
 ## Programs a spec starts
 
 Some are followed, and what they read counts as the spec's (NS-683):

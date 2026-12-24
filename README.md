@@ -127,7 +127,8 @@ Every step is worth having without the next.
 ```sh
 hs                    # where things stand, in a few lines
 hs next               # up to four next steps, each with its reason
-hs verify             # the first gate
+hs verify             # the first gate: is each claim's test still there, and has any number got worse?
+hs check              # is every claim true? verify, then the specs your feature map names; --within 60 for a minute's worth
 hs register --where "kind = defect and pri <= P1"
 hs atlas              # where the work is on the feature list; hs atlas --all prints it whole
 hs landing enqueue A,B --batch --apply   # queue ready branches; hs landing run --apply gates and lands them

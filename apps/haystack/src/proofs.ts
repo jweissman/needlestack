@@ -476,6 +476,21 @@ export function worldOf(root: string, store: Store, specs = Object.keys(store.sp
 }
 
 /** `known`, with everything it needs looked at together first. */
+/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, and a provider bun's own `group test`. */
+export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
+
+/**
+ * How the test a pin names ended, by its name however it is joined. One named by its template (`works on ${example}`) is every test made from it. Where
+ * several answer to the name, one that did not pass is the answer.
+ */
+export function endOf(tests: Record<string, TestEnd>, test: string): TestEnd | undefined {
+  if (Object.hasOwn(tests, test)) return tests[test];
+  const plain = plainName(test);
+  const made = /\$\{[^}]*\}/.test(plain) ? new RegExp(`^${plain.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
+  const ends = Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain)).map((n) => tests[n]!);
+  return ends.find((e) => e === "failed") ?? ends.find((e) => e !== "passed") ?? ends[0];
+}
+
 export async function lookup(root: string, specs?: string[], also: string[] = []): Promise<ReturnType<typeof known>> {
   const store = load(root);
   return known(root, specs, also, store, await worldOf(root, store, specs));
@@ -542,7 +557,7 @@ export function notEarned(root: string, now = Date.now()): string | undefined {
   return tested < EARNED ? `${tested} of the ${EARNED} full runs that would have skipped something are recorded here; hs proofs run adds one` : undefined;
 }
 
-export interface Ran { specs: Known[]; failed: string[]; skipped: number; skippedMs: number; wrong: string[]; ms: number; output: string }
+export interface Ran { specs: Known[]; failed: string[]; skipped: number; skippedMs: number; wrong: string[]; ms: number; output: string; /** What each group of specs that failed said, apart: its counts are its own. */ said: string[] }
 
 export interface RunOptions {
   slot?: string;
@@ -638,8 +653,9 @@ export async function run(root: string, specs: string[], revision: string, { slo
     const would = before.filter((b) => b.state === "proved");
     const wrong = would.map((b) => b.spec).filter((s) => failed.includes(s));
     const ms = Date.now() - began;
+    const said = ends.filter((e) => e.code).map((e) => e.text);
     appendFileSync(join(dir, LOG), `${JSON.stringify({ at, revision, ran: specs.length, failed: failed.length, skipped: would.length, wrong, ms })}\n`);
-    return { specs: before, failed, skipped: would.length, skippedMs: would.reduce((n, b) => n + (b.last?.ms ?? 0), 0), wrong, ms, output: ends.filter((e) => e.code).map((e) => e.text).join("\n") };
+    return { specs: before, failed, skipped: would.length, skippedMs: would.reduce((n, b) => n + (b.last?.ms ?? 0), 0), wrong, ms, output: said.join("\n"), said };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

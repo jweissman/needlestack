@@ -33,6 +33,7 @@ export interface LintResult {
 
 /** A built-in that reads a support task of its own name from its own table ([land] support = "land") does not shadow it. */
 function builtinConsumes(config: HaystackConfig, name: string): boolean {
+  if (name === "check") return true; // hs check runs the repository's own check task as one of its parts (NS-833)
   if (name !== "land") return false;
   const l = config.land;
   return [l?.support, l?.queue_support, l?.offload, l?.trunk_status, l?.ci_status].includes(name);

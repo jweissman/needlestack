@@ -6,7 +6,7 @@ import type { Call, Command } from "../registry.ts";
 const SHOWN = 15;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
-  const { lookup, notEarned, predictions, run } = await import("../../proofs.ts");
+  const { endOf, lookup, notEarned, predictions, run } = await import("../../proofs.ts");
   const ctx = await call.context();
   const { allPins } = await import("../../pins.ts");
   const { readRegister } = await import("../../register.ts");
@@ -51,7 +51,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
       if (!alone || !together) return (alone ?? together)!;
       return { ...together, failed: [...alone.failed, ...together.failed].sort(), ms: alone.ms + together.ms, output: `${alone.output}\n${together.output}` };
     };
-    const r = !there.length ? { failed: [], skipped: 0, skippedMs: 0, wrong: [], ms: 0, output: "" } : there.length > 10 && !slots.slotsOff()
+    const r = !there.length ? { failed: [], skipped: 0, skippedMs: 0, wrong: [], ms: 0, output: "", said: [] } : there.length > 10 && !slots.slotsOff()
       ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: "proofs", root: ctx.root }, go)
       : await go();
     if (call.json) console.log(JSON.stringify({ schema: 1, ran: there.length, ...(call.action === "due" ? { proved } : {}), failed: r.failed, skippable: r.skipped, wrong: r.wrong, ms: r.ms }, null, 2));
@@ -69,7 +69,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   const by = new Map(list.map((s) => [s.spec, s]));
   // A pin is proved when every test it names passed in a spec that is proved.
   const claims = all.filter((p) => p.proofs.length && p.proofs.every((x) => isSpec(x.file)));
-  const proved = claims.filter((p) => p.proofs.every((x) => by.get(x.file)?.state === "proved" && tests(x.file)[x.test] === "passed"));
+  const proved = claims.filter((p) => p.proofs.every((x) => by.get(x.file)?.state === "proved" && endOf(tests(x.file), x.test) === "passed"));
   const said = predictions(ctx.root);
   const count = (s: string) => list.filter((k) => k.state === s);
   if (call.json) {

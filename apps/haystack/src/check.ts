@@ -1,0 +1,103 @@
+// hs check (NS-833): is everything we promise true? What hs verify judges (the register, the pins, the ratchets, the boundaries), the repository's own
+// `check` task where it has one, then the specs the feature map names, said by capability. verify asks whether a pin's test is there; this runs it.
+
+import { existsSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { join } from "node:path";
+import type { Aspect, Frame } from "./frame.ts";
+
+/** A claim of the map and the tests that prove it. */
+export interface Claim { capability: string; id: string; claim: string; proofs: { file: string; test: string }[] }
+
+/** What a spec did: it ran and passed or failed, it was not run because it is proved as the files are, or there was no time or no runner for it. */
+export type Did = "passed" | "failed" | "proved" | "left" | "gone" | "not ours";
+
+export const isSpec = (f: string) => /\.(m?[jt]sx?|cjs|mts|cts)$/.test(f);
+
+/** Every spec once, with how many specs can run side by side. */
+export const specsOf = (claims: readonly Claim[]): string[] => [...new Set(claims.flatMap((c) => c.proofs.map((p) => p.file)))].sort();
+
+export const workersHere = () => Math.max(1, Math.min(6, availableParallelism() >> 1));
+
+/**
+ * What fits in `seconds` on `workers`: a spec that failed last time first, then the cheapest, so that as many promises as can be are looked at. One with
+ * no time kept is taken for a slow one. Pure.
+ */
+export function fitting(specs: readonly string[], ms: ReadonlyMap<string, number>, failed: ReadonlySet<string>, seconds: number, workers: number): { run: string[]; left: string[] } {
+  const known = specs.flatMap((s) => ms.get(s) ?? []).sort((a, b) => a - b);
+  const slow = known[Math.floor(known.length * 0.9)] ?? seconds * 1000;
+  const cost = (s: string) => ms.get(s) ?? slow;
+  const lanes = Array.from({ length: workers }, () => seconds * 1000);
+  const run: string[] = [];
+  const left: string[] = [];
+  for (const s of [...specs].sort((a, b) => Number(failed.has(b)) - Number(failed.has(a)) || cost(a) - cost(b) || a.localeCompare(b))) {
+    const at = lanes.indexOf(Math.max(...lanes));
+    if (cost(s) > lanes[at]!) left.push(s);
+    else (lanes[at]! -= cost(s)), run.push(s);
+  }
+  return { run, left };
+}
+
+export interface Part { capability: string; claims: number; held: number; broke: { claim: string; file: string; test: string; why: string }[]; unsaid: number }
+
+/** The claims by capability: those that held, those that did not and why, and those nothing was said of. A claim holds when every test it names passed. Pure. */
+export function byCapability(claims: readonly Claim[], did: (spec: string) => Did, ended: (spec: string, test: string) => string, error: (spec: string, test: string) => string | undefined = () => undefined): Part[] {
+  const parts = new Map<string, Part>();
+  for (const c of claims) {
+    const p = parts.get(c.capability) ?? { capability: c.capability, claims: 0, held: 0, broke: [], unsaid: 0 };
+    parts.set(c.capability, p);
+    p.claims++;
+    const ran = (f: string) => ["passed", "failed", "proved"].includes(did(f));
+    const bad = c.proofs.find((x) => did(x.file) === "gone" || (ran(x.file) && ended(x.file, x.test) !== "passed"));
+    if (bad) {
+      const end = did(bad.file) === "gone" ? "the spec is gone" : ended(bad.file, bad.test);
+      p.broke.push({ claim: c.claim, ...bad, why: end === "absent" ? "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end === "the spec is gone" ? end : `it was ${end}, not run` });
+    }
+    else if (c.proofs.length && c.proofs.every((x) => ran(x.file))) p.held++;
+    else p.unsaid++;
+  }
+  return [...parts.values()].sort((a, b) => b.broke.length - a.broke.length || a.capability.localeCompare(b.capability));
+}
+
+export interface Checked {
+  about: string;
+  /** hs verify's own word, and the repository's check task's; absent when one capability was asked about. */
+  gadgets: { name: string; ok: boolean; says: string[] }[];
+  parts: Part[];
+  specs: { run: number; failed: string[]; proved: number; left: string[]; elsewhere: number };
+  /** What the specs took, not what they waited for. */
+  seconds: number;
+}
+
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const sum = (parts: readonly Part[], f: (p: Part) => number) => parts.reduce((n, p) => n + f(p), 0);
+
+export const broken = (c: Checked): boolean => c.gadgets.some((g) => !g.ok) || c.specs.failed.length > 0 || c.parts.some((p) => p.broke.length > 0);
+/** Nothing failed, and something was not looked at: never a pass (exit 0 is kept for a budget that was asked for). */
+export const partial = (c: Checked): boolean => c.parts.some((p) => p.unsaid > 0);
+
+const SHOWN = 8;
+
+export function checkFrame(c: Checked, again: string): Frame {
+  const claims = sum(c.parts, (p) => p.claims);
+  const held = sum(c.parts, (p) => p.held);
+  const bad = c.parts.filter((p) => p.broke.length);
+  const lines = (p: Part) => p.broke.slice(0, SHOWN).flatMap((b) => [`${b.claim}`, `  ${b.file} › ${b.test}`, `  ${b.why}`]);
+  const named = new Set(c.parts.flatMap((p) => p.broke.map((b) => b.file)));
+  const others = c.specs.failed.filter((s) => !named.has(s)); // red in a test that no promise names
+  const aspects: Aspect[] = [
+    ...c.gadgets.map((g): Aspect => ({ name: g.name, mark: g.ok ? "✓" : "✗", value: g.says[0] ?? "", ...(g.says.length > 1 ? { lines: g.says.slice(1) } : {}) })),
+    ...(claims ? [{ name: "promises", mark: bad.length ? "✗" : partial(c) ? "?" : "✓", value: [`${held} of ${claims} proved`, `in ${many(c.parts.length, "capability").replace("capabilitys", "capabilities")}`] } as Aspect] : []),
+    ...bad.map((p): Aspect => ({ name: p.capability, mark: "✗", value: `${p.broke.length} of ${p.claims} do not hold`, lines: lines(p) })),
+    { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.map((s) => `${s} failed in a test no promise names`) } : {}) },
+    ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid)} promises were not looked at: ${again} runs them all` } as Aspect] : []),
+    ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run: not a spec of bun's` } as Aspect] : []),
+  ];
+  return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) ? "?" : "✓", about: c.about, aspects };
+}
+
+/** The specs that are there, those that are not, and those hs has no runner for. */
+export function sorted(root: string, specs: readonly string[]) {
+  const ours = specs.filter(isSpec);
+  return { there: ours.filter((s) => existsSync(join(root, s))), gone: ours.filter((s) => !existsSync(join(root, s))), notOurs: specs.filter((s) => !isSpec(s)) };
+}
