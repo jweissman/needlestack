@@ -149,3 +149,34 @@ test("a budget that leaves a promise out is no pass, and says so; a word that na
   expect(some.code).toBe(0);
   for (const words of [["check", "nosuch"], ["check", "--within", "soon"]]) expect(hs(...words)).toMatchObject({ code: 2, out: "" });
 }, 60_000);
+
+test("a file a spec was seen to read is a change it must run for, though it also started a program that cannot be followed (NS-877)", () => {
+  // The spec imports nothing: it starts a script by a path it makes, and that script reads page.txt.
+  write("src/draw.ts", 'import { readFileSync } from "node:fs";\nconsole.log(readFileSync("page.txt", "utf8").trim());\n');
+  write("page.txt", "one\n");
+  write("bell.test.ts", `import { expect, test } from "bun:test";\nimport { join } from "node:path";\nconst draw = join(import.meta.dir, "src", ["dr", "aw.ts"].join(""));\ntest("it rings", () => { Bun.spawnSync(["true"]); expect(Bun.spawnSync([process.execPath, draw], { cwd: import.meta.dir }).stdout.toString()).toBe("one\\n"); });\ntest("it stops", () => {});\n`);
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root });
+  git("add", "-A");
+  git("commit", "-qm", "three");
+  expect(hs("check", "bell").code).toBe(0);
+  for (const [path, was] of [["page.txt", "one\n"], ["src/draw.ts", readFileSync(join(root, "src/draw.ts"), "utf8")]] as const) {
+    write(path, path === "page.txt" ? "two\n" : "console.log(2);\n");
+    expect([path, JSON.parse(hs("assess", "--base", "main", "--json").out).must_run]).toEqual([path, ["bell.test.ts"]]);
+    expect([path, hs("check", "--changed", "--base", "main").code]).toEqual([path, 1]);
+    write(path, was);
+  }
+  write("bell.test.ts", BELL(1));
+}, 60_000);
+
+test("a test that skipped itself neither keeps its promise nor breaks it, and is named (NS-878)", () => {
+  write("bell.test.ts", BELL(1).replace('test("it rings"', 'test.skipIf(true)("it rings"'));
+  const r = hs("check", "bell");
+  expect(r.out).toMatch(/^\? CHECK/);
+  expect(r.out).toMatch(/1 of 2 proved[\s\S]*skipped +\? 1 promise not proved: its test skipped itself here\n +the bell rings\n +bell\.test\.ts › it rings/);
+  expect(r.out).not.toContain("do not hold");
+  expect(r.code).toBe(1); // not a pass either
+  write("bell.test.ts", BELL(1));
+  // Beside a test that failed, it is the failure that is said.
+  const [p] = byCapability([{ capability: "bell", id: "x", claim: "x", proofs: [{ file: "a.test.ts", test: "s" }, { file: "a.test.ts", test: "f" }] }], () => "failed", (_, t) => (t === "s" ? "skipped" : "failed"));
+  expect(p).toMatchObject({ held: 0, unsaid: 0, broke: [{ test: "f", why: "it failed" }] });
+}, 60_000);

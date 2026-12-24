@@ -38,7 +38,7 @@ export function fitting(specs: readonly string[], ms: ReadonlyMap<string, number
   return { run, left };
 }
 
-export interface Part { capability: string; claims: number; held: number; broke: { claim: string; file: string; test: string; why: string }[]; unsaid: number }
+export interface Part { capability: string; claims: number; held: number; broke: { claim: string; file: string; test: string; why: string }[]; unsaid: number; /** Of the unsaid, those whose test skipped itself here (NS-878). */ skipped?: { claim: string; file: string; test: string }[] }
 
 /** The claims by capability: those that held, those that did not and why, and those nothing was said of. A claim holds when every test it names passed. Pure. */
 export function byCapability(claims: readonly Claim[], did: (spec: string) => Did, ended: (spec: string, test: string) => string, error: (spec: string, test: string) => string | undefined = () => undefined): Part[] {
@@ -48,11 +48,13 @@ export function byCapability(claims: readonly Claim[], did: (spec: string) => Di
     parts.set(c.capability, p);
     p.claims++;
     const ran = (f: string) => ["passed", "failed", "proved"].includes(did(f));
-    const bad = c.proofs.find((x) => did(x.file) === "gone" || (ran(x.file) && ended(x.file, x.test) !== "passed"));
+    const not = c.proofs.filter((x) => did(x.file) === "gone" || (ran(x.file) && ended(x.file, x.test) !== "passed"));
+    // A test that skipped itself said nothing either way, so it breaks no claim and proves none.
+    const bad = not.find((x) => did(x.file) === "gone" || ended(x.file, x.test) !== "skipped");
     if (bad) {
       const end = did(bad.file) === "gone" ? "the spec is gone" : ended(bad.file, bad.test);
-      p.broke.push({ claim: c.claim, ...bad, why: end === "absent" ? "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end === "the spec is gone" ? end : `it was ${end}, not run` });
-    }
+      p.broke.push({ claim: c.claim, ...bad, why: end === "absent" ? "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end });
+    } else if (not[0]) p.unsaid++, (p.skipped ??= []).push({ claim: c.claim, ...not[0] });
     else if (c.proofs.length && c.proofs.every((x) => ran(x.file))) p.held++;
     else p.unsaid++;
   }
@@ -85,6 +87,7 @@ export function checkFrame(c: Checked, again: string): Frame {
   const held = sum(c.parts, (p) => p.held);
   const bad = c.parts.filter((p) => p.broke.length);
   const lines = (p: Part) => p.broke.slice(0, SHOWN).flatMap((b) => [`${b.claim}`, `  ${b.file} › ${b.test}`, `  ${b.why}`]);
+  const skipped = c.parts.flatMap((p) => p.skipped ?? []);
   const named = new Set(c.parts.flatMap((p) => p.broke.map((b) => b.file)));
   const others = c.specs.failed.filter((s) => !named.has(s)); // red in a test that no promise names
   const unpromised = (s: string) => {
@@ -98,7 +101,8 @@ export function checkFrame(c: Checked, again: string): Frame {
     { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, run just now, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
     ...(c.specs.reported?.unread.length ? [{ name: "report", value: "not taken, so its specs were run or are proved as before", lines: c.specs.reported.unread } as Aspect] : []),
     ...(c.specs.reported?.misread?.length ? [{ name: "names", mark: "?", value: `${many(c.specs.reported.misread.length, "test")} hs reads in a spec, and the suite had none of that name: a pin on one proves nothing`, lines: [...c.specs.reported.misread.slice(0, SHOWN), ...(c.specs.reported.misread.length > SHOWN ? [`and ${c.specs.reported.misread.length - SHOWN} more: --json has them all`] : [])] } as Aspect] : []),
-    ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid)} promises were not looked at: ${again} runs them all` } as Aspect] : []),
+    ...(skipped.length ? [{ name: "skipped", mark: "?", value: `${many(skipped.length, "promise")} not proved: its test skipped itself here`, lines: skipped.slice(0, SHOWN).flatMap((x) => [x.claim, `  ${x.file} › ${x.test}`]) } as Aspect] : []),
+    ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid) - skipped.length} promises were not looked at: ${again} runs them all` } as Aspect] : []),
     ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run: not a spec of bun's` } as Aspect] : []),
   ];
   return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) ? "?" : "✓", about: c.about, ...(c.rests && !claims ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };

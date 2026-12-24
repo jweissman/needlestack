@@ -174,7 +174,11 @@ export function assess(input: {
       const kept = input.recorded?.get(file);
       if (kept?.whole) {
         if (changed.has(file) || kept.because) hits.add(changed.has(file) ? file : kept.because!);
-      } else for (const f of [file, ...changed]) if (reachedBy.get(f)?.has(file)) hits.add(f);
+        continue;
+      }
+      for (const f of [file, ...changed]) if (reachedBy.get(f)?.has(file)) hits.add(f);
+      // A record that does not say everything is still sure of what it does say: a page read by an hs the spec started is no import of it (NS-877).
+      if (kept?.because) hits.add(kept.because);
     }
     if (!hits.size) continue;
     const kept = p.proofs.map((x) => input.recorded?.get(x.file));
