@@ -1,6 +1,7 @@
 // The frame every report is drawn in (docs/design/2026-12-23-terminal-frame.md): a name, what it is about, and aspects
 // that are each a word to type next. A report is data; only this file pads, wraps and paints one.
 
+import { GLOSS, unexplained } from "./gloss.ts";
 import { colourOn, inline, meter, paint, sparkline, type Role } from "./style.ts";
 
 export type Mark = "✓" | "✗" | "?";
@@ -8,6 +9,8 @@ export type Mark = "✓" | "✗" | "?";
 export interface Aspect {
   /** The word to type after the command to see it in full. */
   name: string;
+  /** The repository gave this name (a stream's, a trend's), so it is not explained as one of our words. */
+  theirs?: boolean;
   /** One emoji before the name, for a report short enough to be read at a glance: all of its aspects have one, or none. */
   icon?: string;
   mark?: Mark;
@@ -119,6 +122,10 @@ export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
     lines.forEach((l, n) => out.push(`${n ? under : `  ${as("aside", "more")}${" ".repeat(pad - 4)}`}${as("aside", l)}`));
   }
   for (const l of f.after ?? []) out.push(...fit(l, room + pad).map((x) => (x ? `  ${x}` : "")));
+  // The front page says what our own nouns mean, where it has not (NS-864). One part alone was asked for by someone who read that.
+  const nouns = command ? unexplained([...(f.place ? [f.about] : f.about.split(" · ").slice(1)), ...(f.lede ?? []), ...f.aspects.flatMap((a) => [a.theirs ? "" : a.name, ...[a.value].flat(), ...(a.lines ?? [])]), ...(f.after ?? [])].join("\n")) : [];
+  // In brackets, so that it is not taken for one more word to type.
+  if (nouns.length) out.push(...wrap(`(${nouns.map((w) => `${w}: ${GLOSS[w]}`).join("; ")})`, room + pad).map((l) => `  ${as("aside", l)}`));
   return out.join("\n");
 }
 

@@ -78,7 +78,7 @@ test("an epic, a stream and a column open by name, and a name there is none of i
 
 test("held numbers and unattended work are counted on the front page and listed behind their word (NS-766)", () => {
   const held = hs("baselines");
-  expect(held.out).toContain("10 files of held numbers");
+  expect(held.out).toContain("10 files of numbers that may not get worse");
   expect(held.out).toMatch(/held\/part10\.baseline\.json · 10 numbers\n/);
   expect(held.out).toContain("… 4 more: hs baselines unchecked --all");
   expect(hs("baselines", "unchecked", "--all").out).toContain("held/part1.baseline.json · 1 number");

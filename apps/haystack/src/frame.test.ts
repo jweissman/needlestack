@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { COMMANDS } from "./commands/index.ts";
 import { MOVES } from "./commands/moves.ts";
+import { IDEAS, TOPICS } from "./commands/texts.ts";
+import { GLOSS, unexplained } from "./gloss.ts";
 import { clause, draw, dug, elapsed, listed, only, short, wrap, type Frame, wordFor, share } from "./frame.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/hs");
@@ -27,6 +29,8 @@ test("a frame is its name, what it is about, its aspects in one column, and the 
     "             none new",
     // trunk and riskiest are parts with nothing to say here, so they are not offered; tasks is a report of its own.
     "  more       hs repo tasks   (or any word above)",
+    // A noun of ours that the page uses is said in brackets, last (NS-864).
+    "  (boundary: which parts of the code may import which)",
   ]);
   expect(draw({ ...f, mark: "✗" })).toStartWith("✗ REPO  ");
 });
@@ -120,6 +124,29 @@ test("every title is NAME, then the repository, then the rest (NS-844)", async (
   }));
   expect(wrong).toEqual([]);
 }, 60_000);
+
+test("a report's front page explains each noun of ours that it uses, and every noun hs help teaches has a meaning short enough for it (NS-864)", async () => {
+  // Said to be plain English here, each with its own page all the same.
+  const PLAIN = new Set(["register", "measure", "task", "defect", "feature", "debt", "claim", "proof", "evidence", "item", "batch", "states", "cold"]);
+  const taught = [...[...IDEAS.matchAll(/^ {2}([a-z]+) {2,}\S/gm)].map((m) => m[1]!), ...Object.keys(TOPICS)];
+  expect(taught.filter((w) => !PLAIN.has(w) && !GLOSS[w])).toEqual([]);
+  // hs help ideas is the page of these words, and a command's own page (hs help) is not a report.
+  const wrong: string[] = [];
+  const at = await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && c.name !== "ideas").map(async (c) => ({ name: c.name, ...(await hs([c.name])) })));
+  for (const r of at) if (r.code === 0) wrong.push(...unexplained(r.out).map((w) => `hs ${r.name} uses "${w}" and does not say what it is`));
+  expect(at.filter((r) => r.code === 0).length).toBeGreaterThan(15);
+  expect(wrong).toEqual([]);
+}, 60_000);
+
+test("a noun is explained once, where the page has not; not in a command, a title or a name, nor in one part asked for alone (NS-864)", () => {
+  const f = { name: "X", about: "p", aspects: [{ name: "held", value: "2 items" }, { name: "next", value: ["A-1 the pin is lost", "hs pins", "on lane/pin", "a gate (what must pass)"] }] };
+  const x = { name: "x" };
+  expect(draw(f, x).split("\n").at(-1)).toBe("  (held: set aside on purpose, with a reason)");
+  expect(draw(f)).not.toContain("set aside");
+  expect(draw({ ...f, aspects: f.aspects.map((a) => ({ ...a, theirs: true })) }, x)).not.toContain("set aside"); // a stream the repository calls so
+  expect(draw({ ...f, after: ["held: A-1 (held on purpose; not counted)"] }, x)).not.toContain("set aside");
+  expect(draw({ ...f, aspects: [{ name: "open", value: "2 items" }] }, { name: "x" })).not.toContain("(");
+});
 
 test("a bar is full only when all is done, and empty only when nothing is", () => {
   expect([share(586, 599), share(1, 599), share(0, 3, "closed"), share(3, 3), share(0, 0)]).toEqual(["█████████░ 586 of 599 done", "█░░░░░░░░░ 1 of 599 done", "░░░░░░░░░░ 0 of 3 closed", "██████████ 3 of 3 done", "░░░░░░░░░░ 0 of 0 done"]);

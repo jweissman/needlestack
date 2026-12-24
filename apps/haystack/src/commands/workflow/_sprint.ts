@@ -180,7 +180,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
       {
         name: "SPRINT",
         about: `${basename(ctx.root)} · ${sp.id} · ${sp.start} → ${sp.end} · ${sp.path}`,
-        aspects: prog.map((p, n) => ({ name: p.stream, value: `${said[n]!.padEnd(wide)}  ${p.open.join(" ")}`.trimEnd() })),
+        aspects: prog.map((p, n) => ({ name: p.stream, theirs: true, value: `${said[n]!.padEnd(wide)}  ${p.open.join(" ")}`.trimEnd() })),
         after: held.length ? [`held: ${held.join(" ")} (held on purpose; not counted)`] : [],
       },
       { name: "sprint", aspects: words },

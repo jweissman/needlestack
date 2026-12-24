@@ -77,7 +77,7 @@ const same = (text: string) =>
   text.replace(/newest receipt \S+/g, "newest receipt CHECK")
     .replace(/\b[0-9a-f]{7,40}(\+dirty)?\b/g, "SHA").replace(/\bhs \d+\.\d+\.\d+\S*/g, "hs VERSION").replace(/\b\d+(\.\d+)? ?(ms|s|m|min|h)\b( ago)?|\b\d+d ago/g, "TIME").replace(/\b\d+(\.\d+)? [KMG]?B\b/g, "SIZE")
     .replace(/docs\/register\.md(:\d+)?( \(Register\))?|provider[: ]native/g, "REGISTER").replace(/atlas (docs\/atlas\.md|REGISTER)/g, "atlas MAP")
-    .split("\n").map((l) => l.trim().replace(/\s+/g, " ")).filter((l) => l && !/^(· )?REGISTER: as accepted at SHA$/.test(l));
+    .split("\n").map((l) => l.trim().replace(/\s+/g, " ")).filter((l) => l && !/^(· )?REGISTER: as accepted at SHA$|^\(provider: the repository's own program[^;]*\)$/.test(l));
 
 /** What a command may say otherwise where a provider gives the facts, and why. */
 const RIGHTLY: Record<string, [line: RegExp, why: string][]> = {

@@ -71,7 +71,7 @@ export function atlasFrame(v: AtlasView, root: string): Frame {
   return frame("ATLAS", root, `${t.closed - t.refused} items done, ${t.open} open${t.held ? `, ${t.held} held` : ""}`, {
     lede: v.stale ? [`⚠ ${title(v.stale, 100)}`] : [],
     aspects: [
-      ...shown.map((n) => ({ name: names.get(n)!, value: says(n.rollup) })),
+      ...shown.map((n) => ({ name: names.get(n)!, theirs: true, value: says(n.rollup) })),
       ...(t.unfiled ? [{ name: "unfiled", value: `${t.unfiled} of ${count(t.capabilities, "capability", "capabilities")} have no item filed` }] : []),
       ...(bare ? [{ name: "unpinned", value: `${bare} of ${t.capabilities} have no pin (a test that proves a claim)` }] : []),
       ...(v.unmapped.length ? [{ name: "unmapped", value: `${count(v.unmapped.length, "item")} not on the map` }] : []),
@@ -227,7 +227,7 @@ export function streamsFrame(root: string, out: StreamRow[], unsorted: Item[]): 
   return frame("STREAMS", root, `${count(total, "open item")} in ${count(out.length, "stream")}`, {
     wide: Math.max(...shown.map((s) => s.name.length), 0),
     aspects: [
-      ...shown.map((s) => ({ name: s.name, value: s.about ? `${`${s.open} open`.padEnd(9)} ${title(s.about, 44)}` : `${s.open} open` })),
+      ...shown.map((s) => ({ name: s.name, theirs: true, value: s.about ? `${`${s.open} open`.padEnd(9)} ${title(s.about, 44)}` : `${s.open} open` })),
       ...(unsorted.length ? [{ name: "unsorted", value: `${`${unsorted.length} open`.padEnd(9)} in no stream` }] : []),
       way("hs streams NAME lists one's items"),
     ],
@@ -304,13 +304,13 @@ export function tidyWord(root: string, word: string, t: Tidy, items: Item[], who
 export interface Series { name: string; values: number[]; spark: string }
 
 export function trendFrame(root: string, all: Series[]): Frame {
-  if (!all.length) return { name: "TREND", about: "nothing to trend: no ratchets or measures declared", aspects: [] };
+  if (!all.length) return { name: "TREND", about: "nothing to trend: no ratchet (a number that may only get better) and no measure is declared", aspects: [] };
   const read = all.filter((s) => s.values.length);
   const unread = all.filter((s) => !s.values.length).map((s) => s.name);
   const [shown, more] = rows(read, "trend --all", 10);
   return frame("TREND", root, read.length ? `${read.length} of ${count(all.length, "ratchet or measure", "ratchets and measures")} read` : "no reading taken yet", {
     wide: Math.max(...shown.map((s) => s.name.length), 0),
-    aspects: [...shown.map((s) => ({ name: s.name, value: `${s.spark}  now ${s.values.at(-1)}, ${count(s.values.length, "reading")}` })), way("hs trend NAME shows its readings by revision")],
+    aspects: [...shown.map((s) => ({ name: s.name, theirs: true, value: `${s.spark}  now ${s.values.at(-1)}, ${count(s.values.length, "reading")}` })), way("hs trend NAME shows its readings by revision")],
     after: [...more, ...(unread.length ? [`${unread.length} with no reading yet: ${few(unread, 3)} (hs measure takes them)`] : [])],
   });
 }
@@ -328,11 +328,11 @@ const groups = (files: HeldFile[]) => ({
 const MEANS: Record<string, string> = { checked: "a ratchet checks", unchecked: "no ratchet checks", invalid: "not valid JSON" };
 
 export function baselinesFrame(root: string, files: HeldFile[]): Frame {
-  if (!files.length) return { name: "BASELINES", about: "no baseline, ratchet or census files found (**/*{baseline,ratchet,census}*.json)", aspects: [] };
+  if (!files.length) return { name: "BASELINES", about: "no file of numbers that a check keeps was found (named \"**/*{baseline,ratchet,census}*.json\")", aspects: [] };
   const g = groups(files);
   // A list of names or a map of ids is kept the same way and holds no number (NS-851).
   const none = files.filter((f) => f.valid && !f.held.length).length;
-  return frame("BASELINES", root, `${count(files.length - none, "file")} of held numbers${none ? `, and ${none} that hold${none === 1 ? "s" : ""} none` : ""}`, {
+  return frame("BASELINES", root, `${count(files.length - none, "file")} of numbers that may not get worse${none ? `, and ${none} with no number in ${none === 1 ? "it" : "them"}` : ""}`, {
     aspects: [
       ...(g.invalid.length ? [{ name: "invalid", value: `${g.invalid.length} not valid JSON`, lines: listed(g.invalid, (f) => f.path, "baselines invalid --all", { most: 3 }) }] : []),
       { name: "checked", value: g.checked.length ? `${g.checked.length} that a ratchet checks` : "none: no ratchet reads any of them" },

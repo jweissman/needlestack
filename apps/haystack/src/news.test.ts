@@ -51,7 +51,9 @@ test("news: the lines in order, each from evidence", async () => {
   fixture({ trunk: true, initiative: true });
   const { code, stdout } = await hs("news");
   expect(code).toBe(0);
-  const lines = stdout.trim().split("\n");
+  // The last line says what the page's own nouns mean (NS-864).
+  expect(stdout.trim().split("\n").at(-1)).toStartWith("  (held: set aside on purpose");
+  const lines = stdout.trim().split("\n").slice(0, -1);
   expect(lines[0]).toMatch(/^NEWS  .* · the last day$/);
   expect(lines.slice(1).map((l) => l.trim().split(" ")[0])).toEqual(["mission", "landed", "ruling", "held", "initiatives", "trunk", "more"].filter((w) => w !== "more" || lines.at(-1)!.includes("more")));
   expect(stdout).toContain("  mission     keen-otter · 1 of 4 closed\n");
@@ -66,7 +68,7 @@ test("news: a section with nothing to say is omitted", async () => {
   fixture({ missions: false, boundary: false, receipts: false, human: false });
   const { stdout } = await hs("news", "--days", "1");
   // Only what reached the trunk and the held P0 are left to say.
-  expect(stdout.trim().split("\n").filter((l) => !/^ +more /.test(l)).length).toBe(3);
+  expect(stdout.trim().split("\n").filter((l) => !/^ +(more |\(held: )/.test(l)).length).toBe(3);
   expect(stdout).toContain("held     1 urgent; first R-4");
 });
 

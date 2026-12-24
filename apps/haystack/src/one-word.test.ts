@@ -92,7 +92,7 @@ test("done is of every item, delivered is of what was asked for, and a file that
   expect(hs("atlas")).not.toContain("delivered");
   expect(hs("readiness", "clock")).not.toContain("1 of 2");
   // census.json holds ids.
-  expect(hs("baselines")).toStartWith(`BASELINES  ${basename(root)} · 0 files of held numbers, and 1 that holds none`);
+  expect(hs("baselines")).toStartWith(`BASELINES  ${basename(root)} · 0 files of numbers that may not get worse, and 1 with no number in it`);
 });
 
 test("a report of nothing says so: no tick over no ratchet, no verdict that holds over no observation, no list of the whole register (NS-818)", () => {

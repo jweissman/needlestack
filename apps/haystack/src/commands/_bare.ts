@@ -114,7 +114,7 @@ export function explainOverview(ctx: RunContext, json: boolean, whole: boolean, 
   show({
     name: "EXPLAIN",
     about: `${basename(ctx.root)} · what a word of a report means, or what a task runs`,
-    lede: [names.filter((n) => !n.startsWith("…")).join(" · "), ...names.filter((n) => n.startsWith("…")), `A task: hs explain ${caps[0]?.name ?? "NAME"}. A word of a report: hs explain urgent`],
+    lede: [names.filter((n) => !n.startsWith("…")).join(" · "), ...names.filter((n) => n.startsWith("…")), `A task: hs explain ${caps[0]?.name ?? "NAME"} · a word of a report: hs explain urgent`],
     aspects: [],
   }, command);
 }
