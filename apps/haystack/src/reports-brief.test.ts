@@ -99,7 +99,7 @@ test("a tick, an exit code and a heading say the same thing (NS-850)", () => {
     const put = (p: string, text: string) => writeFileSync(join(other, p), text);
     const run = (...words: string[]) => {
       const r = Bun.spawnSync([process.execPath, BIN, ...words], { cwd: other, stdin: "ignore", env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "", HAYSTACK_OFFLINE: "1" } });
-      return { out: r.stdout.toString().trimEnd(), code: r.exitCode };
+      return { out: r.stdout.toString().trimEnd(), err: r.stderr.toString(), code: r.exitCode };
     };
     put(".haystack", '[register]\nsources = ["r.md"]\n');
     put("r.md", "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| N-1 | paint the door | direction | open | P3 |\n");
@@ -116,6 +116,10 @@ test("a tick, an exit code and a heading say the same thing (NS-850)", () => {
     // The exit code is of the check that was asked for.
     expect(run("doctor").code).toBe(1);
     expect(run("doctor", "setup").code).toBe(0);
+    // A word that is no check is refused by name, and starts no model; --json answers for the check that was named (NS-858).
+    expect(run("doctor", "gatse")).toMatchObject({ out: "", code: 2, err: expect.stringContaining('no check "gatse" here (did you mean gates?)') });
+    expect(run("doctor", "gatse", "--json")).toMatchObject({ out: "", code: 2 });
+    expect(JSON.parse(run("doctor", "gates", "--json").out).findings.map((f: { check: string }) => f.check)).toEqual(["gates"]);
   } finally {
     rmSync(other, { recursive: true, force: true });
   }

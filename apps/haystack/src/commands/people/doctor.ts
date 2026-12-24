@@ -12,10 +12,16 @@ async function doctorRun(call: Call): Promise<number | undefined> {
   const word = o.words.slice(1).join(" ").trim();
   const fails = (of: typeof findings) => (of.some((f) => f.verdict === "fail") ? 1 : 0);
   const failed = fails(findings);
-  if (json) return console.log(JSON.stringify({ findings, readiness: summaryOf(readiness) }, null, 2)), failed;
   const color = (await import("../../style.ts")).colourOn();
   // `all`, or one check by its name, is the findings in full; anything else is a question for a model.
   const named = findings.filter((f) => f.check === word);
+  // One bare word that is no check is a check misspelled, not a question for a model (NS-858).
+  if (/^[\w-]+$/.test(word) && word !== "all" && !named.length) {
+    const checks = ["all", ...new Set(findings.map((f) => f.check))];
+    const near = (await import("../../requirements.ts")).nearest(word, checks);
+    return console.error(`hs: hs doctor has no check "${word}" here${near ? ` (did you mean ${near}?)` : ""}\n  it takes: ${checks.join(" · ")}\n  a question is more than one word: hs doctor "what should we do first?"`), 2;
+  }
+  if (json) return console.log(JSON.stringify({ findings: named.length ? named : findings, readiness: summaryOf(readiness) }, null, 2)), named.length ? fails(named) : failed;
   if (word === "all" || named.length) return console.log(renderFindings(word === "all" ? findings : named, color)), word === "all" ? failed : fails(named); // of what is shown (NS-850)
   const question = word;
   // Each check's name is a word to type.
