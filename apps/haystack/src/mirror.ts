@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { join } from "node:path";
 import { gunzipSync, gzipSync, inflateRawSync } from "node:zlib";
 import { commonDirOf } from "./gitmemo.ts";
+import { lookAtIssues } from "./issues.ts";
 import { refreshPulls, repoOf } from "./pulls.ts";
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -256,5 +257,7 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
   if (failed.length) lines.push(`could not record: ${failed.slice(0, 3).join("; ")}${failed.length > 3 ? `; and ${failed.length - 3} more` : ""} (the next refresh asks again)`);
   const pulls = await refreshPulls(root, { env, fetch: send as never, now: opts.now });
   lines.push(pulls.message);
+  // Which issues are open, so that one no item answers is said (NS-794). A token for runs may not read them, and a repository may have none: that is said, and fails nothing.
+  lines.push(await lookAtIssues(root, { env, fetch: send as never, now: opts.now }).then((s) => `recorded ${s.open.length} open issue${s.open.length === 1 ? "" : "s"}`, (e: Error) => e.message));
   return { ok: !failed.length && pulls.ok, lines };
 }

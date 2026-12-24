@@ -85,6 +85,7 @@ beforeEach(() => {
     "/actions/runs/19/artifacts": { artifacts: [{ id: 2, name: "junit-shard-1", expired: true }] },
     "/actions/artifacts/1/zip": zip({ "junit.xml": XML }),
     "/pulls?": [],
+    "/issues?": [],
   };
 });
 
@@ -165,7 +166,7 @@ test("a zip is read by its directory; one that claims too much or is no zip is r
 
 test("a refresh records new runs with their jobs and tests, asks nothing twice, and the warehouse answers from the record", async () => {
   const first = await refresh();
-  expect(first).toEqual({ ok: true, lines: ["recorded 2 new runs of 2 looked at from github:acme/widgets", "  1 with test reports expired", "recorded 0 open pull requests from github:acme/widgets"] });
+  expect(first).toEqual({ ok: true, lines: ["recorded 2 new runs of 2 looked at from github:acme/widgets", "  1 with test reports expired", "recorded 0 open pull requests from github:acme/widgets", "recorded 0 open issues"] });
   expect(calls.some((c) => c.includes("/artifacts/9/") || c.includes("/artifacts/2/"))).toBe(false);
   calls = [];
   expect((await refresh()).lines[0]).toBe("recorded 0 new runs of 2 looked at from github:acme/widgets");

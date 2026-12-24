@@ -215,7 +215,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   hs register add [--id ID] --what TEXT [--kind K] [--found HOW] [--pri P] [--capability C] [--section S]
                   (no --id: the next free ID)  [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
                   [--from-issue N]          its words and kind from a GitHub issue, and the link kept (issue #N); --what and --kind win
-  hs register issues [--refresh] [--json]   the GitHub issues items came from, those whose items are all closed first (--refresh asks GitHub which are still open)
+  hs register issues [--refresh] [--json]   the open GitHub issues no item answers, then those items came from (--refresh asks GitHub, and keeps what it said)
   hs register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)
   hs register kanban|punchlist|streams|epics|tidy|burnzone   views of the register: each the command it was, with its flags
   hs register merge [--json] [--ratchet lower|higher] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused) into OURS; exit 1 on a conflict (docs/haystack/register.md)
@@ -474,7 +474,7 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
                                            ([report.NAME] in .haystack adds one: sql, description, params)
   hs facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter
   hs facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),
-                                           their jobs, failed steps and JUnit results, and the open pull requests (GITHUB_TOKEN or GH_TOKEN)
+                                           their jobs, failed steps and JUnit results, the open pull requests and issues (GITHUB_TOKEN or GH_TOKEN)
   hs facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it; in a partial clone: fetch the versions it leaves out
                                            (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next
 

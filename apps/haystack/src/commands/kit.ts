@@ -333,10 +333,12 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     return 0;
   }
   if (action === "issues") {
-    const { issueRows, renderIssues, withState } = await import("../issues.ts");
-    const local = issueRows(facts.items);
-    const rows = o.flags.has("refresh") ? await withState(ctx.root, local) : local;
-    console.log(json ? JSON.stringify({ schema: READS_SCHEMA, issues: rows }, null, 2) : renderIssues(rows));
+    const { issueRows, issuesSeen, lookAtIssues, renderIssues, unanswered, withState } = await import("../issues.ts");
+    const seen = o.flags.has("refresh") ? await lookAtIssues(ctx.root) : issuesSeen(ctx.root);
+    const rows = withState(issueRows(facts.items), seen);
+    const waits = unanswered(seen, facts.items);
+    const { since } = await import("../execute.ts");
+    console.log(json ? JSON.stringify({ schema: READS_SCHEMA, issues: rows, unanswered: waits, observed_at: seen?.observed_at ?? null }, null, 2) : renderIssues(rows, seen, waits, seen && since(seen.observed_at)));
     return 0;
   }
   if (action === "add" || action === "set") {

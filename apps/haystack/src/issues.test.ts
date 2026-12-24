@@ -1,8 +1,8 @@
 import { beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { issueRows, itemFrom, readIssue, renderIssues, withState } from "./issues.ts";
+import { issueRows, itemFrom, lookAtIssues, readIssue, renderIssues, withState } from "./issues.ts";
 import { issuesIn } from "./register.ts";
 
 let root: string;
@@ -45,8 +45,50 @@ test("the issue field selects, and register issues puts those whose items are al
     { issue: 9, items: ["A-3", "A-4"], open: ["A-3"], answerable: false, delivered: 1 },
   ]);
   expect(hs("register", "issues").out).toContain("1 of 2 issues can be answered");
-  const asked = await withState(root, issues, answer({ title: "The lamp", state: "closed" }));
-  expect(renderIssues(asked)).toContain("#14    closed on GitHub  The lamp");
-  expect(renderIssues(asked)).toContain("0 of 2 issues can be answered");
+  const seen = { observed_at: "2026-12-01T00:00:00Z", newest: 15, whole: true, open: [{ number: 9, title: "The oil", author: "ana", opened: "2026-11-30T00:00:00Z" }] };
+  const asked = withState(issues, seen);
+  expect(renderIssues(asked, seen)).toContain("#14    closed on GitHub\n");
+  expect(renderIssues(asked, seen)).toContain("#9     1 of 2 open: A-3  The oil");
+  expect(renderIssues(asked, seen)).toContain("0 of 2 issues can be answered");
+  // One made since GitHub was asked, or past what was read of it, is not called closed.
+  expect(withState(issues, { ...seen, newest: 13 })[0]!.state).toBeUndefined();
+  expect(withState(issues, { ...seen, whole: false })[0]!.state).toBeUndefined();
   expect(issueRows([])).toEqual([]);
+});
+
+/** GitHub's list: issue 21 that no item names, 9 that two do, and a pull request. */
+const github = (more: object[] = []) => ({
+  env: {},
+  now: new Date(Date.now() - 3 * 3_600_000),
+  fetch: async (url: string) => {
+    const open = [
+      { number: 22, title: "a pull request", pull_request: {}, user: { login: "bo" }, created_at: "2026-12-02T00:00:00Z" },
+      { number: 21, title: "Show the wick\u001b[2J | see issue #14", user: { login: "ana" }, created_at: "2026-12-01T00:00:00Z" },
+      { number: 9, title: "The oil", user: { login: "ana" }, created_at: "2026-11-30T00:00:00Z" },
+      ...more,
+    ];
+    return new Response(JSON.stringify(url.includes("state=all") ? open.slice(0, 1) : open));
+  },
+});
+
+test("an open GitHub issue that no item answers is said by register issues and by next, with when GitHub was asked (NS-794)", async () => {
+  expect(hs("register", "issues", "--json").out).toContain('"observed_at": null');
+  await lookAtIssues(root, github());
+  const { out } = hs("register", "issues");
+  expect(out).toStartWith("1 open on GitHub that no item answers (hs register add --from-issue N files one):\n#21    Show the wick [2J   see issue 14  (ana, 2026-12-01)\n\n#14    closed on GitHub\n");
+  expect(out).toContain("(GitHub was asked 3h ago)");
+  expect(hs("register", "issues", "--json").out).toContain('"number": 21');
+  expect(hs("next").out).toContain("plan    hs register issues      1 open GitHub issue no item answers (asked 3h ago): #21 Show the wick");
+  // An item that names it answers it.
+  writeFileSync(join(root, "docs/register.md"), `${readFileSync(join(root, "docs/register.md"), "utf8")}| A-6 | show the wick (issue #21) | feature | open | P2 |\n`);
+  expect(hs("register", "issues").out).not.toContain("no item answers");
+  expect(hs("next").out).not.toContain("GitHub issue");
+});
+
+test("a look at GitHub that fails keeps the last one and exits 2 (NS-794)", async () => {
+  await lookAtIssues(root, github());
+  expect(lookAtIssues(root, answer({}, 500))).rejects.toThrow("the open issues were not read: GitHub answered 500");
+  const r = hs("register", "issues", "--refresh");
+  expect([r.code, r.err]).toEqual([2, expect.stringContaining("the open issues were not read (offline)")]);
+  expect(hs("register", "issues").out).toContain("#21 ");
 });

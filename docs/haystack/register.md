@@ -58,7 +58,9 @@ last event of any kind, so an edit today is not "unchanged for 38 days".
 - **GitHub issues.** `hs register add --from-issue 14 --capability C` takes an item's words from an issue's title and its kind from
   a `bug` label (`--what` and `--kind` win), and keeps the link in its words as `(issue #14)`. The field `issue` reads it back:
   `hs register --where "issue = 14"`. `hs register issues` lists the issues items came from, first those whose items are all closed, which
-  can be answered; `--refresh` asks GitHub which of them are still open. hs never answers one itself.
+  can be answered; `--refresh` asks GitHub which are open and keeps the answer. Before them it lists the open issues that no item
+  answers, and `hs next` names the newest of those as its `plan` step (NS-794), each saying when GitHub was asked. `hs facts refresh
+  github` asks too. A public repository needs no token. hs never answers one itself.
 
 **What it carries:** kind, state, priority, capability, initiative, needs
 (dependencies), owner (`agent` or a person) and tags. From those come:

@@ -170,6 +170,11 @@ test("a CI run on trunk that failed is a fix, though the task said green; a clea
   expect(options()[0]).toMatchObject({ intent: "fix", command: "hs support trunk", why: expect.stringContaining("CI on trunk failed: https://x.invalid/4 at 44444444, and a later run passed") });
   said([], { status: "failed", digest: { exit_code: 1 } });
   expect(options()[0]!.why).toContain("CI on trunk is red");
+  // NS-791: the trunk has moved since, so what was said of the older commit is a reason to ask, not its state.
+  said([], { status: "failed", digest: { exit_code: 1 }, revision: git(root, "rev-parse", "HEAD").stdout.toString().trim() });
+  expect(options()[0]!.why).toContain("CI on trunk is red");
+  git(root, "commit", "-q", "--allow-empty", "-m", "another change");
+  expect(options()[0]).toMatchObject({ intent: "fix", command: "hs support trunk", why: expect.stringMatching(/^CI on trunk was red 1 commit ago \(asked \d+s ago\): ask again$/) });
   said([]);
   expect(options().filter((o) => o.intent === "fix")).toEqual([]);
   // It reads the answer on record; it never asks.

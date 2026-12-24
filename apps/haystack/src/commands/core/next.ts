@@ -24,7 +24,7 @@ export interface NextOption {
 const cut = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
 
-type Entry = { capability: string; status: string; finished_at: string; digest: Record<string, unknown> };
+type Entry = { capability: string; status: string; revision: string; finished_at: string; digest: Record<string, unknown> };
 
 /** fix: the newest failing check receipt names a pin or a ratchet; else an open P0/P1 defect in the running sprint. */
 async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
@@ -60,7 +60,15 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
     const { since } = await import("../../execute.ts");
     const run = failedRuns((trunk as Entry).digest.result)[0];
     const red = trunk.status === "failed" && (trunk as Entry).digest.exit_code === 1;
-    if (run || red) return { intent: "fix", command: `hs support ${task}`, why: `CI on trunk ${run ? `failed: ${cut(run, 90)}` : "is red"} (asked ${since(trunk.finished_at)})` };
+    if (run || red) {
+      // NS-791: an answer about an older commit is not the trunk's state now; it is a reason to ask again.
+      const { gitText } = await import("../../git.ts");
+      const { trunkOf } = await import("../../lanes.ts");
+      const behind = Number(gitText(ctx.root, "rev-list", "--count", `${trunk.revision.split("+")[0]}..${trunkOf(ctx.root, ctx.config.land?.trunk)}`) || 0);
+      const when = `asked ${since(trunk.finished_at)}`;
+      if (behind) return { intent: "fix", command: `hs support ${task}`, why: `CI on trunk was red ${behind} commit${behind === 1 ? "" : "s"} ago (${when}): ask again${run ? `; it said ${cut(run, 90)}` : ""}` };
+      return { intent: "fix", command: `hs support ${task}`, why: `CI on trunk ${run ? `failed: ${cut(run, 90)}` : "is red"} (${when})` };
+    }
   }
   // NS-589: a landing entry waiting on a person (failed, remote-red, unpublished) is work, not history.
   const { liveItems, readQueue, failureHeadline } = await import("../../landing-queue.ts");
@@ -102,6 +110,16 @@ async function planOf(plan: PlanView | undefined, items: import("../../register.
   return pick && { intent: "plan", command: `hs register show ${pick.id}`, why: pick.why };
 }
 
+/** plan, where the adopter's plan has no step: open GitHub issues that no item answers, as they were last seen (NS-794). */
+async function issuesOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
+  const { issuesSeen, unanswered } = await import("../../issues.ts");
+  const seen = issuesSeen(ctx.root);
+  const waits = unanswered(seen, items);
+  if (!waits.length) return undefined;
+  const { since } = await import("../../execute.ts");
+  return { intent: "plan", command: "hs register issues", why: `${waits.length} open GitHub issue${waits.length === 1 ? "" : "s"} no item answers (asked ${since(seen!.observed_at)}): #${waits[0]!.number} ${cut(waits[0]!.title)}` };
+}
+
 async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
   const qs = await (await import("../../decide.ts")).awaiting(ctx.root, ctx.config.register, items);
   if (!qs.length) return undefined;
@@ -122,7 +140,7 @@ export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, not
   const out: NextOption[] = [];
   const { view, failed } = ctx.config.plan?.command ? await (await import("../../next-plan.ts")).readPlan(ctx) : ({} as { view?: PlanView; failed?: string });
   if (failed) notes.push(failed);
-  const tries = [() => fixOf(ctx, items), () => planOf(view, items, ctx.config.plan?.urgent), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
+  const tries = [() => fixOf(ctx, items), async () => (await planOf(view, items, ctx.config.plan?.urgent)) ?? issuesOf(ctx, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
   for (const t of tries) {
     try {
       const o = await t();
