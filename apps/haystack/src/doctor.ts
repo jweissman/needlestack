@@ -6,6 +6,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
+import { commonDirOf, memoScope, snapshotScope } from "./gitmemo.ts";
 import { clause, listed, type Frame } from "./frame.ts";
 import { headline, readiness, STATES, summaryOf, type Readiness } from "./readiness.ts";
 import { readRegister, unreadProviders } from "./register.ts";
@@ -29,16 +30,20 @@ const MANY_PACKS = 50; // git's own gc gathers packs past this many (gc.autoPack
  * adopter's 1,827, git status took 0.6 s, and 0.1 s once one index covered them all (NS-765).
  */
 export function packsOf(root: string): Finding | undefined {
-  const asked = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-path", "objects/pack"], { cwd: root, stderr: "ignore" });
-  const dir = asked.stdout.toString().trim();
-  if (asked.exitCode || !existsSync(dir)) return undefined;
+  const dir = join(commonDirOf(root) ?? "", "objects", "pack");
+  if (!commonDirOf(root) || !existsSync(dir)) return undefined;
   const names = readdirSync(dir);
   const packs = names.filter((n) => n.endsWith(".pack")).length;
   if (packs <= MANY_PACKS || names.includes("multi-pack-index") || names.includes("multi-pack-index.d")) return undefined;
   return { check: "git", verdict: "warn", says: `${packs} packs and no index over them: every git command opens each one, and hs waits for git`, next: "git multi-pack-index write" };
 }
 
-export async function examine(ctx: RunContext, now = new Date()): Promise<{ findings: Finding[]; readiness: Readiness }> {
+/** The round of checks, with one look at git for all of them (NS-812). */
+export const examine = (ctx: RunContext, now = new Date()): ReturnType<typeof round> => snapshotScope(() => memoScope(() => round(ctx, now)));
+
+async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[]; readiness: Readiness }> {
+  const { gitFacts, stats } = await import("./stats.ts");
+  const asked = gitFacts(ctx, { now });
   const out: Finding[] = [];
   const add = (f: Finding) => out.push(f);
 
@@ -47,6 +52,7 @@ export async function examine(ctx: RunContext, now = new Date()): Promise<{ find
   add(configured ? { check: "setup", verdict: "ok", says: ".haystack is here" } : { check: "setup", verdict: "warn", says: "no .haystack: hs reads this repository as hs init would", next: "hs init --apply" });
   const unread = (await readRegister(ctx.root, ctx.config.register)).items.length ? [] : unreadProviders();
   const { lint } = await import("./lint.ts");
+  await asked;
   const linted = await lint(ctx.root, ctx.config);
   add(
     unread.length
@@ -62,7 +68,6 @@ export async function examine(ctx: RunContext, now = new Date()): Promise<{ find
   if (packs) add(packs);
 
   // The gates: when verify last ran, and whether at HEAD.
-  const { stats } = await import("./stats.ts");
   const s = await stats(ctx, { now });
   const verify = s.gates.find((g) => g.capability === "verify");
   if (!verify) add({ check: "gates", verdict: "warn", says: "verify has never run here", next: "hs verify" });
