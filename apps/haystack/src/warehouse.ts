@@ -204,6 +204,120 @@ export function relationsOf(sql: string): { history: string[]; now: Name[] } {
   return { history: at(0, "main.sqlite_master"), now: at(1, "temp.sqlite_master") as Name[] };
 }
 
+/** What each source of the warehouse is filled with, in one transaction. */
+interface Filling {
+  db: Database;
+  /** How far each source had been read. */
+  known: ReadonlyMap<string, Cursor>;
+  now: string;
+  keep(path: string, bytes: number, head: string, stat: string | null): void;
+  forget(table: string, source: string): void;
+}
+
+/** This worktree's own logs, and the clone's shared ones; another worktree's join when hs facts runs there. */
+function fillLogs({ db, known, keep, forget }: Filling, dirs: Set<string>): void {
+  const work = [...dirs].flatMap((dir) => LOGS.map((log) => ({ log, file: join(dir, log.file) })));
+  const gone = work.filter((w) => known.has(w.file) && !existsSync(w.file));
+  const there = work.filter((w) => existsSync(w.file));
+  const first = there.map((w) => ({ ...w, was: known.has(w.file), now: tail(w.file, known.get(w.file)) }));
+  // A line can be in two logs, and is kept once: where one of them was rewritten or is gone, all that fill its table are read again.
+  const again = new Set([...gone, ...first.filter((r) => r.now?.reset)].map((r) => r.log.table));
+  for (const w of [...gone, ...first.filter((r) => r.was)]) if (again.has(w.log.table)) forget(w.log.table, w.file);
+  for (const w of gone) db.run("delete from source where path = ?", [w.file]);
+  for (const r of first) {
+    const got = again.has(r.log.table) ? tail(r.file) : r.now;
+    if (!got) continue;
+    const put = db.prepare(`insert or replace into ${r.log.table} values (?, ?${", ?".repeat(r.log.columns)})`);
+    for (const line of got.text.split("\n")) {
+      if (!line) continue;
+      let o: unknown;
+      try {
+        o = JSON.parse(line);
+      } catch {
+        continue; // the views that read these logs skip a broken line too
+      }
+      if (o && typeof o === "object") put.run(hash(line), r.file, ...r.log.row(o as Record<string, any>));
+    }
+    keep(r.file, got.bytes, got.head, got.stat);
+  }
+}
+
+/** The landings' receipts, each a file written once. */
+function fillLandings({ db, known, keep, forget }: Filling, landings: string): void {
+  const landing = db.prepare("insert or replace into landing values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const flake = db.prepare("insert into landing_flake values (?, ?, ?, ?, ?, ?, ?)");
+  const change = db.prepare("insert into landing_change values (?, ?, ?, ?, ?, ?, ?)");
+  const receipts = new Set(existsSync(landings) ? readdirSync(landings) : []);
+  for (const file of known.keys()) {
+    if (dirname(file) !== landings || receipts.has(basename(file))) continue;
+    for (const t of ["landing", "landing_change", "landing_flake"]) forget(t, file);
+    db.run("delete from source where path = ?", [file]);
+  }
+  for (const name of receipts) {
+    const file = join(landings, name);
+    if (!name.endsWith(".json") || known.has(file)) continue; // a landing's receipt is written once
+    let l: Record<string, any>;
+    try {
+      l = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      continue; // still being written: the next refresh takes it
+    }
+    const id = str(l.id) ?? basename(name, ".json");
+    const ms = Array.isArray(l.timing?.gateMs) ? l.timing.gateMs.reduce((n: number, x: number) => n + x, 0) : null;
+    landing.run(id, file, str(l.at), str(l.trunk), str(l.status), str(l.from), str(l.head), num(l.gateRuns), bit(l.gate?.passed), ms);
+    for (const c of Array.isArray(l.changes) ? l.changes : []) change.run(id, file, str(c.name), str(c.item), str(c.branch), num(c.commits), str(c.status));
+    for (const f of Array.isArray(l.flakes) ? l.flakes : []) flake.run(id, file, str(f.task), str(f.file), str(f.test), num(f.load), str(f.why));
+    keep(file, 0, "", null);
+  }
+}
+
+/** The mirror of CI: a run attempt is recorded once, and its test results are in a file of their own. */
+function fillRuns({ db }: Filling, mirror: string): void {
+  const have = new Map((db.query("select key, observed_at, reports from ci_run").all() as { key: string; observed_at: string; reports: string }[]).map((r) => [r.key, r]));
+  const testsAt = join(mirror, "tests");
+  const onDisk = new Set(existsSync(testsAt) ? readdirSync(testsAt) : []);
+  const runRow = db.prepare("insert into ci_run values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const jobRow = db.prepare("insert into ci_job values (?, ?, ?, ?, ?, ?, ?)");
+  const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, timed, failed, earlier) values (?, ?, ?, ?, ?, ?, ?, ?)");
+  const caseRow = db.prepare("insert into test_case values (?, ?, ?, ?)");
+  const log = join(mirror, "runs.ndjson");
+  for (const [key, r] of readRuns(mirror)) {
+    const tests = testsFile(mirror, r);
+    const was = have.get(key);
+    // Its results are a file of their own: one that went, came back or could not be read is taken again, as a rebuild would take it.
+    if (was?.observed_at === r.observed_at && was.reports === (r.reports === "kept" && !onDisk.has(basename(tests)) ? "lost" : r.reports)) continue;
+    if (was) for (const s of ["delete from test_case where test_file in (select id from test_file where run = ?)", "delete from test_file where run = ?", "delete from ci_job where run = ?", "delete from ci_run where key = ?"]) db.run(s, [key]);
+    let results: ReturnType<typeof readTests> = [];
+    let reports: string = r.reports;
+    if (onDisk.has(basename(tests))) {
+      try {
+        results = readTests(tests);
+      } catch {
+        reports = "unreadable";
+      }
+    } else if (reports === "kept") reports = "lost"; // the mirror's file was deleted
+    runRow.run(key, log, r.id, r.attempt, r.workflow, r.path, r.event, r.branch, r.sha, r.conclusion, r.created_at, r.completed_at, r.observed_at, reports);
+    for (const j of r.jobs) jobRow.run(key, log, j.name, j.conclusion, j.started_at, j.started_at && j.completed_at ? Date.parse(j.completed_at) - Date.parse(j.started_at) : null, JSON.stringify(j.failed_steps));
+    for (const t of results) {
+      const id = fileRow.run(key, tests, t.report, t.file, t.ms, t.timed ?? null, t.cases.filter((c) => c.status === "failed").length, Number(t.earlier ?? false)).lastInsertRowid;
+      for (const c of t.cases) caseRow.run(id, c.name, c.status, c.ms);
+    }
+  }
+}
+
+/** A provider's versions are replaced whole when the last one moves; what git holds of the register is read with the trunk, and added to. */
+function fillProvided({ db, known, keep, forget }: Filling, root: string, register: HaystackConfig["register"]): void {
+  for (const name of registerProviders(register)) {
+    const source = `provider:${name}`;
+    const kept = providedVersions(root, name);
+    const head = hash(JSON.stringify(["there", register, kept.length, kept[0]?.sha, kept.at(-1)?.sha]));
+    if (known.get(source)?.head === head) continue;
+    forget("item_event", source);
+    putEvents(db, source, kept, true);
+    keep(source, 0, head, null);
+  }
+}
+
 /** The warehouse brought up to date with this clone's stores and the register's history. The caller closes it. */
 export async function warehouse(root: string, config?: Pick<HaystackConfig, "register" | "ratchet" | "facts">): Promise<Database | undefined> {
   const path = warehousePath(root);
@@ -211,7 +325,6 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
   if (!path || !own) return undefined;
   const shared = join(path, "..");
   mkdirSync(shared, { recursive: true });
-  const register = config?.register;
   const db = openOrRebuild(path);
   try {
     // What git holds is read before the file is locked, so another command may add the same commits first: then they are read again, from where it
@@ -227,105 +340,11 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
       const now = new Date().toISOString();
       const known = new Map((db.query("select path, bytes, head, stat from source").all() as (Cursor & { path: string })[]).map((s) => [s.path, s]));
       const keep = db.prepare("insert or replace into source values (?, ?, ?, ?, ?)");
-      const forget = (table: string, source: string) => db.run(`delete from ${table} where source = ?`, [source]);
-
-      // This worktree's own logs, and the clone's shared ones; another worktree's join when hs facts runs there.
-      const dirs = new Set([shared, own]);
-      const work = [...dirs].flatMap((dir) => LOGS.map((log) => ({ log, file: join(dir, log.file) })));
-      const gone = work.filter((w) => known.has(w.file) && !existsSync(w.file));
-      const there = work.filter((w) => existsSync(w.file));
-      const first = there.map((w) => ({ ...w, was: known.has(w.file), now: tail(w.file, known.get(w.file)) }));
-      // A line can be in two logs, and is kept once: where one of them was rewritten or is gone, all that fill its table are read again.
-      const again = new Set([...gone, ...first.filter((r) => r.now?.reset)].map((r) => r.log.table));
-      for (const w of [...gone, ...first.filter((r) => r.was)]) if (again.has(w.log.table)) forget(w.log.table, w.file);
-      for (const w of gone) db.run("delete from source where path = ?", [w.file]);
-      for (const r of first) {
-        const got = again.has(r.log.table) ? tail(r.file) : r.now;
-        if (!got) continue;
-        const put = db.prepare(`insert or replace into ${r.log.table} values (?, ?${", ?".repeat(r.log.columns)})`);
-        for (const line of got.text.split("\n")) {
-          if (!line) continue;
-          let o: unknown;
-          try {
-            o = JSON.parse(line);
-          } catch {
-            continue; // the views that read these logs skip a broken line too
-          }
-          if (o && typeof o === "object") put.run(hash(line), r.file, ...r.log.row(o as Record<string, any>));
-        }
-        keep.run(r.file, got.bytes, got.head, now, got.stat);
-      }
-
-      const landings = join(shared, "landings");
-      const landing = db.prepare("insert or replace into landing values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      const flake = db.prepare("insert into landing_flake values (?, ?, ?, ?, ?, ?, ?)");
-      const change = db.prepare("insert into landing_change values (?, ?, ?, ?, ?, ?, ?)");
-      const receipts = new Set(existsSync(landings) ? readdirSync(landings) : []);
-      for (const file of known.keys()) {
-        if (dirname(file) !== landings || receipts.has(basename(file))) continue;
-        for (const t of ["landing", "landing_change", "landing_flake"]) forget(t, file);
-        db.run("delete from source where path = ?", [file]);
-      }
-      for (const name of receipts) {
-        const file = join(landings, name);
-        if (!name.endsWith(".json") || known.has(file)) continue; // a landing's receipt is written once
-        let l: Record<string, any>;
-        try {
-          l = JSON.parse(readFileSync(file, "utf8"));
-        } catch {
-          continue; // still being written: the next refresh takes it
-        }
-        const id = str(l.id) ?? basename(name, ".json");
-        const ms = Array.isArray(l.timing?.gateMs) ? l.timing.gateMs.reduce((n: number, x: number) => n + x, 0) : null;
-        landing.run(id, file, str(l.at), str(l.trunk), str(l.status), str(l.from), str(l.head), num(l.gateRuns), bit(l.gate?.passed), ms);
-        for (const c of Array.isArray(l.changes) ? l.changes : []) change.run(id, file, str(c.name), str(c.item), str(c.branch), num(c.commits), str(c.status));
-        for (const f of Array.isArray(l.flakes) ? l.flakes : []) flake.run(id, file, str(f.task), str(f.file), str(f.test), num(f.load), str(f.why));
-        keep.run(file, 0, "", now, null);
-      }
-
-      // The mirror of CI: a run attempt is recorded once, and its test results are in a file of their own.
-      const mirror = mirrorDir(root)!;
-      const have = new Map((db.query("select key, observed_at, reports from ci_run").all() as { key: string; observed_at: string; reports: string }[]).map((r) => [r.key, r]));
-      const testsAt = join(mirror, "tests");
-      const onDisk = new Set(existsSync(testsAt) ? readdirSync(testsAt) : []);
-      const runRow = db.prepare("insert into ci_run values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      const jobRow = db.prepare("insert into ci_job values (?, ?, ?, ?, ?, ?, ?)");
-      const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, timed, failed, earlier) values (?, ?, ?, ?, ?, ?, ?, ?)");
-      const caseRow = db.prepare("insert into test_case values (?, ?, ?, ?)");
-      const log = join(mirror, "runs.ndjson");
-      for (const [key, r] of readRuns(mirror)) {
-        const tests = testsFile(mirror, r);
-        const was = have.get(key);
-        // Its results are a file of their own: one that went, came back or could not be read is taken again, as a rebuild would take it.
-        if (was?.observed_at === r.observed_at && was.reports === (r.reports === "kept" && !onDisk.has(basename(tests)) ? "lost" : r.reports)) continue;
-        if (was) for (const s of ["delete from test_case where test_file in (select id from test_file where run = ?)", "delete from test_file where run = ?", "delete from ci_job where run = ?", "delete from ci_run where key = ?"]) db.run(s, [key]);
-        let results: ReturnType<typeof readTests> = [];
-        let reports: string = r.reports;
-        if (onDisk.has(basename(tests))) {
-          try {
-            results = readTests(tests);
-          } catch {
-            reports = "unreadable";
-          }
-        } else if (reports === "kept") reports = "lost"; // the mirror's file was deleted
-        runRow.run(key, log, r.id, r.attempt, r.workflow, r.path, r.event, r.branch, r.sha, r.conclusion, r.created_at, r.completed_at, r.observed_at, reports);
-        for (const j of r.jobs) jobRow.run(key, log, j.name, j.conclusion, j.started_at, j.started_at && j.completed_at ? Date.parse(j.completed_at) - Date.parse(j.started_at) : null, JSON.stringify(j.failed_steps));
-        for (const t of results) {
-          const id = fileRow.run(key, tests, t.report, t.file, t.ms, t.timed ?? null, t.cases.filter((c) => c.status === "failed").length, Number(t.earlier ?? false)).lastInsertRowid;
-          for (const c of t.cases) caseRow.run(id, c.name, c.status, c.ms);
-        }
-      }
-
-      // A provider's versions are replaced whole when the last one moves; what git holds of the register is read with the trunk, and added to.
-      for (const name of registerProviders(register)) {
-        const source = `provider:${name}`;
-        const kept = providedVersions(root, name);
-        const head = hash(JSON.stringify(["there", register, kept.length, kept[0]?.sha, kept.at(-1)?.sha]));
-        if (known.get(source)?.head === head) continue;
-        forget("item_event", source);
-        putEvents(db, source, kept, true);
-        keep.run(source, 0, head, now, null);
-      }
+      const f: Filling = { db, known, now, keep: (path, bytes, head, stat) => void keep.run(path, bytes, head, now, stat), forget: (table, source) => void db.run(`delete from ${table} where source = ?`, [source]) };
+      fillLogs(f, new Set([shared, own]));
+      fillLandings(f, join(shared, "landings"));
+      fillRuns(f, mirrorDir(root)!);
+      fillProvided(f, root, config?.register);
       trunk?.(db, now);
       return true;
     });
