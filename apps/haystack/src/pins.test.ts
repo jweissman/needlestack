@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { atlasView, parseAtlas, renderAtlas } from "./atlas.ts";
-import { checkAtlasPins, declaredTests, junitResults, parsePin, runAtlasPins } from "./pins.ts";
+import { checkAtlasPins, declaredTests, parsePin, runAtlasPins, specResults } from "./pins.ts";
 
 const ATLAS = `## I. Text 📖
 ### A. Slugs
@@ -101,7 +101,7 @@ describe("pins", () => {
   </testsuite>
   <testcase name="s"><skipped /></testcase>
 </testsuite></testsuites>`;
-    expect([...junitResults(xml)]).toEqual([["outer > in > a & b", true], ["outer > c", false]]);
+    expect([...specResults(xml).values()].flatMap((f) => Object.entries(f.tests)).filter(([, end]) => end !== "skipped")).toEqual([["outer > in > a & b", "passed"], ["outer > c", "failed"]]);
   });
 
   test("pins --run records results, and the quasi-static check reads them back", async () => {
@@ -114,6 +114,14 @@ describe("pins", () => {
     expect(ran.map((r) => r.holds)).toEqual([true, false]);
     expect(ran[1]!.detail[0]).toContain("failed on its last run");
     expect((await checkAtlasPins(root, atlas, "r1")).map((r) => r.holds)).toEqual([true, false]);
+  });
+
+  test("a pin on a test named by its template holds when every test made from it passed, run by hs pins too (NS-876)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pins-made-"));
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    writeFileSync(join(root, "a.test.ts"), 'import { expect, test } from "bun:test";\nfor (const n of [1, 2]) test(`counts ${n}`, () => expect(n).toBeLessThan(3));\nfor (const n of [1, 2]) test(`halves ${n}`, () => expect(n).toBe(1));\n');
+    const { atlas } = parseAtlas("## A\n- `c` C\n  - pin: counts → a.test.ts › counts ${n}\n  - pin: halves → a.test.ts › halves ${n}\n", "atlas.md");
+    expect((await runAtlasPins(root, atlas, "r1")).map((r) => r.holds)).toEqual([true, false]);
   });
 
   test("a runner that leaves no report says nothing about the test: unknown (cause broke), never failed (NS-393)", async () => {

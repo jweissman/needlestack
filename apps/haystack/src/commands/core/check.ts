@@ -3,9 +3,10 @@ import { tell } from "../../envelope.ts";
 import { one, verdictsOf } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 import type { Checked, Claim, Did } from "../../check.ts";
+import type { TestEnd } from "../../pins.ts";
 
 /** What hs verify, or the repository's own check task, found: its word, what it judged (a gate of the repository's own can leave out a ratchet), and what broke. */
-async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number]> {
+async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number] & { butForPins?: string }> {
   const { execute, terminalWords } = await import("../../execute.ts");
   const { failureLines, failuresOf } = await import("../../anatomy.ts");
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -15,10 +16,38 @@ async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, c
   // Nothing is said of a kind of check that nothing here declares.
   const has = (r.outputs ?? {}) as { pins?: unknown[]; ratchets?: unknown[] };
   const none: Record<string, boolean> = { pins: !has.pins?.length, ratchets: !has.ratchets?.length, boundaries: !Object.keys(ctx.config.boundary ?? {}).length };
-  const judged = [...new Set(verdicts.filter((v) => v.outcome === "holds" && !none[v.rule]).map((v) => v.rule))].join(" · ");
+  const words = (vs: typeof verdicts) => [...new Set(vs.filter((v) => !none[v.rule]).map((v) => v.rule))].join(" · ");
+  const judged = words(verdicts.filter((v) => v.outcome === "holds"));
   const ok = r.status === "passed";
   const lines = failures.length ? failureLines(failures).map((l) => l.replace(/^ {2}/, "")) : [];
-  return { name, ok, says: ok ? [capability !== "verify" ? "the repository's own check passed" : judged ? `holds: ${judged}` : "passed, and judged nothing"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
+  /** What it would say if its pins held, where they are all that does not. */
+  const butForPins = !ok && verdicts.every((v) => v.outcome === "holds" || v.rule === "pins") ? `holds: ${words(verdicts)}` : undefined;
+  return { name, ok, ...(butForPins ? { butForPins } : {}), says: ok ? [capability !== "verify" ? "the repository's own check passed" : judged ? `holds: ${judged}` : "passed, and judged nothing"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
+}
+
+type Gadget = Awaited<ReturnType<typeof gadget>>;
+
+/**
+ * Keeps how the promised tests ended, for hs pins, hs verify and hs readiness to read (NS-876). What a provider vouches for is the provider's to say,
+ * and is not among `proofs`. Verify, the first gadget, read how they ended the last time: where that was all it had against them, the pins are asked again.
+ */
+async function remember(ctx: Awaited<ReturnType<Call["context"]>>, proofs: Claim["proofs"], did: ReadonlyMap<string, Did>, ended: (spec: string, test: string) => TestEnd | undefined, before: string | undefined, gadgets: Gadget[]): Promise<void> {
+  const { recordPinRuns } = await import("../../pins.ts");
+  recordPinRuns(ctx.root, ctx.revision, before, proofs.flatMap((proof) => {
+    const [how, end] = [did.get(proof.file), ended(proof.file, proof.test)];
+    return ["passed", "failed", "proved"].includes(how ?? "") && (end === "passed" || end === "failed") ? [{ proof, ended: end, cached: how === "proved" }] : [];
+  }));
+  const old = gadgets[0]?.butForPins;
+  if (old && (await gadget(ctx, "pins", "pins")).ok) gadgets[0] = { name: "verify", ok: true, says: [old] };
+}
+
+/** The tests a run says failed, and what each said, by its spec and plain name. */
+async function whatFailed(said: string[]) {
+  const { failedTests } = await import("../../flakes.ts");
+  const { plainName } = await import("../../pins.ts");
+  const red = said.flatMap((t) => failedTests(t) ?? []);
+  const by = new Map(red.flatMap((f) => (f.why ? [[`${f.file} › ${plainName(f.test)}`, f.why] as const] : [])));
+  return { red, why: (spec: string, test: string) => by.get(`${spec} › ${plainName(test)}`) };
 }
 
 /** Each of these specs with the tests that promises name in it. */
@@ -37,7 +66,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const { KNOWN } = await import("../../assess.ts");
   const ctx = await call.context();
   const say = (s: string) => json || console.error(s);
-  const gadgets: Checked["gadgets"] = [];
+  const gadgets: Gadget[] = [];
   // --all runs every spec, whatever a suite's report says (NS-841).
   if (!o.flags.has("all")) ctx.reports = [];
   if (!about && !changed) {
@@ -49,7 +78,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   // Read after verify: what a provider gives is current once verify has judged it.
   const { readRegister } = await import("../../register.ts");
   const { readAtlas } = await import("../../facts.ts");
-  const { allPins, pinsFor } = await import("../../pins.ts");
+  const { allPins, endOf, pinsFor } = await import("../../pins.ts");
   const items = (await readRegister(root, ctx.config.register)).items;
   const { atlas } = await readAtlas(root, ctx.config, items);
   const only = about ? pinsFor(atlas, about, items) : () => true;
@@ -58,7 +87,8 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const change = changed ? await (await import("../../assess.ts")).gather(ctx, { base: one(o, "base") }) : undefined;
   if (change?.unread) return console.error(`hs check: what the change reaches is not known: ${change.unread.join("; ")}`), 1;
   const reached = change && new Set(change.affected.map((x) => x.id));
-  const claims: Claim[] = allPins(atlas).filter(({ capability, pin }) => pin.proofs.length && only(capability, pin) && (!reached || reached.has(pin.id))).map(({ capability, pin }) => ({ capability, id: pin.id, claim: pin.claim, proofs: pin.proofs }));
+  const asked = allPins(atlas).filter(({ capability, pin }) => pin.proofs.length && only(capability, pin) && (!reached || reached.has(pin.id)));
+  const claims: Claim[] = asked.map(({ capability, pin }) => ({ capability, id: pin.id, claim: pin.claim, proofs: pin.proofs }));
   if (about && !claims.length) return console.error(`hs check: no test proves anything about ${about}: hs atlas ${about} shows what is claimed`), 1;
 
   const proofs = await import("../../proofs.ts");
@@ -79,21 +109,21 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const go = (slot?: string) => proofs.run(root, run, ctx.revision, { slot, workers });
   // A long run waits for the machine's one heavy slot, as a suite does; half a minute of one part does not wait minutes behind a suite.
   const long = untimed ? run.length > 10 : expected > 30;
+  const before = (await import("../../worktree.ts")).dirtyProofInputs(root, ctx.revision);
   const ran = !run.length ? undefined : long && !slots.slotsOff()
     ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, root), slots: slots.slotCount(ctx.config.machine), task: "check", root }, go)
     : await go();
   const { tests } = await proofs.lookup(root, there);
   const failed = new Set(ran?.failed);
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
-  const { failedTests } = await import("../../flakes.ts");
-  const red = (ran?.said ?? []).flatMap((t) => failedTests(t) ?? []);
-  const { plainName } = await import("../../pins.ts");
-  const why = Object.fromEntries(red.flatMap((f) => (f.why ? [[`${f.file} › ${plainName(f.test)}`, f.why]] : [])));
+  const ended = (s: string, t: string) => endOf(reported?.passed.get(s) ?? tests(s), t);
+  await remember(ctx, asked.flatMap(({ pin, provided }) => (provided ? [] : pin.proofs)), did, ended, before, gadgets);
+  const { red, why } = await whatFailed(ran?.said ?? []);
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
-    gadgets, seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
-    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(reported?.passed.get(s) ?? tests(s), t) ?? "absent", (s, t) => why[`${s} › ${plainName(t)}`]),
+    gadgets: gadgets.map(({ butForPins: _, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
+    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
     specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;

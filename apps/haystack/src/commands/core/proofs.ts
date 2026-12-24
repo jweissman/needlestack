@@ -6,7 +6,8 @@ import type { Call, Command } from "../registry.ts";
 const SHOWN = 15;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
-  const { endOf, lookup, notEarned, predictions, run } = await import("../../proofs.ts");
+  const { endOf } = await import("../../pins.ts");
+  const { lookup, notEarned, predictions, run } = await import("../../proofs.ts");
   const ctx = await call.context();
   const { allPins } = await import("../../pins.ts");
   const { readRegister } = await import("../../register.ts");

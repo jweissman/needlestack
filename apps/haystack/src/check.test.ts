@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { byCapability, fitting, type Claim, type Did } from "./check.ts";
-import { endOf } from "./proofs.ts";
+import { endOf } from "./pins.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 let root: string;
@@ -95,6 +95,29 @@ test("two specs that fail in two groups each say why", () => {
   write("bell.test.ts", BELL(1));
   expect(r.out).toContain("Expected: 2 · Received: 1");
   expect(r.out).toContain("Expected: 3 · Received: 1");
+}, 60_000);
+
+test("what hs check proves, or finds broken, is what hs pins and hs verify say of it (NS-876)", () => {
+  write("bell.test.ts", BELL(1));
+  const said = () => hs("pins").out.split("\n")[0]!;
+  write("note.txt", "a state of the files nothing was run at\n");
+  expect(said()).toMatch(/3 stale/); // the tests above ran them at other files
+  hs("check", "lamp");
+  expect(said()).toMatch(/1 ran and passed · 2 stale/);
+  write("bell.test.ts", BELL(2));
+  expect(hs("check", "bell").code).toBe(1);
+  expect(hs("pins")).toMatchObject({ code: 1 });
+  expect(hs("pins").out).toMatch(/the bell rings.*\n +its test failed: it rings/);
+  // Proved again at the same files (a flake), it is not held against them: verify is asked after the specs.
+  const flake = join(root, ".git", "flake");
+  write("bell.test.ts", `import { existsSync } from "node:fs";\n${BELL(1).replace("expect(1).toBe(1)", `expect(existsSync(${JSON.stringify(flake)})).toBe(true)`)}`);
+  expect(hs("check").code).toBe(1);
+  writeFileSync(flake, "");
+  const again = hs("check", "--all");
+  expect(again.out).toMatch(/^✓ CHECK[\s\S]*verify +✓[\s\S]*3 of 3 proved/);
+  expect(said()).toMatch(/3 ran and passed/);
+  rmSync(join(root, "note.txt"));
+  write("bell.test.ts", BELL(1));
 }, 60_000);
 
 test("--changed runs what the change reaches and nothing else, and says what that rests on (NS-834)", () => {

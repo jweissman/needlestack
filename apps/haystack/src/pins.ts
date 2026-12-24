@@ -340,6 +340,16 @@ export function namesOf(tests: Record<string, TestEnd>, test: string): string[] 
   return Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain));
 }
 
+/**
+ * How the test a pin names ended, by its name however it is joined. One named by its template (`works on ${example}`) is every test made from it. Where
+ * several answer to the name, one that did not pass is the answer.
+ */
+export function endOf(tests: Record<string, TestEnd>, test: string): TestEnd | undefined {
+  if (Object.hasOwn(tests, test)) return tests[test];
+  const ends = namesOf(tests, test).map((n) => tests[n]!);
+  return ends.find((e) => e === "failed") ?? ends.find((e) => e !== "passed") ?? ends[0];
+}
+
 const unescape = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#10);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&", "#10": "\n" })[e]!);
 
 /** Each spec's tests from a bun JUnit report: describes outermost first, joined by " > ", as a pin names them. `twice` is told the names two tests share. */
@@ -376,10 +386,6 @@ export function specResults(xml: string, twice?: Set<string>): Map<string, { ms:
   return out;
 }
 
-/** Bun's JUnit report of one file: full test name → passed. Skipped tests are left out. */
-export const junitResults = (xml: string): Map<string, boolean> =>
-  new Map([...specResults(xml).values()].flatMap((f) => Object.entries(f.tests)).filter(([, e]) => e !== "skipped").map(([name, e]) => [name, e === "passed"]));
-
 /** pytest's JUnit report: "Class > test" for a method of a Test class, else the function's name → passed. */
 export function pytestResults(xml: string): Map<string, boolean> {
   const out = new Map<string, boolean>();
@@ -392,6 +398,16 @@ export function pytestResults(xml: string): Map<string, boolean> {
     out.set(/^Test/.test(cls) ? `${cls} > ${name}` : name, !/<(failure|error)\b/.test(body));
   }
   return out;
+}
+
+/**
+ * Keeps how pinned tests ended, for hs pins, hs verify and hs readiness to read back: whoever ran them (NS-876). `before` is the inputs as the run
+ * began: where they changed under it, what it found is of no state of the files that can be named again.
+ */
+export function recordPinRuns(root: string, revision: string, before: string | undefined, ran: { proof: PinProof; ended?: TestEnd; cached?: boolean }[]): void {
+  const at = new Date().toISOString();
+  const inputs = before && before === dirtyProofInputs(root, revision) ? { inputs: before } : {};
+  for (const [name, r] of new Map(ran.map((r) => [runName(r.proof), r]))) recordReading(root, { kind: "pin", name, at, revision, ...inputs, holds: r.ended === "passed", cached: !!r.cached });
 }
 
 /** Runs every pinned test file once and records each pinned test's result. */
@@ -415,12 +431,10 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
       noReport.set(file, `${py ? "pytest" : "bun test"} left no report for ${file} (exit ${proc.exitCode}): the tests did not run`);
       continue;
     }
-    const results = (py ? pytestResults : junitResults)(await report.text());
+    const said = await report.text();
     await report.delete().catch(() => {});
-    const at = new Date().toISOString();
-    const stable = inputs && inputs === dirtyProofInputs(root, revision);
-    for (const p of proofs.filter((p) => p.file === file))
-      recordReading(root, { kind: "pin", name: runName(p), at, revision, ...(stable ? { inputs } : {}), holds: results.get(p.test) ?? false, cached: false });
+    const tests: Record<string, TestEnd> = py ? Object.fromEntries([...pytestResults(said)].map(([n, ok]) => [n, ok ? "passed" : "failed"])) : Object.assign({}, ...[...specResults(said).values()].map((f) => f.tests));
+    recordPinRuns(root, revision, inputs, proofs.filter((p) => p.file === file).map((proof) => ({ proof, ended: endOf(tests, proof.test) })));
   }
   const ids = new Set(chosen.map(({ pin }) => pin.id));
   const pinFiles = new Map(chosen.map(({ pin }) => [pin.id, pin.proofs.map((p) => p.file)]));
