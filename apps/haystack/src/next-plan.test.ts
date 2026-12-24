@@ -89,10 +89,11 @@ test("a queue under its limit does not say it is full; recent ids come after the
   expect(o.why).toContain("named by a recent ask");
 });
 
-test("no [plan]: no plan step, and the answer is today's", () => {
+test("no [plan]: no plan step; the open P0 is the fix (NS-831), then a decision, then the next work", () => {
   const o = options();
-  expect(o.map((x) => x.intent)).toEqual(["decide", "learn"]);
-  expect(hs("next").out).toMatch(/^ {2}decide {2}hs decide {2,}1 question needs a ruling: choose a name\n {2}learn /);
+  expect(o.map((x) => x.intent)).toEqual(["fix", "decide", "learn"]);
+  expect(o[0]).toMatchObject({ command: "hs register show R-3", why: "P0 defect, open: the crash on load" });
+  expect(hs("next").out).toMatch(/\n {2}decide {2}hs decide {2,}1 question needs a ruling: choose a name\n {2}learn /);
   expect(hs("next").err).toBe("");
 });
 

@@ -27,7 +27,7 @@ const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
 type Entry = { capability: string; status: string; revision: string; finished_at: string; digest: Record<string, unknown> };
 
 /** fix: the newest failing check receipt names a pin or a ratchet; else an open P0 defect, or a P1 in the running sprint. */
-async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[]): Promise<NextOption | undefined> {
+async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[], planned: boolean): Promise<NextOption | undefined> {
   const { read, latest } = await import("../../ledger.ts");
   const newest = [...latest(read(ctx.root)).values()];
   // A failure a later verify or gate pass has superseded is history, not work (NS-519: the cold review's first hs next was a 2-day-old gate).
@@ -76,13 +76,13 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
   const stuck = liveItems(readQueue(ctx.root)).find((i) => ["failed", "remote-red", "unpublished"].includes(i.state));
   if (stuck?.why?.startsWith("the gate fails on ")) return { intent: "fix", command: "hs gate land", why: `${stuck.id} ${stuck.state}: ${cut(stuck.why, 90)}; fix main's gate, then hs landing resume ${stuck.id} --apply` };
   if (stuck) return { intent: "fix", command: "hs landing queue", why: `${stuck.id} ${stuck.state}${stuck.why ? `: ${cut(failureHeadline(stuck.why), 48)}` : ""}; fix it, then hs landing resume ${stuck.id} --apply, or hs landing retire ${stuck.id} --reason R --apply` };
-  // A P0 stops the line wherever it is filed: a repository without sprints has them too.
+  // A P0 stops the line wherever it is filed, sprint or no sprint. Where the repository's own plan was read, the plan ranks them and says by which rule.
   const { isDefect } = await import("../../register.ts");
   const { openWork } = await import("../../effective.ts");
   const urgent = openWork(items).filter((i) => isDefect(i) && /^P[01]$/i.test(i.pri)).sort((a, b) => a.pri.localeCompare(b.pri));
   const sprint = (await import("../../sprint.ts")).currentSprint(ctx.root, ctx.config);
   const ids = new Set(sprint?.streams.flatMap((s) => s.ids));
-  const d = urgent.find((i) => /^P0$/i.test(i.pri)) ?? urgent.find((i) => ids.has(i.id));
+  const d = urgent.find((i) => !planned && /^P0$/i.test(i.pri)) ?? urgent.find((i) => ids.has(i.id));
   if (d) return { intent: "fix", command: `hs register show ${d.id}`, why: `${d.pri} defect${ids.has(d.id) ? ` in ${sprint!.id}` : ", open"}: ${cut(d.what)}` };
   return undefined;
 }
@@ -146,7 +146,7 @@ export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, not
   if (unread) out.push({ intent: "fix", command: "hs verify", why: `the register was not read: ${cut(unread)}` });
   const { view, failed } = ctx.config.plan?.command ? await (await import("../../next-plan.ts")).readPlan(ctx) : ({} as { view?: PlanView; failed?: string });
   if (failed) notes.push(failed);
-  const tries = [async () => (unread ? undefined : fixOf(ctx, items)), async () => (await planOf(view, items, ctx.config.plan?.urgent)) ?? issuesOf(ctx, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
+  const tries = [async () => (unread ? undefined : fixOf(ctx, items, !!view)), async () => (await planOf(view, items, ctx.config.plan?.urgent)) ?? issuesOf(ctx, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
   for (const t of tries) {
     try {
       const o = await t();
