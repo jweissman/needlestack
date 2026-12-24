@@ -325,7 +325,8 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
       requirements.push({ requirement: declared[t.position]!, passed: false, detail: [`blocked by ${blocker}`], outcome: "unknown", causes: ["blocked"], notRun: true, blockedBy: blocker });
     }
   }
-  if (file && Object.keys(timed).length) {
+  // A read times nothing: a task it did not run would be kept as taking no time.
+  if (opts.keep !== false && file && Object.keys(timed).length) {
     try {
       mkdirSync(join(file, ".."), { recursive: true });
       writeFileSync(file, `${JSON.stringify({ ...readTimes(file), ...timed })}\n`);

@@ -333,3 +333,36 @@ test("hs mission path says which conditions of the goal do not hold, first those
   write("docs/missions/1/alpha/r2/brief.md", brief().replace(/targets:\n.*\n/, "targets: []\n"));
   expect((await hs("mission", "path")).stdout).toContain("the brief lists no targets, so there is no condition to compare with");
 });
+
+test("every command that counts a mission's targets gives the same count, in any order, with and without the stats cache (NS-835)", async () => {
+  fixture();
+  const runs = join(root, ".git", "ran");
+  // A register rule, a check judged by looking (lint), a task only a gate may run, and a number with nothing recorded.
+  write(".haystack", `${CONFIG}\n[support.test]\ncommand = "echo ran >> .git/ran"\nshell = true\n\n[measure.size]\ncommand = "echo 1"\n`);
+  write("docs/missions/1/alpha/r2/brief.md", brief({ targets: ["register: no open P0 in runtime", "lint", "repo:test", "measure:size <= 5"] }));
+  const json = async (...args: string[]) => JSON.parse((await hs(...args, "--json")).stdout);
+  const counts = async () => {
+    const said: [string, unknown][] = [];
+    // Asked twice round, so each is also asked after every other one, and stats both from its cache and afresh.
+    for (let round = 0; round < 2; round++) {
+      said.push(["stats", (await json("stats")).mission.holding]);
+      said.push(["stats, again", (await json("stats")).mission.holding]);
+      said.push(["news", (await json("news")).mission.view.holding]);
+      said.push(["mission", (await json("mission")).mission.holding]);
+      said.push(["attention", (await json("attention")).mission.holding]);
+      said.push(["stats --fresh", JSON.parse((await hs("stats", "--json", "--fresh")).stdout).mission.holding]);
+    }
+    return said;
+  };
+  const same = (said: [string, unknown][], holding: object) => expect(said).toEqual(said.map(([who]) => [who, holding]));
+
+  same(await counts(), { held: 2, total: 4 });
+  expect((await hs("stats")).stdout).toContain("2 of 4 targets hold");
+  // What nothing recorded can judge is unknown, not failing, and no read ran the task.
+  expect((await json("mission")).mission.targets.map((t: { outcome: string }) => t.outcome)).toEqual(["holds", "holds", "unknown", "unknown"]);
+  expect(existsSync(runs)).toBe(false);
+
+  // A gate runs what was missing; every command then counts it.
+  await hs("gate", "mission");
+  same(await counts(), { held: 4, total: 4 });
+});

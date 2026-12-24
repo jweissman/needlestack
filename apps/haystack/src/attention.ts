@@ -221,7 +221,7 @@ export async function gatherChanges(ctx: import("./execute.ts").RunContext, name
   const { feed, items, approvals, providers } = await gather(ctx, now);
   const { materialsOf, tell } = await import("./changes.ts");
   const { readQueue } = await import("./landing-queue.ts");
-  const mission = await (await import("./news.ts")).missionHead(ctx, items, { keep: false });
+  const mission = await (await import("./news.ts")).missionHead(ctx, items);
   // The plan is cached by its inputs. One that cannot be read leaves the slice unknown; one that names no slice has emptied it.
   const view = ctx.config.plan?.command ? (await (await import("./next-plan.ts")).readPlan(ctx)).view : undefined;
   const slice = view && (view.slice ?? { name: "", members: [] });

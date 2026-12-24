@@ -25,7 +25,7 @@ async function compute(ctx: RunContext, days: number | undefined): Promise<Compu
   await gitFacts(ctx, { windowDays: days, now });
   const s = await stats(ctx, { windowDays: days, now });
   // NS-434: when missions are configured, the mission leads. A read: it keeps no evidence and runs no gate (NS-521).
-  const mission = await (await import("../../news.ts")).missionHead(ctx, undefined, { keep: false });
+  const mission = await (await import("../../news.ts")).missionHead(ctx);
   const sp = S.currentSprint(ctx.root, ctx.config);
   return { stats: s, mission, sprint: sp ? { id: sp.id, start: sp.start, end: sp.end } : null };
 }

@@ -1,6 +1,6 @@
 // NS-609: one read snapshot per report. Stats, its JSON health and the mission headline share one request-scoped view of
 // the register, the atlas and its pin declarations, the readings log, the receipt ledger and git's answers; the headline
-// reads recorded verdicts and judges nothing. The reads are counted, so they cannot creep back, and the output with the
+// judges its targets by looking and by what is recorded, and runs nothing (NS-835). The reads are counted, so they cannot creep back, and the output with the
 // snapshot is the output without it.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -82,25 +82,16 @@ test("the snapshot changes nothing in what is printed", () => {
   same("stats", "proof", "--fresh");
 });
 
-test("the headline reads recorded verdicts: a static rule is judged, the rest are unknown until verify records them, and nothing runs", () => {
+test("the headline judges by looking, takes a recorded verdict for what it cannot, and runs nothing (NS-835)", () => {
   fixture();
-  const { out } = hs({}, "stats", "--json", "--fresh");
-  const m = (JSON.parse(out) as { mission: { targets: { requirement: string; outcome: string; detail: string[] }[] } }).mission;
-  const by = Object.fromEntries(m.targets.map((t) => [t.requirement, t]));
-  expect(by["register: no open P0 in runtime"]!.outcome).toBe("fails"); // R-1 is P0
-  for (const r of ["pins", "boundaries", "lint"]) {
-    expect(by[r]!.outcome).toBe("unknown");
-    expect(by[r]!.detail[0]).toContain("`hs verify` observes it");
-  }
-  // A recorded verdict at this revision is the headline's answer.
+  write("docs/missions/1/alpha/r1/brief.md", `---\ngoal: "G"\ntargets:\n  - "lint"\n  - "measure:size <= 5"\n  - "register: no open P0 in runtime"\nepics: []\ninitiatives: []\nscope: "capability = runtime"\n---\n\nProse.\n`);
+  git("commit", "-qam", "targets");
+  const targets = () => Object.fromEntries((JSON.parse(hs({}, "stats", "--json", "--fresh").out) as { mission: { targets: { requirement: string; outcome: string }[] } }).mission.targets.map((t) => [t.requirement, t.outcome]));
+  expect(targets()).toEqual({ lint: "holds", "measure:size <= 5": "unknown", "register: no open P0 in runtime": "fails" });
+  // A verdict recorded at this revision stands in only where looking could not tell.
   const head = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root }).stdout.toString().trim();
   const dir = join(root, ".git", "haystack", "evidence");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "verify.json"), JSON.stringify({ schema: 1, revision: head, created: "2026-12-16T00:00:00Z", observations: [], verdicts: [{ rule: "pins", outcome: "holds", evidence: [], explanation: [] }, { rule: "lint", outcome: "fails", evidence: [], explanation: ["x: bad"] }] }));
-  const after = (JSON.parse(hs({}, "stats", "--json", "--fresh").out) as typeof m extends never ? never : { mission: typeof m }).mission;
-  const got = Object.fromEntries(after.targets.map((t) => [t.requirement, t]));
-  expect(got.pins!.outcome).toBe("holds");
-  expect(got.lint!.outcome).toBe("fails");
-  expect(got.lint!.detail).toEqual(["x: bad"]);
-  expect(got.boundaries!.outcome).toBe("unknown");
+  writeFileSync(join(dir, "verify.json"), JSON.stringify({ schema: 1, revision: head, created: "2026-12-16T00:00:00Z", observations: [], verdicts: [{ rule: "measure:size <= 5", outcome: "holds", evidence: [], explanation: [] }, { rule: "lint", outcome: "fails", evidence: [], explanation: ["x: bad"] }] }));
+  expect(targets()).toEqual({ lint: "holds", "measure:size <= 5": "holds", "register: no open P0 in runtime": "fails" });
 });
