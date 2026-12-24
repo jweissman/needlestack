@@ -33,11 +33,11 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 test("the step hs verify and hs next give for a provider's pin opens it, and running it says what proves it (NS-805)", () => {
   const verify = hs("verify");
   expect(verify.code).toBe(1);
-  expect(verify.out).toContain("next: hs pin OR-1");
+  expect(verify.out).toContain("next: hs pins OR-1");
   expect(verify.out).not.toContain("--run --fresh");
-  expect(hs("next").out).toMatch(/fix +hs pin OR-1 /);
-  expect(hs("pin", "OR-1")).toMatchObject({ code: 0, out: expect.stringContaining("proved by lamp.test.ts") });
-  expect(hs("pin", "OR-1", "--run")).toMatchObject({ code: 2, err: expect.stringContaining("`hs verify` asks its provider again, `hs proofs run lamp.test.ts` runs what proves it") });
+  expect(hs("next").out).toMatch(/fix +hs pins OR-1 /);
+  expect(hs("pins", "OR-1")).toMatchObject({ code: 0, out: expect.stringContaining("proved by lamp.test.ts") });
+  expect(hs("pins", "OR-1", "--run")).toMatchObject({ code: 2, err: expect.stringContaining("`hs verify` asks its provider again, `hs proofs run lamp.test.ts` runs what proves it") });
   expect(hs("validate", "lamps")).toMatchObject({ code: 2, err: expect.stringContaining("so nothing ran: `hs verify` asks it; `hs proofs run lamp.test.ts` runs what proves it") });
 }, 60_000);
 

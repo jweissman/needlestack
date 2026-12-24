@@ -53,7 +53,7 @@ test("a failing pin receipt gives a fix naming that pin", () => {
 
 test("a failing ratchet receipt gives a fix naming the ratchet", () => {
   receipt({ capability: "ratchets", status: "failed", digest: { ratchets: [{ name: "todos", status: "regressed", reading: 2, baseline: 1 }] } });
-  expect(options()[0]).toMatchObject({ intent: "fix", command: "hs ratchet todos --run" });
+  expect(options()[0]).toMatchObject({ intent: "fix", command: "hs ratchets todos --run" });
 });
 
 test("a look at the ratchets that started no suite is no failure to fix (NS-836)", () => {

@@ -30,7 +30,7 @@ const READS: Record<string, { verbs: string[]; flags?: string[] }> = {
   landing: { verbs: ["", "queue", "history"], flags: ["all", "days", "since"] },
   notes: { verbs: [""], flags: ["all"] },
   repo: { verbs: [""], flags: ["days"] },
-  pins: { verbs: [""] },
+  pins: { verbs: [""], flags: [] },
   facts: { verbs: ["", "report", ...Object.keys(CURRENT), ...FACT_TABLES], flags: ["where", "by", "fields", "order", "limit"] },
   proofs: { verbs: [""], flags: [] },
   ratchets: { verbs: [""], flags: [] },
@@ -42,6 +42,9 @@ const READ_MODES = new Set(["show"]);
 /** Reads, but not as a tool: calls a model, or runs before there is a repository to read. */
 const LEFT_OUT = new Set(["guru", "ideas", "profile", "kernel"]);
 
+/** Tools whose command folded into another (NS-839): an agent that knows the name still finds it. */
+const STILL = new Set(["recon", "handoffs"]);
+
 export interface RegistryTool {
   name: string;
   description: string;
@@ -51,7 +54,7 @@ export interface RegistryTool {
 
 /** The commands that become tools, in registry order. `taken` names tools that already exist and keep their own. */
 export function readCommands(commands: Registry, taken: Set<string> = new Set()): Command[] {
-  return commands.all.filter((c) => !c.hidden && !taken.has(c.name) && !LEFT_OUT.has(c.name) && (READ_MODES.has(c.mode) || c.name in READS));
+  return commands.all.filter((c) => (!c.hidden || STILL.has(c.name)) && !taken.has(c.name) && !LEFT_OUT.has(c.name) && (READ_MODES.has(c.mode) || c.name in READS));
 }
 
 function flagsOf(c: Command): { booleans: string[]; strings: string[] } {

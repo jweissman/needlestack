@@ -170,7 +170,7 @@ A dot after a name means help does not list it at the top: it is found inside an
 `profile` into `capabilities profile`, `ideas` into `help ideas`. Help lists 46 commands, from 54. What this page got wrong, or what changed since:
 
 - `explain` stays. It is now the command that says what any word in a report means (NS-863).
-- `validate` stays for now. `hs check NAME` proves the same claims and does not record it where `hs pins` and `hs verify` look, so folding one into the other would lose that.
+- `validate` stays for now. `hs check NAME` proved the same claims and did not record it where `hs pins` and `hs verify` look. It does since NS-876, so `validate` can fold next.
 - `attention` was already a section of `hs stats`. `metric` is hidden and names `measure NAME`; it goes with the next release that may break something.
 
 A rule for later: **a new command needs a question that no command answers. If one does, that command gets better instead.**
