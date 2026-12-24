@@ -72,9 +72,9 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => rmSync(top, { recursive: true, force: true }));
 
-/** Whose word it is, and where to open it, is what the two rightly say in their own way. */
+/** Whose word it is, and where to open it, is what the two rightly say in their own way. Commands run side by side here, so which check left the newest receipt is a matter of timing. */
 const same = (text: string) =>
-  text
+  text.replace(/newest receipt \S+/g, "newest receipt CHECK")
     .replace(/\b[0-9a-f]{7,40}(\+dirty)?\b/g, "SHA").replace(/\bhs \d+\.\d+\.\d+\S*/g, "hs VERSION").replace(/\b\d+(\.\d+)? ?(ms|s|m|min|h)\b( ago)?|\b\d+d ago/g, "TIME").replace(/\b\d+(\.\d+)? [KMG]?B\b/g, "SIZE")
     .replace(/docs\/register\.md(:\d+)?( \(Register\))?|provider[: ]native/g, "REGISTER").replace(/atlas (docs\/atlas\.md|REGISTER)/g, "atlas MAP")
     .split("\n").map((l) => l.trim().replace(/\s+/g, " ")).filter((l) => l && !/^(· )?REGISTER: as accepted at SHA$/.test(l));
