@@ -315,7 +315,10 @@ export function renderAssessment(a: Assessment): string {
 export async function gather(ctx: import("./execute.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> {
   const { existsSync } = await import("node:fs");
   const { askOfChange, baseRef, changedFiles, mergeBase } = await import("./ci.ts");
-  await askOfChange(ctx.root, baseRef(opts.base));
+  // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.
+  const { trunkTip } = await import("./git-trunk.ts");
+  const ref = opts.base || process.env.HAYSTACK_CI_BASE ? baseRef(opts.base) : trunkTip(ctx.root, ctx.config.land?.trunk);
+  await askOfChange(ctx.root, ref);
   const { readAtlas } = await import("./facts.ts");
   const { readRegister, unreadProviders } = await import("./register.ts");
   const { leadsOf } = await import("./leads.ts");
@@ -323,9 +326,9 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const { runAtlasPins, runName, pinReadingMatches } = await import("./pins.ts");
   let base: string;
   try {
-    base = mergeBase(ctx.root, baseRef(opts.base));
+    base = mergeBase(ctx.root, ref);
   } catch {
-    // No remote to compare with: the uncommitted change.
+    // No trunk to compare with: the uncommitted change.
     base = gitText(ctx.root, "rev-parse", "HEAD") || "HEAD";
   }
   const changed = changedFiles(ctx.root, base);
