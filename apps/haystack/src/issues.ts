@@ -113,6 +113,6 @@ export function renderIssues(rows: IssueRow[], seen?: IssuesSeen, waits: IssuesS
   if (!rows.length && unfiled.length) return unfiled.join("\n");
   if (!rows.length) return 'no item names an issue: hs register add --from-issue N files one, or write "(issue #N)" in its words';
   const waiting = rows.filter((r) => r.answerable && r.state !== "closed");
-  const said = (r: IssueRow) => (r.open.length ? `${r.open.length} of ${r.items.length} open: ${r.open.join(" ")}` : r.state === "closed" ? "closed on GitHub" : `can be answered: ${r.delivered} of ${r.items.length} delivered: ${r.items.join(" ")}`);
+  const said = (r: IssueRow) => (r.open.length ? `${r.open.length} of ${r.items.length} not closed: ${r.open.join(" ")}` : r.state === "closed" ? "closed on GitHub" : `can be answered: ${r.delivered} of ${r.items.length} delivered: ${r.items.join(" ")}`);
   return [...unfiled, ...rows.map((r) => `#${String(r.issue).padEnd(5)} ${said(r)}${r.title ? `  ${r.title}` : ""}`), `${waiting.length} of ${rows.length} issues can be answered${seen ? ` (GitHub was asked ${ago})` : " (hs register issues --refresh asks GitHub which are still open, and for those no item answers)"}`].join("\n");
 }

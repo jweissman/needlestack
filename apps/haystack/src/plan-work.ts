@@ -284,7 +284,7 @@ export function renderPlan(r: PlanReport, verbose: boolean): string {
   const out: string[] = [`PLAN  ${r.text}`, `  size: ${r.size.kind}: ${r.size.why}`];
   out.push("", "ROWS");
   if (!r.rows.length) out.push("  no register row shares words with this work");
-  for (const w of r.rows.slice(0, verbose ? 8 : 5)) out.push(`  ${w.score.toFixed(2)}  ${w.id.padEnd(8)} ${w.state === "closed" ? "closed" : "open  "} ${w.pri.padEnd(2)}  ${cut(w.what, 88)}`);
+  for (const w of r.rows.slice(0, verbose ? 8 : 5)) out.push(`  ${w.score.toFixed(2)}  ${w.id.padEnd(8)} ${w.state.padEnd(6)} ${w.pri.padEnd(2)}  ${cut(w.what, 88)}`);
   if (!r.proposal && r.rows[0] && r.rows[0].score >= COVERS && r.rows[0].state !== "closed") out.push(`# ${r.rows[0].id} already reads as this work: nothing to add`);
   if (r.proposal) {
     out.push("", "MISSING  (dry run: nothing is written)", `  + ${r.proposal.row}`, `    ${r.proposal.path}: ${r.proposal.id} as ${r.proposal.kind}`, `    ${r.proposal.command}`);

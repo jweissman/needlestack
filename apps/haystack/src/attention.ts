@@ -17,7 +17,7 @@
 import type { Finding } from "./doctor.ts";
 import { verdictWords } from "./evidence.ts";
 
-import { effectiveOf } from "./effective.ts";
+import { openWork } from "./effective.ts";
 import { gitText } from "./git.ts";
 import { memoScope, prefetch, snapshotScope } from "./gitmemo.ts";
 import type { Landing } from "./land.ts";
@@ -208,8 +208,7 @@ export function ownersLine(o: Owners): string {
 
 /** Open P0 work that stops the line: not an initiative, and not held, whether by its own state or its initiative's (NS-427). */
 export function stopTheLineOf(items: Item[]): { id: string; what: string }[] {
-  const eff = effectiveOf(items);
-  return items.filter((i) => i.state !== "closed" && eff.get(i.id)!.state !== "held" && i.kind !== "initiative" && /^P0$/i.test(i.pri)).map((i) => ({ id: i.id, what: i.what }));
+  return openWork(items).filter((i) => /^P0$/i.test(i.pri)).map((i) => ({ id: i.id, what: i.what }));
 }
 
 /** Reads the signals from this clone: stats (checks, decisions), the register, working copies and providers. */

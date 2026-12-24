@@ -10,6 +10,7 @@
 // An epic's `where` cannot use `stream` or `epic` (they are worked out from selectors, like the epic itself).
 // This module imports only the register, so the sprint layer can read `epic` as a field without a cycle.
 
+import { stateIn } from "./effective.ts";
 import type { Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
@@ -68,12 +69,8 @@ export function epicMembership(config: HaystackConfig, fieldsOf: (i: Item) => Fi
 const STATES = ["open", "active", "held", "closed"] as const;
 export type EffState = (typeof STATES)[number];
 
-/** Held, or still open in a held initiative, reads as held; anything not closed, held or active reads as open. */
-export function effectiveState(i: Item, byId: Map<string, Item>): EffState {
-  if (i.state === "closed") return "closed";
-  if (i.state === "held" || (i.initiative && byId.get(i.initiative)?.state === "held")) return "held";
-  return i.state === "active" ? "active" : "open";
-}
+/** An effective state (effective.ts) as one of the four: anything not closed, held or active reads as open. */
+export const effectiveState = (state: string): EffState => STATES.find((s) => s === state) ?? "open";
 
 export interface EpicRow {
   name: string;
@@ -101,14 +98,14 @@ export interface EpicsReport {
 
 /** Pure: items and a membership function in, the coverage report out. Nothing is excluded from a percentage. */
 export function epicsReport(items: Item[], epics: Epic[], membership: (i: Item) => string[]): EpicsReport {
-  const byId = new Map(items.map((i) => [i.id, i]));
+  const state = stateIn(items);
   const work = items.filter(isWork);
   const rows = new Map<string, EpicRow>(epics.map((e) => [e.name, { name: e.name, about: e.about, where: e.where, total: 0, open: 0, active: 0, held: 0, closed: 0, refused: 0, percent: 0 }]));
   const uncovered: string[] = [];
   const overlaps: EpicsReport["overlaps"] = [];
   const totals = { work: work.length, open: 0, active: 0, held: 0, closed: 0, refused: 0, percent: 0, covered: 0 };
   for (const i of work) {
-    const s = effectiveState(i, byId);
+    const s = effectiveState(state(i));
     const refused = Number(closedNotDelivered(i));
     totals[s]++;
     totals.refused += refused;

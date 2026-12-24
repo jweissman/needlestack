@@ -2,6 +2,7 @@
 // how many more and what prints them all. What a command printed before is behind --all; a part's full list is behind its
 // word. Each builds a Frame from what its own module worked out: nothing here judges or counts anew.
 
+import { openWork, stateIn } from "./effective.ts";
 import { basename } from "node:path";
 import type { AtlasView } from "./atlas.ts";
 import type { DecisionRecord } from "./decisions.ts";
@@ -10,7 +11,7 @@ import { clause, FEW, listed, type Aspect, type Frame } from "./frame.ts";
 import type { Judgement } from "./initiatives.ts";
 import type { Column } from "./kanban.ts";
 import type { Punch } from "./punchlist.ts";
-import { defectsLabel, type Item } from "./register.ts";
+import { defectsLabel, isWork, type Item } from "./register.ts";
 import type { Tidy } from "./tidy.ts";
 import type { Burnable, Near } from "./warden.ts";
 
@@ -206,10 +207,12 @@ export function epicsWord(root: string, word: string, r: EpicsReport, items: Ite
   if (word === "uncovered") return list(listed(r.uncovered, (id) => itemLine(by.get(id)!), again, { whole, most: 12 }), `${count(r.uncovered.length, "item")} in no epic`);
   if (word === "overlaps") return list(listed(r.overlaps, (o) => `${o.id}  in ${o.epics.join(", ")}`, again, { whole, most: 12 }), `${count(r.overlaps.length, "item")} in two or more epics`);
   const e = r.epics.find((x) => x.name === word)!;
-  const open = items.filter((i) => i.kind !== "initiative" && i.state !== "closed" && mine(i));
+  const open = openWork(items).filter(mine);
+  const state = stateIn(items);
+  const held = items.filter((i) => isWork(i) && state(i) === "held" && mine(i));
   return frame(`EPICS ${word}`, root, progress(e).join(", "), {
     lede: e.about ? [title(e.about, 100)] : [],
-    after: [...listed(open, (i) => itemLine(i), again, { whole, most: 12 }), ...(e.where ? [`picks: ${e.where}`] : [])],
+    after: [...listed(open, (i) => itemLine(i), again, { whole, most: 12 }), ...(held.length ? [`held: ${few(held.map((i) => i.id), whole ? held.length : 5)}`] : []), ...(e.where ? [`picks: ${e.where}`] : [])],
   });
 }
 

@@ -2,7 +2,7 @@ use crate::register::Item;
 use chrono::NaiveDate;
 use regex::Regex;
 use serde_json::{Value, json};
-use std::{collections::HashMap, fs, path::Path, sync::LazyLock};
+use std::{collections::{HashMap, HashSet}, fs, path::Path, sync::LazyLock};
 
 pub fn directory(config: &Value) -> &str {
     config["sprint"]["dir"].as_str().unwrap_or("docs/sprints")
@@ -75,19 +75,18 @@ fn delivered(item: &Item) -> bool {
     item.state == "closed" && item.disposition.as_deref().is_none_or(|d| d.is_empty() || d == "delivered")
 }
 
+/// The held items by id: the plan's one rule (plan::held).
+fn held_ids(items: &[Item]) -> HashSet<&str> {
+    items.iter().zip(crate::plan::held(items)).filter(|(_, held)| *held).map(|(item, _)| item.id.as_str()).collect()
+}
+
 pub fn progress(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> Value {
     let sprint = running(root, config, today).map(|sprint| {
         let states: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item.state.as_str())).collect();
         let by_id: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item)).collect();
         // Held (iced) items are not planned work (NS-513): held by their own state, or an open item under a held initiative.
-        let is_held = |id: &str| {
-            by_id.get(id).is_some_and(|item| {
-                item.state != "closed"
-                    && (item.state == "held"
-                        || (item.kind != "initiative"
-                            && item.initiative.as_deref().and_then(|parent| states.get(parent)) == Some(&"held")))
-            })
-        };
+        let on_hold = held_ids(items);
+        let is_held = |id: &str| on_hold.contains(id);
         let streams: Vec<_> = sprint.streams.into_iter().map(|(stream, ids)| {
             let planned: Vec<_> = ids.into_iter().filter(|id| !is_held(id)).collect();
             let total = planned.len();
@@ -124,18 +123,8 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
         return Some("no sprint running: hs sprint plan shows one, --apply starts it\n".to_owned());
     };
     let by_id: HashMap<_, _> = items.iter().map(|item| (item.id.as_str(), item)).collect();
-    let held = |id: &str| {
-        by_id.get(id).is_some_and(|item| {
-            item.state != "closed"
-                && (item.state == "held"
-                    || (item.kind != "initiative"
-                        && item
-                            .initiative
-                            .as_deref()
-                            .and_then(|parent| by_id.get(parent))
-                            .is_some_and(|parent| parent.state == "held")))
-        })
-    };
+    let on_hold = held_ids(items);
+    let held = |id: &str| on_hold.contains(id);
     let mut out = format!(
         "SPRINT {}  {} → {}  ({})\n",
         sprint.id,

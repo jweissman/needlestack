@@ -91,7 +91,8 @@ mode = "collect"                          # or "fail-fast"; optional, collect is
 ```
 
 - **Register rules:** `no open P0`, `no open P1`, `no open <kind>` (for example `no open defect`),
-  and `no open P0|P1|<kind> in <capability>`.
+  and `no open P0|P1|<kind> in <capability>`. In a gate a held item still counts, and its line says it is held: putting
+  work on hold is not a way past a gate. Everywhere else *open* leaves out held work.
 - **`mode`:** `collect` (the default) runs every requirement, in declared order, and reports
   all of them. `fail-fast` runs them in declared order and stops at the first that does not
   hold: each later requirement is reported as **not run**, with the cause `blocked by REQ`,

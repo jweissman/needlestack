@@ -1,5 +1,6 @@
 // Shared by more than one hs command; a file whose name starts with _ is not itself a command.
 
+import { openWork } from "../../effective.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRegister } from "../../register.ts";
@@ -27,7 +28,7 @@ export async function sprintRun(call: Call): Promise<number | undefined> {
   if (!streams.length) throw new Error(`no streams: ${hint}`);
   const which = S.streamOf(streams, ctx.config.health);
   if (subject === "streams" || action === "streams") {
-    const open = facts.items.filter((i) => i.state !== "closed" && i.kind !== "initiative");
+    const open = openWork(facts.items);
     const out = streams.map((s) => ({ ...s, open: open.filter((i) => which(i) === s.name).length }));
     const unsorted = open.filter((i) => which(i) === S.UNSORTED);
     const name = o.words[subject === "streams" ? 1 : 2];

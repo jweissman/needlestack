@@ -48,7 +48,7 @@ test("the issue field selects, and register issues puts those whose items are al
   const seen = { observed_at: "2026-12-01T00:00:00Z", newest: 15, whole: true, open: [{ number: 9, title: "The oil", author: "ana", opened: "2026-11-30T00:00:00Z" }] };
   const asked = withState(issues, seen);
   expect(renderIssues(asked, seen)).toContain("#14    closed on GitHub\n");
-  expect(renderIssues(asked, seen)).toContain("#9     1 of 2 open: A-3  The oil");
+  expect(renderIssues(asked, seen)).toContain("#9     1 of 2 not closed: A-3  The oil");
   expect(renderIssues(asked, seen)).toContain("0 of 2 issues can be answered");
   // One made since GitHub was asked, or past what was read of it, is not called closed.
   expect(withState(issues, { ...seen, newest: 13 })[0]!.state).toBeUndefined();

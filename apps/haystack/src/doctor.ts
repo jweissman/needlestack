@@ -3,6 +3,7 @@
 // notes), and says what to do about each. Asked a question (hs doctor "why are we strained?"), it answers in a
 // few lines from those findings, through a local model, and only from them. It takes no actions.
 
+import { openWork } from "./effective.ts";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
@@ -91,7 +92,7 @@ async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[];
 
   // The project: stop-the-line items, readiness, the sprint, the pile.
   const { items } = await readRegister(ctx.root, ctx.config.register);
-  const p0 = items.filter((i) => i.state !== "closed" && i.state !== "held" && i.kind !== "initiative" && /^P0$/i.test(i.pri));
+  const p0 = openWork(items).filter((i) => /^P0$/i.test(i.pri));
   if (p0.length) add({ check: "P0", verdict: "fail", says: `${p0.length} open P0: ${p0.map((i) => i.id).join(" ")}: stop the line`, next: "hs punchlist --why" });
   const ready = await readiness(ctx);
   if (ready.items) {
@@ -156,7 +157,7 @@ export function limitsOf(config: RunContext["config"]): Limits {
 
 /** Pure: the program constraints as findings. */
 export function programConstraints(
-  items: { id: string; kind: string; state: string }[],
+  items: { id: string; kind: string; state: string; initiative?: string }[],
   flow: { opened: { id: string }[]; closed: { id: string }[]; unseen_sources?: string[] },
   lanes: { id: string; item?: string; created: string; ahead?: number }[],
   limits: Limits,
@@ -176,7 +177,7 @@ export function programConstraints(
     out.push({ check: "review", verdict: "warn", says: `${waiting.length} lane(s) have waited over ${limits.review_days} days for a decision: ${waiting.map((l) => `${l.id} (${days(l.created, now)}d)`).slice(0, 5).join(" ")}; land, review or remove`, next: "hs lane list" });
   else out.push({ check: "review", verdict: "ok", says: `nothing has waited over ${limits.review_days} days` });
   if (done.length) out.push({ check: "lanes", verdict: "info", says: `${done.length} lane(s) for closed items: ${done.map((l) => l.id).slice(0, 5).join(" ")}${done.length > 5 ? " …" : ""}`, next: "hs lane remove LANE" });
-  const open = items.filter((i) => i.kind !== "initiative" && i.state !== "closed").length;
+  const open = openWork(items).length;
   const filed = flow.opened.length;
   const closed = flow.closed.length;
   // Git does not see a provider's items open and close: how many did is not known here, and is not 0 (NS-806).

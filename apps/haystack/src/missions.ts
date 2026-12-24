@@ -160,7 +160,7 @@ export function missionBrief(v: MissionView): Frame {
     ...(v.forced ? [{ name: "forced", value: clause(v.forced.reason, 100) }] : []),
     { name: "scope", value: v.scope.total ? `${v.scope.closed} of ${v.scope.total} closed` : "no items" },
     { name: "targets", value: v.targets.length ? `${v.holding.held} of ${v.holding.total} hold` : "none listed", lines: listed(short, said, "mission targets", { most: 4 }) },
-    ...(v.slice ? [{ name: "slice", value: [clause(v.slice.name, 60), `${v.slice.open} of ${v.slice.total} open`, ...(v.slice.defects.length ? [`${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}`] : [])] }] : []),
+    ...(v.slice ? [{ name: "slice", value: [clause(v.slice.name, 60), `${v.slice.open} of ${v.slice.total} left`, ...(v.slice.defects.length ? [`${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}`] : [])] }] : []),
     ...(v.asks ? [{ name: "asks", value: [`${v.asks.total}`, ...(newest ? [`newest: ${clause(newest.title, 80)}`] : [])] }] : []),
     ...(v.eta || v.status !== "unknown" ? [{ name: "eta", value: [etaText(v.eta), ...(v.status !== "unknown" ? [v.status] : [])] }] : []),
   ];
@@ -398,8 +398,8 @@ export function missionFrame(v: MissionView): Frame {
   aspects.push({ name: "brief", value: v.brief });
   if (v.forced) aspects.push({ name: "forced", value: `advanced with --force from ${v.forced.from ?? "an earlier revision"}: ${v.forced.reason}` });
   aspects.push({ name: "targets", ...(v.targets.length ? { mark: v.targets.some((t) => t.outcome === "fails") ? "✗" as const : v.holding.held === v.holding.total ? "✓" as const : "?" as const } : {}), value: `${v.targets.length ? `${v.holding.held}/${v.holding.total} hold` : "none: the brief lists no targets, so the mission gate holds vacuously"}${v.remark ? `; ${v.remark}` : ""}`, lines: v.targets.map(said) });
-  aspects.push({ name: "scope", value: `${v.scope.closed} closed, ${v.scope.open} open of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}` });
-  if (v.slice) aspects.push({ name: "slice", value: `${v.slice.name}: ${v.slice.open} open of ${v.slice.total}${v.slice.defects.length ? `; ${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}: ${few(v.slice.defects)}` : "; no live defect"}` });
+  aspects.push({ name: "scope", value: `${v.scope.closed} closed, ${v.scope.open} left of ${v.scope.total}${v.scope.selector ? `  where ${v.scope.selector}` : ""}${v.scope.note ? `  (${v.scope.note})` : ""}` });
+  if (v.slice) aspects.push({ name: "slice", value: `${v.slice.name}: ${v.slice.open} left of ${v.slice.total}${v.slice.defects.length ? `; ${v.slice.defects.length} live defect${v.slice.defects.length === 1 ? "" : "s"}: ${few(v.slice.defects)}` : "; no live defect"}` });
   if (v.asks) aspects.push({ name: "asks", value: `${v.asks.total}${v.asks.recent.length ? ", newest first" : ""}`, lines: v.asks.recent.map((a) => `${a.date}  ${a.title}: ${!a.items ? "names no item" : a.open.length ? `${a.open.length} open of ${a.items}: ${few(a.open)}` : `all ${a.items} closed`}`) });
   if (v.epics.length) aspects.push({ name: "epics", value: v.epics.join(", ") });
   if (v.initiatives.length) aspects.push({ name: "initiatives", value: v.initiatives.join(", ") });

@@ -268,7 +268,7 @@ export function rollup(items: Item[], capIds: string[]): Rollup {
   return tally(items.filter((i) => i.kind !== "initiative" && i.capability && set.has(i.capability)), capIds, items, stateIn(items));
 }
 
-/** Open, as every report counts it: neither closed nor held (NS-816). */
+/** Open, as every report counts it: neither closed nor held (NS-816, openWork in effective.ts). */
 const isOpen = (state: string) => state !== "closed" && state !== "held";
 type StateOf = (i: Item) => string;
 

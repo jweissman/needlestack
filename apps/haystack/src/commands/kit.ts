@@ -343,7 +343,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
     const found = similar(text, facts.items);
     if (json) console.log(JSON.stringify(found, null, 2));
     else if (!found.length) console.log("no item shares enough words with that text (three or more meaningful words are compared)");
-    else for (const f of found) console.log(`${f.score.toFixed(2)}  ${f.id.padEnd(8)} ${f.state === "closed" ? "closed" : "open  "}  ${f.what.length > 80 ? `${f.what.slice(0, 79)}…` : f.what}`);
+    else for (const f of found) console.log(`${f.score.toFixed(2)}  ${f.id.padEnd(8)} ${f.state.padEnd(6)}  ${f.what.length > 80 ? `${f.what.slice(0, 79)}…` : f.what}`);
     return 0;
   }
   if (action === "issues") {

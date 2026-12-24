@@ -30,10 +30,22 @@ export interface Effective {
 
 export type EffectiveMap = Map<string, Effective>;
 
+/** What a state needs, without the edges. */
+export type StateInput = Omit<EffectiveInput, "needs">;
+
 /** The effective state alone. */
-export function stateIn(items: EffectiveInput[]): (i: EffectiveInput) => string {
+export function stateIn(items: StateInput[]): (i: StateInput) => string {
   const held = new Set(items.filter((i) => i.state === "held").map((i) => i.id));
   return (i) => (i.state !== "closed" && i.kind !== "initiative" && i.initiative && held.has(i.initiative) ? "held" : i.state);
+}
+
+/**
+ * The work that is open, as every report counts it (NS-816): not an initiative, and neither closed nor held, by its own state or its
+ * initiative's. A command that counts or lists open work asks this; open-work.test.ts finds one that judges it by hand.
+ */
+export function openWork<T extends StateInput>(items: T[]): T[] {
+  const state = stateIn(items);
+  return items.filter((i) => i.kind !== "initiative" && !["closed", "held"].includes(state(i)));
 }
 
 export function effectiveOf(items: EffectiveInput[]): EffectiveMap {

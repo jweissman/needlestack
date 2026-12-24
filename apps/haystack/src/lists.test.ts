@@ -62,8 +62,8 @@ test("hs atlas says where the work is, a part of it opens by its name, and --all
 
 test("an epic, a stream and a column open by name, and a name there is none of is refused (NS-766)", () => {
   expect(hs("epics").out).toMatch(/light +0 of 21 done · 20 open · 1 held\n +finished +1 epic: time/);
-  expect(hs("epics", "light").out).toContain("… 9 more: hs epics light --all");
-  expect(hs("streams").out).toMatch(/hall +21 open/);
+  expect(hs("epics", "light").out).toContain("… 8 more: hs epics light --all\n  held: D-31");
+  expect(hs("streams").out).toMatch(/hall +20 open/);
   expect(hs("streams", "hall").out).toContain("picks: capability = lamp");
   expect(hs("kanban").out).toMatch(/open +20 items\n +D-1 P2/);
   expect(hs("kanban", "held").out).toContain("D-31 P2 · a parked fault");

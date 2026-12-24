@@ -1,6 +1,7 @@
 // Gates: a named list of requirements over checks, register rules and support
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
+import { stateIn } from "./effective.ts";
 import { commandText } from "../../../packages/protocol/src/index.ts";
 import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, type RunContext } from "./execute.ts";
 import { envelope, judgeTrace, outcomeOf, type Cause, type Envelope, type Observation, type Outcome, type Trace } from "./evidence.ts";
@@ -176,12 +177,14 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
       if (scoped && !ctx.inScope) return misconfigured(`"register: ${arg}" judges a mission's scope: name it among a mission's targets`);
       const picked = scoped ? await ctx.inScope!(items) : [];
       if (scoped && !picked.length) return { passed: false, detail: ["the mission's scope has no items, so nothing of it is shown to be closed"], outcome: "unknown", causes: ["unread"], next: ["hs mission scope"], observations };
+      // A held item still counts: putting work on hold is not a way past a gate. The line says it is held.
+      const state = stateIn(items);
       const bad = scoped ? picked.filter((i) => i.state !== "closed") : registerRule(arg, items);
       // A source committed before and unreadable now: the absence is not known, whatever lint requires (NS-421). Items found are still failures.
       if (!bad.length && partial.length) return { passed: false, detail: [`the register is partial, so "${arg}" cannot be claimed: ${partial.map((p) => `${p.source} is ${p.why}; restore it (${p.restore})`).join("; ")}`], outcome: "unknown", causes: ["unread"], next: partial.map((p) => p.restore), observations };
       // Over a register hs could not wholly read, "none open" is not known (NS-392): unknown, naming the fault. Open items found are still failures.
       if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"], observations };
-      return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} open: ${i.what}`), observations, ...(bad.length ? { witnesses: bad.map((i) => i.id) } : {}) };
+      return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} ${state(i)}: ${i.what}`), observations, ...(bad.length ? { witnesses: bad.map((i) => i.id) } : {}) };
     } catch (e) {
       return misconfigured((e as Error).message);
     }

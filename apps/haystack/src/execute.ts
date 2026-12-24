@@ -1,6 +1,7 @@
 // Executes one resolved capability, streaming events and ending in a receipt
 // bound to the capability version, inputs, runner and revision.
 
+import { openWork } from "./effective.ts";
 import { existsSync } from "node:fs";
 import { type Excuses, failedTests, type Flake, passAlone } from "./flakes.ts";
 import { inScope, memoized, ranSomething, statusLines, statusZ } from "./gitmemo.ts";
@@ -1024,8 +1025,8 @@ export async function watchList(ctx: RunContext): Promise<Pick<Verification, "at
   return {
     // NS-694: what each provider's command took, so its time is not taken for hs's.
     ...(facts.outputs.length ? { providers: facts.outputs.map((o) => ({ name: o.name, ...(o.reused ? { reused: true } : { ms: o.ms ?? 0 }) })) } : {}),
-    attention: facts.register.items
-      .filter((i) => i.state !== "closed" && i.kind !== "initiative" && /^P[01]$/i.test(i.pri))
+    attention: openWork(facts.register.items)
+      .filter((i) => /^P[01]$/i.test(i.pri))
       .map((i) => ({ id: i.id, what: i.what, kind: i.kind, pri: i.pri, source: `${i.source}:${i.line}` })),
     notices: facts.providers
       .filter((p) => ctx.config.provider?.[p.provider]?.census && (p.added?.items.length || p.added?.pins.length))
@@ -1058,7 +1059,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   keepEvidence(ctx.root, "verify", evidence);
   // Work items, not initiatives; and defects means defects and friction (NS-148).
   const work = register.items.filter(isWork);
-  const open = work.filter((i) => i.state !== "closed");
+  const open = openWork(register.items);
   // The verify verdict passed over this snapshot: it accepts it (facts.ts). A failed one leaves the last accepted.
   acceptSnapshot(ctx.root, facts, "verify", envelopeOutcome(evidence.verdicts));
   return {

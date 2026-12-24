@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { unknownFields, type Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { baseFields, epicMembership } from "./epics.ts";
-import { effectiveOf } from "./effective.ts";
+import { effectiveOf, openWork } from "./effective.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { gitText } from "./git.ts";
 import { plan, type Candidate } from "./plan.ts";
@@ -160,8 +160,7 @@ export function rank(items: Item[], streams: Stream[], s: SprintSignals = {}, he
   const which = streamOf(streams, health);
   const p = plan(items);
   const openIn = new Map<string, number>();
-  const eff = effectiveOf(items);
-  for (const i of items) if (i.state !== "closed" && eff.get(i.id)!.state !== "held" && i.kind !== "initiative" && i.capability) openIn.set(i.capability, (openIn.get(i.capability) ?? 0) + 1);
+  for (const i of openWork(items)) if (i.capability) openIn.set(i.capability, (openIn.get(i.capability) ?? 0) + 1);
   const notes = (s.notes ?? []).map((n) => n.toLowerCase());
   return p.next
     .map((c: Candidate) => {
