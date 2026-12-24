@@ -33,12 +33,19 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
         if modifiers.split('.').skip(1).any(|modifier| {
             !matches!(
                 modifier,
-                "skip" | "skipIf" | "todo" | "fixme" | "failing" | "only" | "concurrent" | "serial" | "each"
+                "skip" | "todo" | "fixme" | "failing" | "only" | "concurrent" | "serial" | "each" | "if" | "skipIf" | "todoIf" | "runIf"
             )
         }) {
             continue;
         }
         let mut offset = whole.end();
+        // A condition comes before the name: test.skipIf(!built)("reads it", …). Whether it ran is the run's to say.
+        if [".if", ".skipIf", ".todoIf", ".runIf"].iter().any(|form| modifiers.ends_with(form)) {
+            let Some(end) = past_condition(source.as_bytes(), &braces, offset) else {
+                continue;
+            };
+            offset = end;
+        }
         let rows = if modifiers.ends_with(".each") {
             let Some((rows, end)) = literal_rows(source, offset) else {
                 continue;
@@ -55,7 +62,7 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
         let disabled = parents.iter().any(|(_, _, disabled)| *disabled)
             || modifiers
                 .split('.')
-                .any(|modifier| matches!(modifier, "skip" | "skipIf" | "todo" | "fixme" | "failing"));
+                .any(|modifier| matches!(modifier, "skip" | "todo" | "fixme" | "failing"));
         if &capture[1] == "describe" {
             parents.push((depth, name, disabled));
             continue;
@@ -86,6 +93,25 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
         }
     }
     tests
+}
+
+/// From inside a condition's parentheses to the first character of the name after them.
+fn past_condition(source: &[u8], braces: &[Option<usize>], mut index: usize) -> Option<usize> {
+    let mut open = 1;
+    while open > 0 {
+        let byte = *source.get(index)?;
+        if braces[index].is_some() {
+            open += match byte {
+                b'(' => 1,
+                b')' => -1,
+                _ => 0,
+            };
+        }
+        index += 1;
+    }
+    let blank = |from: usize| source[from..].iter().position(|byte| !byte.is_ascii_whitespace()).map(|n| from + n);
+    let call = blank(index)?;
+    (source[call] == b'(').then(|| blank(call + 1))?
 }
 
 /// How many braces enclose each place in the code; None in a comment, a string, a regular expression and a template's text.
@@ -339,6 +365,23 @@ mod tests {
         let mut names: Vec<_> = names.into_keys().collect();
         names.sort();
         assert_eq!(names, ["a map > is read", "outside"]);
+    }
+
+    #[test]
+    fn a_condition_before_the_name_hides_no_test() {
+        let names = super::declared(
+            r#"
+            describe.skipIf(!built("x)"))("group", () => { test("in it", () => {}); });
+            test.skipIf(process.platform === "win32")("alone", () => {});
+            test.if(ok(1, (2)))("when", () => {});
+            it.todoIf(a)(`later`, () => {});
+            test.skipIf(a)(named, () => {});
+        "#,
+        );
+        assert!(names.values().all(|disabled| !disabled));
+        let mut names: Vec<_> = names.into_keys().collect();
+        names.sort();
+        assert_eq!(names, ["alone", "group > in it", "later", "when"]);
     }
 
     #[test]

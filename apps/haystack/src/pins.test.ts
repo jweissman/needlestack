@@ -195,6 +195,17 @@ test("NS-583: changed dirty inputs invalidate a recorded pin run at the same HEA
   }
 });
 
+test("a test that takes a condition before its name is read, and the describe it is in (NS-875)", () => {
+  const source = [
+    "describe.skipIf(!built(\"x)\"))(\"group\", () => { test(\"in it\", () => {}); });",
+    "test.skipIf(process.platform === \"win32\")(\"alone\", () => {});",
+    "test.if(ok(1, (2)))(\"when\", () => {});",
+    "it.todoIf(a)(`later`, () => {});",
+    "test.skipIf(a)(named, () => {});",
+  ];
+  expect([...declaredTests(source.join("\n"))].sort()).toEqual(["alone", "group > in it", "later", "when"].map((n) => [n, { disabled: false }]));
+});
+
 test("a template in a template, a quote in a pattern and text that looks like a test hide no test and add none (NS-870)", () => {
   const source = [
     "describe(\"a map\", () => {",

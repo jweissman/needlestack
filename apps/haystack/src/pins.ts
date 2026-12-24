@@ -14,6 +14,9 @@ export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
 
 const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
+/** The forms that take a condition before the name: test.skipIf(!built)("reads it", …). Whether it ran is the run's to say, so it is not disabled. */
+const WHEN = /(?<![.$])\b(describe|test|it)((?:\.\w+)*\.(?:if|skipIf|todoIf|runIf))\s*\(/g;
+const NAMED = /\s*\(\s*(["'`])((?:\\.|(?!\1).)*)\1/y;
 const DISABLED = /\.(skip|todo|failing)\b/;
 const EACH = /(?<![.$])\b(it|test|describe)((?:\.\w+)*)\.each\(\s*(\[[\s\S]*?\])\s*(?:as\s+const\s*)?\)\(\s*(["'`])((?:\\.|(?!\4).)*)\4/g;
 
@@ -23,7 +26,15 @@ interface Called { at: number; kind: string; marks: string; name: string }
 function callsOf(source: string, depth: Int32Array): Called[] {
   const plain = [...source.matchAll(CALL)].map((m) => ({ at: m.index!, kind: m[1]!, marks: m[2]!, name: m[4]! }));
   const tables = [...source.matchAll(EACH)].flatMap((m) => (m[1] === "describe" ? [{ at: m.index!, kind: m[1]!, marks: m[2]!, name: m[5]! }] : []));
-  return [...plain, ...tables].filter((c) => depth[c.at]! >= 0).sort((a, b) => a.at - b.at).map((c) => ({ ...c, name: c.name.replace(/\\(.)/g, "$1") }));
+  const conditional = [...source.matchAll(WHEN)].flatMap((m) => {
+    if (depth[m.index!]! < 0) return [];
+    let end = m.index! + m[0].length;
+    for (let open = 1; open && end < source.length; end++) if (depth[end]! >= 0) open += source[end] === "(" ? 1 : source[end] === ")" ? -1 : 0;
+    NAMED.lastIndex = end;
+    const name = NAMED.exec(source)?.[2];
+    return name === undefined ? [] : [{ at: m.index!, kind: m[1]!, marks: m[2]!, name }];
+  });
+  return [...plain, ...tables, ...conditional].filter((c) => depth[c.at]! >= 0).sort((a, b) => a.at - b.at).map((c) => ({ ...c, name: c.name.replace(/\\(.)/g, "$1") }));
 }
 
 /** The describe blocks enclosing an offset, outermost first (for an it.each case's full name). */
