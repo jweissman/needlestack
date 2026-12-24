@@ -12,9 +12,10 @@ const SKIPPED = new Set(["measure", "guru", "tutor", "doctor", "recon", "ideas"]
 
 /**
  * Exits documented here for commands whose own page does not list them: 2 is a refusal that names what is missing
- * (never "not a use of"). domains, streams and sprint need configuration the example may lack; ci needs origin/main.
+ * (never "not a use of"). domains, streams and sprint need configuration the example may lack; ci needs origin/main;
+ * readiness needs a register that was read (NS-797: examples/issues asks GitHub, and a copy of it has no remote).
  */
-const ALSO: Record<string, number[]> = { domains: [2], streams: [2], sprint: [2], ci: [2] };
+const ALSO: Record<string, number[]> = { domains: [2], streams: [2], sprint: [2], ci: [2], readiness: [2] };
 
 /** The exits a command may return bare. Its plumbing contract when it has one; otherwise 0, and 1 for a command that checks; plus ALSO. */
 function exitsOf(name: string): number[] {

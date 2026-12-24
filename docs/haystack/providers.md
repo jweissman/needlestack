@@ -247,6 +247,10 @@ format it likes (magpie's are `spec/limits.mag`). A manifest may list them as
 
 ## Reads and changed inputs
 
+A read never starts a provider: it answers from what `hs verify` last accepted. Where there is no such answer (a fresh clone, or a provider
+that cannot run because nothing is installed yet) the register was not read, and no page takes it for an empty one (NS-797): `hs next` gives
+`hs verify` as its first step, `hs readiness` gives no number and exits 2, and every other page says on stderr that it left the register out, and why.
+
 A read (`hs register`, `atlas`, `stats` and the rest) never runs a provider. What it shows of each one has a **basis**, chosen in this order (NS-698):
 
 | Basis | When | Shown |

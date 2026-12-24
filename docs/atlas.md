@@ -188,6 +188,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: the workflow pins the hs that wrote it, and receipts name their hs → apps/haystack/src/ci.test.ts › hs ci > `the workflow installs the exact hs that wrote it; every receipt names its hs (NS-273)`
   - pin: hs builds as one binary that names its build and runs the gate without Bun → e2e/binary.e2e.test.ts › `the compiled hs prints the version and revision it was built from, and runs verify in a Python repository (NS-292)`
   - pin: the projected atlas takes chosen leaves, shows met or wanted, and places tagged items → apps/haystack/src/atlas.test.ts › the projected atlas grows up: chosen leaves, met or wanted, and items tagged with a group roll onto it
+  - pin: a register whose provider gave nothing was not read, and no page answers as if it were empty → apps/haystack/src/unread.test.ts › `a register that was not read is never answered as an empty one: next says what to run, readiness gives no number, and every page says it left it out (NS-797)`
 
 ### F. Architecture and sprints
 - `boundaries` The architecture as a check, streams as selectors, sprints by severity × prevalence (docs/design/2026-12-03-needle-language.md)

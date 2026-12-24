@@ -135,12 +135,16 @@ async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(
 
 /** The options, in intent order, at most one each; a step that cannot be read is left out, never fatal. */
 export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, notes: string[] = []): Promise<NextOption[]> {
-  const { items, partial } = await (await import("../../register.ts")).readRegister(ctx.root, ctx.config.register);
+  const { readRegister, unreadProviders } = await import("../../register.ts");
+  const { items, partial } = await readRegister(ctx.root, ctx.config.register);
   if (partial.length) notes.push(`the register is not all here${partialWords(partial)}`);
   const out: NextOption[] = [];
+  // NS-797: with nothing read, "nothing needs you" would be a guess.
+  const unread = unreadProviders()[0];
+  if (unread) out.push({ intent: "fix", command: "hs verify", why: `the register was not read: ${cut(unread)}` });
   const { view, failed } = ctx.config.plan?.command ? await (await import("../../next-plan.ts")).readPlan(ctx) : ({} as { view?: PlanView; failed?: string });
   if (failed) notes.push(failed);
-  const tries = [() => fixOf(ctx, items), async () => (await planOf(view, items, ctx.config.plan?.urgent)) ?? issuesOf(ctx, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
+  const tries = [async () => (unread ? undefined : fixOf(ctx, items)), async () => (await planOf(view, items, ctx.config.plan?.urgent)) ?? issuesOf(ctx, items), () => shipOf(ctx), () => decideOf(ctx, items), () => learnOf(ctx, items, out.map((o) => o.command))];
   for (const t of tries) {
     try {
       const o = await t();

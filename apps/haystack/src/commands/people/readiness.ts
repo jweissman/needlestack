@@ -138,6 +138,9 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   const [word, part] = o.words.slice(1);
   const whole = o.flags.has("all");
   const r = await R.readiness(ctx);
+  const { unreadProviders } = await import("../../register.ts");
+  // No share of nothing: a register that could not be read is not one that is not there (NS-797).
+  if (!r.items && unreadProviders().length) return console.error(`hs: the register was not read, so there is no readiness to give: ${unreadProviders()[0]}\n  hs verify runs the provider`), 2;
   const branch = gitText(ctx.root, "branch", "--show-current");
   const revision = ctx.revision.replace(/^(\w{9})\w+/, "$1");
   const about = `${basename(ctx.root)} · ${branch || "detached"} @ ${revision}`;

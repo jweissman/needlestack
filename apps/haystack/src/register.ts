@@ -570,6 +570,10 @@ export async function readRegister(root: string, config: RegisterConfig = {}, pr
   return { ...f, items: [...f.items], faults: [...f.faults], partial: [...f.partial] };
 }
 
+const notRead = new Map<string, string>();
+/** Providers that a read of this command found no items from, each with why (NS-797): what was answered leaves them out. */
+export const unreadProviders = (): string[] => [...notRead.values()];
+
 async function readRegisterNow(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
   counted("register");
   const rows: RegisterRow[] = [];
@@ -578,7 +582,11 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   for (const source of expandSources(root, config.sources)) {
     if (source.startsWith("provider:")) {
       const got = await providerRows(root, source, provided);
-      if (!got) unread.push(provided ? `${source}: the provider gave no items` : `${source}: ${await unavailable(root, source)}; hs verify runs the provider`);
+      if (!got) {
+        const why = provided ? "" : await unavailable(root, source);
+        if (!provided) notRead.set(source, `${source}: ${why}`);
+        unread.push(provided ? `${source}: the provider gave no items` : `${source}: ${why}; hs verify runs the provider`);
+      } else notRead.delete(source);
       rows.push(...(got ?? []));
       continue;
     }

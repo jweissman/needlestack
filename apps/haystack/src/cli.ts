@@ -18,12 +18,15 @@ import { context, options, runCapability } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
+import { unreadProviders } from "./register.ts";
 import { IDEAS, START, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { dug, elapsed } from "./frame.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
 import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
+
+const SAYS_UNREAD = new Set(["next", "doctor", "attention"]);
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
@@ -161,6 +164,8 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
     }
+    // NS-797: an answer about a register that was not read says so, whichever command gave it; those that say it themselves do not twice.
+    if (["show", "plan"].includes(command.mode) && code === 0 && !SAYS_UNREAD.has(command.name)) for (const u of unreadProviders()) console.error(`hs: the register was not read, so what is above leaves it out: ${u}; hs verify runs the provider`);
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) {

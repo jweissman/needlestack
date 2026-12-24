@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
 import { clause, listed, type Frame } from "./frame.ts";
 import { headline, readiness, STATES, summaryOf, type Readiness } from "./readiness.ts";
-import { readRegister } from "./register.ts";
+import { readRegister, unreadProviders } from "./register.ts";
 
 export type Verdict = "ok" | "warn" | "fail" | "info";
 
@@ -45,10 +45,13 @@ export async function examine(ctx: RunContext, now = new Date()): Promise<{ find
   // The instance: configuration, the register, the ledger.
   const configured = existsSync(join(ctx.root, ".haystack"));
   add(configured ? { check: "setup", verdict: "ok", says: ".haystack is here" } : { check: "setup", verdict: "warn", says: "no .haystack: hs reads this repository as hs init would", next: "hs init --apply" });
+  const unread = (await readRegister(ctx.root, ctx.config.register)).items.length ? [] : unreadProviders();
   const { lint } = await import("./lint.ts");
   const linted = await lint(ctx.root, ctx.config);
   add(
-    linted.errors.length
+    unread.length
+      ? { check: "register", verdict: "fail", says: `not read: ${unread[0]}`, next: "hs verify" }
+      : linted.errors.length
       ? { check: "register", verdict: "fail", says: `${linted.errors.length} error(s) stop tools reading the register: ${linted.errors[0]!.message}`, next: "hs lint" }
       : { check: "register", verdict: linted.warnings.length ? "warn" : "ok", says: linted.warnings.length ? `readable, with ${linted.warnings.length} warning(s)` : "every tool can read it", ...(linted.warnings.length ? { next: "hs lint" } : {}) },
   );
