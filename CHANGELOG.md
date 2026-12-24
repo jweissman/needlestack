@@ -6,6 +6,30 @@ Each release, newest first. `release.yml` writes these; a tag is never moved, so
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.0/install.sh | sh`
 
+**This release changes what `--json` prints.** That is why it is 0.5.0 and not 0.4.9. A pin on 0.4.8 keeps the old output.
+
+**If a script reads hs's `--json`:**
+
+- Every answer has one new key, `hs`: which report it is, of what, at which revision, and what could not be read. Every other key stays where it was.
+- Nine reports that printed a bare array have it under `rows` now: where you read `.[]`, read `.rows[]`. They are `baselines`, `boundaries`, `kanban`, `lane`, `lease`, `notes`, `punchlist`, `trend` and `tutor`. So do `pin`, `ratchet` and `provider` with nothing after them, `validate`, `landing history`, `register similar`, and `register show` of several ids.
+- `hs readiness` has plain names for where a capability stands. `broken` is now two: `urgent` (a P0 or P1 defect is open in it) and `failing` (a pin does not hold). `unproven` is `untested`, and `unbegun` is `unstarted`. An old name is refused, and the message says the new one.
+- `hs mission --json`: `scope.open` no longer counts held items. What is left to do is `total - closed`.
+- `hs register --state`, `--where` and `--by` read the state every report reads. An item whose initiative is held is `held` there, where it was `open`; its row's own word is left out of `--json`. `hs register show ID` still gives the row as written, and `register set --where` still picks by it. The kernel's `items` does the same.
+- `hs pins` reads the tests of a JavaScript or TypeScript spec better. A template inside a template, or a quote in a regular expression, made it miss tests or put them under the wrong `describe`: a pin with the right name was called gone, and one with the wrong name passed. If a pin fails after you upgrade, take the name `bun test` prints. Still to come: a test declared with `test.skipIf(…)("name")` or `test.if(…)("name")` is not found, as in 0.4.8, and `describe.skipIf(…)("name")` is left out of the names of the tests in it.
+- `hs domains NAME --json` gives that one domain, and refuses a name that is none. `hs baselines --json` exits 1 where a file is not valid JSON, as it already did without `--json`.
+- `hs doctor WORD` refuses a word that is no check, with exit 2, instead of asking a model about it.
+- `hs assess` and `hs check --changed` measure your change from the trunk, not from `origin/main`. They differ when your trunk has commits you have not pushed. `--base` and `HAYSTACK_CI_BASE` still decide when given.
+
+**New:**
+
+- Reports explain themselves. A front page that uses one of our words (pin, ratchet, gate, held) ends with a line that says what it means. `hs explain WORD` answers for any word a report prints.
+- `complete = true` under a `[boundary.NAME]` makes a file that is in no module fail. Without it a new folder passes unchecked, and the report only counts it.
+- `report = "junit"` on a support task that runs your tests: `hs check` takes a promised test from the report of the suite it just ran, and does not run its spec again. The task writes the report to `$HAYSTACK_REPORT`.
+- A spec that names `target/release/NAME` is reached by an edit to the Rust crate here that builds it, in `hs assess`, `hs check --changed` and `hs repo at-stake`.
+- `hs release` makes a release with an item tagged `#breaks` a minor version, and says which item it was.
+
+The items below are named by the fault each one fixed.
+
 ### Enhancements
 
 - NS-845: One reserved key, hs, on every --json: report, about, at, says, verdict, gaps, next, beside the keys there…
