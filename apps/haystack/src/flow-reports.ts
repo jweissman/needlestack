@@ -1,8 +1,8 @@
 // How old the open work is, and how fast work moves (NS-745, NS-67). Gold: SQL over silver's tables, and nothing here collects, opens or reads anything.
 
-import type { ReportConfig } from "../../../packages/protocol/src/index.ts";
+import type { Gold } from "./gold.ts";
 
-export const FLOW_REPORTS: Record<string, ReportConfig> = {
+export const FLOW_REPORTS = {
   /**
    * An item was filed on the day the register's history saw it appear. Two things are bounds and not days (NS-751): being there when that history begins
    * (a register just adopted, moved, or cut short by a shallow clone), and a commit on the trunk that names the item before it was filed, or where
@@ -11,6 +11,7 @@ export const FLOW_REPORTS: Record<string, ReportConfig> = {
    */
   "item-ages": {
     description: "open items, oldest first: the day each was opened (how: filed), or the latest day it can have been: it was there when the register's history begins (present), or a commit names it (named). around: a guess from the higher numbers of its series, where nothing else is known",
+    returns: { id: "text", pri: "text?", opened: "text?", how: ["filed", "present", "named", "unknown"], days: "number?", around: "text?", what: "text" },
     params: {},
     sql: `with start as (select sha from item_event where change = 'created' order by datetime(at), rowid limit 1),
 born as (select item, min(datetime(at)) at, min(sha = (select sha from start)) there from item_event where change = 'created' group by item),
@@ -31,6 +32,7 @@ from dated where state not in ('closed', 'held') and kind <> 'initiative' order 
    */
   "weekly-flow": {
     description: "the last $weeks weeks, newest first: items (or those of $ids) opened (reopened among them) and closed, those not closed at the week's end and how many of them were held, the median days from filed to closed, and items that a commit led with (known: whole, part or none of the week is in the register's history, and days: how many of them are)",
+    returns: { week: "text", known: ["whole", "part", "none"], days: "number?", opened: "number?", reopened: "number?", closed: "number?", open_at_end: "number?", held_at_end: "number?", median_days_to_close: "number?", in_commits: "number" },
     params: { weeks: 6, ids: "" },
     sql: `with recursive week(k, a, b) as (select 0, date('now', '-6 days'), date('now', '+1 day') union all select k + 1, date(a, '-7 days'), a from week where k + 1 < $weeks),
 start as (select sha from item_event where change = 'created' order by datetime(at), rowid limit 1),
@@ -49,4 +51,4 @@ select a week, known, case when known <> 'none' then cast(julianday(b) - juliand
   (select count(distinct item) from item_commit where leads and datetime(at) >= a and datetime(at) < b and ($ids = '' or item in (select value from json_each(nullif($ids, ''))))) in_commits
 from said order by k`,
   },
-};
+} as const satisfies Record<string, Gold>;

@@ -1,9 +1,9 @@
 // The Kyrie lead's question, exactly (NS-740, docs/decisions/2026-12-23-silver-is-the-reference.md): the spec files that were red, and cost over five
 // seconds, in each of the last three nightly runs. Gold: SQL over silver's tables, and nothing here collects, opens or reads anything.
 
-import type { ReportConfig } from "../../../packages/protocol/src/index.ts";
+import type { Gold } from "./gold.ts";
 
-export const NIGHTLY_REPORTS: Record<string, ReportConfig> = {
+export const NIGHTLY_REPORTS = {
   /**
    * The runs are chosen first, before anything is known of their tests: the newest $runs of one workflow, event and branch, each by its latest attempt.
    * Then each file has, for each of them, one of three answers: slow and red, not, or not known. One "not" rules it out; all "yes" confirm it.
@@ -12,6 +12,7 @@ export const NIGHTLY_REPORTS: Record<string, ReportConfig> = {
    */
   "slow-reds": {
     description: "spec files red and over $seconds seconds in each of the last $runs runs of a workflow: confirmed, or cannot tell and why; then the runs asked ($branch: the newest one's unless given)",
+    returns: { verdict: ["confirmed", "cannot tell", "run"], file: "text", took_s: "text", runs: "text", commits: "text", why: "text" },
     params: { workflow: "nightly.yml", event: "schedule", branch: "", runs: 3, seconds: 5 },
     sql: `with tried as (select *, row_number() over (partition by run order by attempt desc) k from ci_run where event = $event and path in ($workflow, '.github/workflows/' || $workflow)),
 night as (select key, run, at, sha, conclusion, reports from tried where k = 1 and branch = coalesce(nullif($branch, ''), (select branch from tried where k = 1 order by at desc, run desc limit 1)) order by at desc, run desc limit $runs),
@@ -31,7 +32,8 @@ order by o, file, at desc`,
   },
   "proves-now": {
     description: "the pins that spec files prove in this checkout now, with the unclosed items of their capability ($files: a JSON list of paths)",
+    returns: { spec: "text", pin: "text", claim: "text", capability: "text", items: "text" },
     sql: `select distinct p.spec, p.id pin, p.claim, p.capability, coalesce((select group_concat(id, ' ') from (select i.id from item i where i.capability = p.capability and i.state <> 'closed' order by i.id)), '') items
 from pin p where p.spec in (select value from json_each($files)) order by p.spec, p.id`,
   },
-};
+} as const satisfies Record<string, Gold>;

@@ -131,7 +131,7 @@ test("each look at GitHub is kept, also one that finds nothing new; only a whole
     (await warehouse(root))!.close();
     const from = reader(warehousePath(root)!);
     try {
-      return caveats(from, workflow).filter((l) => /refresh/.test(l)).map((l) => l.replace(/^CI: .*, last/, "last"));
+      return caveats(from, workflow).map((c) => c.says).filter((l) => /refresh/.test(l)).map((l) => l.replace(/^CI: .*, last/, "last"));
     } finally {
       from.close();
     }

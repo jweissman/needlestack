@@ -5,8 +5,8 @@
 import { Database } from "bun:sqlite";
 import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
 import { CONTEXT_REPORTS } from "./context-reports.ts";
-import { FLOW_REPORTS } from "./flow-reports.ts";
-import { NIGHTLY_REPORTS } from "./nightly-reports.ts";
+import type { Coverage, Value } from "./gold.ts";
+import { GOLD } from "./plans.ts";
 import { READINESS_REPORTS } from "./readiness-reports.ts";
 
 export class QuestionError extends Error {}
@@ -18,7 +18,7 @@ function bare(sql: string): string {
 
 export const parametersOf = (sql: string): string[] => [...new Set([...bare(sql).matchAll(/\$([a-z_]\w*)/gi)].map((m) => m[1]!))];
 
-export type Value = string | number;
+export type { Value };
 export interface Answer { columns: string[]; rows: Record<string, unknown>[] }
 
 /** Refuses what is not one read-only question. The words of a string or a comment are not looked at. */
@@ -31,6 +31,8 @@ export function checked(sql: string): void {
 
 export interface Reader {
   ask(sql: string, params?: Record<string, Value>): Answer;
+  /** More tables of what is so now, beside those there (a plan reads a relation when a step comes to it). */
+  fill(f: (db: Database) => void): void;
   close(): void;
 }
 
@@ -54,6 +56,11 @@ export function reader(path: string, fill?: (db: Database) => void): Reader {
   return {
     // Ended here: a statement still in memory keeps a closed connection, and with it a transaction's lock, until it is collected.
     close: () => (db.run("rollback"), db.close()),
+    fill(f) {
+      db.run("pragma query_only = off");
+      f(db);
+      db.run("pragma query_only = on");
+    },
     ask(sql, params = {}) {
       checked(sql);
       const wanted = parametersOf(sql);
@@ -151,13 +158,6 @@ from invocation i where code is null and at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'n
     sql: `select command || case when flags = '' then '' else ' --' || replace(flags, ' ', ' --') end command, count(*) runs, sum(answered = 'native') native,
 round(avg(case when answered = 'typescript' then ms end)) typescript_ms, round(sum(case when answered = 'typescript' then ms else 0 end) / 1000, 1) typescript_s
 from invocation where at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || $days || ' days') group by command, flags order by typescript_s desc, runs desc`,
-  },
-  "at-stake": {
-    description: "what your changes since the trunk reach: each spec recorded as reading a changed file, and the pins it proves",
-    sql: `with hit as (select r.spec, c.path from changed c join reads r on r.path = c.path where r.how = 'file'
-union select r.spec, c.path from changed c join reads r on c.path glob r.path where r.how = 'list' and c.how <> 'M')
-select h.spec, s.state, p.capability, p.claim, min(h.path) because, count(distinct h.path) files from hit h
-left join spec s on s.file = h.spec left join pin p on p.spec = h.spec group by h.spec, p.id order by p.id is null, p.capability, h.spec`,
   },
   capability: {
     description: "one capability whole: its unclosed items, and its pins with what is known of each proof ($id)",
@@ -302,18 +302,18 @@ select distinct p.id pin, p.spec, b.failed_runs, b.last_failed, (select group_co
 from bad b join pin p on p.spec = b.file order by b.failed_runs desc, pin`,
   },
   ...CONTEXT_REPORTS,
-  ...NIGHTLY_REPORTS,
-  ...FLOW_REPORTS,
+  ...GOLD,
   ...READINESS_REPORTS,
 };
 
 export const reportsOf = (own: Record<string, ReportConfig> = {}): Record<string, ReportConfig> => ({ ...REPORTS, ...own });
 
 /** What an answer cannot show: how old the CI facts are, and which runs kept no test results. Empty when no CI is mirrored. */
-export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9, event = "%"): string[] {
+export function caveats(from: Pick<Reader, "ask">, workflow = "%", runs = 1e9, event = "%"): Coverage[] {
+  const say = (says: string, missing = true): Coverage => ({ scope: "history", of: "ci", missing, says });
   const { rows } = from.ask("select count(*) n, max(observed_at) seen, min(at) first, max(at) last, sum(reports <> 'kept') blind from (select * from ci_run where path like '%' || $workflow and event like $event order by at desc limit $runs)", { workflow, runs, event });
   const r = rows[0] as { n: number; seen: string; first: string; last: string; blind: number };
-  if (!r.n) return [workflow === "%" ? "no CI runs are mirrored here: hs facts refresh github" : `no runs of ${workflow} are mirrored here: hs facts refresh github ${workflow}`];
+  if (!r.n) return [say(workflow === "%" ? "no CI runs are mirrored here: hs facts refresh github" : `no runs of ${workflow} are mirrored here: hs facts refresh github ${workflow}`)];
   const { rows: silent } = from.ask(`select count(*) n from ci_run r where path like '%' || $workflow and conclusion = 'failure' and reports = 'kept' and not exists (select 1 from test_file f where f.run = r.key and f.failed > 0)
 and key in (select key from ci_run where path like '%' || $workflow and event like $event order by at desc limit $runs)`, { workflow, runs, event });
   // A look counts when it asked for these runs, whatever set them off, and got all it asked for; a mirror from before looks were kept has its runs' own times.
@@ -321,10 +321,10 @@ and key in (select key from ci_run where path like '%' || $workflow and event li
   const [whole, partly] = [1, 0].map((w) => (from.ask(looks, { workflow, event, whole: w }).rows[0] as { at: string | null }).at);
   const seen = whole && whole > r.seen ? whole : r.seen;
   return [
-    `CI: ${r.n} run${r.n === 1 ? "" : "s"}, ${r.first.slice(0, 10)} to ${r.last.slice(0, 10)}, last refreshed ${seen.slice(0, 16).replace("T", " ")} UTC`,
-    ...(partly && partly > seen ? [`the refresh of ${partly.slice(0, 16).replace("T", " ")} UTC did not get all it asked for`] : []),
-    ...(r.blind ? [`${r.blind} of them kept no test results, so a failing test there is not seen`] : []),
-    ...(silent[0]!.n ? [`${silent[0]!.n} failed with every published test passing: a job that failed published no report (hs facts report red-jobs)`] : []),
+    say(`CI: ${r.n} run${r.n === 1 ? "" : "s"}, ${r.first.slice(0, 10)} to ${r.last.slice(0, 10)}, last refreshed ${seen.slice(0, 16).replace("T", " ")} UTC`, false),
+    ...(partly && partly > seen ? [say(`the refresh of ${partly.slice(0, 16).replace("T", " ")} UTC did not get all it asked for`)] : []),
+    ...(r.blind ? [say(`${r.blind} of them kept no test results, so a failing test there is not seen`)] : []),
+    ...(silent[0]!.n ? [say(`${silent[0]!.n} failed with every published test passing: a job that failed published no report (hs facts report red-jobs)`)] : []),
   ];
 }
 

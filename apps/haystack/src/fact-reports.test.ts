@@ -83,7 +83,7 @@ test("the shipped reports find the spec that keeps failing, the one that got slo
 const notesOn = (workflow: string) => {
   const from = reader(path);
   try {
-    return caveats(from, workflow);
+    return caveats(from, workflow).map((c) => c.says);
   } finally {
     from.close();
   }

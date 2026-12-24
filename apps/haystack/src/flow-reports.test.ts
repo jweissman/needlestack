@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { flowOf, renderFlow } from "./commands/core/_flow.ts";
+import { flowOf, renderFlow } from "./views/flow.ts";
 
 const HS = new URL("./cli.ts", import.meta.url).pathname;
 let root: string;
@@ -75,7 +75,8 @@ test("hs stats register shows both, and says which ages are bounds; --json carri
 
 test("the view is given its rows: a day the register writes beside a state counts where it is the earlier, and no history is no flow", async () => {
   const rows: Record<string, Record<string, unknown>[]> = { "item-ages": [{ id: "X-1", opened: "2026-01-20", how: "named", days: 11 }, { id: "X-2", opened: null, how: "unknown", days: null }], "weekly-flow": [{ week: "2026-01-24", known: "none", opened: null, closed: null, open_at_end: null, held_at_end: null, median_days_to_close: null, in_commits: 2 }] };
-  const f = (await flowOf(async (name) => ({ columns: [], rows: rows[name]!, notes: ["current state: here", "a gap"] }), new Map([["X-1", "2026-01-01"], ["X-2", "2026-01-30"]]), new Date("2026-01-31T12:00:00Z")))!;
+  const told = (name: string) => ({ asked: true, rows: rows[name]!, coverage: [{ scope: "checkout", of: "worktree", missing: false, says: "current state: here" }, { scope: "history", of: "register", missing: true, says: "a gap" }] });
+  const f = (await flowOf((async () => ({ ages: told("item-ages"), weeks: told("weekly-flow") })) as never, new Map([["X-1", "2026-01-01"], ["X-2", "2026-01-30"]]), new Date("2026-01-31T12:00:00Z")))!;
   expect(f.ages).toMatchObject({ filed: 2, at_least: 0, unknown: 0, oldest: [{ id: "X-1", days: 30, at_least: false }, { id: "X-2", days: 1, at_least: false }] });
   const text = renderFlow(f).join("\n");
   expect(text).toMatch(/2026-01-24 +\? +\? +\? +\? +– +2\n/);

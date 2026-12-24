@@ -146,6 +146,10 @@ A question can also name the current state of this checkout, and join it to the 
 | `held` | number checked in as a baseline or census, with whether a ratchet or boundary checks its file |
 | `journey` | cold journey declared, and where its last runs stand |
 
+Whoever joins a relation needs more than its name. For those that hs's own [plans](#reports-that-feed-one-another) read, `hs facts --json` gives, under `relations`,
+what one row is, its key, whose record it is, and how it says that it is incomplete. A table above is of this checkout; any other is
+history, the same from every worktree of the clone.
+
 ```sh
 hs facts report at-stake                            # the specs that read what you changed, and the pins they prove
 hs facts report capability id=tokenizer             # its unclosed items, its pins, and what is known of each proof
@@ -159,7 +163,16 @@ A [provider](providers.md) whose inputs changed runs first, as it does for `hs p
 answers from the last accepted result and says at which revision that was. Where nothing was ever accepted, it answers from the
 provider's last run and calls it provisional.
 
-In a repository of 16,000 files, 4,214 items and 1,124 recorded specs `at-stake` answers in about 2 s and a brief in 1 to 1.6 s (2026-12-22).
+`hs repo at-stake` asks it for a person: what is changed, the specs that must run (an edit that leaves the code the same reaches none), what they
+prove, and which changed files no recorded spec reads. `hs repo at-stake --ids | hs proofs run -` runs them.
+
+### Reports that feed one another
+
+`hs repo nightly` and `hs repo at-stake` are each a plan: named reports in order, where one takes a column of another's rows. Both end in
+`proves-now`, the pins that some spec files prove here. What a report could not show stays with it: under `coverage` in `--json`, each line has
+its `scope` (`history` or `checkout`), what it is `of`, whether something is `missing`, and what it `says`. A source that cannot be read is
+named there; a source with nothing in it is not. A `[report.NAME]` of your own with the name of one of these takes its place in the plan, if it returns
+the same columns.
 
 `reads` knows only what `hs proofs run` has recorded, so `at-stake` says how many pinned specs it cannot speak for. It is a
 guide to what to run first, not a reason to skip a gate.

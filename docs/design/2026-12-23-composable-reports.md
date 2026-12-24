@@ -30,7 +30,8 @@ So no one table kept, and no one reader in Rust, would halve them all.
    row type comes from that and is not written again.
 3. **A plan is reports in order.** A step may take a column of an earlier step's rows, with a filter. Steps are data, not code. The whole plan is
    answered by one reader, from one state of the file, and a step with nothing to ask about is not asked.
-4. **What a step could not show stays with the step**, as `{scope, what, missing}`; prose is made from it when it is drawn. An absent source and a
+4. **What a step could not show stays with the step**, as `{scope, of, missing, says}`: history or this
+   checkout, whose record, whether something is absent, and the words. An absent source and a
    source with nothing in it are different, and stay so through the plan.
 5. **Two commands stand on it.** `hs repo nightly` is converted with no change in what it says. `hs repo at-stake` is new: what my edits reach,
    and what to run. Its second step is `proves-now`, the same report nightly uses.

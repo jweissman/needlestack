@@ -1,10 +1,9 @@
 // The age and pace of the work in hs stats register (NS-745, NS-67): a view of two named questions. It is given their rows and puts them into words;
 // it reads no file, no git and no database itself.
 
-import type { AskReport } from "./_nightly.ts";
+import { said, type AskPlan, type Row } from "../plans.ts";
 
-interface Age { id: string; opened: string | null; how: "filed" | "present" | "named" | "unknown"; days: number | null; /** A guess, and no bound. */ around?: string | null }
-interface Week { week: string; known: "whole" | "part" | "none"; opened: number | null; closed: number | null; open_at_end: number | null; held_at_end: number | null; reopened: number | null; median_days_to_close: number | null; in_commits: number }
+type Week = Row<"weekly-flow">;
 
 export interface Flow {
   ages: { open: number; filed: number; at_least: number; unknown: number; /** Of the unknown, those with a guess, and the day the oldest is guessed at. */ guessed: number; around: string | null; median_days: number | null; median_at_least: boolean; oldest: { id: string; days: number; at_least: boolean }[] };
@@ -13,23 +12,22 @@ export interface Flow {
 }
 
 /** `since`: the day the register itself writes beside an item's state, which counts where it is the earlier. Undefined where hs keeps no history. */
-export async function flowOf(ask: AskReport, since: ReadonlyMap<string, string>, now = new Date()): Promise<Flow | undefined> {
-  const answer = await ask("item-ages", {});
-  const weekly = answer && (await ask("weekly-flow", {}));
-  if (!answer || !weekly) return undefined;
-  const all = (answer.rows as unknown as Age[]).map((r) => {
+export async function flowOf(ask: AskPlan, since: ReadonlyMap<string, string>, now = new Date()): Promise<Flow | undefined> {
+  const got = await ask("flow");
+  if (!got) return undefined;
+  const all = got.ages.rows.map((r) => {
     const written = since.get(r.id)?.slice(0, 10);
     // A day a person wrote is a day, not a bound: the item was opened then.
     return written && (!r.opened || written <= r.opened) ? { id: r.id, days: Math.floor((now.getTime() - Date.parse(written)) / 86_400_000), at_least: false } : { id: r.id, days: r.days, at_least: r.how !== "filed" };
   });
   const known = all.flatMap((x) => (x.days === null ? [] : [{ ...x, days: x.days }])).sort((a, b) => b.days - a.days);
-  const guesses = (answer.rows as unknown as Age[]).flatMap((r) => (r.around && !since.get(r.id) ? [r.around] : [])).sort();
+  const guesses = got.ages.rows.flatMap((r) => (r.around && !since.get(r.id) ? [r.around] : [])).sort();
   const middle = known[Math.floor((known.length - 1) / 2)];
   const bound = known.filter((x) => x.at_least).length;
   return {
     ages: { open: all.length, filed: known.length - bound, at_least: bound, unknown: all.length - known.length, guessed: guesses.length, around: guesses[0] ?? null, median_days: middle?.days ?? null, median_at_least: !!middle?.at_least, oldest: known.slice(0, 3) },
-    weeks: weekly.rows as unknown as Week[],
-    notes: [...new Set([...answer.notes, ...weekly.notes])].filter((n) => !n.startsWith("current state")),
+    weeks: got.weeks.rows,
+    notes: said(got).filter((c) => c.of !== "worktree").map((c) => c.says),
   };
 }
 

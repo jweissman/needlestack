@@ -13,7 +13,7 @@ interface Computed {
   mission: import("../../missions.ts").MissionView | null;
   sprint: { id: string; start: string; end: string } | null;
   /** How old the open work is and how fast it moves (NS-745), once a section or --json has asked for it; null where hs keeps no history. */
-  flow?: import("./_flow.ts").Flow | null;
+  flow?: import("../../views/flow.ts").Flow | null;
   /** Readiness in counts, once --json has asked for it: another command's (hs readiness), kept for the callers that read it here (NS-645). */
   readiness?: ReturnType<typeof import("../../readiness.ts").summaryOf>;
 }
@@ -57,12 +57,12 @@ async function statsReport(call: Call): Promise<number | undefined> {
   const aged = json || section === "register" || section === "all";
   let flow = data.flow;
   if (aged && flow === undefined) {
-    const { asked, report } = await import("../../asking.ts");
+    const { askPlan } = await import("../../asking.ts");
     const { readRegister } = await import("../../register.ts");
-    const { flowOf } = await import("./_flow.ts");
+    const { flowOf } = await import("../../views/flow.ts");
     const { items } = await readRegister(ctx.root, ctx.config.register);
     const since = new Map(items.flatMap((i) => (i.since ? [[i.id, i.since] as const] : [])));
-    const got = await collectDeps(async () => (await flowOf(async (name, params) => { const q = report(ctx, name, params); return asked(ctx, q.sql, q.params); }, since)) ?? null);
+    const got = await collectDeps(async () => (await flowOf((plan, params) => askPlan(ctx, plan, params), since)) ?? null);
     flow = got.value;
     if (key) {
       const next = statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
@@ -70,7 +70,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
       kept = next;
     }
   }
-  const words = { full: o.flags.has("full"), ...(flow ? { flow: (await import("./_flow.ts")).renderFlow(flow) } : {}) };
+  const words = { full: o.flags.has("full"), ...(flow ? { flow: (await import("../../views/flow.ts")).renderFlow(flow) } : {}) };
   if (json) {
     let ready = data.readiness;
     if (!ready) {

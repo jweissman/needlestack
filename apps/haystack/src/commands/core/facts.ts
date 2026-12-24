@@ -127,13 +127,13 @@ async function factsRun(call: Call): Promise<number | undefined> {
   }
   const ctx = await call.context();
   const { tables, warehousePath } = await import("../../warehouse.ts");
-  const { CURRENT } = await import("../../fact-tables.ts");
+  const { CURRENT, RELATIONS } = await import("../../fact-tables.ts");
   const db = await opened(ctx);
   if (!db) return 1;
   try {
     const list = tables(db);
     if (call.json) {
-      console.log(JSON.stringify({ schema: 1, path: warehousePath(ctx.root), tables: list, current: CURRENT }, null, 2));
+      console.log(JSON.stringify({ schema: 1, path: warehousePath(ctx.root), tables: list, current: CURRENT, relations: RELATIONS }, null, 2));
       return 0;
     }
     const day = (at: string | null) => at?.slice(0, 10) ?? "";

@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { nightly, renderNightly } from "./commands/core/_nightly.ts";
+import { nightly, renderNightly } from "./views/nightly.ts";
 import type { Run, TestFile } from "./mirror.ts";
 
 const made: string[] = [];
@@ -132,17 +132,13 @@ test("hs repo nightly says it in words, with what those files prove now, and wha
 
 test("each layer reads only the one below: the report is only SQL, and the command's view only asks named reports", async () => {
   const src = new URL(".", import.meta.url).pathname;
-  // Every file the slice is made of, and all it may import. A name added here is a decision, not a repair.
-  const allowed: Record<string, string[]> = {
-    "nightly-reports.ts": ["type ../../../packages/protocol/src/index.ts"],
-    "commands/core/_nightly.ts": ["type ../../asking.ts"],
-    "flow-reports.ts": ["type ../../../packages/protocol/src/index.ts"],
-    "commands/core/_flow.ts": ["type ./_nightly.ts"],
-  };
-  for (const [file, may] of Object.entries(allowed)) {
+  // A view's imports are held by [boundary.views] in .haystack (hs boundaries); the reports are SQL, and import a type.
+  const files = [...new Bun.Glob("**/*.ts").scanSync(src)].filter((f) => /^(views\/.*|(nightly|flow|stake)-reports)\.ts$/.test(f)).sort();
+  expect(files).toEqual(["flow-reports.ts", "nightly-reports.ts", "stake-reports.ts", "views/flow.ts", "views/nightly.ts", "views/stake.ts"]);
+  for (const file of files) {
     const text = readFileSync(join(src, file), "utf8");
-    expect([...text.matchAll(/^import (type )?.*?from "([^"]+)"/gm)].map((m) => `${m[1] ?? ""}${m[2]}`)).toEqual(may);
-    expect(text).not.toMatch(/import\(|require\(|\bBun\.|\bprocess\.|\bfetch\(/);
+    if (!file.startsWith("views/")) expect([...text.matchAll(/^import .*$/gm)].map(String)).toEqual(['import type { Gold } from "./gold.ts";']);
+    expect(text).not.toMatch(/import\(|require\(|\bBun\.|\bprocess\.|\bfetch\(|from "(bun|node):/);
   }
   // So it can be asked with nothing behind it: every fact it shows came through `ask`.
   const calls: string[] = [];
@@ -150,7 +146,8 @@ test("each layer reads only the one below: the report is only SQL, and the comma
     "slow-reds": [{ verdict: "cannot tell", file: "x.test.ts", took_s: "9.0 ? 9.0", runs: "3-1 2-1 1-1", commits: "c b a", why: "no results of 2-1" }, { verdict: "run", file: "", took_s: "", runs: "2-1", commits: "b", why: "no results: expired" }],
     "proves-now": [{ spec: "x.test.ts", pin: "p", claim: "it holds", capability: "cap", items: "" }],
   };
-  const got = (await nightly(async (name, params) => (calls.push(`${name} ${JSON.stringify(params)}`), { columns: [], rows: answers[name]!, notes: [`about ${name}`] }), { workflow: "n.yml", runs: 3, seconds: 5 }))!;
-  expect(calls).toEqual(['slow-reds {"workflow":"n.yml","runs":3,"seconds":5}', 'proves-now {"files":"[\\"x.test.ts\\"]"}']);
+  const told = (name: string) => ({ asked: true, rows: answers[name]!, coverage: [{ scope: "history", of: "ci", missing: false, says: `about ${name}` }] });
+  const got = (await nightly((async (plan: string, params: unknown) => (calls.push(`${plan} ${JSON.stringify(params)}`), { reds: told("slow-reds"), proves: told("proves-now") })) as never, { workflow: "n.yml", runs: 3, seconds: 5 }))!;
+  expect(calls).toEqual(['nightly {"workflow":"n.yml","runs":3,"seconds":5}']);
   expect(renderNightly(got)).toBe("n.yml: spec files red and over 5 s in each of its last 3 scheduled runs\n  2-1 at b · no results: expired\nconfirmed   none, among what those runs show\ncannot tell 1\n  x.test.ts  9.0 ? 9.0 s · no results of 2-1\n      proves now  cap: it holds\n  · about slow-reds\n  · about proves-now");
 });

@@ -1,47 +1,73 @@
 // How a command asks the facts (NS-687, docs/decisions/2026-12-22-questions-and-commands.md): one question in, its rows and what
 // they cannot show out. hs facts prints what this returns; any other command that shows a fact asks here too, and adds words.
+// askPlan (NS-770) answers reports that feed one another.
 
-import { current } from "./current.ts";
+import { currentOf } from "./current.ts";
 import type { RunContext } from "./execute.ts";
-import { caveats, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
+import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
+import type { Name } from "./fact-tables.ts";
+import { entering } from "./observation.ts";
+import type { Coverage } from "./gold.ts";
+import { GOLD, PLANS, type Answers, type PlanName, type Step } from "./plans.ts";
 import { makeTables, relationsOf, warehouse, warehousePath } from "./warehouse.ts";
 
 export type { Value };
-export type Asked = Answer & { notes: string[] };
-
-const CI = ["ci_run", "ci_job", "ci_poll", "test_file", "test_case"];
+/** `notes` is `coverage` in words alone. */
+export type Asked = Answer & { coverage: Coverage[]; notes: string[] };
 
 export interface Question { sql: string; params?: Record<string, Value> }
 
 /**
- * The answers to several questions of one reading: the warehouse is brought up to date once, each table of what is so now is read once, and every
- * answer, with what it cannot show, comes from one state of the file (NS-735). Undefined where hs keeps no history and it is asked for.
+ * One reading: what happened comes from one state of the file (NS-735), and each table of what is so now is read once. Those `first` needs are read before
+ * the file is opened, since counting a file's lines keeps them there; the rest when a question comes to them. Undefined where hs keeps no history and one of
+ * `sqls` asks for it.
  */
-export async function askedAll(ctx: RunContext, questions: Question[]): Promise<Asked[] | undefined> {
-  const reads = questions.map((q) => relationsOf(q.sql));
+async function reading<T>(context: RunContext, sqls: string[], first: string[], use: (ask: (q: Question) => Promise<Asked>) => Promise<T>): Promise<T | undefined> {
+  const ctx = entering(context);
   let path = ":memory:";
   // Only a question of what happened brings the warehouse up to date.
-  if (reads.some((r) => r.history.length)) {
+  if (sqls.some((s) => relationsOf(s).history.length)) {
     const db = await warehouse(ctx.root, ctx.config);
     if (!db) return undefined;
     db.close();
     path = warehousePath(ctx.root)!;
   }
-  const now = await current(ctx, ...questions.map((q) => q.sql));
-  // SQLite leaves out a joined table that cannot change the answer, so a question can name one it does not read.
-  // The rows of a register's history say nothing of the versions a partial clone leaves out.
-  const from = reader(path, (db) => (path === ":memory:" && makeTables(db), now.fill(db)));
+  const told = new Map<Name, Coverage[]>();
+  const load = async (wanted: string[]) => {
+    const tables = [...new Set(wanted.flatMap((s) => relationsOf(s).now))].filter((t) => !told.has(t));
+    // Every question of the reading says which columns it sees, so a table read for the first is whole enough for the last.
+    const now = await currentOf(ctx, sqls, tables);
+    for (const t of tables) told.set(t, now.coverage);
+    return now;
+  };
+  const before = await load(first);
+  const from = reader(path, (db) => (path === ":memory:" && makeTables(db), before.fill(db)));
   try {
-    return questions.map(({ sql, params = {} }, i) => {
-      const seen = reads[i]!.history.some((t) => CI.includes(t)) ? caveats(from, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined, params.event === undefined ? undefined : String(params.event)) : [];
-      const absent = reads[i]!.history.includes("item_event") ? (from.ask("select bytes n from source where path = 'absent:register'").rows[0] as { n: number } | undefined)?.n : 0;
-      if (absent) seen.push(`${absent} versions of the register are not in this partial clone, so what they changed is dated later or left out: hs facts refresh register`);
-      return { ...from.ask(sql, params), notes: [...now.notes, ...seen] };
+    return await use(async ({ sql, params = {} }) => {
+      const reads = relationsOf(sql);
+      if (reads.now.some((t) => !told.has(t))) from.fill((await load([sql])).fill);
+      const seen = [...new Set(reads.now.flatMap((t) => told.get(t)!))];
+      // SQLite leaves out a joined table that cannot change the answer, so a question can name one it does not read.
+      if (reads.history.some((t) => /^(ci|test)_/.test(t))) seen.push(...caveats(from, params.workflow === undefined ? undefined : String(params.workflow), typeof params.runs === "number" ? params.runs : undefined, params.event === undefined ? undefined : String(params.event)));
+      // The rows of a register's history say nothing of the versions a partial clone leaves out.
+      const absent = reads.history.includes("item_event") ? (from.ask("select bytes n from source where path = 'absent:register'").rows[0] as { n: number } | undefined)?.n : 0;
+      if (absent) seen.push({ scope: "history", of: "register", missing: true, says: `${absent} versions of the register are not in this partial clone, so what they changed is dated later or left out: hs facts refresh register` });
+      return { ...from.ask(sql, params), coverage: seen, notes: seen.map((c) => c.says) };
     });
   } finally {
     from.close();
   }
 }
+
+/** The answers to several questions of one reading. Undefined where hs keeps no history and it is asked for. */
+export const askedAll = (ctx: RunContext, questions: Question[]): Promise<Asked[] | undefined> => {
+  const sqls = questions.map((q) => q.sql);
+  return reading(ctx, sqls, sqls, async (ask) => {
+    const out: Asked[] = [];
+    for (const q of questions) out.push(await ask(q));
+    return out;
+  });
+};
 
 export const asked = async (ctx: RunContext, sql: string, params?: Record<string, Value>): Promise<Asked | undefined> => (await askedAll(ctx, [{ sql, params }]))?.[0];
 
@@ -50,4 +76,31 @@ export function report(ctx: RunContext, name: string, params: Record<string, Val
   const r = reportsOf(ctx.config.report)[name];
   if (!r) throw new QuestionError(`no report "${name}"`);
   return { sql: r.sql, params: { ...r.params, ...params } };
+}
+
+/** The steps of a plan (plans.ts), each asked of one reading. `params` go to every step whose report has them; a step takes the rest from the rows of one before it. */
+export async function askPlan<P extends PlanName>(ctx: RunContext, plan: P, params: Record<string, Value> = {}): Promise<Answers<P> | undefined> {
+  const steps = Object.entries(PLANS[plan] as Record<string, Step>).map(([name, step]) => ({ name, step, q: report(ctx, step.ask) }));
+  const stray = Object.keys(params).find((p) => !steps.some(({ q }) => parametersOf(q.sql).includes(p)));
+  if (stray) throw new QuestionError(`the plan ${plan} takes no ${stray}`);
+  return reading(ctx, steps.map((s) => s.q.sql), steps.flatMap((s) => (s.step.take ? [] : [s.q.sql])), async (ask) => {
+    const told: Record<string, { asked: boolean; rows: Record<string, unknown>[]; coverage: Coverage[] }> = {};
+    for (const { name, step, q } of steps) {
+      const taken = Object.entries(step.take ?? {}).map(([param, t]) => {
+        const rows = told[t.from]!.rows.filter((r) => Object.entries(t.where ?? {}).every(([c, may]) => may.includes(r[c] as Value)));
+        return [param, [...new Set(rows.map((r) => r[t.column]))]] as const;
+      });
+      if (taken.some(([, values]) => !values.length)) {
+        told[name] = { asked: false, rows: [], coverage: [] };
+        continue;
+      }
+      const own = Object.fromEntries(Object.entries(params).filter(([p]) => parametersOf(q.sql).includes(p)));
+      const a = await ask({ sql: q.sql, params: { ...q.params, ...own, ...Object.fromEntries(taken.map(([p, values]) => [p, JSON.stringify(values)])) } });
+      // A repository may have a report of the same name (.haystack): it must still return what the next step and the view read.
+      const lost = Object.keys(GOLD[step.ask].returns).find((c) => !a.columns.includes(c));
+      if (lost) throw new QuestionError(`the report ${step.ask}, as this repository has it, returns no ${lost}`);
+      told[name] = { asked: true, rows: a.rows, coverage: a.coverage };
+    }
+    return told as unknown as Answers<P>;
+  });
 }

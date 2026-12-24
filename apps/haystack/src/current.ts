@@ -24,6 +24,7 @@ import { checkAtlasPins } from "./pins.ts";
 import type { ProviderResult } from "./providers.ts";
 import { known, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
+import type { Coverage } from "./gold.ts";
 import { termsOf } from "./terms.ts";
 import { lineCounts, relationsOf } from "./warehouse.ts";
 import { readNotes } from "./notes.ts";
@@ -69,7 +70,9 @@ function lineCounter(root: string) {
 async function accepted(root: string, config: RunContext["config"]) {
   const register = await readRegister(root, config.register);
   const { atlas, providers, stale, provisional } = await readAtlas(root, config, register.items);
-  return { register, atlas, providers, says: providers.length ? providers.map((p) => `provider ${p.provider}: ${provisional.includes(p.provider) ? "provisional, from its last run" : "as accepted"} at ${p.revision}`) : stale ? [stale] : [] };
+  // One that has a result does not speak for one that has none (NS-770).
+  const without = Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command && !providers.some((p) => p.provider === n));
+  return { register, atlas, providers, says: [...providers.map((p) => ({ missing: false, says: `provider ${p.provider}: ${provisional.includes(p.provider) ? "provisional, from its last run" : "as accepted"} at ${p.revision}` })), ...(providers.length ? without.map((n) => `provider ${n} has no accepted result yet: hs verify runs it`) : stale ? [stale] : []).map((says) => ({ missing: true, says }))] };
 }
 
 /** Each pin's holds, held_by and fault: a declared one as hs pins judges it, a provided one as its provider last said. Nothing is run. */
@@ -83,21 +86,28 @@ async function holdingOf(root: string, atlas: Atlas, providers: ProviderResult[]
   };
 }
 
-/** The current tables these questions read: `fill` makes them on its connection, `notes` say what they cannot show. */
-export async function current(context: RunContext, ...questions: string[]): Promise<{ fill(db: Database): void; notes: string[] }> {
+export interface Current { fill(db: Database): void; coverage: Coverage[]; readonly notes: string[] }
+
+/** The current tables these questions read: `fill` makes them on its connection, `coverage` (`notes`, in words alone) says what they cannot show. */
+export const current = (context: RunContext, ...questions: string[]): Promise<Current> => currentOf(context, questions, questions.flatMap((q) => relationsOf(q).now));
+
+/** Of what these questions read, these tables alone: the others are there already, or are not needed yet. */
+export async function currentOf(context: RunContext, questions: string[], tables: Name[]): Promise<Current> {
   const sql = questions.join("\n");
-  const wanted = new Set(questions.flatMap((q) => relationsOf(q).now));
-  if (!wanted.size) return { fill() {}, notes: [] };
+  const wanted = new Set(tables);
+  if (!wanted.size) return { fill() {}, coverage: [], notes: [] };
   const rows = Object.fromEntries([...wanted].map((t) => [t, [] as unknown[][]])) as Record<Name, unknown[][]>;
   const { root, config, revision } = context;
-  const notes = [`current state: this checkout at ${revision.replace(/^(\w{9})\w+/, "$1")}`];
+  const coverage: Coverage[] = [];
+  const say = (of: string, says: string, missing = true) => coverage.push({ scope: "checkout", of, missing, says });
+  say("worktree", `current state: this checkout at ${revision.replace(/^(\w{9})\w+/, "$1")}`, false);
   const ctx = entering(context); // a command that said it only observes starts no provider here either
   /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
   const seen = (column: string) => new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(sql);
   const found = (kind: string, id: string, text: string) => { if (rows.term) for (const t of termsOf(text)) rows.term.push([kind, id, t]); };
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) {
-    const { register, atlas, providers, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1)) }));
-    notes.push(...says);
+    const { register, atlas, providers, says } = observing(ctx) ? await accepted(root, config) : await factsOf(ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1).map((says) => ({ missing: true, says }))) }));
+    for (const s of says) say("provider", s.says, s.missing);
     const place = placer(atlas, config.atlas?.aliases);
     const view = viewOf(config);
     const component = new Map<string, string[]>();
@@ -131,11 +141,11 @@ export async function current(context: RunContext, ...questions: string[]): Prom
       const specs = known(root, undefined, [...pinned]).specs;
       rows.spec.push(...specs.map((s) => [s.spec, s.state, s.why, record.of(s.spec), s.last?.ended, s.last?.ms, s.last?.at]));
       const blind = [...pinned].filter((s) => record.of(s) !== "whole").length;
-      if (blind) notes.push(`${blind} of ${pinned.size} pinned specs have no whole record of what they read, so a change can reach one unseen: hs proofs run SPEC`);
+      if (blind) say("proofs", `${blind} of ${pinned.size} pinned specs have no whole record of what they read, so a change can reach one unseen: hs proofs run SPEC`);
     }
   }
   if (wanted.has("ratchet")) {
-    if (observing(ctx) && config.provider) notes.push("a provider's ratchets are not here: hs facts, asked by a person, reads them");
+    if (observing(ctx) && config.provider) say("ratchets", "a provider's ratchets are not here: hs facts, asked by a person, reads them");
     // Read as last recorded: a question runs no measure. A provider's come with its facts.
     const all = [...(await measureRatchets(observed({ ...context, revision, config: { ...config, provider: undefined } }))), ...(await providedRatchets(ctx))];
     rows.ratchet.push(...all.map((r) => [r.name, r.status, r.reading, r.baseline, r.compare, r.file ?? config.ratchet?.[r.name]?.baseline ?? config.ratchet?.[r.name]?.source, r.detail]));
@@ -223,7 +233,8 @@ export async function current(context: RunContext, ...questions: string[]): Prom
     }
   }
   return {
-    notes,
+    coverage,
+    notes: coverage.map((c) => c.says),
     fill: (db) => db.transaction(() => {
       for (const t of wanted) {
         if (t === "reads") continue;

@@ -57,3 +57,22 @@ export const CURRENT = {
 export type Name = keyof typeof CURRENT;
 /** Columns that hold several words. */
 export const SETS: Record<string, string[]> = { item: ["components", "epics", "tags", "needs"], question: ["holds"], doc: ["items"] };
+
+/**
+ * What a relation promises whoever joins it (NS-770): one row, the key no two rows share, whose record it is, and how it says that it is incomplete.
+ * Those the plans read (plans.ts) are here; relations.test.ts fills each and holds it to its key. A relation in CURRENT is of this checkout; any
+ * other is history, the same from every worktree of the clone.
+ */
+export interface Relation { row: string; key: readonly string[]; from: "ci" | "register" | "commits" | "atlas" | "proofs" | "worktree"; gaps: string }
+export const RELATIONS: Record<string, Relation> = {
+  ci_run: { row: "one attempt of one run of a workflow", key: ["key"], from: "ci", gaps: "reports is kept, or why its results are not here; ci_poll says how far anyone looked" },
+  ci_poll: { row: "one look at GitHub for runs", key: ["key"], from: "ci", gaps: "whole is 0 where it did not get all it asked for" },
+  test_file: { row: "one spec file in one published report of an attempt", key: ["run", "report", "file", "earlier"], from: "ci", gaps: "ms is empty where no time was given, and timed says whose time it is; an attempt with no row published nothing of that file" },
+  item_event: { row: "one change of an item, as one commit made it", key: ["source", "sha", "item", "change"], from: "register", gaps: "versions a partial clone leaves out are counted under absent:register in source" },
+  item_commit: { row: "one item one commit names", key: ["sha", "item"], from: "commits", gaps: "none: git holds them all" },
+  item: { row: "one register item as it is now", key: ["id"], from: "register", gaps: "a provider with no accepted result is named in the coverage, and its items are not here" },
+  pin: { row: "one proof of one claim of one capability", key: ["capability", "id", "spec", "test"], from: "atlas", gaps: "a provider with no accepted result is named in the coverage; holds is empty where a provider has not said" },
+  spec: { row: "one spec file that a pin names or a run recorded", key: ["file"], from: "proofs", gaps: "record is whole, partial or none, and the coverage counts pinned specs without a whole one" },
+  reads: { row: "one thing one recorded spec read", key: ["spec", "how", "path"], from: "proofs", gaps: "a spec with no whole record can read what is not here: spec.record" },
+  changed: { row: "one file that differs from the trunk, committed or not", key: ["path"], from: "worktree", gaps: "none: git compares them now" },
+};
