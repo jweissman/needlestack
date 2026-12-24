@@ -8,6 +8,7 @@ import { whyFailed } from "./flakes.ts";
 // from execute (which imports anatomy): no import knot (NS-502 assigned anatomy to core; the layer check counts type imports).
 type PinResult = { name: string; description?: string; detail: string[]; error?: string; proof?: "reference" | "runner" | "provider" };
 type RatchetResult = {
+  stale?: true;
   name: string; status: string; compare: string; reading?: number; baseline?: number; detail?: string; existence?: boolean;
   file?: string; line?: number; provider?: string; failed?: { task: string; fails: string[] };
 };
@@ -95,13 +96,13 @@ function pinFailureOne(line: string, dflt: Failure["mark"]): Failure {
 }
 
 function ratchetFailure(line: string, dflt: Failure["mark"]): Failure {
-  const m = line.match(/^(?:ratchet: )?(\S+) (regressed|must stay at zero|could not be measured)/);
+  const m = line.match(/^(?:ratchet: )?(\S+) (regressed|must stay at zero|could not be measured|was not measured)/);
   const name = m?.[1];
   const r = name ? seen.ratchets.get(name) : undefined;
   if (!m || !r) return { mark: dflt, claim: line.replace(/^ratchet: /, ""), ...(name ? { id: `ratchet ${name}` } : {}) };
   const id = `ratchet ${r.name}`;
   const held = r.file ? `held at ${r.file}:${r.line} by provider ${r.provider}` : undefined;
-  if (r.status === "error") return { mark: "?", claim: `${r.name} could not be measured`, id, reason: first(r.detail || "it printed nothing") };
+  if (r.status === "error") return { mark: "?", claim: `${r.name} ${r.stale ? "was not" : "could not be"} measured`, id, reason: first(r.detail || "it printed nothing") };
   if (r.existence) return { mark: "✗", claim: `${r.name} must stay at zero, found ${r.reading}`, id };
   const up = r.compare !== "nondecreasing";
   const claim = `${r.name} ${up ? "rose" : "fell"} ${r.baseline} → ${r.reading}, and may only ${up ? "fall" : "rise"}`;

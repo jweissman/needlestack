@@ -412,15 +412,18 @@ hs pin — one pin: its definition and last reading; add, remove, run
 ```
 hs ratchets — numbers that may only get better; --update tightens improved baselines
 
-  hs ratchets [--update] [--json]
+  hs ratchets [--json]                     each number against its baseline; one read from a task's output (a test suite) says when it was last read, if the task has not passed on these files
+  hs ratchets --run                        runs those tasks too, as hs verify and the gates do; so does a CI run
+  hs ratchets --update                     measures all, and tightens the baselines that improved
   hs ratchets --baselines [--json]        held numbers already checked in, and whether a ratchet gates each
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel verify, readings
-  does      write files
+  does      run what .haystack declares, write files
 
   examples  hs ratchets
+            hs ratchets --run
             hs ratchets --update
   see also  hs ratchet, hs verify, hs measure
   near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs pin, hs validate, hs gate, hs boundaries
@@ -661,6 +664,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
 hs ci — the pull request comment: touched pins, ratchet deltas, items since a base
 
   hs ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
+  hs ci --run                              also runs the tasks whose output a ratchet is read from (a test suite); a CI run always does
   hs ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them
   hs ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment
 

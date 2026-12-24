@@ -56,6 +56,11 @@ test("a failing ratchet receipt gives a fix naming the ratchet", () => {
   expect(options()[0]).toMatchObject({ intent: "fix", command: "hs ratchet todos --run" });
 });
 
+test("a look at the ratchets that started no suite is no failure to fix (NS-836)", () => {
+  receipt({ capability: "ratchets", status: "unknown", digest: { ratchets: [{ name: "tests", status: "error", stale: true, reading: 2, baseline: 2 }] } });
+  expect(options().filter((o) => o.intent === "fix")).toEqual([]);
+});
+
 test("a lane with commits ahead gives a ship; a human-owned item gives a decide that points at hs decide", () => {
   const lane = join(tmpdir(), `hs-next-lane-${Date.now()}`);
   expect(hs("lane", "new", "x", "--path", lane).code).toBe(0);

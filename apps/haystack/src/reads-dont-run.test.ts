@@ -61,7 +61,7 @@ test("hs stats, hs news and hs mission run no task: with nothing recorded, the r
 });
 
 test("after a real reading, the reading commands judge it and say how old it is, still running nothing", () => {
-  expect(hs("ratchets").code).toBe(0);
+  expect(hs("ratchets", "--run").code).toBe(0);
   const after = ran();
   expect(after).toBeGreaterThan(0);
   const m = hs("mission", "targets").out;
@@ -72,7 +72,7 @@ test("after a real reading, the reading commands judge it and say how old it is,
 });
 
 test("a recorded reading below the baseline still fails the target without running anything", () => {
-  hs("ratchets");
+  hs("ratchets", "--run");
   const after = ran();
   write("ratchets/tests.json", '{ "value": 9 }\n');
   expect(hs("mission").out).toContain("✗ ratchets");

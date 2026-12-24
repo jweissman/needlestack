@@ -117,7 +117,7 @@ export function evidenceOf(r: CiReport, revision = "HEAD", at = new Date().toISO
     [...pins, ...ratchets],
     [
       judge("touched pins", pins, r.pins.filter((p) => !p.holds).map((p) => `${p.name} does not hold`), [], r.pins.filter((p) => !p.holds).map(pinNext)),
-      judge("ratchets", ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} could not be measured`), bad.map((x) => `hs ratchet ${x.name} --run${x.status === "error" ? " --fresh" : ""}`)),
+      judge("ratchets", ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} ${x.stale ? "was not" : "could not be"} measured`), bad.map((x) => (x.stale ? "hs ci --run" : `hs ratchet ${x.name} --run${x.status === "error" ? " --fresh" : ""}`))),
     ],
     at,
   );
@@ -160,7 +160,7 @@ export function renderComment(r: CiReport): string {
   else {
     out.push("| | ratchet | reading | baseline | Δ | status |", "| --- | --- | ---: | ---: | ---: | --- |");
     const mark = (x: RatchetResult) => (x.status === "regressed" ? "✗" : x.status === "error" ? "?" : "✓");
-    out.push(...first(r.ratchets, (x) => `| ${mark(x)} | \`${x.name}\` | ${x.reading ?? "?"} | ${x.baseline ?? "—"} | ${delta(x)} | ${x.status}${x.detail ? ` — ${cell(x.detail)}` : ""} |`, (x) => mark(x) !== "✓"), "");
+    out.push(...first(r.ratchets, (x) => `| ${mark(x)} | \`${x.name}\` | ${x.reading ?? "?"} | ${x.baseline ?? "—"} | ${delta(x)} | ${x.stale ? "not run" : x.status}${x.detail ? ` — ${cell(x.detail)}` : ""} |`, (x) => mark(x) !== "✓"), "");
   }
   out.push("**Register items**", "");
   if (r.uncompared) out.push(`Not compared with \`${r.base.slice(0, 7)}\`: ${r.uncompared}`, "");

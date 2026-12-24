@@ -90,7 +90,7 @@ function digest(r: Receipt): Record<string, unknown> {
     out.pins = o.pins.filter((p: any) => !p.holds).slice(0, 50).map((p: any) => ({ name: p.name, holds: p.holds }));
     out.pins_tally = { total: o.pins.length, held: o.pins.filter((p: any) => p.holds).length };
   }
-  if (Array.isArray(o.ratchets)) out.ratchets = o.ratchets.map((x: any) => ({ name: x.name, status: x.status, reading: x.reading, baseline: x.baseline, compare: x.compare }));
+  if (Array.isArray(o.ratchets)) out.ratchets = o.ratchets.map((x: any) => ({ name: x.name, status: x.status, reading: x.reading, baseline: x.baseline, compare: x.compare, ...(x.stale ? { stale: true } : {}) }));
   if (Array.isArray(o.measures)) out.measures = o.measures.map((m: any) => ({ name: m.name, value: m.value, unit: m.unit }));
   if (typeof o.reason === "string") out.reason = o.reason;
   // A support task's exit code: how a trunk-status task says red (exit 1) from could-not-say (NS-369).

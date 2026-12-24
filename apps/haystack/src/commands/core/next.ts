@@ -26,6 +26,12 @@ const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
 
 type Entry = { capability: string; status: string; revision: string; finished_at: string; digest: Record<string, unknown> };
 
+/** A look that started no suite and found nothing wrong is no news of a failure (NS-836). */
+const onlyLooked = (e: Entry) => {
+  const off = ((e.digest.ratchets ?? []) as { status?: string; stale?: true }[]).filter((r) => r.status === "regressed" || r.status === "error");
+  return e.capability === "ratchets" && off.length > 0 && off.every((r) => r.stale);
+};
+
 /** fix: the newest failing check receipt names a pin or a ratchet; else an open P0 defect, or a P1 in the running sprint. */
 async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[], planned: boolean): Promise<NextOption | undefined> {
   const { read, latest } = await import("../../ledger.ts");
@@ -33,7 +39,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
   // A failure a later verify or gate pass has superseded is history, not work (NS-519: the cold review's first hs next was a 2-day-old gate).
   const lastPass = newest.filter((e: Entry) => (e.capability === "verify" || e.capability === "gate") && e.status === "passed").map((e) => e.finished_at).sort().at(-1) ?? "";
   const bad = newest
-    .filter((e: Entry) => CHECKS.has(e.capability) && e.status !== "passed" && e.finished_at > lastPass)
+    .filter((e: Entry) => CHECKS.has(e.capability) && e.status !== "passed" && e.finished_at > lastPass && !onlyLooked(e))
     .sort((a, b) => b.finished_at.localeCompare(a.finished_at));
   for (const e of bad) {
     const pin = (e.digest.pins as { name: string; holds: boolean }[] | undefined)?.find((p) => !p.holds);
@@ -43,7 +49,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
       const next = pinNext({ name: pin.name, ...(/[/:]/.test(pin.name) || ctx.config.pin?.[pin.name] ? {} : { proof: "provider" as const }) });
       return { intent: "fix", command: next, why: `a claim no longer holds: ${cut(pin.name)}` };
     }
-    const rat = (e.digest.ratchets as { name: string; status?: string; reading?: number; baseline?: number }[] | undefined)?.find((r) => r.status === "regressed" || r.status === "error");
+    const rat = (e.digest.ratchets as { name: string; status?: string; reading?: number; baseline?: number; stale?: true }[] | undefined)?.find((r) => r.status === "regressed" || (r.status === "error" && !r.stale));
     if (rat) return { intent: "fix", command: `hs ratchet ${rat.name} --run`, why: rat.status === "error" ? `${rat.name} could not be measured` : `${rat.name} regressed ${rat.baseline} → ${rat.reading}` };
   }
   if (bad[0]) {

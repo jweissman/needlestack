@@ -57,7 +57,9 @@ compare = "nondecreasing"
 Within one gate run the task runs once, whether a requirement (`repo:test`) or this ratchet asks first, and every
 reader gets its whole output, stdout and stderr together. A task with `cache_inputs` keeps the end of a passing run's
 output, so a later gate that finds the cache fresh reads the number without running anything (`--fresh` runs it
-anyway). A ratchet that asks outside a gate (`hs ratchets`, `hs verify`) runs the task itself, once per command. A
+anyway). `hs verify`, `hs ratchets --run` and `--update`, and any `hs ratchets` or `hs ci` in a CI run (`CI` is set) run the task themselves, once per
+command. At hand, `hs ratchets` and `hs ci` start no task (NS-836): where it has not passed on the files as they are, the ratchet is
+*unknown*, with what it last read, when and at which commit, and the exit code is 1. A
 failing task still gives its count (the task's own requirement judges the failure); output without a match, a task that
 timed out or was refused, or no cached output leaves the ratchet *unknown*, never failed and never held. `hs lint`
 checks that the task exists and the pattern has exactly one capture group. List the task before `ratchets` in a

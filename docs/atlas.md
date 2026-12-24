@@ -32,6 +32,7 @@ nest further (####); a capability is a list line naming its id in backticks.
   - pin: a key hs does not read is named, never passed over → apps/haystack/src/lint.test.ts › `a key hs does not read is named with those it does; a baseline that is not a file is an error (NS-708)` (NS-708)
   - pin: each way a rule holds, fails or cannot tell is written down, and both implementations judge it the same → test/conformance.test.ts › hs answers every case of the contract as it is written (NS-398)
   - pin: atlas pins are checked quasi-statically → apps/haystack/src/pins.test.ts › pins > quasi-static check: file exists, test declared and enabled (NS-20)
+  - pin: hs ratchets and hs ci start no test suite to read a number from: it is unknown, with its last reading, until --run, a gate or a CI run measures it → apps/haystack/src/ratchet-from.test.ts › `hs ratchets and hs ci start no suite to read a number from: they say what it was, never that it holds; --run and a CI run measure (NS-836)`
   - pin: ratchets move only in their permitted direction → apps/haystack/src/register.test.ts › capabilities > ratchets move only in their permitted direction
   - pin: a command that only reads asks git for the status once, and again only after something it ran → apps/haystack/src/status-once.test.ts › `hs pins and hs ratchets ask git for the status once, and again only after something they ran`
   - pin: a check runs again only when its inputs change → apps/haystack/src/measure.test.ts › a check runs again only when its inputs change, or when fresh

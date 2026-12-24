@@ -301,16 +301,21 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       ...(evidenceOf(e) ? { outcome: evidenceOf(e)!.outcome, reused: evidenceOf(e)!.reused } : {}),
       ...notRunOf(e, entries),
     }));
-  const ratchetReceipt = [...entries].reverse().find((e) => Array.isArray(e.digest.ratchets));
+  // The newest receipt that measured this one: a look that started no suite says nothing of it (NS-836).
+  type Kept = { name: string; reading?: number; baseline?: number; status?: string; stale?: true };
+  const judged = [...entries].reverse().filter((e) => Array.isArray(e.digest.ratchets));
+  const lastOf = (name: string) => {
+    for (const e of judged) for (const x of e.digest.ratchets as Kept[]) if (x.name === name && !x.stale) return { ...x, at: e.finished_at };
+  };
   const ratchets: Stats["ratchets"] = Object.entries(ctx.config.ratchet ?? {}).map(([name, r]) => {
-    const seen = (ratchetReceipt?.digest.ratchets as { name: string; reading?: number; baseline?: number; status?: string }[] | undefined)?.find((x) => x.name === name);
+    const seen = lastOf(name);
     let baseline = seen?.baseline;
     if (baseline === undefined && r.baseline && existsSync(`${ctx.root}/${r.baseline}`)) {
       try {
         baseline = (JSON.parse(readFileSync(`${ctx.root}/${r.baseline}`, "utf8")) as { value?: number }).value;
       } catch {}
     }
-    return { name, reading: seen?.reading, baseline, compare: r.compare ?? "nonincreasing", status: seen?.status, at: ratchetReceipt?.finished_at };
+    return { name, reading: seen?.reading, baseline, compare: r.compare ?? "nonincreasing", status: seen?.status, at: seen?.at };
   });
 
   // Numeric ratchets providers supply (NS-333), from each provider's last accepted result (reading runs nothing).

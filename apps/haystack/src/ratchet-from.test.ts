@@ -6,8 +6,9 @@ import { join } from "node:path";
 
 const BIN = join(import.meta.dir, "../../../bin/haystack");
 
+let env: Record<string, string> = {};
 function hs(root: string, ...args: string[]) {
-  const p = Bun.spawnSync(["bun", BIN, "--root", root, ...args], { cwd: root, env: { ...process.env, HAYSTACK_TELEMETRY: "" } });
+  const p = Bun.spawnSync(["bun", BIN, "--root", root, ...args], { cwd: root, env: { ...process.env, CI: "", HAYSTACK_TELEMETRY: "", ...env } });
   return { code: p.exitCode, out: p.stdout.toString() + p.stderr.toString() };
 }
 
@@ -81,7 +82,7 @@ test("a ratchet alone runs the task itself, once", async () => {
     expect(g.code).toBe(0);
     expect(await f.runs()).toBe(1);
     // hs ratchets outside any gate answers the same, one run
-    const r = hs(f.root, "ratchets", "--verbose");
+    const r = hs(f.root, "ratchets", "--run", "--verbose");
     expect(r.out).toContain("passing");
     expect(await f.runs()).toBe(2);
   } finally {
@@ -187,5 +188,54 @@ test("NS-615: plus adds skipped tests in, so a machine that skips reads what one
   } finally {
     await rm(ran.root, { recursive: true, force: true });
     await rm(skipped.root, { recursive: true, force: true });
+  }
+});
+
+test("hs ratchets and hs ci start no suite to read a number from: they say what it was, never that it holds; --run and a CI run measure (NS-836)", async () => {
+  const f = await fixture({ extra: '\n[ratchet.todos]\ncommand = "echo 0"\ncompare = "nonincreasing"\n' });
+  try {
+    await Bun.write(join(f.root, ".gitignore"), "runs\n");
+    for (const a of [["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one"]]) Bun.spawnSync(["git", ...a], { cwd: f.root });
+    const first = hs(f.root, "ratchets");
+    expect(first.out).toStartWith("? ratchets");
+    expect(first.out).toContain("passing was not measured");
+    expect(first.out).toContain("it was never read here, and repo:test has not passed on these files; --run runs it");
+    expect(first.code).not.toBe(0);
+    expect(await f.runs()).toBe(0);
+    expect(hs(f.root, "next").out).not.toContain("fix ");
+    expect(hs(f.root, "ratchets", "--run").code).toBe(0);
+    expect(await f.runs()).toBe(1);
+    expect(hs(f.root, "ratchets").out).toMatch(/it was 7 \d+s ago at [0-9a-f]{7,9}, and repo:test has not passed/);
+    const ci = hs(f.root, "ci", "--base", "HEAD");
+    expect(ci.out).toMatch(/\| \? \| `passing` \| 7 \| 7 \| .* \| not run — it was 7/);
+    expect(ci.out).toContain("`hs ci --run`");
+    expect(ci.code).not.toBe(0);
+    expect(await f.runs()).toBe(1);
+    expect(hs(f.root, "ci", "--base", "HEAD", "--run").code).toBe(0);
+    expect(await f.runs()).toBe(2);
+    env = { CI: "true" };
+    expect(hs(f.root, "ratchets").code).toBe(0);
+    expect(hs(f.root, "ci", "--base", "HEAD").code).toBe(0);
+    expect(await f.runs()).toBe(4);
+  } finally {
+    env = {};
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a pass that is kept for the files as they are answers without a run (NS-836)", async () => {
+  const f = await fixture();
+  try {
+    const at = join(f.root, ".haystack");
+    await Bun.write(at, (await Bun.file(at).text()).replace('permissions = ["repository:read"]', 'permissions = ["repository:read"]\ncache_inputs = ["src/**"]'));
+    await Bun.write(join(f.root, "src/a.ts"), "1\n");
+    expect(hs(f.root, "ratchets", "--run").code).toBe(0);
+    expect(hs(f.root, "ratchets").code).toBe(0);
+    expect(await f.runs()).toBe(1);
+    await Bun.write(join(f.root, "src/a.ts"), "2\n");
+    expect(hs(f.root, "ratchets").code).not.toBe(0);
+    expect(await f.runs()).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
   }
 });

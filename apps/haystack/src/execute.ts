@@ -31,6 +31,8 @@ export interface RunContext {
   fresh?: boolean;
   /** false: judge only. A requirement that needs a command is unknown, naming it, and the command is not run (NS-395). Default: run. */
   run?: boolean;
+  /** true: a ratchet read from a support task starts no task (NS-836). One with no kept pass on these files is unknown, with its last reading and age. */
+  still?: boolean;
   /** The observation policy (observation.ts): a read observes, a command documented to collect says so. Default: collect. */
   policy?: Policy;
   /** The support tasks this gate run has already run, by name (NS-450): a task runs once however many requirements read it. Set by runGate. */
@@ -538,6 +540,15 @@ export interface RatchetResult {
   line?: number;
   /** NS-472: a ratchet read from a support task that failed: the task, and the (fail) lines it kept (NS-389), so a regression names what broke. */
   failed?: { task: string; fails: string[] };
+  /** Not measured: the task it is read from was not started (NS-836). The reading is the last one, of other files. */
+  stale?: true;
+}
+
+/** Whether a support task has a pass that is kept, output and all, for the files as they are: what a ratchet can be read from without a run. */
+async function keptPass(ctx: RunContext, name: string): Promise<boolean> {
+  const task = ctx.config.support![name]!;
+  if (!task.cache_inputs?.length || ctx.fresh) return false;
+  return (await passFor(ctx.root, name, task.command, task.cache_inputs, toolVersion().version, task)).hit?.output !== undefined;
 }
 
 /** A ratchet that reads a support task's output (NS-450): the task runs once in this gate run, the pattern's last match is the reading. */
@@ -552,9 +563,13 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
     return fail(`pattern is not a regular expression: ${(e as Error).message}`);
   }
   if (!ratchet.pattern) return fail(`from = "${ratchet.from}" needs a pattern: a regular expression whose one capture group is the number`);
-  // Before running a task to read a number, say so, with how long it took last time (NS-482): a person at a terminal sees the dive coming.
+  const last = readings(ctx.root, { kind: "ratchet", name }).at(-1);
+  if (ctx.still && !(await keptPass(ctx, task))) {
+    const was = last?.value === undefined ? "it was never read here" : `it was ${last.value} ${since(last.at)} at ${last.revision.slice(0, 9)}`;
+    return { ...base, ...(last?.value === undefined ? {} : { reading: last.value }), baseline: await readBaseline(ctx.root, ratchet), status: "error", stale: true, detail: `${was}, and repo:${task} has not passed on these files; --run runs it` };
+  }
+  // Before running a task to read a number, say so, with how long it took last time (NS-482): whoever waits sees the dive coming.
   if (process.stderr.isTTY && !tasks.tasks?.has(task)) {
-    const last = readings(ctx.root, { kind: "ratchet", name }).at(-1);
     console.error(`hs: running repo:${task} (${ctx.config.support[task]!.command}) to read ratchet ${name}${last ? `; last read ${since(last.at)}` : ""}`);
   }
   const r = await supportRun(tasks, task, `ratchet-${name}`, true);
@@ -907,7 +922,7 @@ export const ratchetReason = (r: RatchetResult): string | undefined => {
   const lines = r.failed?.fails ?? [];
   const named = r.failed ? `; ${r.failed.task} failed: ${lines.slice(0, 5).map((l) => l.trim()).join(" | ")}${lines.length > 5 ? ` (+${lines.length - 5} more)` : ""}` : "";
   return r.status === "error"
-    ? `${r.name} could not be measured (${r.detail || "it printed nothing"})`
+    ? r.stale ? `${r.name} was not measured: ${r.detail}` : `${r.name} could not be measured (${r.detail || "it printed nothing"})`
     : r.status !== "regressed"
       ? undefined
       : r.existence

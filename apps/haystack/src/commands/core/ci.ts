@@ -14,6 +14,7 @@ async function ciRun(call: Call): Promise<number | undefined> {
     return done && !done.ok ? 1 : 0;
   }
   const ctx = collecting(await call.context());
+  ctx.still = !o.flags.has("run") && !process.env.CI; // as hs ratchets (NS-836)
   const ci = await import("../../ci.ts");
   if (o.flags.has("workflow")) {
     const hs = (await Bun.file(`${root}/bin/hs`).exists()) ? "bun bin/hs" : "bunx hs";
@@ -72,9 +73,9 @@ export const command: Command = {
   order: 160,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
-  booleans: ["workflow", "pulls", "refresh"],
+  booleans: ["workflow", "pulls", "refresh", "run"],
   summary: "the pull request comment: touched pins, ratchet deltas, items since a base",
-  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them", "ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment"],
+  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --run                              also runs the tasks whose output a ratchet is read from (a test suite); a CI run always does", "ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them", "ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment"],
   reads: ["atlas", "items", "pins", "readings"],
   facts: ["changed"],
   examples: ["ci --base main", "ci --workflow"],

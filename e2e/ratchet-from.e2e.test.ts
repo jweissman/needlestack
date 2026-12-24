@@ -88,7 +88,7 @@ describe("a gate that requires the task and ratchets", () => {
         expect(g.code).toBe(0);
         expect(await r.runs()).toBe(1);
         // The reading was the printed 7, not some second run's or a default.
-        const j = await r.hs("ratchets", "--json");
+        const j = await r.hs("ratchets", "--run", "--json");
         expect(ratchetsOf(j)[0].reading).toBe(7);
       });
     }
@@ -127,7 +127,7 @@ describe("a gate that requires the task and ratchets", () => {
     expect(g.code).not.toBe(0);
     expect(g.stdout + g.stderr).toMatch(/could not be (judged|measured)/);
     expect(await r.runs()).toBe(1);
-    const j = await r.hs("ratchets", "--json");
+    const j = await r.hs("ratchets", "--run", "--json");
     const t = ratchetsOf(j)[0];
     expect(t.verdict).toBe("unknown");
     expect(t.verdict).not.toBe("holds");
@@ -136,13 +136,13 @@ describe("a gate that requires the task and ratchets", () => {
 
   test("the last match is the reading", async () => {
     const r = await repo({ body: 'echo "  3 pass"; echo "  8 pass"' });
-    const j = await r.hs("ratchets", "--json");
+    const j = await r.hs("ratchets", "--run", "--json");
     expect(ratchetsOf(j)[0].reading).toBe(8);
   });
 
   test("a match on stderr counts: stdout and stderr are read together", async () => {
     const r = await repo({ body: 'echo "  6 pass" >&2' });
-    expect(ratchetsOf(await r.hs("ratchets", "--json"))[0].reading).toBe(6);
+    expect(ratchetsOf(await r.hs("ratchets", "--run", "--json"))[0].reading).toBe(6);
   });
 
   test("a failing task that still prints a count: the task's own requirement fails, it ran once", async () => {
@@ -152,7 +152,7 @@ describe("a gate that requires the task and ratchets", () => {
     expect(g.stdout + g.stderr).toMatch(/repo:t/);
     expect(await r.runs()).toBe(1);
     // The ratchet still read the count, so it did not hide behind the failure as unknown.
-    const j = await r.hs("ratchets", "--json");
+    const j = await r.hs("ratchets", "--run", "--json");
     expect(ratchetsOf(j)[0].reading).toBe(9);
   });
 
@@ -183,7 +183,7 @@ requires = ["repo:t", "ratchets"]
     const g = await r.hs("gate", "g");
     expect(await r.runs()).toBe(1);
     expect(g.code).toBe(0);
-    const rs = ratchetsOf(await r.hs("ratchets", "--json"));
+    const rs = ratchetsOf(await r.hs("ratchets", "--run", "--json"));
     expect(rs.find((x) => x.name === "tests").reading).toBe(6);
     expect(rs.find((x) => x.name === "failures").reading).toBe(0);
   });
@@ -224,20 +224,20 @@ requires = ["ratchets"]
 });
 
 describe("outside a gate", () => {
-  test("`hs ratchets` alone runs the task once", async () => {
+  test("`hs ratchets --run` alone runs the task once", async () => {
     const r = await repo();
-    const out = await r.hs("ratchets");
+    const out = await r.hs("ratchets", "--run");
     expect(out.code).toBe(0);
     expect(await r.runs()).toBe(1);
   });
 
-  test("`hs ratchets --json` alone runs the task once", async () => {
+  test("`hs ratchets --run --json` alone runs the task once", async () => {
     const r = await repo();
-    await r.hs("ratchets", "--json");
+    await r.hs("ratchets", "--run", "--json");
     expect(await r.runs()).toBe(1);
   });
 
-  test("`hs ratchets` with two readers of the task runs it once", async () => {
+  test("`hs ratchets --run` with two readers of the task runs it once", async () => {
     const config = `[ratchet.tests]
 from = "repo:t"
 pattern = '^\\s*(\\d+) pass'
@@ -251,7 +251,7 @@ baseline = "ratchets/u.json"
 compare = "nonincreasing"
 `;
     const r = await repo({ config });
-    await r.hs("ratchets");
+    await r.hs("ratchets", "--run");
     expect(await r.runs()).toBe(1);
   });
 
@@ -263,7 +263,7 @@ compare = "nonincreasing"
 
   test("`hs ratchets` below baseline exits nonzero", async () => {
     const r = await repo({ count: 2 });
-    expect((await r.hs("ratchets")).code).not.toBe(0);
+    expect((await r.hs("ratchets", "--run")).code).not.toBe(0);
   });
 });
 
@@ -326,7 +326,7 @@ describe("cache_inputs on the task", () => {
     const g2 = await r.hs("gate", "g");
     expect(g2.code).toBe(0);
     expect(await r.runs()).toBe(1);
-    const rs = ratchetsOf(await r.hs("ratchets", "--json"));
+    const rs = ratchetsOf(await r.hs("ratchets", "--run", "--json"));
     expect(rs[0].reading).toBe(7);
   });
 
