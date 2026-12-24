@@ -154,7 +154,20 @@ export function trailerOf(r: Receipt): string {
   return `at ${r.revision} on ${r.runner}${r.tool ? ` · hs ${r.tool.version}@${r.tool.revision}` : ""}${Number.isFinite(secs) ? ` · ${secs.toFixed(1)}s` : ""}${ofIt}`;
 }
 
+/** What a check of nothing says: a tick would claim that something held (NS-818). */
+const NONE: Record<string, string> = {
+  ratchets: "no ratchet is declared, so none was measured: hs ratchet add NAME --command C --compare nonincreasing sets one",
+  pins: "no pin is declared, so none was checked: a claim in the atlas names its proof (a test), or hs pin add NAME --command C declares one",
+  measure: "no pin, ratchet or measure is declared, so nothing was read: [measure.NAME] in .haystack sets one",
+};
+const sawNothing = (r: Receipt) => {
+  const o = r.outputs as Record<string, unknown[] | undefined> | undefined;
+  const of = r.capability.name === "measure" ? ["pins", "ratchets", "measures"] : [r.capability.name];
+  return r.status === "passed" && r.capability.name in NONE && of.every((k) => Array.isArray(o?.[k]) && !o[k].length);
+};
+
 export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false) {
+  if (sawNothing(r)) return console.log(NONE[r.capability.name]!);
   const verdicts = verdictsOf(r);
   const bad = verdicts.filter((v) => v.outcome !== "holds");
   const failures = failuresOf(bad);

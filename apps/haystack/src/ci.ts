@@ -142,7 +142,8 @@ function delta(r: RatchetResult): string {
 export function renderComment(r: CiReport): string {
   const e = evidenceOf(r);
   const outcome = outcomeOf(e.verdicts);
-  const out = [MARKER, `### ${outcome === "holds" ? "✓" : outcome === "unknown" ? "?" : "✗"} Haystack`, "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
+  // Nothing judged is not something that held (NS-818).
+  const out = [MARKER, e.observations.length ? `### ${outcome === "holds" ? "✓" : outcome === "unknown" ? "?" : "✗"} Haystack` : "### Haystack: nothing to judge", "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
   out.push("**Touched pins**", "");
   if (!r.pins.length) out.push("No pin's proving test changed.", "");
   else {
@@ -175,6 +176,7 @@ export function renderComment(r: CiReport): string {
 /** The comment's last line: holds, fails, unknown and not run (a fail-fast gate's blocked requirements), then what was read. */
 export function renderTally(e: Envelope): string {
   const t = tally(e);
+  if (!t.observations) return "<sub>no verdict: no pin's proving test changed, and no ratchet is defined</sub>";
   return `<sub>${verdictWords(t, " verdicts")} — over ${t.observations} observations, ${t.reused} reused, ${t.errors} not run</sub>`;
 }
 

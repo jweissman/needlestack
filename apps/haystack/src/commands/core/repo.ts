@@ -135,6 +135,7 @@ async function repoRun(call: Call): Promise<number | undefined> {
   if (action === "push") return push(call);
   if (action === "tasks") {
     if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, tasks: tasks.map(([name, t]) => ({ name, description: t.description ?? "", ...(t.script ? { script: t.script } : {}) })) }, null, 2));
+    else if (!tasks.length) console.log("no tasks declared: [support.NAME] command = \"…\" in .haystack names one");
     else for (const [n, t] of tasks) console.log(`${n}\t${t.description ?? ""}${t.script ? `  (from ${t.script})` : ""}`.trimEnd());
     return 0;
   }

@@ -22,6 +22,8 @@ async function epicsRun(call: Call): Promise<number | undefined> {
     return console.log(JSON.stringify(word === undefined ? report : { ...report, epics: report.epics.filter((e) => e.name === word) }, null, 2)), 0;
   }
   const whole = o.flags.has("all");
+  // Where none is declared, every item is in none: that is one fact, not a list of the register (NS-818).
+  if (!report.epics.length) return (await import("../../frame.ts")).show(L.epicsFrame(ctx.root, report), command);
   if (word !== undefined || !whole) {
     const { show } = await import("../../frame.ts");
     if (word === undefined) return show(L.epicsFrame(ctx.root, report), { name: "epics", aspects: { ...command.aspects, ...Object.fromEntries(report.epics.map((e) => [e.name, "here"])) } });
