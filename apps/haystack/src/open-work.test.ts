@@ -63,7 +63,6 @@ test("no source judges open work by hand", async () => {
     "effective.ts": "the rule",
     "history.ts": "the weekly table's `left`: what was unclosed at a week's end",
     "lint.ts": "held work needs a priority and a capability too",
-    "facets.ts": "whether the repository commits to anything",
     "tidy.ts": "a held item can be the twin of an open one",
   };
   const found = new Set<string>();

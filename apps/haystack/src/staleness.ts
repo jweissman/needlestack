@@ -23,7 +23,6 @@ export interface StaleNote {
 const notes = new Map<string, StaleNote>();
 const said = new Set<string>();
 export const staleNotes = (): StaleNote[] => [...notes.values()];
-export const staleNote = (): StaleNote | undefined => staleNotes()[0];
 
 const NOT_PASSED = "verify has not passed here yet, so nothing is accepted";
 

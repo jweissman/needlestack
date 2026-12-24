@@ -164,10 +164,6 @@ const TAIL = 20;
 const FAIL_BLOCK = 20;
 const FAIL_LINES = 200;
 
-export async function revisionOf(root: string): Promise<string> {
-  return revisionNow(root);
-}
-
 /** The revision, asked of git now: two processes, so a run context asks only when something reads it (NS-331). */
 export function revisionNow(root: string): string {
   return memoized(root, "revision", () => {

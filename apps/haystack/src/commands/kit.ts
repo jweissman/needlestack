@@ -2,9 +2,11 @@
 // register item or check. Moved from cli.ts unchanged; the commands themselves are in ./registry.ts and its groups.
 
 import type { Change } from "../adapters.ts";
+import { existsSync } from "node:fs";
 import { userInfo } from "node:os";
+import { join } from "node:path";
 import { withScripts } from "../support-scripts.ts";
-import { commandText, commandWay, normalizeHaystackConfig, readHaystackConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
+import { commandText, commandWay, findRoot, normalizeHaystackConfig, readHaystackConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus } from "../evidence.ts";
 import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
@@ -95,6 +97,8 @@ export function inputs(o: Options): Record<string, string> {
  */
 export async function configOf(root: string, quiet = false, text?: string): Promise<HaystackConfig> {
   if (text !== undefined || (await Bun.file(`${root}/.haystack`).exists())) return withScripts(root, await readHaystackConfig(root, text));
+  // A folder that is no repository holds whatever lies beneath it, other repositories too: an answer over that is of nothing (NS-829).
+  if (!existsSync(join(findRoot(root, ".git"), ".git"))) throw new Error(`${root} is not a repository: no .git and no .haystack, here or above\n  next: cd into one, or \`git init\` here; \`hs init --apply\` writes a .haystack for a folder without git`);
   const { phase } = await import("../phase.ts");
   const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)), true);
   if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);

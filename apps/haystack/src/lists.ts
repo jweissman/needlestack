@@ -270,8 +270,6 @@ export function kanbanColumn(root: string, c: Column, whole: boolean): Frame {
 
 // --- tidy -------------------------------------------------------------------
 
-export const TIDY_WORDS = ["lookalikes", "ownerless", "unplaced", "partly"];
-
 /** tidy() keeps the ten closest pairs: ten may be more than ten. */
 const pairs = (t: Tidy) => (t.lookalikes.length >= 10 ? `the ${t.lookalikes.length} closest pairs` : count(t.lookalikes.length, "pair"));
 
@@ -319,7 +317,6 @@ export function trendFrame(root: string, all: Series[]): Frame {
 // --- baselines --------------------------------------------------------------
 
 export interface HeldFile { path: string; valid: boolean; gated: boolean; held: [string, unknown][] }
-export const BASELINE_WORDS = ["checked", "unchecked", "invalid"];
 
 const fileLine = (f: HeldFile) => `${f.path} · ${count(f.held.length, "number")}`;
 const groups = (files: HeldFile[]) => ({

@@ -61,7 +61,3 @@ export function roleOf(i: Pick<Item, "id" | "kind" | "state" | "initiative"> & {
 export function commitmentsOf(items: Pick<Item, "id" | "kind" | "state">[], sprint?: Iterable<string>): Commitments {
   return { sprint: new Set(sprint ?? []), initiatives: new Set(items.filter((i) => i.kind === "initiative" && i.state === "active").map((i) => i.id)) };
 }
-
-/** Whether a repository commits to anything at all; when it does not, delivery is read as before. */
-export const commitsAnything = (items: (Pick<Item, "id" | "kind" | "state" | "initiative"> & { tags?: string[] })[], c: Commitments) =>
-  items.some((i) => i.kind !== "initiative" && i.state !== "closed" && committed(i, c));
