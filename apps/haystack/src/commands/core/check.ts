@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { tell } from "../../envelope.ts";
 import { one, verdictsOf } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 import type { Checked, Claim, Did } from "../../check.ts";
@@ -87,6 +88,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
+  tell({ verdict: C.broken(found) ? "fails" : C.partial(found) ? "unknown" : "holds" });
   if (json) console.log(JSON.stringify({ schema: 1, holds: !C.broken(found) && !C.partial(found), ...found }, null, 2));
   else console.log((await import("../../frame.ts")).draw(C.checkFrame(found, `hs check${about ? ` ${about}` : changed ? " --changed" : ""}`), command));
   return code;

@@ -1,3 +1,4 @@
+import { tell } from "../../envelope.ts";
 import { collecting } from "../../observation.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -39,7 +40,7 @@ async function boundariesRun(call: Call): Promise<number | undefined> {
     results.push(r);
     if (!json) console.log(renderBoundary(r, { all: o.flags.has("all") }));
   }
-  if (json) console.log(JSON.stringify(results, null, 2));
+  if (json) tell({ verdict: code ? "fails" : "holds" }), console.log(JSON.stringify(results, null, 2));
   return code;
 }
 

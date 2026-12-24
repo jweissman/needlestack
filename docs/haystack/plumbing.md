@@ -16,10 +16,32 @@ For each plumbing command, `hs NAME --json`:
 Where the number sits depends on the shape:
 
 - **One document** (`state`, `stats`, `explain`, `support NAME --last`, and `gate` with no name, which lists the gates): `schema` is
-  the first key of the object.
+  the first of the object's own keys, after `hs`.
 - **A stream of records** (`verify`, `gate NAME`, `ratchets`, `pins`, `measure`, `run NAME`: NDJSON, one event
   per line, then the receipt): `schema` is on the **final line**, the receipt (`"type":"receipt"`). Events
   carry none. Read the last line.
+
+## What every answer says (NS-845)
+
+Every command's `--json` that is one document, plumbing or not, begins with one reserved key, `hs`, beside the answer's own keys. An answer that is a list has it
+beside `rows`. A stream has none.
+
+```json
+{ "hs": { "report": "lint", "about": ["shop"], "at": { "revision": "1a2b3c4" }, "verdict": "holds" }, "schema": 1, "errors": [], "warnings": [] }
+```
+
+| Key | Says | There |
+| --- | --- | --- |
+| `report` | what to type after `hs` to see the report itself | always |
+| `about` | what it is of, most general first: the repository, then what a command adds | always |
+| `at.revision` | the commit it was asked at; `null` before the first one | always |
+| `verdict` | `holds`, `fails` or `unknown` | on a report that judges, now `lint`, `boundaries` and `check` |
+| `gaps` | what could not be read, so that the answer leaves it out | only where something could not |
+| `next` | the commands to run next, as `{ command, why }` | on `next` and `assess` |
+| `says` | the answer in one sentence | on none yet (NS-846) |
+
+There is no time in it: two answers about the same files are the same bytes. Before v0.5.0 `lane`, `lease`, `boundaries`, `baselines`, `kanban`, `notes`, `punchlist`,
+`trend`, `tutor`, and bare `pin`, `ratchet`, `provider` and `validate` printed an array: what read `.[]` reads `.rows[]`.
 
 A command that is plumbing says so in the registry with one field, `plumbing: { schema, json, exits, probe? }`
 ([registry.ts](../../apps/haystack/src/commands/registry.ts)). The two conventions for exits that matter:

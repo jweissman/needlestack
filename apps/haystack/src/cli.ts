@@ -7,7 +7,7 @@
 
 import { moveOf, movedCall, moveTarget } from "./commands/moves.ts";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join, resolve as resolvePath } from "node:path";
 import { findRoot, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import type { RunContext } from "./execute.ts";
@@ -22,7 +22,9 @@ import { unreadProviders } from "./register.ts";
 import { IDEAS, START, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
+import { type Envelope, enveloped, takeTold } from "./envelope.ts";
 import { dug, elapsed } from "./frame.ts";
+import { headOf } from "./head.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
 import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
 
@@ -86,21 +88,44 @@ async function idsOnly(command: Command, call: Call): Promise<number> {
 
 /**
  * --json is JSON or it is refused (NS-843): a report that would print a sentence there says so on stderr and exits 2, so no program reads prose with
- * an exit code of 0. Only what a reading command prints first is looked at; one that acts has acted by then, and its answer is not taken away.
+ * an exit code of 0. Only what a command that only reads (`strict`) prints first is looked at; one that acts has acted by then, and its answer is not
+ * taken away. An answer of one document gets the envelope (NS-845); a stream of them, one a line, stays as it is and is not held back.
  */
-async function inJson(command: Command, run: () => Promise<number | undefined>): Promise<number | undefined> {
+async function inJson(command: Command, root: string, report: string, strict: boolean, run: () => Promise<number | undefined>): Promise<number | undefined> {
   const log = console.log;
+  let answer: string | undefined;
+  takeTold();
   console.log = (...said: unknown[]) => {
+    if (answer === undefined) {
+      const first = String(said[0] ?? "");
+      if (/^\s*[{[]/.test(first) && !first.startsWith('{"type":"event"')) return void (answer = first);
+      console.log = log;
+      if (strict && !/^\s*(?:["{]|(?:-?\d[\d.eE+-]*|null|true|false)\s*$)/.test(first)) throw new Error(`hs ${command.name}: there is no JSON for this. It says: ${first.split("\n")[0]!.trim()}`);
+      return log(...said);
+    }
     console.log = log;
-    if (!/^\s*(?:[{["]|(?:-?\d[\d.eE+-]*|null|true|false)\s*$)/.test(String(said[0] ?? ""))) throw new Error(`hs ${command.name}: there is no JSON for this. It says: ${String(said[0]).split("\n")[0]!.trim()}`);
+    log(answer);
+    answer = undefined;
     log(...said);
   };
+  let done = false;
   try {
-    return await run();
+    const code = await run();
+    done = true;
+    return code;
   } finally {
     console.log = log;
+    if (answer !== undefined) {
+      const { about = [], ...known } = takeTold();
+      const gaps = unreadProviders();
+      const e: Envelope = { report, about: [basename(resolvePath(root)), ...about], at: { revision: headOf(root) }, ...known, ...(gaps.length ? { gaps } : {}) };
+      log(done ? enveloped(answer, e) : answer);
+    }
   }
 }
+
+/** The words and flags of this call without --json and where it ran: what to type to see the report itself. */
+const typed = (argv: string[]) => argv.filter((a) => a !== "--json").join(" ");
 
 async function main(argv: string[], expandingAliases = true): Promise<number> {
   // The nearest .haystack; before there is one, the repository's top (where .git is).
@@ -183,7 +208,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (noted) noteStart(root, shapeOf(command, call.o));
     let code: number | undefined;
     try {
-      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : call.json && (command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply"))) ? inJson(command, () => command!.run(call)) : command.run(call));
+      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : call.json && command.mode !== "serve" ? inJson(command, root, typed(argv) || "stats", command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply")), () => command!.run(call)) : command.run(call));
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);

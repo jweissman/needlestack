@@ -1,3 +1,4 @@
+import { tell } from "../../envelope.ts";
 import { observed } from "../../observation.ts";
 import { READS_SCHEMA } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
@@ -9,8 +10,10 @@ async function lintRun(call: Call): Promise<number | undefined> {
   const { renderLint } = await import("../../lint.ts");
   const { lintFacts } = await import("../../execute.ts");
   const r = await lintFacts(ctx);
+  const code = r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
+  tell({ verdict: code ? "fails" : "holds" });
   console.log(json ? JSON.stringify({ schema: READS_SCHEMA, ...r }, null, 2) : renderLint(r));
-  return r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
+  return code;
 }
 
 export const command: Command = {

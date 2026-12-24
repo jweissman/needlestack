@@ -31,7 +31,7 @@ fn commands(config: &Value) -> Option<Vec<(&String, &Value)>> {
     Some(found)
 }
 
-static HEAD: std::sync::Mutex<Vec<(std::path::PathBuf, String)>> =
+static HEAD: std::sync::Mutex<Vec<(std::path::PathBuf, String, String)>> =
     std::sync::Mutex::new(Vec::new());
 
 /// The HEAD `read` already learned for this root, if it ran: the front door asks git once.
@@ -39,8 +39,17 @@ pub fn known_head(root: &Path) -> Option<String> {
     HEAD.lock()
         .ok()?
         .iter()
-        .find(|(at, _)| at == root)
-        .map(|(_, head)| head.clone())
+        .find(|(at, _, _)| at == root)
+        .map(|(_, head, _)| head.clone())
+}
+
+/// Its short name, learned by the same call.
+pub fn known_short(root: &Path) -> Option<String> {
+    HEAD.lock()
+        .ok()?
+        .iter()
+        .find(|(at, _, _)| at == root)
+        .map(|(_, _, short)| short.clone())
 }
 
 /// NS-608: the accepted manifest, opened once: { schema: 2, generation, providers: { NAME: "gen-ID/NAME.json" } }. A
@@ -86,7 +95,7 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
     let head = lines.next()?.to_owned();
     let short = lines.next()?.to_owned();
     crate::state::remember(root, &state);
-    HEAD.lock().ok()?.push((root.to_path_buf(), head.clone()));
+    HEAD.lock().ok()?.push((root.to_path_buf(), head.clone(), short.clone()));
     let directory = state.join("providers");
     // Everything that needs no git and no walk decides first: each saved result, then the file memo's version.
     let mut all = Vec::new();

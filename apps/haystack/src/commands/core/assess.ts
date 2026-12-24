@@ -1,3 +1,4 @@
+import { tell } from "../../envelope.ts";
 import { memoUntilRun } from "../../gitmemo.ts";
 import { collecting } from "../../observation.ts";
 import { one } from "../kit.ts";
@@ -9,6 +10,7 @@ async function assessRun(call: Call): Promise<number | undefined> {
   // NS-321: four questions about a change, in plain words; --run runs only the proofs that matter.
   const { gather, renderAssessment } = await import("../../assess.ts");
   const a = await gather(ctx, { base: one(o, "base"), run: o.flags.has("run") });
+  tell({ next: a.next.map((command) => ({ command })) });
   console.log(json ? JSON.stringify(a, null, 2) : renderAssessment(a));
   return a.unread || a.affected.some((x) => x.state === "failed") ? 1 : 0;
 }

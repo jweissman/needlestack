@@ -117,6 +117,8 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
     if args[0] == "kernel" {
         return kernel::serve(root, &args[1..]);
     }
+    // What the TypeScript hs puts first in every --json answer (NS-845, envelope.ts).
+    let mut envelope = json_output.then(|| Envelope::of(root, &original));
     let config = snapshot::config(root)?;
     if words[0] == "verify" && config["gate"].get("verify").is_some() {
         let mut command = front::reference(root)?;
@@ -260,11 +262,14 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
             }
             #[derive(serde::Serialize)]
             struct RegisterOutput<'a> {
+                #[serde(skip_serializing_if = "Option::is_none")]
+                hs: Option<Envelope>,
                 schema: u8,
                 items: &'a [&'a register::Item],
                 faults: &'a [String],
             }
             write_json(&RegisterOutput {
+                hs: envelope,
                 schema: JSON_SCHEMA,
                 items: &picked,
                 faults: &facts.faults,
@@ -295,7 +300,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                         &mut facts.items,
                         &config["atlas"]["aliases"],
                         &manifests,
-                        |view| write_json(&Numbered { schema: JSON_SCHEMA, view }),
+                        |view| write_json(&Numbered { hs: envelope, schema: JSON_SCHEMA, view }),
                     )?;
                     return Ok(read_exit(ok));
                 }
@@ -307,22 +312,56 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                     let output = lint::report(root, &config, &facts, &atlas);
                     ok = output["errors"].as_array().is_some_and(Vec::is_empty)
                         && verdicts.iter().all(|v| v["verdict"] == "holds");
+                    if let Some(envelope) = &mut envelope {
+                        envelope.verdict = Some(if ok { "holds" } else { "fails" });
+                    }
                     output
                 }
                 _ => unreachable!(),
             }
         }
     };
-    write_json(&Numbered { schema: JSON_SCHEMA, view: &output })?;
+    write_json(&Numbered { hs: envelope, schema: JSON_SCHEMA, view: &output })?;
     Ok(u8::from(!ok))
 }
 
 /// The number `register`, `atlas` and `lint --json` carry first (NS-469): kit.ts READS_SCHEMA.
 const JSON_SCHEMA: u8 = 1;
 
-/// A command's answer with its schema number in front.
+/// The `hs` key of an answer: what every one says in the same place (NS-845).
+#[derive(serde::Serialize)]
+struct Envelope {
+    report: String,
+    about: Vec<String>,
+    at: At,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verdict: Option<&'static str>,
+}
+
+#[derive(serde::Serialize)]
+struct At {
+    revision: Option<String>,
+}
+
+impl Envelope {
+    fn of(root: &Path, typed: &[String]) -> Self {
+        let words = if typed.first().is_some_and(|word| word == "--root") { typed.get(2..).unwrap_or_default() } else { typed };
+        let report: Vec<&str> = words.iter().map(String::as_str).filter(|word| *word != "--json").collect();
+        let revision = accepted::known_short(root).or_else(|| git(root, &["rev-parse", "--short", "HEAD"]).ok());
+        Self {
+            report: report.join(" "),
+            about: root.file_name().map(|name| name.to_string_lossy().into_owned()).into_iter().collect(),
+            at: At { revision },
+            verdict: None,
+        }
+    }
+}
+
+/// A command's answer with the envelope and its schema number in front.
 #[derive(serde::Serialize)]
 struct Numbered<'a, T: serde::Serialize + ?Sized> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hs: Option<Envelope>,
     schema: u8,
     #[serde(flatten)]
     view: &'a T,

@@ -4,6 +4,7 @@
 // own plan (cached by its inputs, like a provider) and offers a `plan` step after fix: the slice's live defects, then the
 // queues' open entries, then recent ids; a plan that cannot be read is said in one line and the rest is unchanged.
 
+import { tell } from "../../envelope.ts";
 import { basename } from "node:path";
 import type { PlanView } from "../../next-plan.ts";
 import { clause, short, show, type Aspect } from "../../frame.ts";
@@ -176,6 +177,7 @@ async function nextRun(call: Call): Promise<number | undefined> {
     return console.log(options[0] ? options[0].command.length > 40 ? short(options[0].why) : short(options[0].command, options[0].why) : "nothing needs you"), 0;
   }
   const shown = options.map((o) => ({ ...o, why: clause(o.why, 100) }));
+  tell({ next: options.map(({ command, why }) => ({ command, why })) });
   if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options, pulls: pulls.readPulls(ctx.root) ?? null }, null, 2));
   else {
     if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
