@@ -373,3 +373,25 @@ test("NS-746: every hs command named in hs's own text and docs exists: a command
   expect(read).toBeGreaterThan(200); // a pattern that finds no file would hold for ever
   expect(ghosts).toEqual([]);
 });
+
+test("hs explain answers for any word hs prints: a state, a term, a command, a capability of the feature map; a word that is none is refused with where to look (NS-863)", () => {
+  const explain = (...a: string[]) => {
+    const r = hs(join(COMMANDS_DIR, "../../../.."), "explain", ...a);
+    return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+  };
+  for (const [word, kind, says] of [
+    ["urgent", "state", "a P0 or P1 defect is open in it"],
+    ["broken", "state", "hs readiness urgent, hs readiness failing"],
+    ["pin", "term", "a claim bound to the test that proves it"],
+    ["epic", "term", "a large piece of work"],
+    ["kanban", "command", "hs help kanban"],
+    ["cli", "capability", "one thing the product can do"],
+  ] as const) {
+    const said = explain(word);
+    expect([word, said.code, said.out.startsWith(`${word} — `), said.out.includes(says)]).toEqual([word, 0, true, true]);
+    expect(JSON.parse(explain(word, "--json").out)).toMatchObject({ schema: 1, name: word, kind });
+  }
+  // What runs is a task, and a word beside: capability is a line of the feature map and nothing else.
+  expect(explain("gate").out).toMatch(/ {2}resolved: [\s\S]* {2}as a word: +a named policy/);
+  expect(explain("urgnt")).toMatchObject({ code: 1, out: "", err: expect.stringContaining('knows no "urgnt" (did you mean urgent?)') });
+});

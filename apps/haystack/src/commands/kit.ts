@@ -627,6 +627,12 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
 
 export const EXPLAIN_SCHEMA = 1;
 
+/** Whether hs explain has a definition by this name: a task, or a pin's, a measure's or a ratchet's command. */
+export const runsAs = (ctx: RunContext, name: string): boolean => {
+  const [, table, id] = /^(pin|measure|ratchet):(.+)$/.exec(name) ?? [];
+  return !!resolve(ctx.config, name) || (table !== undefined && (ctx.config[table as "pin" | "measure" | "ratchet"] as Record<string, { command?: Command }> | undefined)?.[id!]?.command !== undefined);
+};
+
 export function explain(ctx: RunContext, name: string, json: boolean): number {
   const c = resolve(ctx.config, name);
   // NS-299: a pin, measure or ratchet is a check too; `pin:NAME`, `measure:NAME` or `ratchet:NAME` says how its command runs.
@@ -639,7 +645,7 @@ export function explain(ctx: RunContext, name: string, json: boolean): number {
     return 0;
   }
   if (!c) {
-    console.error(`unknown capability: ${name}`);
+    console.error(`no task by that name: ${name}`);
     return 1;
   }
   if (json) console.log(JSON.stringify({ schema: EXPLAIN_SCHEMA, ...c }, null, 2));

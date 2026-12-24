@@ -13,9 +13,6 @@ const WORDS = ["defects", "features", "debt", "capabilities", "ready", "untested
 /** What a part was called before, and where it is read now (NS-862). */
 const WAS: Record<string, string> = {
   cold: "hs readiness newcomers",
-  broken: "it was two things, now told apart: hs readiness urgent, hs readiness failing",
-  unproven: "hs readiness untested",
-  unbegun: "hs readiness unstarted",
 };
 /** How many of a list are shown before --all. */
 const MOST = 20;
@@ -152,7 +149,7 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   const about = `${basename(ctx.root)} · ${branch || "detached"} @ ${revision}`;
 
   const found = word !== undefined && !WORDS.includes(word) ? r.capabilities.find((c) => c.id === word) : undefined;
-  if (word !== undefined && !WORDS.includes(word) && !found) return refuse([word], [...WORDS, ...r.capabilities.map((c) => c.id)], "", WAS[word]);
+  if (word !== undefined && !WORDS.includes(word) && !found) return refuse([word], [...WORDS, ...r.capabilities.map((c) => c.id)], "", WAS[word] ?? R.WAS_STATE[word]);
 
   // The trend is kept for each reading of the whole report.
   const { readings, recordReading, series } = await import("../../measure.ts");

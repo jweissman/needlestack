@@ -85,7 +85,7 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
   const own: Tool[] = [
     {
       name: "capabilities",
-      description: "What this repository can do: every capability with its permissions and inputs.",
+      description: "What hs can run here by name: every task, its own and the repository's, with its permissions and inputs.",
       inputSchema: obj({}),
       call: async () => catalog(ctx.config).map(({ name, description, permissions, inputs }) => ({ name, description, permissions, inputs })),
     },
@@ -199,7 +199,7 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
       inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } }, grep: str("regular expression; every matching output line is returned as output_matches (at most 500)") }, ["name"]),
       call: async (a) => {
         const c = resolve(ctx.config, a.name);
-        if (!c) throw new Error(`unknown capability: ${a.name}`);
+        if (!c) throw new Error(`no task by the name ${a.name}: the capabilities tool lists them`);
         // "unknown" (NS-359) is reached by no grant; only a person at the terminal runs such a task.
         const missing = c.permissions.filter((p) => p === "unknown" || !allowed.includes(p));
         if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack (permissions = [...]) or runs it from the terminal`);

@@ -113,8 +113,8 @@ export function explainOverview(ctx: RunContext, json: boolean, whole: boolean, 
   const names = listed(caps, (c) => c.name, "explain all", { most: 7 });
   show({
     name: "EXPLAIN",
-    about: `${basename(ctx.root)} · which definition of a capability wins, and why`,
-    lede: [names.filter((n) => !n.startsWith("…")).join(" · "), ...names.filter((n) => n.startsWith("…")), `Open one by its name: hs explain ${caps[0]?.name ?? "NAME"}`],
+    about: `${basename(ctx.root)} · what a word of a report means, or what a task runs`,
+    lede: [names.filter((n) => !n.startsWith("…")).join(" · "), ...names.filter((n) => n.startsWith("…")), `A task: hs explain ${caps[0]?.name ?? "NAME"}. A word of a report: hs explain urgent`],
     aspects: [],
   }, command);
 }

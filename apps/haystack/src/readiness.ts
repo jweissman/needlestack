@@ -22,6 +22,12 @@ export const MEANING: Record<State, string> = {
   quiet: "nothing is asked of it",
   retired: "gone, and on the map only for its history; not counted",
 };
+/** What a state was called before v0.5.0, and what it is now (NS-862). */
+export const WAS_STATE: Record<string, string> = {
+  broken: "it was two things, now told apart: hs readiness urgent, hs readiness failing",
+  unproven: "hs readiness untested",
+  unbegun: "hs readiness unstarted",
+};
 /** The states of what items ask something of, the worst first: what the front page lists (NS-862). */
 const JUDGED = ["failing", "urgent", "unstarted", "partial", "untested", "ready"] as const;
 /** Words the pages use that a reader may not know. */

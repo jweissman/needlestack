@@ -197,8 +197,8 @@ asked of a capability counts, taken on or not.
 
 | Term | What it is |
 | --- | --- |
-| **support task** (capability `repo:NAME`) | A named procedure the repository can run, such as `repo:test`. A gate may require it to pass. |
-| **intrinsic** | A capability built into Haystack: `verify`, `pins`, `ratchets`, `measure`, `gate`, `land`… |
+| **support task** (`repo:NAME`) | A named procedure the repository can run, such as `repo:test`. A gate may require it to pass. |
+| **built-in task** | One that is part of Haystack: `verify`, `pins`, `ratchets`, `measure`, `gate`, `land`… |
 
 ## Who does the work
 

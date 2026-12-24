@@ -91,8 +91,8 @@ for programs and agents: the kernel, MCP, support tasks and capabilities by name
 
 - [`hs kernel`](#hs-kernel): the plumbing contract: NDJSON queries over stdio against a warm snapshot
 - [`hs mcp`](#hs-mcp): an MCP server over stdio: read, order and run the project
-- [`hs capabilities`](#hs-capabilities): what this repository can do
-- [`hs explain`](#hs-explain): which definition of a capability wins, and why
+- [`hs capabilities`](#hs-capabilities): the tasks hs can run here by name: its own, and the repository's
+- [`hs explain`](#hs-explain): what a word of a report means, or what a task runs and where it is defined
 - [`hs run`](#hs-run): run a capability by name (also: hs NAME)
 - [`hs support`](#hs-support): the repository's own tasks: support list, support explain NAME, support NAME --last, support slots
 - [`hs profile`](#hs-profile): the repository's profile
@@ -1286,7 +1286,7 @@ hs mcp — an MCP server over stdio: read, order and run the project
 ### hs capabilities
 
 ```
-hs capabilities — what this repository can do
+hs capabilities — the tasks hs can run here by name: its own, and the repository's
 
   hs capabilities [--json]
   hs capabilities all|built-in|repository      one a line, with what each may do
@@ -1309,23 +1309,25 @@ hs capabilities — what this repository can do
 ### hs explain
 
 ```
-hs explain — which definition of a capability wins, and why
+hs explain — what a word of a report means, or what a task runs and where it is defined
 
-  hs explain NAME [--json]                 which definition wins and why
-  hs explain all                           every capability that can be explained
+  hs explain WORD [--json]                 a state (urgent), a term (pin), a command or a capability of the feature map: what it means, and where to look
+  hs explain TASK [--json]                 what a task runs, which definition of it wins, and why (verify, repo:test)
+  hs explain all                           every task
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      show: reads only
   needs     kernel config
 
-  examples  hs explain verify
+  examples  hs explain urgent
+            hs explain verify
             hs explain repo:test --json
   words     all
   see also  hs capabilities, hs run, hs support
   near      hs kernel, hs mcp, hs profile, hs state
   surface   plumbing: --json carries "schema": 1 at the top level
-  exits     0  the capability was found and explained
-            1  no capability by that name
+  exits     0  the word or the task was explained
+            1  nothing by that name
             2  not a use of the command, or hs failed (a message on stderr)
 ```
 

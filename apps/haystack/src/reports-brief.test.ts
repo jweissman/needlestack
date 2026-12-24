@@ -38,7 +38,7 @@ test("hs decide dates an item with no written date from git, as hs stats does, a
 });
 
 test("hs capabilities and hs explain say the names in a few lines, and a word lists each in full (NS-749)", () => {
-  expect(hs("capabilities").out).toMatch(/^CAPABILITIES {2}\S+ · \d+ that hs can run here by name\n {2}built-in +verify · .*more: hs capabilities built-in/);
+  expect(hs("capabilities").out).toMatch(/^CAPABILITIES {2}\S+ · \d+ tasks that hs can run here by name\n {2}built-in +verify · .*more: hs capabilities built-in/);
   expect(hs("capabilities", "all").out).toMatch(/^ {2}verify +repository:read +Check the register/m);
   expect(hs("explain").out).toContain("more: hs explain all");
   expect(hs("explain", "all").out).toMatch(/^register-set +\S/m);

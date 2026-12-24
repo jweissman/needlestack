@@ -20,9 +20,9 @@ async function capabilitiesRun(call: Call): Promise<number | undefined> {
   }
   return show({
     name: "CAPABILITIES",
-    about: `${basename(ctx.root)} · ${all.length} that hs can run here by name`,
+    about: `${basename(ctx.root)} · ${all.length} tasks that hs can run here by name`,
     aspects: Object.entries(groups).flatMap(([name, of]) => (of.length ? [{ name, value: listed(of, (c) => c.name, `capabilities ${name}`, { most: 6 }) }] : [])),
-    after: ["Each with what it may do: hs capabilities all. What one is: hs explain NAME."],
+    after: ["Each with what it may do: hs capabilities all. What one runs: hs explain NAME."],
   }, command);
 }
 
@@ -33,7 +33,7 @@ export const command: Command = {
   order: 40,
   ids: { "": "capabilities.name" },
   mode: "show",
-  summary: "what this repository can do",
+  summary: "the tasks hs can run here by name: its own, and the repository's",
   usage: ["capabilities [--json]", "capabilities all|built-in|repository      one a line, with what each may do"],
   aspects: { "built-in": "here", repository: "here", all: "here" },
   plumbing: { schema: CAPABILITIES_SCHEMA, json: "object", exits: { 0: "the list was written", 2: "not a use of the command, or hs failed (a message on stderr)" } },

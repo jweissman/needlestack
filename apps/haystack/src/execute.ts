@@ -1207,7 +1207,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
 
   if (!capability) {
     event("refused", `no capability named ${req.capability}`);
-    return receipt("refused", { reason: `unknown capability ${req.capability}` });
+    return receipt("refused", { reason: `no task by the name ${req.capability}: hs capabilities lists them` });
   }
   if (req.args?.length && !withWords.has(req)) {
     const declared = Object.keys(capability.inputs);

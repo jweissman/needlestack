@@ -131,6 +131,9 @@ export const TOPICS: Record<string, string> = {
 const SAME: Record<string, string> = { broken: "states", failing: "states", urgent: "states", quiet: "states", unstarted: "states", unbegun: "states", partial: "states", untested: "states", unproven: "states", ready: "states", newcomer: "cold", "cold-test": "cold", "cold-tests": "cold", defects: "defect", features: "feature", newcomers: "cold", capabilities: "capability", tasks: "task", items: "item", claims: "claim", proven: "proof", receipts: "receipt", main: "trunk", batches: "batch", baselines: "baseline", slots: "slot" };
 export const topicOf = (word: string): string | undefined => TOPICS[SAME[word] ?? word];
 
+/** What one of the ideas is, in the words of hs help ideas: pin, ratchet, gate. */
+export const ideaOf = (word: string): string | undefined => IDEAS.split("\n").map((l) => /^ {2}(\S+) {2,}(.+?) +hs [a-z]/.exec(l)).find((m) => m?.[1] === word)?.[2];
+
 export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/ontology.md)
 
   register   one list of what is wrong and wanted, a Markdown table in your words     hs register · hs lint
