@@ -191,7 +191,8 @@ its `scope` (`history` or `checkout`), what it is `of`, whether something is `mi
 named there; a source with nothing in it is not. A `[report.NAME]` of your own with the name of one of these takes its place in the plan, if it returns
 the same columns.
 
-`reads` knows only what `hs proofs run` has recorded, so `at-stake` says how many pinned specs it cannot speak for. It is a
+`reads` knows only what `hs proofs run` and `hs check` have recorded, so `at-stake` says how many pinned specs it cannot speak for. `hs assess` and
+`hs check --changed` judge those by their imports, so they name more specs than `at-stake` does until every one has a record. It is a
 guide to what to run first, not a reason to skip a gate.
 
 ## What is run here

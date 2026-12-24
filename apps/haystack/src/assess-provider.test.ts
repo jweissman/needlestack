@@ -108,7 +108,29 @@ test("a spec with only a bare import that quotes a changed file is affected (NS-
 test("thirty promises with one reason say it once and fit on a screen (NS-804)", () => {
   const r = written(30, 'import { test } from "bun:test";\nimport "../src/tool.ts";\ntest("it works", () => {});\n');
   const text = r.hs("assess", "--base", "main");
-  expect(text).toContain("(30)");
+  expect(text).toContain("Promises to prove again: 30, by 30 specs");
   expect(text.split("src/tool.ts changed")).toHaveLength(2);
   expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(30);
+}, 60_000);
+
+test("what a spec read when it last ran decides over what it imports, and hs ci gives the same number (NS-834)", () => {
+  const pins = ["near", "far"].map((n) => `  - pin: ${n} holds → specs/${n}.test.ts › it works\n`).join("");
+  const using = (name: string) => `import { expect, test } from "bun:test";\nimport { ${name} } from "../src/tool.ts";\ntest("it works", () => { expect(${name}()).toBe(1); });\n`;
+  const r = repo({ ".haystack": '[atlas]\nsource = "atlas.md"\n', "atlas.md": `## I. Room\n\n- \`room\` Room\n${pins}`,
+    "src/tool.ts": "export function near() {\n  return 1;\n}\nexport function far() {\n  return 1;\n}\n", "specs/near.test.ts": using("near"), "specs/far.test.ts": using("far") });
+  const edit = (n: string) => r.put({ "src/tool.ts": `export function near() {\n  return ${n};\n}\nexport function far() {\n  return 1;\n}\n` });
+  edit(`Number("1")`);
+  // Nothing recorded: both import the file, so both may be reached, and the answer says it is a guess.
+  expect(r.assess()).toMatchObject({ known: { recorded: 0, imported: 2 }, must_run: ["specs/far.test.ts", "specs/near.test.ts"] });
+  expect(r.hs("assess", "--base", "main")).toContain("Judged by imports alone");
+  edit("1");
+  r.hs("proofs", "run", "specs/near.test.ts", "specs/far.test.ts");
+  edit(`Number("1")`);
+  const a = r.assess();
+  expect(a).toMatchObject({ known: { recorded: 2, imported: 0 }, must_run: ["specs/near.test.ts"] });
+  expect(a.affected.map((x: { claim: string; state: string }) => [x.claim, x.state])).toEqual([["near holds", "not run"], ["far holds", "proved"]]);
+  expect(r.hs("assess", "--base", "main")).toContain("Promises to prove again: 1, by 1 spec · reached and still proved: 1");
+  const ci = r.hs("ci", "--base", "main");
+  expect(ci).toContain("**Reached:** 1 promise to prove again, by 1 spec");
+  expect(ci).not.toContain("nothing to judge");
 }, 60_000);

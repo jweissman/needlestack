@@ -19,13 +19,16 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const { o, json, root } = call;
   const about = o.words[1];
   if (o.words.length > 2) return undefined;
+  const changed = o.flags.has("changed");
+  if (changed && about) return console.error("hs check: --changed is about your change, so it takes no name"), 2;
   const within = one(o, "within");
   if (within !== undefined && !(Number(within) > 0)) return console.error("hs check: --within takes a number of seconds"), 2;
   const C = await import("../../check.ts");
+  const { KNOWN } = await import("../../assess.ts");
   const ctx = await call.context();
   const say = (s: string) => json || console.error(s);
   const gadgets: Checked["gadgets"] = [];
-  if (!about) {
+  if (!about && !changed) {
     say("  › verify");
     gadgets.push(await gadget(ctx, "verify", "verify"));
     // A repository that has its own `check` task meant it by this name: it is one of the parts, not hidden by this command.
@@ -39,13 +42,17 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const { atlas } = await readAtlas(root, ctx.config, items);
   const only = about ? pinsFor(atlas, about, items) : () => true;
   if (typeof only === "string") return console.error(`hs check: ${only}`), 2;
-  const claims: Claim[] = allPins(atlas).filter(({ capability, pin }) => pin.proofs.length && only(capability, pin)).map(({ capability, pin }) => ({ capability, id: pin.id, claim: pin.claim, proofs: pin.proofs }));
+  // What the change reaches, as hs assess has it: those still proved by what their specs read are not run again.
+  const change = changed ? await (await import("../../assess.ts")).gather(ctx, { base: one(o, "base") }) : undefined;
+  if (change?.unread) return console.error(`hs check: what the change reaches is not known: ${change.unread.join("; ")}`), 1;
+  const reached = change && new Set(change.affected.map((x) => x.id));
+  const claims: Claim[] = allPins(atlas).filter(({ capability, pin }) => pin.proofs.length && only(capability, pin) && (!reached || reached.has(pin.id))).map(({ capability, pin }) => ({ capability, id: pin.id, claim: pin.claim, proofs: pin.proofs }));
   if (about && !claims.length) return console.error(`hs check: no test proves anything about ${about}: hs atlas ${about} shows what is claimed`), 1;
 
   const proofs = await import("../../proofs.ts");
   const { there, gone, notOurs } = C.sorted(root, C.specsOf(claims));
   const known = (await proofs.lookup(root, there)).specs;
-  const skip = o.flags.has("all") || proofs.notEarned(root) ? [] : known.filter((k) => k.state === "proved").map((k) => k.spec);
+  const skip = change ? there.filter((s) => !change.must_run.includes(s)) : o.flags.has("all") || proofs.notEarned(root) ? [] : known.filter((k) => k.state === "proved").map((k) => k.spec);
   const due = there.filter((s) => !skip.includes(s));
   const workers = C.workersHere();
   const ms = new Map(known.flatMap((k) => (k.last?.ms ? [[k.spec, k.last.ms] as const] : [])));
@@ -67,14 +74,15 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const { failedTests } = await import("../../flakes.ts");
   const why = Object.fromEntries((ran?.said ?? []).flatMap((t) => failedTests(t) ?? []).flatMap((f) => (f.why ? [[`${f.file} › ${proofs.plainName(f.test)}`, f.why]] : [])));
   const found: Checked = {
-    about: about ? `${basename(root)} · ${about}` : basename(root),
+    about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
+    ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets, seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
     parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => proofs.endOf(tests(s), t) ?? "absent", (s, t) => why[`${s} › ${proofs.plainName(t)}`]),
     specs: { run: run.length, failed: [...failed], proved: skip.length, left, elsewhere: notOurs.length },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
   if (json) console.log(JSON.stringify({ schema: 1, holds: !C.broken(found) && !C.partial(found), ...found }, null, 2));
-  else console.log((await import("../../frame.ts")).draw(C.checkFrame(found, `hs check${about ? ` ${about}` : ""}`), command));
+  else console.log((await import("../../frame.ts")).draw(C.checkFrame(found, `hs check${about ? ` ${about}` : changed ? " --changed" : ""}`), command));
   return code;
 }
 
@@ -85,16 +93,17 @@ export const command: Command = {
   order: 15,
   mode: "check",
   summary: "is everything we promise true? verify, then every spec the feature map names, said by capability",
-  booleans: ["all"],
+  booleans: ["all", "changed"],
   usage: [
     "check [--within SECONDS] [--json]     what hs verify judges, your own check task if you have one, then the specs the feature map's pins name",
     "check ITEM|CAPABILITY|ASPECT          the specs of that part alone",
+    "check --changed [--base REF]          the specs that what you changed can reach, by what each read when it last ran, and by imports where that is not recorded",
     "    --within SECONDS                  those that failed last, then the cheapest, that fit; what did not is said, and never called a pass",
     "    --all                             also what is proved: once ten full runs here have been right, a spec whose inputs are unchanged is not run again",
   ],
   reads: ["pins", "verify"],
   acts: ["run what .haystack declares"],
-  examples: ["check", "check landing", "check --within 60"],
-  see: ["verify", "proofs", "gate"],
+  examples: ["check", "check --changed", "check --within 60"],
+  see: ["verify", "assess", "proofs"],
   run: checkRun,
 };

@@ -72,6 +72,8 @@ export function stakeFrame(s: Stake): Frame {
   const capabilities = new Map<string, number>();
   for (const p of claims.values()) capabilities.set(p.capability, (capabilities.get(p.capability) ?? 0) + 1);
   const names = [...capabilities].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c, n]) => `${c} ${n}`);
+  const due = new Set(s.must_run);
+  const again = [...claims.values()].filter((p) => due.has(p.spec)).length;
   const idle = s.reached.length - s.must_run.length;
   return {
     name: "at stake",
@@ -79,7 +81,7 @@ export function stakeFrame(s: Stake): Frame {
     aspects: [
       ...(s.reached.length ? [{ name: "specs", value: [`${s.must_run.length} must run`, ...(idle ? [`${idle} proved as the files are now`] : [])],
         lines: listed(s.reached.filter((r) => r.state !== "proved"), (r) => clause(`${r.spec}  ${r.because === r.spec ? "changed" : `reads ${r.because}`}${r.files > 1 ? ` and ${r.files - 1} more` : ""}`, 110), more, { most: MOST }) }] : []),
-      ...(names.length ? [{ name: "claims", value: [`${claims.size} proved by those specs`, ...names.slice(0, MOST), ...(names.length > MOST ? [`${names.length - MOST} more capabilities`] : [])] }] : []),
+      ...(names.length ? [{ name: "claims", value: [`${claims.size} rest on those specs`, ...(again && again < claims.size ? [`${again} on what must run`] : []), ...names.slice(0, MOST), ...(names.length > MOST ? [`${names.length - MOST} more capabilities`] : [])] }] : []),
       ...(unread.length ? [{ name: "unread", value: `no recorded spec reads ${unread.length === s.changed.length ? "any of them" : `${unread.length} of them`}`, lines: listed(unread, (c) => c.path, more, { most: MOST - 1 }) }] : []),
       ...(unread.length && !s.reached.length ? [{ name: "near", value: "hs repo at-stake --within 60 gives the specs nearest by import, for a minute" }] : []),
       ...(s.must_run.length ? [{ name: "run", value: "hs repo at-stake --ids | hs proofs run -" }] : []),

@@ -46,6 +46,9 @@ async function ciRun(call: Call): Promise<number | undefined> {
   const uncompared = silent ? `the provider ${silent.provider} gives no register here (${silent.fault}); \`hs verify\` runs it`
     : past.unread && `the register comes from the provider ${past.unread}, and what it gave there is not kept here; \`hs facts refresh register\` reads it`;
   const provided = past.unread ? items.filter((i) => i.source.startsWith("provider:")) : past.rows;
+  const { gather, KNOWN } = await import("../../assess.ts");
+  const change = await gather(ctx, { base });
+  const again = change.affected.filter((x) => x.state !== "proved").length;
   const report = {
     base,
     changed,
@@ -54,7 +57,8 @@ async function ciRun(call: Call): Promise<number | undefined> {
     items: ci.registerChanges([...ci.registerAt(root, ctx.config.register ?? {}, base), ...provided], items, ci.commitMessages(root, base)),
     ...(uncompared ? { uncompared } : {}),
     ...(silent ? { unread: `the provider ${silent.provider}: ${silent.fault}` } : {}),
-    unclaimed: (await (await import("../../assess.ts")).gather(ctx, { base })).unclaimed,
+    unclaimed: change.unclaimed,
+    reached: { promises: again, specs: change.must_run.length, says: KNOWN(change.known) },
   };
   const pulls = await import("../../pulls.ts");
   console.log(json ? JSON.stringify({ ...report, pulls: pulls.readPulls(root) ?? null }, null, 2) : ci.renderComment(report) + (pulls.readPulls(root) ? `\n${pulls.renderPulls(root).join("\n")}\n` : ""));

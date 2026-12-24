@@ -45,6 +45,10 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
 - `--within 60` runs the specs that failed last time, then the cheapest, that fit in a minute by their kept times. What was left out is counted and the report is
   marked `?`, never `✓`. It exits 0, since that budget was asked for; anything not looked at without a budget exits 1.
 - Its runs count towards the ten that let hs skip a spec whose inputs have not changed (below). From then on it skips them, except in CI and with `--all`.
+- `hs check --changed` runs only what your change can reach and leaves verify out. It is the one for between edits; `--within 60` goes with it.
+  `hs assess` gives the same answer without running anything, and `hs ci` repeats it on a pull request. A spec with a whole record is judged by what
+  it read when it last ran, so an edit to a function it never called does not reach it. One without is judged by its imports, which reach far more; the
+  last line says how many were judged each way. On Kyrie an edit to one method in `items.ts` reaches 226 specs, and 204 of those are still proved.
 - A run expected to take more than half a minute waits for the machine's heavy slot, as a suite does.
 
 ## Programs a spec starts

@@ -97,6 +97,26 @@ test("two specs that fail in two groups each say why", () => {
   expect(r.out).toContain("Expected: 3 · Received: 1");
 }, 60_000);
 
+test("--changed runs what the change reaches and nothing else, and says what that rests on (NS-834)", () => {
+  write("src/tone.ts", "export const tone = 1;\n");
+  write("bell.test.ts", 'import { expect, test } from "bun:test";\nimport { tone } from "./src/tone.ts";\ntest("it rings", () => { expect(tone).toBe(1); });\ntest("it stops", () => { expect(tone).toBeGreaterThan(0); });\n');
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root });
+  git("add", "-A");
+  git("commit", "-qm", "two");
+  hs("check", "all"); // both are recorded
+  write("src/tone.ts", "export const tone = 2;\n");
+  const r = hs("check", "--changed", "--base", "main");
+  expect(r.code).toBe(1);
+  expect(r.out).toMatch(/1 file changed[\s\S]*1 of 2 proved[\s\S]*the bell rings[\s\S]*Expected: 1 · Received: 2[\s\S]*specs +1 run/);
+  expect(r.out).toContain("Judged by what each of the 2 specs read when it last ran.");
+  expect(r.out).not.toContain("verify");
+  // One the change does not touch is still proved, though it imports the file that did change.
+  expect(JSON.parse(hs("assess", "--base", "main", "--json").out).must_run).toEqual(["bell.test.ts"]);
+  expect(hs("check", "lamp", "--changed").code).toBe(2);
+  write("src/tone.ts", "export const tone = 1;\n");
+  expect(hs("check", "--changed", "--base", "main")).toMatchObject({ code: 0 });
+}, 60_000);
+
 test("a budget that leaves a promise out is no pass, and says so; a word that names nothing is refused", () => {
   write("bell.test.ts", BELL(1));
   hs("check", "bell");

@@ -61,6 +61,8 @@ export function byCapability(claims: readonly Claim[], did: (spec: string) => Di
 
 export interface Checked {
   about: string;
+  /** For a change: what the answer rests on (hs assess). */
+  rests?: string;
   /** hs verify's own word, and the repository's check task's; absent when one capability was asked about. */
   gadgets: { name: string; ok: boolean; says: string[] }[];
   parts: Part[];
@@ -93,7 +95,7 @@ export function checkFrame(c: Checked, again: string): Frame {
     ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid)} promises were not looked at: ${again} runs them all` } as Aspect] : []),
     ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run: not a spec of bun's` } as Aspect] : []),
   ];
-  return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) ? "?" : "✓", about: c.about, aspects };
+  return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) ? "?" : "✓", about: c.about, ...(c.rests && !claims ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };
 }
 
 /** The specs that are there, those that are not, and those hs has no runner for. */

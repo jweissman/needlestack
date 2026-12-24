@@ -16,17 +16,17 @@ async function assessRun(call: Call): Promise<number | undefined> {
 export const command: Command = {
   name: "assess",
   group: "core",
-  family: "adoption",
-  order: 180,
+  family: "proof",
+  order: 18,
   mode: "check",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["run"],
-  summary: "what this change may affect, what proves it, what ran, what nothing covers",
+  summary: "which promises a change reaches, which of them are to prove again, and the changed code that none covers",
   usage: ["assess [--base REF] [--run] [--json | --ids]  what this change may affect, what proves it, what ran here, what nothing covers", "                                      (--ids: the specs of what is not proved, for hs proofs run -)"],
   ids: { "": "must_run" },
   reads: ["atlas", "pins"],
   facts: ["changed", "receipt", "spec"],
   examples: ["assess --base main", "assess --run --json"],
-  see: ["ci", "validate", "pins"],
+  see: ["check", "ci", "pins"],
   run: (call) => memoUntilRun(() => assessRun(call)),
 };

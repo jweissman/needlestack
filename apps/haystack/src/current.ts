@@ -179,7 +179,7 @@ export async function currentOf(context: RunContext, questions: string[], tables
       const specs = [...judged!, ...known(root, [...pinned].filter((s) => !on.has(s)), [], kept.store, world).specs].sort((a, b) => (a.spec < b.spec ? -1 : 1));
       rows.spec.push(...specs.map((s) => [s.spec, s.state, s.why, kept.of(s.spec), s.last?.ended, s.last?.ms, s.last?.at]));
       const blind = [...pinned].filter((s) => kept.of(s) !== "whole").length;
-      if (blind) say("proofs", `${blind} of ${pinned.size} pinned specs have no whole record of what they read, so a change can reach one unseen: hs proofs run SPEC`);
+      if (blind) say("proofs", `${blind} of ${pinned.size} pinned specs have no whole record of what they read, so a change can reach one unseen. To find those by import, and record them: hs check --changed`);
     }
   }
   if (wanted.has("ratchet")) {

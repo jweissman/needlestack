@@ -182,7 +182,7 @@ test("hs repo at-stake says what my changes reach, what that proves, what no rec
            clock.test.ts  reads src/lamp.ts
            lamp.test.ts  reads src/lamp.ts
            new.test.ts  changed
-  claims   2 proved by those specs · clock 1 · lamp 1
+  claims   2 rest on those specs · clock 1 · lamp 1
   unread   no recorded spec reads 1 of them
            notes.txt
   run      hs repo at-stake --ids | hs proofs run -
