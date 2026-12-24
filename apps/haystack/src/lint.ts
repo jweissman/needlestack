@@ -49,10 +49,11 @@ function unknownKeys(value: unknown, keys: Keys, at: string[] = []): { table: st
   });
 }
 
-/** With `provided` (the command's snapshot, facts.ts) provider sources read those items, not the last saved ones. */
-export async function lint(root: string, config: HaystackConfig, provided?: Provided, snapshot?: Atlas): Promise<LintResult> {
-  const issues: LintIssue[] = [];
-  const add = (level: LintIssue["level"], where: string, rule: string, message: string) => issues.push({ level, where, rule, message });
+type Add = (level: LintIssue["level"], where: string, rule: string, message: string) => void;
+type Items = ReturnType<typeof normalize>["items"];
+
+/** The settings themselves: keys, baselines, [land], [adopt] and [plan]. */
+function lintSettings(config: HaystackConfig, add: Add): void {
   // A verify gate written by hand replaces the default, boundaries included: say so when it drops declared ones.
   const verifyGate = config.gate?.verify?.requires;
   if (verifyGate && config.boundary && Object.keys(config.boundary).length && !verifyGate.some((r) => /^boundar(y|ies)\b/.test(r.trim())))
@@ -80,6 +81,10 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       if (spec.declared?.json !== undefined && typeof spec.declared.json !== "boolean") add("error", where, "adopt-json", "declared json must be true or false");
     }
   }
+}
+
+/** Support tasks and the other declared commands, merge and cache rules, measure times. */
+function lintCommands(config: HaystackConfig, add: Add): void {
   // NS-367: a support task with no permissions key is unknown to agents and MCP, never granted everything.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (task.alone !== undefined && !config.support?.[task.alone]) add("error", `.haystack [support.${name}]`, "support-alone", `support task ${name} runs a failed file alone with ${task.alone}, which is not a declared support task`);
@@ -115,6 +120,10 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const ext = config.landing?.external;
   if (ext?.command !== undefined && ext.shell !== true && commandForm(ext.command, ext.shell).form === "shell")
     add("warning", ".haystack [landing.external]", "command-shell-undeclared", "[landing.external] command uses shell syntax but does not say so: add shell = true, or write command as an argv array");
+}
+
+/** What `hs NAME` would run, the effects a support task declares, and [sprint.retro] release. */
+function lintTasks(root: string, config: HaystackConfig, add: Add): void {
   // NS-328: a support task or script that shares a built-in command's name is shadowed for `hs NAME` (`hs support NAME` still runs it); a script/ executable without '# hs:' is not a task.
   for (const [name, task] of Object.entries(config.support ?? {}))
     if (isBuiltin(name) && !builtinConsumes(config, name)) add("warning", task.script ?? `.haystack [support.${name}]`, "support-name-collision", `${task.script ? `script ${task.script}` : `support task ${name}`} has the name of the built-in command ${name}: hs ${name} runs the built-in; run the task as hs support ${name}`);
@@ -137,6 +146,19 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   // NS-475: [sprint.retro] release is "required" or "optional".
   const rel = config.sprint?.retro?.release as unknown;
   if (rel !== undefined && rel !== "required" && rel !== "optional") add("error", ".haystack [sprint.retro]", "sprint-retro-release", `[sprint.retro] release = ${JSON.stringify(rel)}: expected "required" or "optional"`);
+}
+
+/** A ratchet's pattern has exactly one capture group, the number. */
+function oneGroup(pattern: string, named: string, kind: string, ratchet: string, where: string, add: Add): void {
+  try {
+    const groups = new RegExp(`${pattern}|`).exec("")!.length - 1;
+    if (groups !== 1) add("error", where, "ratchet-pattern", `ratchet ${ratchet}: ${named} needs exactly one capture group (it has ${groups})`);
+  } catch (e) {
+    add("error", where, "ratchet-pattern", `ratchet ${ratchet}: ${kind} is not a regular expression (${(e as Error).message})`);
+  }
+}
+
+function lintRatchetReaders(config: HaystackConfig, add: Add): void {
   // NS-450: a ratchet that reads a support task names a task that exists and a pattern with one capture group.
   for (const [name, r] of Object.entries(config.ratchet ?? {})) {
     if (r.from === undefined && r.pattern === undefined) continue;
@@ -144,33 +166,17 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     if (r.from === undefined) add("error", where, "ratchet-from", `ratchet ${name} has a pattern but no from (the support task whose output it reads)`);
     else if (!config.support?.[r.from.replace(/^repo:/, "")]) add("error", where, "ratchet-from", `ratchet ${name} reads ${r.from}, which is not a declared support task`);
     else if (r.command || r.source) add("error", where, "ratchet-from", `ratchet ${name} has from and a ${r.command ? "command" : "source"}: it reads the task's output, or runs its own command, not both`);
-    for (const extra of r.plus ?? []) {
-      try {
-        const groups = new RegExp(`${extra}|`).exec("")!.length - 1;
-        if (groups !== 1) add("error", where, "ratchet-pattern", `ratchet ${name}: plus pattern ${extra} needs exactly one capture group (it has ${groups})`);
-      } catch (e) {
-        add("error", where, "ratchet-pattern", `ratchet ${name}: plus pattern is not a regular expression (${(e as Error).message})`);
-      }
-    }
+    for (const extra of r.plus ?? []) oneGroup(extra, `plus pattern ${extra}`, "plus pattern", name, where, add);
     if (r.pattern === undefined) {
       if (r.from !== undefined) add("error", where, "ratchet-pattern", `ratchet ${name} reads ${r.from} and needs a pattern: a regular expression with one capture group for the number`);
       continue;
     }
-    try {
-      const groups = new RegExp(`${r.pattern}|`).exec("")!.length - 1;
-      if (groups !== 1) add("error", where, "ratchet-pattern", `ratchet ${name}: pattern needs exactly one capture group (it has ${groups})`);
-    } catch (e) {
-      add("error", where, "ratchet-pattern", `ratchet ${name}: pattern is not a regular expression (${(e as Error).message})`);
-    }
+    oneGroup(r.pattern, "pattern", "pattern", name, where, add);
   }
-  // NS-327: [alias] words name an hs command, and take no word hs or a support task already uses.
-  for (const p of aliasProblems(config)) add("error", `.haystack [alias] ${p.alias}`, "alias", `${p.alias}: ${p.problem}`);
-  // NS-370: [assess] lanes and timings must be well formed; a declared timings file that is missing or unreadable is reported.
-  issues.push(...(await lintAssess(root, config)));
-  // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.
-  const lintGates = (atlasPinIds: string[]) => {
-        for (const p of gateProblems(config, atlasPinIds)) add("error", `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);
-  };
+}
+
+/** Stream and epic selectors, initiative deltas, and the register's sources and homes. */
+function lintDeclarations(config: HaystackConfig, sources: string[], add: Add): void {
   // NS-410: a stream's selector must parse, name only fields items have, and not use `stream`.
   for (const [name, st] of Object.entries(config.stream ?? {})) {
     try {
@@ -189,41 +195,69 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   }
   // NS-437: an initiative's delta parses and names a measure or ratchet that exists.
   for (const p of initiativeProblems(config)) add("error", `.haystack [initiative.${p.name}]`, "initiative", p.message);
-  const sources = config.register?.sources ?? [];
   if (!sources.length) add("error", ".haystack", "no-sources", "[register] sources is empty; nothing can read a register");
 
   for (const [kind, home] of Object.entries(config.register?.homes ?? {}))
     if (!sources.includes(home)) add("error", ".haystack [register.homes]", "home-not-source", `homes.${kind} = "${home}" is not one of [register] sources (${sources.join(", ")}); register add would write a file no one reads`);
+}
 
+async function providerSource(root: string, config: HaystackConfig, source: string, provided: Provided | undefined, add: Add): Promise<RegisterRow[]> {
+  // A provider's items (NS-215): read from its last result; lint checks them with the rest below.
+  // A provider named as a source is authority (NS-316): one that is not declared, or gave no items in this
+  // command, is an error. Without a snapshot (a read-only view) the last accepted items are read.
+  const name = source.slice("provider:".length);
+  if (!config.provider?.[name]?.command) {
+    add("error", source, "unknown-provider", `no [provider.${name}] with a command in .haystack`);
+    return [];
+  }
+  const got = await providerRows(root, source, provided);
+  if (!got) {
+    if (provided) {
+      // Why, in the run's own words: a gate with no pins requirement shows it nowhere else.
+      const why = (await import("./providers.ts")).lastAttempt(root, name)?.faults[0];
+      add("error", source, "missing-source", `the provider gave no items${why ? ` (${why})` : ""}; a configured source is required, never read as empty`);
+    }
+    else {
+      // Once a result was accepted, losing it is a storage failure, not a beginning (Kyrie, PR #2).
+      const { selectProviders } = await import("./providers.ts");
+      const s = selectProviders(root, [name])[0]!;
+      if (s.why === "unreadable") add("error", source, "missing-source", `${s.fault}; hs verify runs it again`);
+      else add("warning", source, "missing-source", s.why === "faulty" ? `${s.fault}; hs verify runs it again` : "no accepted items yet; hs verify runs the provider and keeps its items");
+    }
+  }
+  return got ?? [];
+}
+
+function lintTables(source: string, found: ReturnType<typeof tables>, parsed: RegisterRow[], legal: Set<string>, add: Add): void {
+  for (const t of found) {
+    const where = `${source}:${t.start + 1}`;
+    // The repository's own columns (source, notes, links) are its words and stay unread; only a near miss of a
+    // column Haystack reads ("stauts") is worth a word.
+    for (const col of t.header) {
+      const near = KNOWN_COLUMNS.includes(col) ? undefined : KNOWN_COLUMNS.find((k) => k.length > 3 && within(col, k, k.length >= 6 ? 2 : 1));
+      if (near) add("warning", where, "unknown-column", `column "${col}" is not read; did you mean "${near}"?`);
+    }
+    for (const need of ["what", "state", "pri"]) if (!t.header.some((h) => KNOWN_COLUMNS.includes(h) && aliasOf(h) === need)) add("warning", where, "missing-column", `table has no ${need} column`);
+  }
+  // Id prefixes per table: a stray prefix is usually a typo.
+  for (const t of found) {
+    const ids = parsed.filter((r) => r.line > t.start + 2 && r.line <= t.end).map((r) => ({ id: r.cells.id ?? "", line: r.line }));
+    const prefixes = new Map<string, number>();
+    for (const { id } of ids) prefixes.set(prefix(id), (prefixes.get(prefix(id)) ?? 0) + 1);
+    const main = [...prefixes].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (prefixes.size > 1 && main)
+      for (const { id, line } of ids) if (prefix(id) !== main && !legal.has(prefix(id)) && (prefixes.get(prefix(id)) ?? 0) === 1) add("warning", `${source}:${line}`, "id-prefix", `${id} does not share this table's ${main}- prefix`);
+  }
+}
+
+/** Every source's rows, and what is wrong with a source or its tables. */
+async function readSources(root: string, config: HaystackConfig, sources: string[], provided: Provided | undefined, add: Add): Promise<{ rows: RegisterRow[]; tableCount: number }> {
   const legal = new Set(config.register?.prefixes ?? []);
   const rows: RegisterRow[] = [];
   let tableCount = 0;
   for (const source of expandSources(root, sources)) {
     if (source.startsWith("provider:")) {
-      // A provider's items (NS-215): read from its last result; lint checks them with the rest below.
-      // A provider named as a source is authority (NS-316): one that is not declared, or gave no items in this
-      // command, is an error. Without a snapshot (a read-only view) the last accepted items are read.
-      const name = source.slice("provider:".length);
-      if (!config.provider?.[name]?.command) {
-        add("error", source, "unknown-provider", `no [provider.${name}] with a command in .haystack`);
-        continue;
-      }
-      const got = await providerRows(root, source, provided);
-      if (!got) {
-        if (provided) {
-          // Why, in the run's own words: a gate with no pins requirement shows it nowhere else.
-          const why = (await import("./providers.ts")).lastAttempt(root, name)?.faults[0];
-          add("error", source, "missing-source", `the provider gave no items${why ? ` (${why})` : ""}; a configured source is required, never read as empty`);
-        }
-        else {
-          // Once a result was accepted, losing it is a storage failure, not a beginning (Kyrie, PR #2).
-          const { selectProviders } = await import("./providers.ts");
-          const s = selectProviders(root, [name])[0]!;
-          if (s.why === "unreadable") add("error", source, "missing-source", `${s.fault}; hs verify runs it again`);
-          else add("warning", source, "missing-source", s.why === "faulty" ? `${s.fault}; hs verify runs it again` : "no accepted items yet; hs verify runs the provider and keeps its items");
-        }
-      }
-      rows.push(...(got ?? []));
+      rows.push(...(await providerSource(root, config, source, provided, add)));
       continue;
     }
     const file = Bun.file(`${root}/${source}`);
@@ -231,12 +265,9 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
       // Once committed, gone is a loss, not a beginning (NS-390): moved or deleted, nothing reads it.
       const { lostAt } = await import("./lost.ts");
       const lost = lostAt(root, source);
-      if (lost) {
-        add("error", source, "missing-source", `${source} was committed (last at ${lost}) and is gone; restore it (git checkout ${lost} -- ${source}) or point [register] sources at its new path`);
-        continue;
-      }
+      if (lost) add("error", source, "missing-source", `${source} was committed (last at ${lost}) and is gone; restore it (git checkout ${lost} -- ${source}) or point [register] sources at its new path`);
       // Never committed: a beginning, not a fault: the first `hs register add` writes it.
-      add("warning", source, "missing-source", `no register here yet; hs register add --id ID --what "…" --apply starts it`);
+      else add("warning", source, "missing-source", `no register here yet; hs register add --id ID --what "…" --apply starts it`);
       continue;
     }
     const text = await file.text();
@@ -244,43 +275,25 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     tableCount += found.length;
     // Tables, checklists, a heading per issue or front matter all count (NS-218); a file with none reads as nothing.
     if (!found.length && !parseRegister(text, source).length) add("error", source, "no-tables", "no register here: no table with an `id` column, no `- [ ] ID` checklist, no `### ID` heading with a status, no front matter with an id");
-    for (const t of found) {
-      const where = `${source}:${t.start + 1}`;
-      // The repository's own columns (source, notes, links) are its words and stay unread; only a near miss of a
-      // column Haystack reads ("stauts") is worth a word.
-      for (const col of t.header) {
-        const near = KNOWN_COLUMNS.includes(col) ? undefined : KNOWN_COLUMNS.find((k) => k.length > 3 && within(col, k, k.length >= 6 ? 2 : 1));
-        if (near) add("warning", where, "unknown-column", `column "${col}" is not read; did you mean "${near}"?`);
-      }
-      for (const need of ["what", "state", "pri"]) if (!t.header.some((h) => KNOWN_COLUMNS.includes(h) && aliasOf(h) === need)) add("warning", where, "missing-column", `table has no ${need} column`);
-    }
     const parsed = parseRegister(text, source);
     rows.push(...parsed);
-    // Id prefixes per table: a stray prefix is usually a typo.
-    for (const t of found) {
-      const ids = parsed.filter((r) => r.line > t.start + 2 && r.line <= t.end).map((r) => ({ id: r.cells.id ?? "", line: r.line }));
-      const prefixes = new Map<string, number>();
-      for (const { id } of ids) prefixes.set(prefix(id), (prefixes.get(prefix(id)) ?? 0) + 1);
-      const main = [...prefixes].sort((a, b) => b[1] - a[1])[0]?.[0];
-      if (prefixes.size > 1 && main)
-        for (const { id, line } of ids) if (prefix(id) !== main && !legal.has(prefix(id)) && (prefixes.get(prefix(id)) ?? 0) === 1) add("warning", `${source}:${line}`, "id-prefix", `${id} does not share this table's ${main}- prefix`);
-    }
+    lintTables(source, found, parsed, legal, add);
   }
+  return { rows, tableCount };
+}
 
-  // Everything the normalizer already refuses: widths, ids, states, kinds, references, cycles.
-  const { items, faults } = normalize(rows, config.register);
+/** The items as normalized: what the normalizer refuses, epic coverage, then each item. */
+function lintItems(config: HaystackConfig, items: Items, faults: string[], issues: LintIssue[], add: Add): void {
   for (const f of faults) {
     const m = /^(\S+:\d+): (.*)$/.exec(f);
     add("error", m?.[1] ?? "register", "structure", m?.[2] ?? f);
   }
-
   // NS-436: once any epic is declared, work in no epic is one warning, so coverage can be driven to zero.
   if (Object.keys(config.epic ?? {}).length && !issues.some((x) => x.rule === "epic-where")) {
     const member = epicMembership(config, (i) => baseFields(i, config.health));
     const text = uncoveredText(items.filter((i) => i.kind !== "initiative" && !member(i).length).map((i) => i.id));
     if (text) add("warning", ".haystack [epic.*]", "epic-uncovered", text);
   }
-
   const states = statesOf(config.register);
   for (const i of items) {
     const where = `${i.source}:${i.line}`;
@@ -294,76 +307,98 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
     if (i.kind === "initiative" && i.initiative) add("warning", where, "nested-initiative", `${i.id} is an initiative inside ${i.initiative}; initiatives do not nest`);
     if (i.kind === "initiative" && i.capability) add("warning", where, "initiative-capability", `${i.id} is an initiative with a capability; the atlas ignores initiatives`);
   }
+}
 
-  // The atlas: it must parse, and register capabilities should be on it.
-  let atlas: Atlas | null = null;
-  const atlasSource = config.atlas?.source ?? null;
-  if (atlasSource) {
-    const file = Bun.file(`${root}/${atlasSource}`);
-    // A provider's map (NS-317): this command's when lint runs in one, else the last accepted. An empty one is an
-    // error in a command (the provider is required) and a warning before it has ever run.
-    const fromProvider = atlasSource.startsWith("provider:");
-    if (fromProvider && !config.provider?.[atlasSource.slice("provider:".length)]?.command) add("error", atlasSource, "unknown-provider", `no [provider.${atlasSource.slice("provider:".length)}] with a command in .haystack`);
-    else if (!fromProvider && !(await file.exists())) add("error", atlasSource, "missing-atlas", "[atlas] source does not exist");
-    else {
-      const parsed = fromProvider
-        ? { atlas: snapshot ?? (await (await import("./facts.ts")).readAtlas(root, config, [])).atlas, issues: [] as { line: number; message: string }[] }
-        : parseAtlas(await file.text(), atlasSource);
-      atlas = parsed.atlas;
-      if (fromProvider && !atlas.roots.length) add(snapshot ? "error" : "warning", atlasSource, "missing-atlas", snapshot ? "the provider gave no capabilities; a configured atlas is required, never read as empty" : "no accepted capabilities yet; hs verify runs the provider");
-      for (const p of parsed.issues) add(/jumps/.test(p.message) ? "warning" : "error", `${atlasSource}:${p.line}`, "atlas", p.message);
-      // A capability, a node's key, or an [atlas] alias for one of them.
-      const aliases = config.atlas?.aliases ?? {};
-      const place = placer(atlas, aliases);
-      for (const [name, to] of Object.entries(aliases))
-        if (!place(to)) add("warning", ".haystack", "alias", `[atlas] aliases: ${name} points at "${to}", which is no capability, node key or path in the atlas`);
-      const unmapped = new Map<string, string[]>();
-      for (const i of items)
-        if (i.kind !== "initiative" && i.capability && !place(i.capability)) unmapped.set(i.capability, [...(unmapped.get(i.capability) ?? []), i.id]);
-      for (const [cap, ids] of unmapped)
-        add("warning", atlasSource, "unmapped-capability", `capability "${cap}" (${ids.slice(0, 8).join(" ")}${ids.length > 8 ? ` and ${ids.length - 8} more` : ""}) is not in the atlas; a broad family can be a heading's key (### Heading \`${cap}\`) or an [atlas] alias`);
-      const without = items.filter((i) => i.kind !== "initiative" && i.state !== "closed" && !i.capability);
-      if (without.length) add("warning", sources[0] ?? "register", "no-capability", `${without.length} open item(s) have no capability and cannot be placed: ${without.map((i) => i.id).slice(0, 8).join(" ")}`);
-    }
-  }
+/** The atlas: it must be there and parse, and register capabilities should be on it. Null when there is none to read. */
+async function lintAtlas(root: string, config: HaystackConfig, atlasSource: string, snapshot: Atlas | undefined, items: Items, sources: string[], add: Add): Promise<Atlas | null> {
+  const file = Bun.file(`${root}/${atlasSource}`);
+  // A provider's map (NS-317): this command's when lint runs in one, else the last accepted. An empty one is an
+  // error in a command (the provider is required) and a warning before it has ever run.
+  const fromProvider = atlasSource.startsWith("provider:");
+  if (fromProvider && !config.provider?.[atlasSource.slice("provider:".length)]?.command) return add("error", atlasSource, "unknown-provider", `no [provider.${atlasSource.slice("provider:".length)}] with a command in .haystack`), null;
+  if (!fromProvider && !(await file.exists())) return add("error", atlasSource, "missing-atlas", "[atlas] source does not exist"), null;
+  const parsed = fromProvider
+    ? { atlas: snapshot ?? (await (await import("./facts.ts")).readAtlas(root, config, [])).atlas, issues: [] as { line: number; message: string }[] }
+    : parseAtlas(await file.text(), atlasSource);
+  const atlas = parsed.atlas;
+  if (fromProvider && !atlas.roots.length) add(snapshot ? "error" : "warning", atlasSource, "missing-atlas", snapshot ? "the provider gave no capabilities; a configured atlas is required, never read as empty" : "no accepted capabilities yet; hs verify runs the provider");
+  for (const p of parsed.issues) add(/jumps/.test(p.message) ? "warning" : "error", `${atlasSource}:${p.line}`, "atlas", p.message);
+  // A capability, a node's key, or an [atlas] alias for one of them.
+  const aliases = config.atlas?.aliases ?? {};
+  const place = placer(atlas, aliases);
+  for (const [name, to] of Object.entries(aliases))
+    if (!place(to)) add("warning", ".haystack", "alias", `[atlas] aliases: ${name} points at "${to}", which is no capability, node key or path in the atlas`);
+  const unmapped = new Map<string, string[]>();
+  for (const i of items)
+    if (i.kind !== "initiative" && i.capability && !place(i.capability)) unmapped.set(i.capability, [...(unmapped.get(i.capability) ?? []), i.id]);
+  for (const [cap, ids] of unmapped)
+    add("warning", atlasSource, "unmapped-capability", `capability "${cap}" (${ids.slice(0, 8).join(" ")}${ids.length > 8 ? ` and ${ids.length - 8} more` : ""}) is not in the atlas; a broad family can be a heading's key (### Heading \`${cap}\`) or an [atlas] alias`);
+  const without = items.filter((i) => i.kind !== "initiative" && i.state !== "closed" && !i.capability);
+  if (without.length) add("warning", sources[0] ?? "register", "no-capability", `${without.length} open item(s) have no capability and cannot be placed: ${without.map((i) => i.id).slice(0, 8).join(" ")}`);
+  return atlas;
+}
 
-  lintGates(atlas ? atlasPins(atlas).map((p) => p.pin.id) : []);
-
+async function lintPinNames(root: string, atlas: Atlas, atlasSource: string | null, add: Add): Promise<void> {
   // NS-458: a pin whose proof names a test its file does not declare cannot hold. The usual cause is a name with ; ( ) or ›
   // written without backticks, which the pin parser cuts short; say so here, not only as a failing proof at verify. A warning:
   // the pin's own verdict already fails, so verify counts the fault once (the orchard scene's renamed test is one thing).
-  if (atlas) {
-    for (const r of await checkAtlasPins(root, atlas, "")) {
-      for (const d of r.detail) {
-        const m = /^(\S+) declares no test named "(.*)"$/s.exec(d);
-        if (!m) continue;
-        const odd = /[;()]/.test(m[2]!);
-        add("warning", atlasSource ?? "atlas", "pin-test-name", `pin ${r.name}: ${m[1]} declares no test named "${m[2]}"${odd ? "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole" : ""}`);
-      }
+  for (const r of await checkAtlasPins(root, atlas, "")) {
+    for (const d of r.detail) {
+      const m = /^(\S+) declares no test named "(.*)"$/s.exec(d);
+      if (!m) continue;
+      const odd = /[;()]/.test(m[2]!);
+      add("warning", atlasSource ?? "atlas", "pin-test-name", `pin ${r.name}: ${m[1]} declares no test named "${m[2]}"${odd ? "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole" : ""}`);
     }
   }
+}
 
-  // NS-433: the mission register, only when [missions] is declared.
-  issues.push(...(await (await import("./mission-register.ts")).lintMissions(root, config)));
-
+function lintCensus(root: string, config: HaystackConfig, items: Items, atlas: Atlas | null, issues: LintIssue[], add: Add): Identities | undefined {
   // NS-391: the census of identities (opt-in): a vanished item, capability or pin is an error, by name.
   const censusPath = config.register?.census;
-  let identities: Identities | undefined;
-  if (censusPath) {
-    const atlasFile = atlasSource && !atlasSource.startsWith("provider:") ? atlasSource : undefined;
-    identities = {
-      items: items.map((i) => i.id),
-      capabilities: atlas && atlasFile ? [...allCapabilities(atlas).keys()] : [],
-      pins: atlas && atlasFile ? atlasPins(atlas).map((p) => p.pin.id) : [],
-    };
-    // A source that could not be read is already an error above; judging against half a register would only repeat it.
-    const unread = issues.some((i) => i.level === "error" && (i.rule === "missing-source" || i.rule === "missing-atlas" || i.rule === "no-tables"));
-    const j = judgeIdentities(root, censusPath, identities, { items: sources.join(", "), capabilities: atlasFile, pins: atlasFile });
-    if (!unread) for (const m of j.errors) add("error", censusPath, "census", m);
-    else if (j.errors.length) add("error", censusPath, "census", "not judged: a source could not be read (see above)");
-    for (const m of j.warnings) add("warning", censusPath, "census-new", m);
-  }
+  if (!censusPath) return undefined;
+  const sources = config.register?.sources ?? [];
+  const source = config.atlas?.source;
+  const atlasFile = source && !source.startsWith("provider:") ? source : undefined;
+  const identities: Identities = {
+    items: items.map((i) => i.id),
+    capabilities: atlas && atlasFile ? [...allCapabilities(atlas).keys()] : [],
+    pins: atlas && atlasFile ? atlasPins(atlas).map((p) => p.pin.id) : [],
+  };
+  // A source that could not be read is already an error above; judging against half a register would only repeat it.
+  const unread = issues.some((i) => i.level === "error" && (i.rule === "missing-source" || i.rule === "missing-atlas" || i.rule === "no-tables"));
+  const j = judgeIdentities(root, censusPath, identities, { items: sources.join(", "), capabilities: atlasFile, pins: atlasFile });
+  if (!unread) for (const m of j.errors) add("error", censusPath, "census", m);
+  else if (j.errors.length) add("error", censusPath, "census", "not judged: a source could not be read (see above)");
+  for (const m of j.warnings) add("warning", censusPath, "census-new", m);
+  return identities;
+}
 
+/** With `provided` (the command's snapshot, facts.ts) provider sources read those items, not the last saved ones. Each family of findings is added in the order below, which is the order they are reported in. */
+export async function lint(root: string, config: HaystackConfig, provided?: Provided, snapshot?: Atlas): Promise<LintResult> {
+  const issues: LintIssue[] = [];
+  const add: Add = (level, where, rule, message) => issues.push({ level, where, rule, message });
+  lintSettings(config, add);
+  lintCommands(config, add);
+  lintTasks(root, config, add);
+  lintRatchetReaders(config, add);
+  // NS-327: [alias] words name an hs command, and take no word hs or a support task already uses.
+  for (const p of aliasProblems(config)) add("error", `.haystack [alias] ${p.alias}`, "alias", `${p.alias}: ${p.problem}`);
+  // NS-370: [assess] lanes and timings must be well formed; a declared timings file that is missing or unreadable is reported.
+  issues.push(...(await lintAssess(root, config)));
+  const sources = config.register?.sources ?? [];
+  lintDeclarations(config, sources, add);
+  const { rows, tableCount } = await readSources(root, config, sources, provided, add);
+  // Everything the normalizer already refuses: widths, ids, states, kinds, references, cycles.
+  const { items, faults } = normalize(rows, config.register);
+  lintItems(config, items, faults, issues, add);
+  const atlasSource = config.atlas?.source ?? null;
+  const atlas = atlasSource ? await lintAtlas(root, config, atlasSource, snapshot, items, sources, add) : null;
+  // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.
+  for (const p of gateProblems(config, atlas ? atlasPins(atlas).map((p) => p.pin.id) : [])) add("error", `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);
+  if (atlas) await lintPinNames(root, atlas, atlasSource, add);
+  // NS-433: the mission register, only when [missions] is declared.
+  issues.push(...(await (await import("./mission-register.ts")).lintMissions(root, config)));
+  const identities = lintCensus(root, config, items, atlas, issues, add);
   return {
     errors: issues.filter((i) => i.level === "error"),
     warnings: issues.filter((i) => i.level === "warning"),
