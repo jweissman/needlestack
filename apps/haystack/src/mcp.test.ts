@@ -326,6 +326,8 @@ test("the inner loop is reached: check runs the map's specs under run_capability
     Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: here });
     const declared = await configured('\n[support.test]\ncommand = "bun test"\npermissions = ["repository:read"]\n');
     const [lamp, none, stake, task, push, word] = await asked(declared, call(1, "check", { about: "lamp" }), call(2, "check", { about: "nothing" }), call(3, "repo", { args: ["at-stake"] }), call(4, "repo", { args: ["tasks"] }), call(5, "repo", { args: ["push"] }), call(6, "pins", { args: ["add"] }));
+    const bare = (await asked(declared, call(1, "check")))[0];
+    expect(bare.result.content[0].text).toContain("all: true runs everything");
     expect(body(lamp)).toMatchObject({ holds: true, specs: { run: 1, failed: [] }, parts: [{ capability: "lamp", held: 1 }] });
     expect(none.result.isError).toBe(true);
     expect(none.result.content[0].text).toContain("nothing");

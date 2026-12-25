@@ -249,10 +249,12 @@ function mayRun(ctx: RunContext, grants: Grant[], name: string) {
 function checkTool(ctx: RunContext, grants: Grant[], commands: Registry): Tool {
   return {
     name: "check",
-    description: "Is what the feature map promises true (hs check): runs the specs its pins name and says by capability which hold. For the inner loop give changed, or about. With neither it also runs verify and the repository's own check task, which may run the whole test suite (minutes).",
-    inputSchema: obj({ about: str("an item, a capability or a part of the map: its specs alone"), changed: { type: "boolean", description: "the specs your change can reach" }, within: { type: "number", description: "seconds: the specs that fit" } }),
+    description: "Is what the feature map promises true (hs check): runs the specs its pins name and says by capability which hold. Give changed, or about. all: true instead also runs verify and the repository's own check task, which may run the whole test suite (minutes).",
+    inputSchema: obj({ about: str("an item, a capability or a part of the map: its specs alone"), changed: { type: "boolean", description: "the specs your change can reach" }, within: { type: "number", description: "seconds: the specs that fit" }, all: { type: "boolean", description: "everything, verify included: minutes" } }),
     call: async (a) => {
       const whole = !a.about && !a.changed;
+      // Never by leaving something out: a bare call would sit in the suite for minutes.
+      if (whole && !a.all) throw new Error("check needs changed: true or about: NAME; all: true runs everything, verify and so perhaps the whole test suite (minutes)");
       if (!ctx.config.support?.test) throw new Error("check runs this repository's tests, and .haystack declares no [support.test] to say what that may do; a person runs hs check");
       for (const name of [...(whole ? ["verify", ...(ctx.config.support.check ? ["repo:check"] : [])] : []), "repo:test"]) mayRun(ctx, grants, name);
       if (String(a.about ?? "").startsWith("-")) throw new Error("about is a name, not a flag");
