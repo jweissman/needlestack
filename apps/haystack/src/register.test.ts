@@ -318,3 +318,27 @@ test("a checklist line with a Windows line ending keeps it at the end when it is
   const item = normalize(parseRegister(text, "todo.md")).items[0]!;
   expect(setCell(text, item, "pri", "P1")).toBe("- [ ] T-1 A thing P1\r\n- [ ] T-2 Another\r\n");
 });
+
+test("a file with Windows line endings is written as the same file with Unix ones would be, in every shape (NS-904)", () => {
+  const shapes = {
+    "table.md": "## W\n\n| id | what | state | pri |\n| --- | --- | --- | --- |\n| T-1 | A thing | open | P2 |\n| T-2 | Another | open | P2 |\n",
+    "todo.md": "- [ ] T-1 A thing\n- [ ] T-2 Another\n",
+    "head.md": "## T-1 A thing\nStatus: open\nOwner:\n\n## T-2 Another\nStatus: open\n",
+    "T-1.md": "---\nid: T-1\ntitle: A thing\nstatus: open\nowner:\n---\nbody\n",
+  };
+  const windows = (text: string) => text.replace(/\n/g, "\r\n");
+  const edit = (text: string, source: string, field: "state" | "owner" | "pri", value: string) => setCell(text, normalize(parseRegister(text, source)).items.find((i) => i.id === "T-1")!, field, value);
+  for (const [source, plain] of Object.entries(shapes)) {
+    for (const [field, value] of [["state", "closed"], ["owner", "ann"], ["pri", "P1"]] as const) {
+      if (source === "table.md" && field === "owner") continue;
+      expect([source, field, edit(windows(plain), source, field, value)]).toEqual([source, field, windows(edit(plain, source, field, value))]);
+      // The last line may have no newline of its own.
+      const cut = plain.trimEnd();
+      expect([source, field, edit(windows(cut), source, field, value)]).toEqual([source, field, windows(edit(cut, source, field, value))]);
+    }
+    if (source !== "T-1.md") {
+      const add = (text: string) => insertRow(text, source, { id: "T-3", what: "New", state: "open" });
+      expect([source, add(windows(plain))]).toEqual([source, windows(add(plain))]);
+    }
+  }
+});

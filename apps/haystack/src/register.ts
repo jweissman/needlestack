@@ -663,6 +663,19 @@ function escapeCell(value: string): string {
   return value.replaceAll("|", "\\|");
 }
 
+/** The `\r` of a Windows line ending: a line that is rewritten keeps it. */
+const endOf = (line: string) => (line.endsWith("\r") ? "\r" : "");
+
+/** Puts a new line at `at`, ending as the file's lines do. */
+function insertLine(lines: string[], at: number, line: string): void {
+  if (at < lines.length) lines.splice(at, 0, line + endOf(lines[at - 1] ?? lines[at]!));
+  else {
+    // The last line has no newline of its own yet: it gets the file's.
+    if (lines.some(endOf)) lines[at - 1] += "\r";
+    lines.push(line);
+  }
+}
+
 interface Table {
   section: string;
   header: string[];
@@ -715,7 +728,7 @@ export function insertRow(text: string, source: string, values: Record<string, s
     if (last?.shape === "checklist") {
       const line = `- [ ] ${values.id} ${escapeMeta(values.what!)}${values.pri ? ` ${values.pri}` : ""}${values.owner ? ` @${values.owner}` : ""}`;
       const lines = text.split("\n");
-      lines.splice(last.line, 0, line);
+      insertLine(lines, last.line, line);
       return lines.join("\n");
     }
     if (last?.shape === "heading") {
@@ -726,14 +739,15 @@ export function insertRow(text: string, source: string, values: Record<string, s
       const bold = /\*\*/.test(sample);
       const field = (k: string, v: string) => `${bullet}${bold ? `**${k}:**` : `${k}:`} ${v}`;
       const extra = [["Kind", values.kind], ["Priority", values.pri], ["Capability", values.capability], ["Owner", values.owner]].filter(([, v]) => v).map(([k, v]) => field(k!, v!));
-      return `${text.trimEnd()}\n\n${hashes} ${values.id} ${values.what}\n${[field("Status", values.state ?? "open"), ...extra].join("\n")}\n`;
+      const nl = text.includes("\r\n") ? "\r\n" : "\n";
+      return `${text.trimEnd()}${nl}${nl}${[`${hashes} ${values.id} ${values.what}`, field("Status", values.state ?? "open"), ...extra].join(nl)}${nl}`;
     }
   }
   const target = pickTable(tables(text), section);
   if (!target) throw new Error(section ? `no register table in section "${section}" of ${source}` : `no register table in ${source}`);
   const row = `| ${target.header.map((h) => escapeCell(values[ALIASES[h] ?? h] ?? values[h] ?? "")).join(" | ")} |`;
   const lines = text.split("\n");
-  lines.splice(target.end, 0, row);
+  insertLine(lines, target.end, row);
   return lines.join("\n");
 }
 
@@ -750,7 +764,7 @@ export function setCell(text: string, item: Item, field: keyof Item, value: stri
   if (column < 0) throw new Error(`${item.source} has no ${String(field)} column`);
   const cells = splitRow(lines[item.line - 1]!);
   cells[column] = value;
-  lines[item.line - 1] = `| ${cells.map(escapeCell).join(" | ")} |`;
+  lines[item.line - 1] = `| ${cells.map(escapeCell).join(" | ")} |${endOf(lines[item.line - 1]!)}`;
   return lines.join("\n");
 }
 
@@ -779,23 +793,23 @@ function setField(lines: string[], row: RegisterRow, field: keyof Item, value: s
   const name = Object.keys(row.fields ?? {}).find((h) => (ALIASES[h] ?? h) === field);
   if (name) {
     const k = row.fields![name]! - 1;
-    if (row.shape === "frontmatter") lines[k] = lines[k]!.replace(/:\s*.*$/, `: ${value}`);
+    if (row.shape === "frontmatter") lines[k] = lines[k]!.replace(/:.*/, `: ${value}`);
     else {
       const f = FIELD.exec(lines[k]!)!;
       const at = lines[k]!.lastIndexOf(f[2]!);
-      lines[k] = f[2] ? `${lines[k]!.slice(0, at)}${value}${lines[k]!.slice(at + f[2]!.length)}` : `${lines[k]!.trimEnd()} ${value}`;
+      lines[k] = f[2] ? `${lines[k]!.slice(0, at)}${value}${lines[k]!.slice(at + f[2]!.length)}` : `${lines[k]!.trimEnd()} ${value}${endOf(lines[k]!)}`;
     }
     return lines.join("\n");
   }
   const label = field === "state" ? "status" : field === "pri" ? "priority" : String(field);
-  if (row.shape === "frontmatter") lines.splice(row.end!, 0, `${label}: ${value}`);
+  if (row.shape === "frontmatter") insertLine(lines, row.end!, `${label}: ${value}`);
   else {
     // The style of the fields already there: "- Status: open" or "Status: open".
     const sample = Object.values(row.fields ?? {})[0];
     const bullet = sample && /^\s*[-*]\s/.test(lines[sample - 1]!) ? "- " : "";
     const bold = sample && /\*\*/.test(lines[sample - 1]!);
     const cap = label[0]!.toUpperCase() + label.slice(1);
-    lines.splice(row.end!, 0, `${bullet}${bold ? `**${cap}:**` : `${cap}:`} ${value}`);
+    insertLine(lines, row.end!, `${bullet}${bold ? `**${cap}:**` : `${cap}:`} ${value}`);
   }
   return lines.join("\n");
 }
