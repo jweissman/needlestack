@@ -44,10 +44,8 @@ test("MCP run_capability has no args field, and words sent anyway never reach th
   await serveMcp(ctx, { grants: ["read"], version: "test", commands: COMMANDS }, new Blob([msgs.map((m) => JSON.stringify(m)).join("\n") + "\n"]).stream(), (m) => out.push(m));
   const run = out[0].result.tools.find((t: any) => t.name === "run_capability");
   expect(Object.keys(run.inputSchema.properties)).not.toContain("args");
-  const receipt = JSON.parse(out[1].result.content[0].text);
-  expect(receipt.origin).toBe("mcp");
-  expect(receipt.output_tail.join("\n")).toContain("words:[] who:[agent]");
-  expect(receipt.output_tail.join("\n")).not.toContain("--force");
+  // Refused, where they were dropped without a word: nothing ran.
+  expect(out[1].result).toEqual({ isError: true, content: [{ type: "text", text: "run_capability does not take args here" }] });
 });
 
 test("named inputs work from MCP", async () => {
@@ -55,8 +53,8 @@ test("named inputs work from MCP", async () => {
   const msg = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "run_capability", arguments: { name: "echo", inputs: { WHO: "world" } } } };
   await serveMcp(ctx, { grants: ["read"], version: "test", commands: COMMANDS }, new Blob([JSON.stringify(msg) + "\n"]).stream(), (m) => out.push(m));
   const receipt = JSON.parse(out[0].result.content[0].text);
-  expect(receipt.status).toBe("passed");
-  expect(receipt.output_tail.join("\n")).toContain("who:[world]");
+  expect(receipt).toMatchObject({ status: "passed", origin: "mcp" });
+  expect(receipt.output_tail.join("\n")).toContain("words:[] who:[world]");
 });
 
 test("the execution layer refuses words on a request that did not enter at the CLI, naming the declared inputs", async () => {
