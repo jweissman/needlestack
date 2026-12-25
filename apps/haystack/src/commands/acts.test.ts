@@ -150,7 +150,7 @@ const RUNS: Record<string, Run[]> = {
   kernel: [r('kernel verify {"run":true}')],
   land: [r("land one", { before: lane }), r("land one --dry-run", { before: lane })],
   landing: [r("landing enqueue lane/one --apply", { before: lane }), r("landing run --apply", { before: queued })],
-  lane: [r("lane add two"), r("lane ids --lane one --apply"), r("lane remove one", { before: lane })],
+  lane: [r("lane add two"), r("lane ids --lane one --apply"), r("lane onto main one --apply", { before: lane }), r("lane remove one", { before: lane })],
   lease: [r("lease ids --lane one --apply")],
   mcp: [r("mcp setup --apply"), { words: ["mcp"], stdin: call("run_capability", { name: "verify" }) }, { words: ["mcp", "--grant", "read,note"], stdin: call("note", { text: "it hums" }), before: noted }],
   measure: [r("measure size"), r("measure --run"), r("measure add other --command true --apply"), r("measure remove size --apply")],

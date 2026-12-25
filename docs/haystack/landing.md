@@ -149,6 +149,20 @@ without = ["assets"]
 take the files for deleted. `--without PATH` names others for one lane, and `--full` leaves nothing out. A check that needs those files must run elsewhere: the landing gate's
 own worktree has them all.
 
+## A lane moves to a new base (NS-931)
+
+`hs lane onto REF LANE` moves a lane's own commits onto `REF`, and every lane stacked on it after it. In a lane's working copy, `LANE` may be left out. It is a dry
+run until `--apply`.
+
+- **Its own commits** are those after the commit it was cut from. Where the lane under it was amended, that is what that lane held before (its
+  reflog); where it landed, it is the tip that landed, also when the landing squashed it. So nothing is applied twice.
+- **What does not apply** is put back as it was, with the commit and its files named, and so is each lane that stands on it (exit 1). Rows of the register merge by
+  id, as in a landing.
+- **Refused:** a lane that stands on one which has not landed (move that one, and both go). **Left where it is, and named:** a lane that is queued to land, has
+  uncommitted changes or holds a merge.
+
+Each line gives the tip a lane had, to take it back with `git reset --hard`.
+
 ## The scenarios a landing is tested on (NS-100)
 
 Each is real git in a temporary repository. Files are in `apps/haystack/src`; a name is cut where it says enough.

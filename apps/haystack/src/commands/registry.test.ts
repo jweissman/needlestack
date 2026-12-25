@@ -41,7 +41,7 @@ test("help is generated from the registry: hs help all lists every listed comman
   expect(r.stdout.toString()).toContain("needs     kernel items, item");
   const bad = cli("lane", "frob");
   expect(bad.exitCode).toBe(2);
-  expect(bad.stderr.toString()).toContain('hs lane does not take "frob"\n  it takes: list · add · ids · adopt · prune · remove');
+  expect(bad.stderr.toString()).toContain('hs lane does not take "frob"\n  it takes: list · add · ids · onto · adopt · prune · remove');
   expect((await Bun.file("apps/haystack/src/cli.ts").text()).split("\n").length).toBeLessThan(300);
 });
 

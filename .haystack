@@ -383,6 +383,7 @@ modules = { core = [
   "apps/haystack/src/missions.ts",
   "apps/haystack/src/tidy.ts",
   "apps/haystack/src/lanes.ts",
+  "apps/haystack/src/lane-onto.ts",
   "apps/haystack/src/lane-state.ts",
   "apps/haystack/src/land.ts",
   "apps/haystack/src/land-batch.ts",

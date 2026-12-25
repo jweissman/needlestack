@@ -61,7 +61,7 @@ work chosen and finished: the plan, sprints, missions, rulings, releases
 work in flight: lanes, their leases, landing them on trunk, CI
 
 - [`hs ci`](#hs-ci): the pull request comment: touched pins, ratchet deltas, items since a base
-- [`hs lane`](#hs-lane): working copies for work in flight: list, add, adopt, remove, prune
+- [`hs lane`](#hs-lane): working copies for work in flight: list, add, onto, adopt, remove, prune
 - [`hs land`](#hs-land): stack lanes on trunk, gate the batch once, fast-forward, receipt
 - [`hs landing`](#hs-landing): the queue of changes waiting to land: queue, enqueue, batches, hold, resume, retire, run, history
 
@@ -1080,7 +1080,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
 ### hs lane
 
 ```
-hs lane — working copies for work in flight: list, add, adopt, remove, prune
+hs lane — working copies for work in flight: list, add, onto, adopt, remove, prune
 
   hs lane list [--all] [--grep PATTERN] [--json]            every lane: item and its state, ahead/behind trunk, and "done" for the ones lane remove can take
   hs lane add ID [--from REF] [--item I] [--path P] [--without PATH]... [--full] [--json]   (--json: {id, kind, branch, path}, for scripts)
@@ -1088,6 +1088,7 @@ hs lane — working copies for work in flight: list, add, adopt, remove, prune
                                            before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks
   hs lane ids [list] [--json]              the register ids set aside for each lane, and how many are used
   hs lane ids --lane L [--count N] [--prefix P] [--apply]   set aside N ids (default 50), so that no other lane gives one out
+  hs lane onto REF [LANE] [--apply] [--json]   move a lane's own commits, and the lanes stacked on it, to a new base; one that does not apply is put back, and named
   hs lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane
   hs lane prune                           remove integration worktrees left by landings that are no longer running
   hs lane remove ID [--delete-branch] [--force] [--discard]

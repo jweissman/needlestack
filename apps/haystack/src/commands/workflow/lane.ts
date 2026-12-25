@@ -47,6 +47,14 @@ async function laneRun(call: Call): Promise<Report | number | undefined> {
     told(await lanes.adoptLane(root, name, { ...opts, item: one(o, "item"), id: one(o, "id") }));
     return 0;
   }
+  if (action === "onto" && name) {
+    const { planOnto, moveOnto, renderOnto } = await import("../../lane-onto.ts");
+    const id = o.words[3] ?? (await lanes.laneHere(root));
+    if (!id) throw new Error("hs lane onto REF LANE (in a lane's working copy, LANE is that one)");
+    const plan = await planOnto(root, name, id);
+    const done = o.flags.has("apply") ? await moveOnto(root, ctx.config, plan) : undefined;
+    return { exit: done?.some((l) => !l.moved) ? 1 : 0, data: { schema: 1, applied: !!done, ref: plan.ref, onto: plan.onto, lanes: done ?? plan.lanes }, page: renderOnto(plan, done) };
+  }
   if (action === "prune") {
     const gone = lanes.pruneIntegration(root);
     console.log(gone.length ? `removed ${gone.length} orphaned integration worktree${gone.length === 1 ? "" : "s"}: ${gone.join(", ")}` : "no orphaned integration worktrees");
@@ -69,10 +77,10 @@ export const command: Command = {
   mode: "write",
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["all", "full", "force", "delete-branch", "discard"],
-  summary: "working copies for work in flight: list, add, adopt, remove, prune",
+  summary: "working copies for work in flight: list, add, onto, adopt, remove, prune",
   undo: { add: "lane remove: removes the working copy, keeps the branch", adopt: "lane remove: an adopted worktree is only released" },
   usage: ["lane list [--all] [--grep PATTERN] [--json]            every lane: item and its state, ahead/behind trunk, and \"done\" for the ones lane remove can take", "lane add ID [--from REF] [--item I] [--path P] [--without PATH]... [--full] [--json]   (--json: {id, kind, branch, path}, for scripts)", "                                      branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.",
-    "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane ids [list] [--json]              the register ids set aside for each lane, and how many are used", "lane ids --lane L [--count N] [--prefix P] [--apply]   set aside N ids (default 50), so that no other lane gives one out", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane prune                           remove integration worktrees left by landings that are no longer running", "lane remove ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
+    "                                      before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks", "lane ids [list] [--json]              the register ids set aside for each lane, and how many are used", "lane ids --lane L [--count N] [--prefix P] [--apply]   set aside N ids (default 50), so that no other lane gives one out", "lane onto REF [LANE] [--apply] [--json]   move a lane's own commits, and the lanes stacked on it, to a new base; one that does not apply is put back, and named", "lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane", "lane prune                           remove integration worktrees left by landings that are no longer running", "lane remove ID [--delete-branch] [--force] [--discard]", "                                      remove the working copy (an adopted one is only released); keeps the branch.", "                                      --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway"],
   acts: ["make worktrees"],
   examples: ["lane list", "lane list --json"],
   see: ["land", "landing", "register"],

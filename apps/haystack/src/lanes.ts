@@ -218,6 +218,11 @@ export async function markLanded(root: string, marks: Record<string, LandedMark>
   await writeLanes(root, lanes.map((l) => (marks[l.id] ? { ...l, landed: marks[l.id] } : l)));
 }
 
+/** The commits these lanes are cut from now (hs lane onto). */
+export async function setBases(root: string, bases: ReadonlyMap<string, string>): Promise<void> {
+  await writeLanes(root, (await readLanes(root)).map((l) => ({ ...l, base: bases.get(l.id) ?? l.base })));
+}
+
 /** The patterns of a sparse checkout without these paths (NS-563), or why one is not a path inside the repository. */
 export function sparsePatterns(without: string[]): string[] {
   return ["/*", ...without.map((p) => {
