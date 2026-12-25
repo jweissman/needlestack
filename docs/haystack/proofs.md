@@ -91,13 +91,22 @@ Some are followed, and what they read counts as the spec's (NS-683):
 
 - **bun on one script**, or on code given with `-e`, or a file that starts with `#!/usr/bin/env bun`; and what that program starts in
   turn. The program sees the arguments and environment it would have had. Its modules, and all that they import, are compared whole, not function by function.
+  An hs that a spec starts is told which revision it is, so asking for that is no reason to run the spec again after a commit.
 - **git asked about the repository** with `ls-files`, `cat-file`, `rev-parse`, `rev-list` or `merge-base`: the question is asked again at each
   lookup, and the spec is due when the answer changed. A spec that asks for `HEAD` is due after every commit.
-- **git in a temporary directory**, for the everyday local commands, in a repository without hooks.
+- **git in a temporary directory**, for the everyday local commands, in a repository without hooks. `git remote add` and `set-url` are among them;
+  what talks to the remote is not.
+- **A few system programs in the spec's own temporary directory** (NS-881): `echo`, `true`, `false`, `exit`, `sleep`, `seq`, `head -c N` of a pipe, `cat`,
+  `test -d|-e|-f`, `touch` and `mkdir -p`. Every path must stay in that directory, with no `..` and no link on the way.
+- **A plain `sh -c` line there** that only joins those, with at most one bun. An expansion, a pattern, a substitution or input from a file, and the spec
+  runs every time.
+
+`package.json` counts by what bun reads of it (NS-886). Its `version`, `scripts` and the fields that only describe the package do not count, unless
+the spec, or a program it starts, reads the file itself.
 
 ## What always runs
 
-A spec that starts any other process (a shell, `bun test`, a package's script, bun in a directory with a `bunfig.toml` of its own), or
+A spec that starts any other process (a shell with more than such a line, `bun test`, a package's script, bun in a directory with a `bunfig.toml` of its own), or
 a program that was killed before it could say what it read. A spec that uses the network, opens a database file, starts a worker, or reads a file
 that changed during the run. `hs proofs` gives the reason for each. A file that a spec writes again with the same contents has not changed.
 
@@ -105,6 +114,7 @@ that changed during the run. `hs proofs` gives the reason for each. A file that 
 
 - **The environment and the clock.** A spec that depends on a variable other than `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` or `CI`, or on
   today's date, can be called proved when it would now fail. The predictions are there to catch these.
+- **Whether hs's own checkout has changes**, where a spec starts an hs that runs from its sources.
 - **Installed packages** are taken to be what the lockfile says. Editing `node_modules` by hand is seen only for files a spec loaded.
 - **A tool's cache.** What is under `node_modules/.cache` is not counted, since a tool may drop it at any time. The sources it was made
   from are, when the spec reads them.
