@@ -2,6 +2,8 @@
 // checks, so `hs lint` can resolve every gate's requirements before any run without reaching into gate.ts.
 
 import type { Gate, HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { allCapabilities, type Atlas, type AtlasNode } from "./atlas.ts";
 import { DEFAULT_KINDS, DEFECT_KINDS, distance, type Item } from "./register.ts";
 
@@ -49,13 +51,32 @@ export function shapeProblems(config: HaystackConfig): { where: string; message:
 export const REGISTER_RULE = /^no open (\S+)(?: in (\S+))?$/i;
 
 /** The same rule over what a mission took on: `no open in scope`, `no open P1 in scope`. */
-export const SCOPE_RULE = /^no open (?:(\S+) )?in scope$/i;
+const SCOPE_RULE = /^no open (?:(\S+) )?in scope$/i;
 
-/** The names a register rule may use. `capabilities` is left out where the register or the map was not wholly read: then nothing is known to be absent. */
-export interface RegisterNames { priorities: string[]; kinds: string[]; capabilities?: string[]; /** Headings of the feature map, which are no capability. */ headings?: string[] }
+/** A register rule, read: what it counts (a priority or a kind; none is any item of the scope) and over what (a capability, the mission's scope, or all). */
+export interface RegisterRule { what?: string; capability?: string; scope: boolean }
+
+/** The one reading of the words after `register:`, for the gate, a mission and hs lint alike (NS-945). Undefined: no rule hs has. */
+export function parseRegisterRule(arg: string): RegisterRule | undefined {
+  const scope = SCOPE_RULE.exec(arg.trim());
+  if (scope) return { ...(scope[1] ? { what: scope[1] } : {}), scope: true };
+  const m = REGISTER_RULE.exec(arg.trim());
+  return m ? { what: m[1]!, ...(m[2] ? { capability: m[2] } : {}), scope: false } : undefined;
+}
+
+/** The names a register rule may use. */
+export interface RegisterNames {
+  priorities: string[];
+  kinds: string[];
+  capabilities: string[];
+  /** Headings of the feature map, which are no capability. */
+  headings: string[];
+  /** Why not every name is here (a map or a register that could not be read): then a name not found is not known to be absent. */
+  unread?: string;
+}
 
 /** What the configuration, the register's items (open or not) and the feature map name (NS-945). A capability `a/b` names `a` too. */
-export function registerNames(config: HaystackConfig, items: Pick<Item, "kind" | "pri" | "capability">[], atlas?: Atlas): RegisterNames {
+export function registerNames(config: HaystackConfig, items: Pick<Item, "kind" | "pri" | "capability">[], atlas?: Atlas, unread?: string): RegisterNames {
   const named = [...items.map((i) => i.capability ?? ""), ...(atlas ? allCapabilities(atlas).keys() : []), ...Object.entries(config.atlas?.aliases ?? {}).flat()];
   const headings: string[] = [];
   const walk = (n: AtlasNode) => (headings.push(n.path, ...(n.key ? [n.key] : [])), n.children.forEach(walk));
@@ -66,24 +87,44 @@ export function registerNames(config: HaystackConfig, items: Pick<Item, "kind" |
     kinds: unique([...(config.register?.kinds ?? []), ...DEFAULT_KINDS, ...DEFECT_KINDS, ...items.map((i) => i.kind)]),
     capabilities: unique(named.flatMap((c) => c.split("/").map((_, k, parts) => parts.slice(0, k + 1).join("/")))),
     headings,
+    ...(unread ? { unread } : {}),
   };
 }
 
-/** NS-945: the name in a register rule that nothing has, with the nearest there is: a rule over it would count nothing and hold. */
-export function registerRuleProblem(rule: string, names: RegisterNames): string | undefined {
-  const m = rule.trim().match(REGISTER_RULE);
-  if (!m) return undefined;
-  const [, what, capability] = m as unknown as [string, string, string | undefined];
-  const meant = (name: string, among: string[]) => {
-    const near = nearest(name, among);
-    return near ? ` (did you mean ${near}?)` : "";
-  };
-  const priority = /^P\d+$/i.test(what);
-  if (priority ? !names.priorities.includes(what.toUpperCase()) : !names.kinds.includes(what))
-    return priority ? `no priority ${what} (${names.priorities.join(", ")})` : `no kind ${what}${meant(what, names.kinds)}`;
-  if (!capability || !names.capabilities || names.capabilities.includes(capability)) return undefined;
-  if (names.headings?.includes(capability)) return `${capability} is a heading of the feature map, not a capability, and no item names it`;
-  return `no capability ${capability} in the register or the feature map${meant(capability, names.capabilities)}`;
+/** Why the feature map was not read whole, or nothing when it was (or none is declared, and the register is the map). */
+export function mapUnread(root: string, config: HaystackConfig, atlas: Atlas | null | undefined): string | undefined {
+  const source = config.atlas?.source;
+  if (!source) return undefined;
+  if (source.startsWith("provider:")) return atlas?.roots.length ? undefined : `the feature map from ${source} was not read`;
+  return existsSync(join(root, source)) ? undefined : `the feature map ${source} is not there`;
+}
+
+/** The nearest of `names` to `name`, said as a question. */
+const meant = (name: string, among: string[]) => {
+  const near = nearest(name, among);
+  return near ? ` (did you mean ${near}?)` : "";
+};
+
+/**
+ * The rule as it can be judged here, or why it cannot: a name nothing has would count nothing and hold (NS-945). `config` is a wrong rule; `unread`
+ * is a name that may be in what was not read, so nobody knows. Without `names` only the shape is judged.
+ */
+export function resolveRegisterRule(arg: string, names: RegisterNames | undefined, mission: boolean): { rule: RegisterRule; problem?: undefined } | { rule?: undefined; problem: string; cause: "config" | "unread" } {
+  const config = (problem: string) => ({ problem, cause: "config" as const });
+  let rule = parseRegisterRule(arg);
+  if (!rule) return config(`unknown register rule "${arg}" (no open P0|P1|<kind> [in <capability>], or no open in scope)`);
+  // A capability that is itself called scope is that capability, outside a mission.
+  if (rule.scope && rule.what && !mission && names?.capabilities.includes("scope")) rule = { what: rule.what, capability: "scope", scope: false };
+  if (!names) return { rule };
+  if (rule.scope && !mission) return config(`"register: ${arg}" judges a mission's scope: name it among a mission's targets`);
+  const { what, capability } = rule;
+  if (what && /^P\d+$/i.test(what)) {
+    if (!names.priorities.includes(what.toUpperCase())) return config(`no priority ${what} (${names.priorities.join(", ")})`);
+  } else if (what && !names.kinds.includes(what)) return config(`no kind ${what}${meant(what, names.kinds)}`);
+  if (!capability || names.capabilities.includes(capability)) return { rule };
+  if (names.unread) return { problem: `whether ${capability} is a capability is not known: ${names.unread}`, cause: "unread" };
+  if (names.headings.includes(capability)) return config(`${capability} is a heading of the feature map, not a capability, and no item names it`);
+  return config(`no capability ${capability} in the register or the feature map${meant(capability, names.capabilities)}`);
 }
 
 /** The shapes of the requirements a higher layer owns (`cold >= 0.8`, `health >= 70`), registered by gate.ts's rule(). */
@@ -118,6 +159,16 @@ const KINDS = ["pin", "ratchet", "boundary", "measure", "repo"] as const;
  * Why a requirement cannot be judged, in words, or undefined when it resolves (NS-393): a name nothing has, with the
  * nearest valid one, or a requirement hs cannot read. This is cause `config`, not `product`: the gate is wrong, not the software.
  */
+export function requirementFault(req: string, have: Declared): { problem: string; cause: "config" | "unread" } | undefined {
+  const [head, ...rest] = req.trim().split(":");
+  if (head === "register") {
+    const r = resolveRegisterRule(rest.join(":").trim(), have.register, !!have.mission);
+    return r.problem === undefined ? undefined : { problem: r.problem, cause: r.cause };
+  }
+  const problem = requirementProblem(req, have);
+  return problem ? { problem, cause: "config" } : undefined;
+}
+
 export function requirementProblem(req: string, have: Declared): string | undefined {
   req = req.trim();
   if (["lint", "lint:strict", "pins", "pins:ran", "ratchets", "boundaries"].includes(req)) return undefined;
@@ -143,16 +194,7 @@ export function requirementProblem(req: string, have: Declared): string | undefi
       return have.measure.includes(m[1]!) ? undefined : (() => { const near = nearest(m[1]!, have.measure); return `no measure named ${m[1]}${near ? ` (did you mean measure:${near}?)` : ""}`; })();
     }
     case "register":
-    {
-      const scope = SCOPE_RULE.exec(arg);
-      // A capability that is itself called scope is that capability, outside a mission.
-      if (scope && (have.mission || !scope[1] || !have.register?.capabilities?.includes("scope"))) {
-        if (!have.mission && have.register) return `"register: ${arg}" judges a mission's scope: name it among a mission's targets`;
-        return have.register && scope[1] ? registerRuleProblem(`no open ${scope[1]}`, have.register) : undefined;
-      }
-      if (!REGISTER_RULE.test(arg)) return `unknown register rule "${arg}" (no open P0|P1|<kind> [in <capability>], or no open in scope)`;
-      return have.register && registerRuleProblem(arg, have.register);
-    }
+      return resolveRegisterRule(arg, have.register, !!have.mission).problem;
   }
   if (shapes.some((m) => m.test(req))) return undefined;
   const near = nearest(req, ["lint", "pins", "ratchets", "boundaries"]);
@@ -160,12 +202,12 @@ export function requirementProblem(req: string, have: Declared): string | undefi
 }
 
 /** Every gate's requirements that do not resolve against what is declared (hs lint). `atlasPins` are the atlas's pin ids. */
-export function gateProblems(config: HaystackConfig, atlasPins: string[], register?: RegisterNames): { gate: string; requirement: string; problem: string }[] {
+export function gateProblems(config: HaystackConfig, atlasPins: string[], register?: RegisterNames): { gate: string; requirement: string; problem: string; cause: "config" | "unread" }[] {
   const have = declared(config, atlasPins, register);
   return Object.entries(gates(config)).flatMap(([gate, g]) =>
     (g.requires ?? []).flatMap((requirement) => {
-      const problem = requirementProblem(requirement, have);
-      return problem ? [{ gate, requirement, problem }] : [];
+      const fault = requirementFault(requirement, have);
+      return fault ? [{ gate, requirement, ...fault }] : [];
     }),
   );
 }

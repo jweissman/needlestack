@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { entering, observing } from "./observation.ts";
 import { commonDirOf } from "./gitmemo.ts";
 
-import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerNames, registerRuleProblem, registerShape, requirementProblem, SCOPE_RULE, shapeProblems, type Declared } from "./requirements.ts";
+import { DEFAULT_VERIFY, gateProblems, gates, mapUnread, nearest, parseRegisterRule, registerNames, registerShape, requirementProblem, resolveRegisterRule, shapeProblems, type Declared, type RegisterRule } from "./requirements.ts";
 export { DEFAULT_VERIFY, gateProblems, gates, nearest, requirementProblem, type Declared };
 
 export interface RequirementResult {
@@ -85,18 +85,23 @@ export async function crossedBounds(ctx: RunContext, held: string[], seen: (name
   return bounds.flatMap((b) => said.get(b.req) ?? []);
 }
 
-/** `no open P0|P1|<kind> [in <capability>]` over the register's items; returns the offenders. */
-export function registerRule(rule: string, items: Item[]): Item[] {
-  const m = rule.trim().match(REGISTER_RULE);
-  if (!m) throw new Error(`unknown register rule "${rule}" (no open P0|P1|<kind> [in <capability>])`);
-  const [, what, capability] = m as unknown as [string, string, string | undefined];
+/**
+ * `no open P0|P1|<kind> [in <capability>]` over the register's items; returns the offenders. A capability covers what is under it, and an
+ * [atlas] alias is the capability it stands for.
+ */
+export function registerRule(rule: string | RegisterRule, items: Item[], aliases: Record<string, string> = {}): Item[] {
+  const r = typeof rule === "string" ? parseRegisterRule(rule) : rule;
+  if (!r?.what) throw new Error(`unknown register rule "${String(rule)}" (no open P0|P1|<kind> [in <capability>])`);
+  const { what, capability } = r;
   const byPri = /^P\d$/i.test(what);
+  const real = (c: string) => aliases[c] ?? c;
+  const under = (c: string, of: string) => c === of || c.startsWith(`${of}/`);
   return items.filter(
     (i) =>
       i.state !== "closed" &&
       // Initiatives are the frame work moves in, not work: a priority rule never counts them.
       (byPri ? i.kind !== "initiative" && i.pri.toLowerCase() === what.toLowerCase() : i.kind === what) &&
-      (!capability || i.capability === capability || !!i.capability?.startsWith(`${capability}/`)),
+      (!capability || (!!i.capability && (under(i.capability, capability) || under(real(i.capability), real(capability))))),
   );
 }
 
@@ -173,24 +178,24 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const observations = [registerObservation(ctx, facts, at)];
     try {
       // NS-756: the goal's own rule: nothing left of what the mission took on.
-      const names = registerNames(ctx.config, items, facts.atlas);
-      const scope = SCOPE_RULE.exec(arg.trim());
-      // A capability that is itself called scope is that capability, outside a mission.
-      const scoped = !!scope && (!scope[1] || !!ctx.inScope || !names.capabilities!.includes("scope"));
-      const rule = scoped ? (scope![1] ? `no open ${scope![1]}` : "") : arg;
+      const names = registerNames(ctx.config, items, facts.atlas, mapUnread(ctx.root, ctx.config, facts.atlas));
+      const resolved = resolveRegisterRule(arg, names, !!ctx.inScope);
+      // A rule that reads as a mission's scope where there is none cannot be judged whatever the register holds.
+      const scoped = (resolved.rule ?? parseRegisterRule(arg))?.scope === true;
       if (scoped && !ctx.inScope) return misconfigured(`"register: ${arg}" judges a mission's scope: name it among a mission's targets`);
       const picked = scoped ? await ctx.inScope!(items) : [];
       if (scoped && !picked.length) return { passed: false, detail: ["the mission's scope has no items, so nothing of it is shown to be closed"], outcome: "unknown", causes: ["unread"], next: ["hs mission scope"], observations };
       // A held item still counts: putting work on hold is not a way past a gate. The line says it is held.
       const state = stateIn(items);
-      const bad = scoped ? (rule ? registerRule(rule, picked) : picked.filter((i) => i.state !== "closed")) : registerRule(rule, items);
+      const rule = resolved.rule ?? parseRegisterRule(arg);
+      if (!rule) return misconfigured(`unknown register rule "${arg}" (no open P0|P1|<kind> [in <capability>])`);
+      const bad = rule.scope && !rule.what ? picked.filter((i) => i.state !== "closed") : registerRule(rule, rule.scope ? picked : items, ctx.config.atlas?.aliases);
       // A source committed before and unreadable now: the absence is not known, whatever lint requires (NS-421). Items found are still failures.
       if (!bad.length && partial.length) return { passed: false, detail: [`the register is partial, so "${arg}" cannot be claimed: ${partial.map((p) => `${p.source} is ${p.why}; restore it (${p.restore})`).join("; ")}`], outcome: "unknown", causes: ["unread"], next: partial.map((p) => p.restore), observations };
       // Over a register hs could not wholly read, "none open" is not known (NS-392): unknown, naming the fault. Open items found are still failures.
       if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"], observations };
       // NS-945: nothing found under a name nothing has is no absence.
-      const unnamed = bad.length ? undefined : registerRuleProblem(rule, names);
-      if (unnamed) return { ...misconfigured(`"register: ${arg}": ${unnamed}`), observations };
+      if (!bad.length && resolved.problem !== undefined) return { passed: false, detail: [`"register: ${arg}": ${resolved.problem}`], outcome: "unknown", causes: [resolved.cause], next: ["hs lint"], observations };
       return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} ${state(i)}: ${i.what}`), observations, ...(bad.length ? { witnesses: bad.map((i) => i.id) } : {}) };
     } catch (e) {
       return misconfigured((e as Error).message);

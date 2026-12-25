@@ -11,7 +11,7 @@ import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
 import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins, checkAtlasPins } from "./pins.ts";
-import { declared, gateProblems, registerNames, requirementProblem, shapeProblems } from "./requirements.ts";
+import { declared, gateProblems, mapUnread, registerNames, requirementFault, shapeProblems } from "./requirements.ts";
 import { aliasProblems } from "./aliases.ts";
 import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 import { mistakenDirection, noBaseline, ttlMs } from "./measure.ts";
@@ -440,18 +440,19 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const atlasSource = config.atlas?.source ?? null;
   const atlas = atlasSource ? await lintAtlas(root, config, atlasSource, snapshot, items, sources, add) : null;
   // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.
-  // NS-945: a name in a register rule that nothing has. Over a register or a map not wholly read, no name is known to be absent.
-  const names = registerNames(config, items, atlas ?? undefined);
-  if (issues.some((i) => i.rule === "missing-atlas" || (i.rule === "missing-source" && (i.level === "error" || i.where.startsWith("provider:"))) || i.rule === "no-tables")) delete names.capabilities;
+  // NS-945: a name in a register rule that nothing has. Over a register or a map not wholly read, lint says only that it does not know.
+  const partial = issues.find((i) => i.rule === "no-tables" || (i.rule === "missing-source" && (i.level === "error" || i.where.startsWith("provider:"))));
+  const names = registerNames(config, items, atlas ?? undefined, mapUnread(root, config, atlas) ?? (partial ? `the register was not wholly read (${partial.where})` : undefined));
   const pinIds = atlas ? atlasPins(atlas).map((p) => p.pin.id) : [];
-  for (const p of gateProblems(config, pinIds, names)) add("error", `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);
+  const level = (cause: "config" | "unread") => (cause === "unread" ? "warning" : "error");
+  for (const p of gateProblems(config, pinIds, names)) add(level(p.cause), `.haystack [gate.${p.gate}]`, "gate-requirement", `${p.requirement}: ${p.problem}`);
   if (atlas) await lintPinNames(root, atlas, atlasSource, add);
   // NS-433: the mission register, only when [missions] is declared.
   const missions = await import("./mission-register.ts");
   issues.push(...(await missions.lintMissions(root, config)));
   for (const t of await missions.liveTargets(root, config)) {
-    const problem = requirementProblem(t.requirement, { ...declared(config, pinIds, names), mission: true });
-    if (problem) add("error", t.where, "mission-target", `${t.requirement}: ${problem}`);
+    const fault = requirementFault(t.requirement, { ...declared(config, pinIds, names), mission: true });
+    if (fault) add(level(fault.cause), t.where, "mission-target", `${t.requirement}: ${fault.problem}`);
   }
   for (const [name, b] of Object.entries(config.boundary ?? {}))
     for (const nothing of await matchesNothing(root, b)) add("error", `.haystack [boundary.${name}]`, "boundary-empty", `boundary ${name}: ${nothing}`);

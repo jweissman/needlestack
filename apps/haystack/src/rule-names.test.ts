@@ -72,3 +72,56 @@ test("a mission's targets are held to the same names, and `in scope` is its scop
   const targets = JSON.parse(hs("mission", "--json").out).mission.targets;
   expect(targets.map((t: { outcome: string }) => t.outcome)).toEqual(["unknown", "fails", "holds"]);
 });
+
+/** The four cases of NS-945: capability `hall` with one open P1, asked through hs lint and hs gate. */
+function cases(rule: string, atlas = 'source = "atlas.md"') {
+  const hs = repo("", {
+    ".haystack": `[register]\nsources = ["r.md"]\n[atlas]\n${atlas}\n${atlas.includes("provider:") ? '[provider.map]\ncommand = "exit 1"\n' : ""}${gate(rule)}`,
+  });
+  const lint = hs("lint", "--json");
+  const receipt = JSON.parse(hs("gate", "g", "--json").out.trim().split("\n").at(-1)!);
+  const judged = receipt.outputs.requirements[0];
+  const said = JSON.parse(lint.out);
+  return { lint: { code: lint.code, errors: said.errors.map((e: { message: string }) => e.message).join("\n"), warnings: said.warnings.map((e: { message: string }) => e.message).join("\n") }, code: hs("gate", "g").code, outcome: judged.outcome as string, causes: judged.causes as string[] | undefined, detail: (judged.detail as string[]).join("\n") };
+}
+
+test("the capability is there with an open item: the rule fails and names it, and lint has nothing against the rule", () => {
+  const c = cases("no open P1 in hall");
+  expect([c.outcome, c.code, c.lint.code]).toEqual(["fails", 1, 0]);
+  expect(c.detail).toContain("X-1");
+});
+
+test("no such capability, the map read whole: unknown, config, with the nearest name, in the gate and in lint", () => {
+  const c = cases("no open P1 in hal");
+  expect([c.outcome, c.causes, c.code, c.lint.code]).toEqual(["unknown", ["config"], 1, 1]);
+  expect(c.detail).toContain("did you mean hall?");
+  expect(c.lint.errors).toContain("did you mean hall?");
+});
+
+test("a real capability with nothing open holds", () => {
+  const c = cases("no open P1 in lamp");
+  expect([c.outcome, c.code, c.lint.code]).toEqual(["holds", 0, 0]);
+});
+
+test("the map's provider could not be read: unknown, unread, and the name is not called a mistake", () => {
+  const c = cases("no open P1 in lamp", 'source = "provider:map"');
+  expect([c.outcome, c.causes, c.code]).toEqual(["unknown", ["unread"], 1]);
+  expect(c.detail).toContain("the feature map from provider:map was not read");
+  expect(c.detail).not.toContain("did you mean");
+  // lint fails for the map it was not given, names the source, and of the rule says only that it does not know.
+  expect(c.lint.code).toBe(1);
+  expect(c.lint.errors).toContain("the provider gave no capabilities");
+  expect(c.lint.errors).not.toContain("lamp");
+  expect(c.lint.warnings).toContain("whether lamp is a capability is not known: the feature map from provider:map was not read");
+});
+
+test("a capability covers what is under it, and an alias is the capability it stands for", () => {
+  for (const [rule, more] of [["no open P1 in house", ""], ["no open P1 in lamp", '[atlas.aliases]\n"house/old" = "lamp"\n']]) {
+    const hs = repo("", {
+      ".haystack": `[register]\nsources = ["r.md"]\n[atlas]\nsource = "atlas.md"\n${more}${gate(rule!)}`,
+      "r.md": "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| X-1 | a fault | defect | open | P1 | house/old |\n",
+    });
+    const r = hs("gate", "g");
+    expect([r.code, r.out.includes("X-1")]).toEqual([1, true]);
+  }
+});
