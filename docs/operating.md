@@ -16,6 +16,7 @@ itself, and whatever hs gets wrong becomes a note or an item.
    two of Kyrie's waited, since nobody looked (NS-794).
    Then read what an adopter's own CI says of hs: `bun scripts/adopter-runs.ts jweissman/kyrie` prints a line for each recent
    shadow run and whatever did not hold. That job is green even when a step fails, so its tick says nothing (NS-722).
+   Then bring our copy of their repository up to their main (a full clone, `git pull`): timings of an old copy flatter us (NS-824).
    Then time hs on their clone: `bun scripts/adopter-times.ts CLONE` runs every read command there and names the slow and the failing ones;
    with `--since TAG` (the last sprint's release) it also shows what each report says there that it did not say then. Read those lines: a wrong one is a defect.
    Read a few answers too: a command can be quick, exit 0 and say nothing of use (NS-729).
@@ -42,7 +43,10 @@ itself, and whatever hs gets wrong becomes a note or an item.
    the words "report only wrong answers, with the commands". In S-41 that found eleven faults in three commands whose own tests all passed, and a refusal that
    shut out every repository whose trunk is called `master` (NS-912, NS-925).
 
-   A landing takes 5 to 8 minutes, because the gate runs the whole suite and parity. Land lanes one at a time. If a lane
+   **Run the whole suite in the lane before it is queued** (`bun run test:slot`), once, on the lanes stacked as they will land. The nearest tests are not enough: in
+   S-42 two landings failed after 13 and 17 minutes on end-to-end tests that no edited file names.
+
+   A landing takes 5 to 8 minutes, because the gate runs the whole suite and parity. Land lanes one at a time, or stacked in one batch. If a lane
    conflicts with something that landed since it started, `git rebase main` in the lane, resolve it, run its tests,
    and land it again. Removing a lane refuses while its branch holds unlanded work, so a failed landing loses nothing.
 5. **After landings:** `bun bin/hs ratchets --update`, then commit and push the new baselines.
@@ -50,10 +54,13 @@ itself, and whatever hs gets wrong becomes a note or an item.
    - **Retro.** `bun bin/hs sprint retro` shows the report. Write the answers to its five questions in a file, then
      `hs sprint retro --answers FILE --apply`. Each "What do we change?" line becomes a `#retro` item, which needs a
      capability (`hs register set NS-n --capability C --reason R --apply`), or the release lint fails.
+     A practice to repeat is no item: write it into this page, where the next sprint will read it. An item for it is closed after one time (NS-824, NS-860).
      Then `hs ratchets --update` and `hs lint --strict`, after the retro and not before it: it has just filed new items.
    - **Is "proved" true?** When the sprint touched proofs, run `bun scripts/proofs-check.ts CLONE` twice with different `--seed`s on a scratch copy of
      an adopter's repository with its specs on record. It breaks code at random and runs what hs still calls proved; it found NS-777. When what a spec may start was touched, run it on a scratch
      clone of this repository too, with `--in apps/haystack/src`: our specs start programs, and an adopter's may not.
+   - **Is "closed" true?** Every few sprints, have an agent that built none of it try what the closed items promised, read only. On 25 December 2026 that found
+     12 of 198 done in part. Reproduce what it reports before filing any of it.
    - **Release.** Push, wait for main's CI (`gh run watch`), then `bun bin/hs release` (a dry run that lists the
      checks) and `bun bin/hs release --apply`, which runs the release gate (it also lands a
      trial lane in a scratch clone with the hs about to ship, NS-705) and dispatches `release.yml`. Never push
@@ -76,6 +83,7 @@ One agent per lane, on a mid-sized model. Save the largest model for design ques
 - the rules: smallest complete change, with tests that fail before the change; tier-0 tests never use the network;
   spawned processes get stdin `"ignore"`; no edits to `docs/register.md`, `docs/sprints/`, `ratchets/` or baselines;
   no `hs note`; no push; commit messages start with the item id;
+- `bun bin/hs check --changed` first, which runs what the change reaches (NS-860), then
 - the gates: `bun check`, `bun run test:slot` (the whole suite, queued for the machine's one heavy slot), and
   `bun bin/hs land --dry-run` in the lane (silent for minutes: don't wrap it in a timeout; `--no-gate` first says in a
   second what would be refused anyway);
