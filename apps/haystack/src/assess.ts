@@ -336,7 +336,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const { existsSync } = await import("node:fs");
   const { askOfChange, baseRef, changedFiles, mergeBase } = await import("./ci.ts");
   // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.
-  const { trunkTip } = await import("./git-trunk.ts");
+  const { noBase, trunkTip } = await import("./git-trunk.ts");
   const ref = opts.base || process.env.HAYSTACK_CI_BASE ? baseRef(opts.base) : trunkTip(ctx.root, ctx.config.land?.trunk);
   await askOfChange(ctx.root, ref);
   const { readAtlas } = await import("./facts.ts");
@@ -344,15 +344,10 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const { leadsOf } = await import("./leads.ts");
   const { readings } = await import("./measure.ts");
   const { runAtlasPins, runName, pinReadingMatches } = await import("./pins.ts");
-  let base: string;
-  try {
-    base = mergeBase(ctx.root, ref);
-  } catch (e) {
-    // A base that was asked for and is not there is refused: comparing with HEAD instead would pass over what was committed.
-    if (opts.base || process.env.HAYSTACK_CI_BASE) throw e;
-    // No trunk to compare with: the uncommitted change.
-    base = gitText(ctx.root, "rev-parse", "HEAD") || "HEAD";
-  }
+  // Compared with HEAD instead, what was committed would be passed over in silence.
+  const no = opts.base || process.env.HAYSTACK_CI_BASE ? undefined : noBase(ctx.root, ref);
+  if (no) throw new Error(`${no}, or --base REF; --base HEAD asks of what is not committed`);
+  const base = gitText(ctx.root, "rev-parse", "--verify", "--quiet", "HEAD") ? mergeBase(ctx.root, ref) : "HEAD";
   const changed = changedFiles(ctx.root, base);
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
   const { atlas, providers } = await readAtlas(ctx.root, ctx.config, items);

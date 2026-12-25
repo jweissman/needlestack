@@ -17,6 +17,7 @@ import { numberFiles, numbersIn } from "./item-history.ts";
 import { counted, indexJob, indexZ, memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
+import { noBase } from "./git-trunk.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { entering, observed, observing } from "./observation.ts";
 import { journeys } from "./cold.ts";
@@ -236,7 +237,10 @@ class Reading {
       const how = new Map<string, string>();
       await this.trees;
       const tip = trunkTip(this.root, this.config.land?.trunk);
-      const words = (memoized(this.root, `diff\0${tip}`, () => gitRaw(this.root, ...diff(tip)[`diff\0${tip}`]!.args)) ?? "").split("\0");
+      const said = memoized(this.root, `diff\0${tip}`, () => gitRaw(this.root, ...diff(tip)[`diff\0${tip}`]!.args));
+      const no = said == null || tip === "HEAD" ? noBase(this.root, tip) : undefined;
+      if (no) this.say("changed", `only what is not committed: ${no}`);
+      const words = (said ?? "").split("\0");
       for (let i = 0; i + 1 < words.length; i += 2) how.set(words[i + 1]!, words[i]!);
       const fields = (statusZ(this.root) ?? "").split("\0").filter(Boolean);
       for (let i = 0; i < fields.length; i++) {

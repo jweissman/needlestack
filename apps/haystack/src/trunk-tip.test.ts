@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { context } from "./commands/kit.ts";
 import { asked } from "./asking.ts";
+import { noBase } from "./git-trunk.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "hs-tip-")));
@@ -63,6 +64,39 @@ test("a checkout with no local main measures from origin's", () => {
   git(root, "remote", "remove", "origin");
   expect(trunkTip(root)).toBe("HEAD");
 });
+
+test("a checkout that cannot say what changed is refused by every check of a change, and told of; one that stands on its trunk is not", () => {
+  const hs = (cwd: string, ...a: string[]) => {
+    const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), ...a], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_CI_BASE: "" } });
+    return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+  };
+  const asks = [["check", "--changed"], ["assess"], ["repo", "at-stake"], ["repo", "at-stake", "--within", "5"]];
+  // A pull request's own checkout: one commit, no branch, no trunk. Compared with HEAD, the commit under test would be no change at all.
+  git(`${root}-lane`, "commit", "-q", "--allow-empty", "-m", "mine");
+  const shallow = join(temp, `shallow${n}`);
+  git(temp, "clone", "-q", "--depth", "1", "--branch", "topic", `file://${root}`, shallow);
+  git(shallow, "checkout", "-q", "--detach");
+  for (const ref of ["refs/heads/topic", "refs/remotes/origin/topic"]) git(shallow, "update-ref", "-d", ref);
+  for (const a of asks) expect([a, hs(shallow, ...a)]).toEqual([a, { code: 2, out: "", err: expect.stringContaining("this clone has no main and no origin/main to compare with: fetch the trunk") }]);
+  expect(hs(shallow, "facts", "query", "select path from changed").out).toContain("only what is not committed: this clone has no main");
+  expect(hs(shallow, "assess", "--base", "HEAD").code).toBe(0);
+  // The trunk is there, and the history that would join them is not.
+  git(shallow, "fetch", "-q", "--depth", "1", "origin", "main:main");
+  for (const a of asks) expect([a, hs(shallow, ...a)]).toEqual([a, { code: 2, out: "", err: expect.stringContaining("fetch-depth: 0") }]);
+  expect(hs(shallow, "facts", "query", "select path from changed").out).toContain("only what is not committed: git finds no commit that main and this checkout share");
+
+  const young = join(temp, `young${n}`);
+  git(temp, "init", "-q", "-b", "first", young);
+  expect(noBase(young, "HEAD")).toBeUndefined(); // nothing is committed yet
+  commit(young, "one");
+  expect(noBase(young, "HEAD")).toBeUndefined(); // the only branch there is
+  expect(hs(young, "assess").code).toBe(0);
+  git(young, "switch", "-qc", "work");
+  expect(noBase(young, "HEAD")).toContain("no main and no origin/main");
+  git(young, "branch", "-qm", "first", "master");
+  git(young, "switch", "-q", "master");
+  expect(noBase(young, "HEAD")).toBeUndefined();
+}, 60_000);
 
 test("that the trunk is behind its upstream is asked of git once and kept for the next command; that it is not, is asked again (NS-787)", () => {
   const kept = join(root, ".git/haystack/behind.txt");

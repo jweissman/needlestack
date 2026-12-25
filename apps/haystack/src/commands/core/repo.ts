@@ -165,6 +165,9 @@ async function repoWords(call: Call): Promise<number | undefined> {
     if (o.words.length > 2) return (console.error("hs repo at-stake: takes no words: it is about what is changed here"), 2);
     const { askPlan } = await import("../../asking.ts");
     const { stake, stakeFrame, within, withinFrame } = await import("../../views/stake.ts");
+    const { noBase, trunkTip } = await import("../../git-trunk.ts");
+    const no = noBase(ctx.root, trunkTip(ctx.root, ctx.config.land?.trunk));
+    if (no) return (console.error(`hs repo at-stake: ${no}`), 2);
     const time = one(o, "within");
     if (time !== undefined) {
       const seconds = Number(time);
