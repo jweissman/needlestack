@@ -39,10 +39,13 @@ export const DOC = join(import.meta.dir, "../docs/haystack/commands.md");
 if (import.meta.main) {
   const target = join(COMMANDS_DIR, "index.gen.ts");
   const text = render(commandFiles(COMMANDS_DIR));
+  const check = process.argv.includes("--check");
+  // Written before the registry is loaded: a new command was missing from its own page until this ran twice.
+  if (!check) await Bun.write(target, text);
   const { COMMANDS } = await import("../apps/haystack/src/commands/index.ts");
   const { commandsDoc, manFaults, pairFaults } = await import("../apps/haystack/src/commands/registry.ts");
   const doc = commandsDoc(COMMANDS) + "\n";
-  if (process.argv.includes("--check")) {
+  if (check) {
     const read = async (f: string) => ((await Bun.file(f).exists()) ? await Bun.file(f).text() : "");
     const faults = [...manFaults(COMMANDS), ...pairFaults(COMMANDS)];
     if ((await read(target)) !== text) faults.push("commands/index.gen.ts is stale: run `bun scripts/gen-commands.ts`");
@@ -51,7 +54,6 @@ if (import.meta.main) {
     for (const f of faults) console.error(f);
     process.exit(1);
   }
-  await Bun.write(target, text);
   await Bun.write(DOC, doc);
   console.log(`wrote ${target} (${commandFiles(COMMANDS_DIR).length} commands) and ${DOC}`);
 }

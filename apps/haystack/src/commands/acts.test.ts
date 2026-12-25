@@ -155,6 +155,8 @@ const RUNS: Record<string, Run[]> = {
   metric: [r("metric size"), r("metric add other --command true --apply")],
   mission: [r("mission new 2 --apply"), r("mission advance --apply"), r("mission advance --force --reason now --apply")],
   note: [r("note -m hums")],
+  bug: [r("bug it hums at night")],
+  feature: [r("feature let it hum")],
   notes: [r("notes triage --grep hums --new --apply", { before: noted })],
   offboard: [r("offboard --apply")],
   pin: [r("pin claim --run"), r("pin add other --command true --apply"), r("pin remove claim --apply")],

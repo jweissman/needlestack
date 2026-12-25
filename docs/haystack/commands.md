@@ -19,6 +19,8 @@ the work: items, the notes they come from, and the views of them
 
 - [`hs register`](#hs-register): the register: list, show one, add or set (dry run unless --apply)
 - [`hs lint`](#hs-lint): can every downstream tool read the register and atlas?
+- [`hs bug`](#hs-bug): say what is wrong, and it is an item in the register
+- [`hs feature`](#hs-feature): say what it should do, and it is an item in the register
 - [`hs note`](#hs-note): write down a raw complaint or observation for triage
 - [`hs notes`](#hs-notes): untriaged notes; notes triage marks the ones an item carries
 
@@ -272,7 +274,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
             hs register --by capability
   ids       --ids prints the ids alone, one a line (hs register, hs register similar, hs register add); a command that takes ids reads them from stdin as -
   see also  hs atlas, hs lint, hs sprint, hs note
-  near      hs notes
+  near      hs bug, hs feature, hs notes
   undo      add ↔ none: items are closed with a reason, never deleted (hs register set ID --state done)
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  it was read, planned or written
@@ -295,7 +297,7 @@ hs lint — can every downstream tool read the register and atlas?
   examples  hs lint
             hs lint --strict --json
   see also  hs register, hs atlas, hs verify
-  near      hs note, hs notes
+  near      hs bug, hs feature, hs note, hs notes
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  no error (under --strict, no warning either)
             1  an error, or under --strict a warning
@@ -789,6 +791,47 @@ hs mission — the active mission: goal, targets, scope, status and ETA; list, s
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
+### hs bug
+
+```
+hs bug — say what is wrong, and it is an item in the register
+
+  hs bug TEXT [--pri P] [--capability C] [--json]   file it at once: the next free ID, P2 unless --pri; the likeliest capabilities are named for you to choose
+         --new                             file it though an open item says nearly the same
+
+  family    register: the work: items, the notes they come from, and the views of them
+  mode      write: changes files at once, without a dry run
+  needs     kernel items
+  does      write files
+
+  examples  hs bug "the lamp flickers when the door shuts"
+  see also  hs feature, hs note, hs register
+  near      hs lint, hs notes
+  aliases   defect
+  undo      hs register set: a reason closes it; an item is never deleted
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs feature
+
+```
+hs feature — say what it should do, and it is an item in the register
+
+  hs feature TEXT [--pri P] [--capability C] [--json]   file it at once: the next free ID, P2 unless --pri; the likeliest capabilities are named for you to choose
+         --new                             file it though an open item says nearly the same
+
+  family    register: the work: items, the notes they come from, and the views of them
+  mode      write: changes files at once, without a dry run
+  needs     kernel items
+  does      write files
+
+  examples  hs feature "the lamp can be dimmed"
+  see also  hs bug, hs note, hs register
+  near      hs lint, hs notes
+  undo      hs register set: a reason closes it; an item is never deleted
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
 ### hs note
 
 ```
@@ -803,7 +846,7 @@ hs note — write down a raw complaint or observation for triage
 
   examples  hs note -m "lint is slow on a large register"
   see also  hs notes, hs register
-  near      hs lint
+  near      hs lint, hs bug, hs feature
   undo      hs notes triage: takes it off the intake, onto an item or none
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -854,7 +897,7 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
   examples  hs notes
             hs notes --all --json
   see also  hs note, hs register, hs tidy
-  near      hs lint
+  near      hs lint, hs bug, hs feature
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

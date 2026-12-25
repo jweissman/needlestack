@@ -1,0 +1,56 @@
+// hs bug and hs feature (docs/design/2026-12-24-five-verbs.md): a sentence is an item, at once.
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const CLI = new URL("./cli.ts", import.meta.url).pathname;
+const made: string[] = [];
+let root: string;
+const rows = [
+  "| A-1 | the hall lamp flickers whenever the door shuts | defect | open | P1 | lamp |",
+  "| A-2 | the front door does not lock from inside | defect | open | P2 | door |",
+  "| A-3 | the lamp switch sticks when it is cold | defect | closed | P2 | lamp |",
+];
+const register = (kinds = rows) => writeFileSync(join(root, "r.md"), `# R\n\n| ID | What | Kind | State | Pri | Capability |\n| --- | --- | --- | --- | --- | --- |\n${kinds.join("\n")}\n`);
+const kept = () => readFileSync(join(root, "r.md"), "utf8").trimEnd().split("\n").slice(4 + rows.length);
+const hs = (...a: string[]) => {
+  const p = Bun.spawnSync([process.execPath, CLI, ...a], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", HAYSTACK_OFFLINE: "1" } });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+beforeEach(() => {
+  made.push((root = mkdtempSync(join(tmpdir(), "hs-said-"))));
+  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: root });
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n');
+  register();
+});
+afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+test("a sentence after hs bug or hs feature is an item at once, with the next free id; the likeliest parts are named and none is guessed", () => {
+  const bug = hs("bug", "the", "bulb of the lamp is too bright");
+  expect([bug.code, bug.out]).toEqual([0, expect.stringMatching(/^✓ A-4 filed: P2 defect in r\.md\n[\s\S]*hs register set A-4 --capability lamp --apply[\s\S]*take it back: hs register set A-4 --state wontfix/)]);
+  expect(hs("feature", "dim the lamp", "--pri", "P1", "--capability", "lamp").out).toMatch(/^✓ A-5 filed: P1 feature in r\.md\n  take it back/);
+  expect(hs("defect", "a stair creaks").out).toMatch(/^✓ A-6 filed: P2 defect/);
+  expect(kept()).toEqual([
+    "| A-4 | the bulb of the lamp is too bright | defect | open | P2 |  |",
+    "| A-5 | dim the lamp | feature | open | P1 | lamp |",
+    "| A-6 | a stair creaks | defect | open | P2 |  |",
+  ]);
+  // What is printed to take it back does so.
+  expect(hs("register", "set", "A-6", "--state", "wontfix", "--reason", "an old house", "--apply").code).toBe(0);
+  expect(kept()[2]).toContain("wontfix");
+}, 60_000);
+
+test("what an open item already says is not filed twice, unless asked; a closed one does not stand in the way, and saying nothing is refused", () => {
+  const again = hs("bug", "hall lamp flickers when the door shuts");
+  expect([again.code, again.out]).toEqual([1, expect.stringMatching(/^· not filed: A-1 is open and says nearly the same/)]);
+  expect(JSON.parse(hs("bug", "hall lamp flickers when the door shuts", "--json").out)).toMatchObject({ filed: false, like: "A-1" });
+  expect([hs("bug").code, kept()]).toEqual([2, []]);
+  expect(JSON.parse(hs("bug", "--new", "hall lamp flickers when the door shuts", "--json").out)).toMatchObject({ filed: true, id: "A-4", capability: null, likely: ["lamp", "door"] });
+  expect(hs("bug", "the lamp switch sticks when it is cold").out).toStartWith("✓ A-5 filed");
+}, 60_000);
+
+test("a register that calls a wish a requirement goes on doing so", () => {
+  register([rows[0]!, rows[1]!, "| A-3 | a lamp in the cellar | requirement | open | P2 | lamp |"]);
+  expect(JSON.parse(hs("feature", "a bell at the gate", "--json").out)).toMatchObject({ id: "A-4", kind: "requirement" });
+}, 30_000);

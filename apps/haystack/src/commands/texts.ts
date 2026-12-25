@@ -42,15 +42,15 @@ export const TOPICS: Record<string, string> = {
   measured  a ratchet holds a number that may only get better: hs ratchets add NAME --command CMD
   read by   hs readiness debt: debt items, numbers held in checked-in baselines, slipped ratchets;
             it says "not tracked" only where no item was ever debt and no file holds a number`,
-  defect: `defect — something that is wrong: what it does is not what it claims
+  defects: `defect — something that is wrong: what it does is not what it claims
 
-  record    hs register add --kind defect --pri P1 --what "what you ran, and what it printed" --apply
+  record    hs bug "what you ran, and what it printed"   (--pri P1 where it cannot wait)
   list      hs register --kind defect --state open
   read by   hs readiness (an open P0 or P1 makes its capability urgent) and gates such as "register: no open defect in CAPABILITY"
   near      friction: it works, and it cost you time (--kind friction, where the register has that kind)`,
-  feature: `feature — something it should do
+  features: `feature — something it should do
 
-  record    hs register add --kind feature --what "what it should do" --apply
+  record    hs feature "what it should do"
   proven    by a pin: a claim in the atlas bound to the test that proves it (hs help pin)
   read by   hs readiness: whether what a capability was asked for is delivered, and its pins hold`,
   capability: `capability — one thing the product can do, a line of the feature map (the atlas)
@@ -128,7 +128,7 @@ export const TOPICS: Record<string, string> = {
   declare   heavy = true beside a task in .haystack; slots = 2 under [machine] for a machine that can take two`,
 };
 /** Other spellings of a topic. */
-const SAME: Record<string, string> = { broken: "states", failing: "states", urgent: "states", quiet: "states", unstarted: "states", unbegun: "states", partial: "states", untested: "states", unproven: "states", ready: "states", newcomer: "cold", "cold-test": "cold", "cold-tests": "cold", defects: "defect", features: "feature", newcomers: "cold", capabilities: "capability", tasks: "task", items: "item", claims: "claim", proven: "proof", receipts: "receipt", main: "trunk", batches: "batch", baselines: "baseline", slots: "slot" };
+const SAME: Record<string, string> = { broken: "states", failing: "states", urgent: "states", quiet: "states", unstarted: "states", unbegun: "states", partial: "states", untested: "states", unproven: "states", ready: "states", newcomer: "cold", "cold-test": "cold", "cold-tests": "cold", newcomers: "cold", capabilities: "capability", tasks: "task", items: "item", claims: "claim", proven: "proof", receipts: "receipt", main: "trunk", batches: "batch", baselines: "baseline", slots: "slot" };
 export const topicOf = (word: string): string | undefined => TOPICS[SAME[word] ?? word];
 
 /** What one of the ideas is, in the words of hs help ideas: pin, ratchet, gate. */
@@ -146,7 +146,7 @@ export const IDEAS = `hs — the ideas, each checkable, each useful alone (docs/
   gate       a named policy over all of these, the same locally and in CI             hs gate NAME
   task       your own commands by name, run alike by people, CI and agents            hs test · hs land X
 
-  Words, not commands: hs help item · claim · proof · evidence · receipt · capability · defect · feature · debt · task
+  Words, not commands: hs help item · claim · proof · evidence · receipt · capability · defects · features · debt · task
                        hs help trunk · batch · epic · stream · initiative · baseline · census · slot · cold
 
   Built on them: hs readiness (the feature map, debt, newcomers) · hs kanban · hs sprint · hs doctor · hs register paths · hs tutor

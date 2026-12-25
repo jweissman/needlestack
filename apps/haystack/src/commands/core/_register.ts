@@ -280,7 +280,7 @@ async function checkFunnel(ctx: RunContext, id: string, state: string, reason: s
 }
 
 /** The lane's live leases in the register's main prefix, when this checkout is a lane that holds any (NS-438). */
-async function laneLease(root: string, config: HaystackConfig["register"], items: Item[]) {
+export async function laneLease(root: string, config: HaystackConfig["register"], items: Item[]) {
   const [{ laneHere }, { readLeases }, { mainPrefix }] = await Promise.all([import("../../lanes.ts"), import("../../leases.ts"), import("../../register.ts")]);
   const lane = await laneHere(root);
   if (!lane) return undefined;

@@ -11,7 +11,6 @@ import { exitOfStatus } from "../evidence.ts";
 import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
 import type { Item } from "../register.ts";
-import { discover, propose } from "../init.ts";
 
 export interface Options {
   values: Map<string, string[]>;
@@ -90,6 +89,7 @@ export async function configOf(root: string, quiet = false, text?: string): Prom
   // A folder that is no repository holds whatever lies beneath it, other repositories too: an answer over that is of nothing (NS-829).
   if (!existsSync(join(findRoot(root, ".git"), ".git"))) throw new Error(`${root} is not a repository: no .git and no .haystack, here or above\n  next: cd into one, or \`git init\` here; \`hs init --apply\` writes a .haystack for a folder without git`);
   const { phase } = await import("../phase.ts");
+  const { discover, propose } = await import("../init.ts"); // 55 KB that only a repository without a .haystack needs
   const proposed = propose(await phase("no .haystack yet: finding this repository's register, tests and CI", () => discover(root)), true);
   if (!quiet) console.error(`hs: no .haystack yet; reading this repository as \`hs init\` would (hs init --apply keeps it)`);
   return withScripts(root, normalizeHaystackConfig(Bun.TOML.parse(proposed) as HaystackConfig));
