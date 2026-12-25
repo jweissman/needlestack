@@ -5,7 +5,7 @@ import type { Change, ChangePlan } from "../../adapters.ts";
 import type { HaystackConfig } from "../../../../../packages/protocol/src/index.ts";
 import { asReported } from "../../effective.ts";
 import type { RunContext } from "../../execute.ts";
-import { itemLine, readRegister, select, type Item } from "../../register.ts";
+import { itemLine, readRegister, select, stateOf, stateWords, type Item } from "../../register.ts";
 import { need, one, partialWords, READS_SCHEMA, warnNearby, type Options } from "../kit.ts";
 
 /** What each verb is given. */
@@ -38,8 +38,36 @@ function whereWithGrep(o: Options): string | undefined {
   return where ? `(${where}) and ${g}` : g;
 }
 
+/**
+ * NS-930: the filters as the register can answer them. A state said by another of its words (done) is that state. A value nothing here has
+ * or could have is refused, with the nearest there is; one that is known and no item has now is a true none.
+ */
+async function selection({ ctx, o, facts }: Asked) {
+  const asked = { state: one(o, "state"), kind: one(o, "kind"), pri: one(o, "pri"), capability: one(o, "capability") };
+  const words = stateWords(ctx.config.register);
+  if (asked.state && !facts.items.some((i) => i.state === asked.state)) asked.state = stateOf(asked.state, words) ?? asked.state;
+  // Over a register not wholly read, no value is known to be absent.
+  if (facts.faults.length || facts.partial.length || select(asReported(facts.items), asked).length) return asked;
+  const { mapUnread, registerNames, resolveRegisterRule, nearest } = await import("../../requirements.ts");
+  const states = [...new Set([...Object.keys(words), ...facts.items.map((i) => i.state)])].filter(Boolean);
+  if (asked.state && !states.includes(asked.state)) {
+    const near = nearest(asked.state, [...states, ...Object.values(words).flat()]);
+    throw new Error(`no state ${asked.state} (${states.join(", ")})${near ? `; did you mean ${stateOf(near, words) ?? near}?` : ""}`);
+  }
+  const atlas = asked.capability ? (await (await import("../../facts.ts")).readAtlas(ctx.root, ctx.config, facts.items)).atlas : undefined;
+  const names = registerNames(ctx.config, facts.items, atlas, asked.capability ? mapUnread(ctx.root, ctx.config, atlas) : undefined);
+  // The words are a register rule's, so a name is judged as a gate judges it; a map that was not read refuses no capability.
+  for (const rule of [asked.pri && `no open ${/^P\d+$/i.test(asked.pri) ? asked.pri : "defect"}`, asked.kind && `no open ${asked.kind}`, asked.capability && `no open P1 in ${asked.capability}`]) {
+    const found = rule ? resolveRegisterRule(rule, names, false) : undefined;
+    if (found?.problem !== undefined && found.cause === "config") throw new Error(found.problem);
+  }
+  if (asked.pri && !/^P\d+$/i.test(asked.pri) && !facts.items.some((i) => i.pri.toLowerCase() === asked.pri!.toLowerCase())) throw new Error(`no priority ${asked.pri} (${names.priorities.join(", ")})`);
+  return asked;
+}
+
 /** hs register: the items a selection picks, or with --by how many of each. */
-async function list({ ctx, o, facts, json }: Asked): Promise<number> {
+async function list(all: Asked): Promise<number> {
+  const { ctx, o, facts, json } = all;
   const { valuesOf, whereOf, checkFields, viewOf } = await import("../../sprint.ts");
   const view = viewOf(ctx.config);
   const by = (one(o, "by") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
@@ -51,12 +79,7 @@ async function list({ ctx, o, facts, json }: Asked): Promise<number> {
   checkFields(by);
   // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
   const pick = whereOf(whereWithGrep(o), view);
-  const items = select(asReported(facts.items), {
-    state: one(o, "state"),
-    kind: one(o, "kind"),
-    pri: one(o, "pri"),
-    capability: one(o, "capability"),
-  }).filter(pick);
+  const items = select(asReported(facts.items), await selection(all)).filter(pick);
   const faults = (facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : "") + partialWords(facts.partial);
   if (by.length) return printCounts(items, by, view, faults, json ? facts.partial : undefined);
   if (json) {

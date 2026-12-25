@@ -523,6 +523,43 @@
     "--capability",
     "none-such"
    ],
+   "exit": 2,
+   "stdout": [
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--state",
+    "opne"
+   ],
+   "exit": 2,
+   "stdout": [
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--state",
+    "done"
+   ],
+   "exit": 0,
+   "stdout": [
+    "C-2      P2  defect      closed  receipt        A total rounds each fruit instead of the sum",
+    "1 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--state",
+    "held",
+    "--kind",
+    "direction"
+   ],
    "exit": 0,
    "stdout": [
     "0 items",

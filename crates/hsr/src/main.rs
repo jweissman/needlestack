@@ -223,6 +223,15 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                         && capability.is_none_or(|c| i.capability.as_deref() == Some(c))
                 })
                 .collect();
+            // NS-930: none found may be a value nothing has, or a state said by another word: the TypeScript hs says which.
+            if picked.is_empty() && !filters.is_empty() && facts.faults.is_empty() {
+                let mut command = front::reference(root)?;
+                command.args(&args);
+                if json_output {
+                    command.arg("--json");
+                }
+                return Ok(command.status()?.code().unwrap_or(2).clamp(0, 255) as u8);
+            }
             if !json_output {
                 // `hs register` as the TypeScript hs prints it (itemLine, kit.ts): columns padded in UTF-16 units.
                 let pad = |text: &str, width: usize| {

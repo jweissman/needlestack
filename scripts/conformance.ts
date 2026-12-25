@@ -34,6 +34,9 @@ export const ARGV: string[][] = [
   ["register", "--state", "open", "--kind", "defect", "--pri", "P1"],
   ["register", "--capability", "basket"],
   ["register", "--capability", "none-such"],
+  ["register", "--state", "opne"],
+  ["register", "--state", "done"],
+  ["register", "--state", "held", "--kind", "direction"],
   ["register", "show", "C-1"],
   ["register", "show", "C-1", "NONE-1"],
 ];
