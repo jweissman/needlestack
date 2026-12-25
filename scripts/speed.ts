@@ -16,8 +16,8 @@ const REPO = join(import.meta.dir, "..");
 const HS = [process.execPath, join(REPO, "apps/haystack/src/cli.ts")];
 export const MARK = "NS616_HANDED_OVER";
 
-/** What the front door answers itself: the NATIVE commands and the list filters it takes (the first eight LISTS; the rest are hand-overs); `register show` cases are added per fixture (ids). */
-export const ANSWERED: string[][] = [...NATIVE, ...LISTS.slice(0, 8)];
+/** What the front door answers itself: the NATIVE commands and the list filters it takes (the first seven LISTS; the rest are hand-overs, a capability nothing has among them: the refusal is the TypeScript hs's to word, NS-930); `register show` cases are added per fixture (ids). */
+export const ANSWERED: string[][] = [...NATIVE, ...LISTS.slice(0, 7)];
 
 export const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
