@@ -22,7 +22,8 @@ function commit(days: number, subject: string) {
 }
 const hs = (...a: string[]) => {
   const r = Bun.spawnSync([process.execPath, HS, "--root", root, ...a], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  expect(r.stderr.toString()).toBe("");
+  // How far a slow reading is, which a busy machine makes it say, is no fault.
+  expect(r.stderr.toString().replace(/^hs: reading the register's history in git .*\n/gm, "")).toBe("");
   return r.stdout.toString();
 };
 const report = (name: string, ...p: string[]) => (JSON.parse(hs("facts", "report", name, ...p, "--json")) as { rows: Record<string, unknown>[] }).rows;

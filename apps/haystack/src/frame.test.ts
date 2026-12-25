@@ -127,7 +127,7 @@ test("every title is NAME, then the repository, then the rest (NS-844)", async (
 
 test("a report's front page explains each noun of ours that it uses, and every noun hs help teaches has a meaning short enough for it (NS-864)", async () => {
   // Said to be plain English here, each with its own page all the same.
-  const PLAIN = new Set(["register", "measure", "task", "defect", "feature", "debt", "claim", "proof", "evidence", "item", "batch", "states", "cold"]);
+  const PLAIN = new Set(["register", "measure", "task", "defect", "defects", "feature", "features", "debt", "claim", "proof", "evidence", "item", "batch", "states", "cold"]);
   const taught = [...[...IDEAS.matchAll(/^ {2}([a-z]+) {2,}\S/gm)].map((m) => m[1]!), ...Object.keys(TOPICS)];
   expect(taught.filter((w) => !PLAIN.has(w) && !GLOSS[w])).toEqual([]);
   // hs help ideas is the page of these words, and a command's own page (hs help) is not a report.

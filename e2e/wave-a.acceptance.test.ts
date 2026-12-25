@@ -58,6 +58,9 @@ afterAll(() => {
 
 const lines = (s: string) => s.split("\n").filter((l) => l.trim() !== "");
 
+// What a person would say first, then the instruments (NS-907).
+const PORCELAIN = ["note", "bug", "feature", "decide", "next", "context", "check", "lane", "land", "sprint", "register", "atlas", "readiness", "init", "verify"];
+
 describe("NS-487: the porcelain is obvious", () => {
   const { root } = repo();
 
@@ -68,7 +71,7 @@ describe("NS-487: the porcelain is obvious", () => {
     expect(ls.length).toBeLessThanOrEqual(8);
     expect(ls.length).toBeGreaterThanOrEqual(2);
     const last = ls[ls.length - 1]!;
-    for (const w of ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "sprint", "mission"]) expect(last).toContain(w);
+    for (const w of PORCELAIN) expect(last).toContain(w);
     // the status is what hs stats prints (its first line, the repo and trunk, is shared)
     const stats = await hs(root, "stats");
     expect(ls[0]).toBe(lines(stats.out)[0]!);
@@ -82,9 +85,8 @@ describe("NS-487: the porcelain is obvious", () => {
       const m = new RegExp(`^\\s+${name}\\s`, "m").exec(text);
       return m ? m.index : -1;
     };
-    const porcelain = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "sprint", "mission"];
     let prev = -1;
-    for (const c of porcelain) {
+    for (const c of PORCELAIN) {
       const p = pos(c);
       expect(p, `${c} listed`).toBeGreaterThan(-1);
       expect(p, `${c} after the previous porcelain command`).toBeGreaterThan(prev);

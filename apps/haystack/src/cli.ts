@@ -221,7 +221,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
-      mayMiss = (["show", "plan"].includes(command.mode) || (command.name === "assess" && (call.json || call.o.flags.has("ids")))) && !SAYS_UNREAD.has(command.name);
+      mayMiss = (["show", "plan"].includes(command.mode) || (command.mode === "write" && !!command.reads?.includes("items")) || (command.name === "assess" && (call.json || call.o.flags.has("ids")))) && !SAYS_UNREAD.has(command.name);
     }
     if (code !== undefined) sayUnread();
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));

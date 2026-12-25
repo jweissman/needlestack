@@ -51,6 +51,13 @@ test("every reading command names the fault of a provider that gave nothing, or 
   expect(silent.sort()).toEqual([...NOT_ITS_BUSINESS].sort());
 }, 120_000);
 
+test("an item is not filed in a register that was not read, and the fault is named", async () => {
+  for (const verb of ["bug", "feature"]) {
+    const r = await hs(verb, "the lamp hums at night");
+    expect([r.code, r.said]).toEqual([2, expect.stringContaining("provider native exited 1")]);
+  }
+});
+
 test("what a change affects is then not known, which is not nothing to run", async () => {
   const [plain, json, ids, ci] = await Promise.all([hs("assess"), hs("assess", "--json"), hs("assess", "--ids"), hs("ci")]);
   expect(plain).toMatchObject({ code: 1 });
