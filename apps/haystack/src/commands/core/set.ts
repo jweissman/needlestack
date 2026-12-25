@@ -3,8 +3,7 @@ import type { Call, Command } from "../registry.ts";
 /** `hs register set`, run from here: one implementation, two places to type it. */
 async function setRun(call: Call): Promise<number | undefined> {
   const { o } = call;
-  // Nothing named: the page, not an error about another command's words.
-  if (o.words.length < 2 && !o.values.has("where")) return undefined;
+  if (o.words.length < 2 && !o.values.has("where")) throw new Error("hs set needs an item and what to change, as in: hs set NS-1 --pri P1 (or several, with --where)");
   const ctx = await call.context();
   return (await import("./_register.ts")).register(ctx, { ...o, words: ["register", "set", ...o.words.slice(1)] });
 }

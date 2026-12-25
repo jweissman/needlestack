@@ -32,7 +32,7 @@ test("hs show and hs set answer as hs register show and set do, with the same ex
   expect(readFileSync(join(root, "r.md"), "utf8")).toContain(row("A-1", "one"));
   expect(hs("set", "A-1", "--pri", "P1", "--apply").code).toBe(0);
   expect(readFileSync(join(root, "r.md"), "utf8")).toContain("| A-1 | one | defect | open | P1 |");
-  expect(hs("set")).toMatchObject({ code: 2, err: expect.stringContaining("that is not a use of set") });
+  expect(hs("set")).toMatchObject({ code: 2, err: expect.stringContaining("hs set needs an item and what to change") });
   expect(hs("show", "--bogus")).toMatchObject({ code: 2, err: expect.stringContaining("does not take --bogus") });
 }, 60_000);
 
