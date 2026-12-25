@@ -226,15 +226,24 @@ export function unknownFlag(c: Command, o: Options): string | undefined {
   return `hs: ${c.name} does not take --${bad}${near ? ` (did you mean --${near}?)` : ""}`;
 }
 
-/** The commands a newcomer starts with, in this order (docs/design/2026-12-11-command-audit.md §1). A name the registry lacks is skipped. */
-export const PORCELAIN = ["init", "verify", "next", "register", "atlas", "repo", "lane", "land", "landing", "sprint", "mission"];
+/**
+ * The commands a day is made of, by what a person wants to do: what they would say first, the instruments after
+ * (docs/design/2026-12-24-five-verbs.md). A name the registry lacks is skipped.
+ */
+export const EVERYDAY: Record<string, string[]> = {
+  "say it": ["note", "bug", "feature", "decide"],
+  "know it": ["next", "context", "check"],
+  "do it": ["lane", "land", "sprint"],
+  "look around": ["register", "atlas", "readiness"],
+  "set up": ["init", "verify"],
+};
 
 /** The frozen commands: hidden from help, still run by name (docs/decisions/2026-12-09-haystack-alone.md). */
 export const FROZEN: string[] = [];
 
 /** The porcelain that exists in this registry, in order. */
 export function porcelain(r: Registry): Command[] {
-  return PORCELAIN.flatMap((n) => r.find(n) ?? []);
+  return Object.values(EVERYDAY).flat().flatMap((n) => r.find(n) ?? []);
 }
 
 /** The last line of bare `hs`: where to go next. */
@@ -245,7 +254,10 @@ export function porcelainLine(r: Registry): string {
 /** `hs help` and `hs help all`: the porcelain first, then every listed command by family. */
 export function helpAll(r: Registry, aliases: Record<string, string> = {}): string {
   const out = ["hs — repository appliance", "", "  hs [--root PATH] <command>        hs help COMMAND shows one command's page", "", "start here — hs (or hs status) shows where things stand", ""];
-  for (const c of porcelain(r)) out.push(`  ${c.name.padEnd(10)}${c.summary}`);
+  for (const [want, names] of Object.entries(EVERYDAY)) {
+    out.push(`  ${want}`);
+    for (const c of names.flatMap((n) => r.find(n) ?? [])) out.push(`    ${c.name.padEnd(10)}${c.summary}`);
+  }
   out.push("");
   for (const [f, about] of Object.entries(FAMILIES)) {
     const cmds = r.all.filter((c) => c.family === f && !c.hidden);

@@ -7,7 +7,7 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { IDEAS, START, TOPICS, topicOf } from "./texts.ts";
-import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
+import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, EVERYDAY, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
 import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
@@ -173,7 +173,7 @@ test("hs refuses an unknown flag with exit 2 before the command runs; a support 
   }
 });
 
-test("the porcelain is obvious: bare hs is the summary and a line naming the porcelain; hs help leads with it; frozen commands are hidden and still run (NS-487)", async () => {
+test("the porcelain is obvious: bare hs is the summary and a line naming the porcelain; hs help leads with it, what a person would say first; frozen commands are hidden and still run (NS-487)", async () => {
   const { cpSync } = await import("node:fs");
   const cli = (cwd: string, ...args: string[]) => Bun.spawnSync([process.execPath, join(process.cwd(), "apps/haystack/src/cli.ts"), ...args], { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:scene", NO_COLOR: "1" } });
   const repo = mkdtempSync(join(tmpdir(), "hs-bare-"));
@@ -188,7 +188,7 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
     expect(out).toContain("more");
     const last = out.trimEnd().split("\n").pop()!;
     expect(last).toStartWith("  hs help · ");
-    expect(last).toContain("verify · ");
+    expect(last).toContain("note · bug · feature · decide");
     expect(last).toContain("register · atlas");
     const outside = cli(bare);
     expect(outside.exitCode).toBe(0);
@@ -198,14 +198,17 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
     rmSync(bare, { recursive: true, force: true });
   }
   const help = cli(process.cwd(), "help").stdout.toString();
-  const at = (w: string) => help.indexOf(`\n  ${w.padEnd(10)}`);
-  const order = ["init", "verify", "register", "atlas", "lane", "land", "landing", "sprint", "mission"].filter((n) => COMMANDS.find(n));
+  const at = (w: string) => help.indexOf(`\n    ${w.padEnd(10)}`);
+  const order = Object.values(EVERYDAY).flat();
+  expect(order.filter((n) => !COMMANDS.find(n))).toEqual([]);
   const places = order.map(at);
   expect(places.every((p) => p > 0)).toBe(true);
   expect([...places].sort((a, b) => a - b)).toEqual(places);
   const start = help.indexOf("start here");
   expect(places[0]!).toBeGreaterThan(start);
   expect(places[0]!).toBeLessThan(help.indexOf("status — "));
+  // hs help says to type `hs status`, so its page opens too.
+  expect(cli(process.cwd(), "help", "status").stdout.toString()).toStartWith("hs stats — ");
   expect(help).toContain("hs help frozen");
   for (const n of ["intake", "publish", "nominations"]) expect(cli(process.cwd(), n).exitCode).toBe(2);
 });

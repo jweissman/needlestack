@@ -101,7 +101,7 @@ export const command: Command = {
   family: "sprint",
   order: 21,
   mode: "plan",
-  summary: "what waits for a person's ruling; rule on it, or write down a decision of its own (hs decisions is the log)",
+  summary: "write a decision down, with why; or rule on what waits for a person (hs decisions is the log)",
   usage: ["decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);", "                                  --all: also what nobody waits for (a direction with no owner, an open point in a document)", "decide TEXT [--because TEXT] [--settles ID] [--apply]  a decision nobody had asked about: a new record in docs/decisions (dry run unless --apply)", "decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line", "                                  an item: a direction item is closed with the ruling as reason, else the ruling is appended", "                                  a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT"],
   plumbing: { schema: DECIDE_SCHEMA, json: "object", exits: { 0: "the questions were written (or a ruling planned or applied)", 2: "not a use of the command, or hs failed (a message on stderr)" } },
   examples: ["decide", "decide \"Lamps are brass\" --because \"tin rusts in the hall\" --apply", "decide D1 --ruling \"ship it\" --apply"],

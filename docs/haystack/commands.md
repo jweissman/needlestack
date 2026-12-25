@@ -10,7 +10,7 @@ where things stand, and what to do about it
 
 - [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 - [`hs stats`](#hs-stats): where things stand: open work, flow, plan, blockers, the last gates
-- [`hs context`](#hs-context): the brief before work on an item, a path or some words: its proofs, the files it will likely touch, earlier attempts, what names it, each with its source
+- [`hs context`](#hs-context): what is known of an item, a file or a few words, each line with its source: read it before you start
 - [`hs readiness`](#hs-readiness): how ready the project is: defects, features and debt open, and how much of the feature map is ready
 
 ## register
@@ -21,7 +21,7 @@ the work: items, the notes they come from, and the views of them
 - [`hs lint`](#hs-lint): can every downstream tool read the register and atlas?
 - [`hs bug`](#hs-bug): say what is wrong, and it is an item in the register
 - [`hs feature`](#hs-feature): say what it should do, and it is an item in the register
-- [`hs note`](#hs-note): write down a raw complaint or observation for triage
+- [`hs note`](#hs-note): write anything down, in your own words; hs notes triage turns the ones that matter into items
 - [`hs notes`](#hs-notes): untriaged notes; notes triage marks the ones an item carries
 
 ## proof
@@ -47,7 +47,7 @@ work chosen and finished: the plan, sprints, missions, rulings, releases
 - [`hs release`](#hs-release): the release: what it would hold, its version and preconditions; --apply dispatches release.yml
 - [`hs mission`](#hs-mission): the active mission: goal, targets, scope, status and ETA; list, show, new, advance
 - [`hs plan`](#hs-plan): size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next
-- [`hs decide`](#hs-decide): what waits for a person's ruling; rule on it, or write down a decision of its own (hs decisions is the log)
+- [`hs decide`](#hs-decide): write a decision down, with why; or rule on what waits for a person (hs decisions is the log)
 - [`hs decisions`](#hs-decisions): the log of rulings: docs/decisions/, newest first, with what each supersedes
 - [`hs sprint`](#hs-sprint): the running sprint; sprint plan, sprint add, sprint retro and sprint cycle start, widen, review and close one
 
@@ -835,9 +835,9 @@ hs feature — say what it should do, and it is an item in the register
 ### hs note
 
 ```
-hs note — write down a raw complaint or observation for triage
+hs note — write anything down, in your own words; hs notes triage turns the ones that matter into items
 
-  hs note [-m] TEXT [--as NAME]              write down a raw complaint or observation for triage
+  hs note [-m] TEXT [--as NAME]              write it down; nothing else to fill in
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      write: changes files at once, without a dry run
@@ -904,7 +904,7 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
 ### hs decide
 
 ```
-hs decide — what waits for a person's ruling; rule on it, or write down a decision of its own (hs decisions is the log)
+hs decide — write a decision down, with why; or rule on what waits for a person (hs decisions is the log)
 
   hs decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);
                                        --all: also what nobody waits for (a direction with no owner, an open point in a document)
@@ -1085,7 +1085,7 @@ hs landing — the queue of changes waiting to land: queue, enqueue, batches, ho
 ### hs context
 
 ```
-hs context — the brief before work on an item, a path or some words: its proofs, the files it will likely touch, earlier attempts, what names it, each with its source
+hs context — what is known of an item, a file or a few words, each line with its source: read it before you start
 
   hs context [ITEM|PATH|WORDS...] [--top N] [--json]   the brief before work: what an item needs and what proves it, the files it will
                                            likely touch, earlier attempts, what names it; each line with its source

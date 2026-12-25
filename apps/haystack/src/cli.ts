@@ -49,7 +49,8 @@ function unknownCommand(word: string, what = "command"): string {
 /** `hs help`, `hs help all`, `hs help COMMAND` and `hs COMMAND --help`. */
 async function help(words: string[], root: string): Promise<{ text: string; code: number }> {
   const [first, second] = words;
-  const topic = first === "help" ? second : first;
+  const asked = first === "help" ? second : first;
+  const topic = asked === "status" && !COMMANDS.find("status") ? "stats" : asked; // bare hs, as it is typed (NS-327)
   if (!topic || topic === "all") {
     // The repository's own words, when there is a .haystack that reads (help works without one).
     const aliases = await readHaystackConfig(root).then((c) => c.alias ?? {}, () => ({}));

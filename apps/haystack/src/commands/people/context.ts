@@ -37,7 +37,7 @@ export const command: Command = {
   order: 5,
   mode: "show",
   aspects: {},
-  summary: "the brief before work on an item, a path or some words: its proofs, the files it will likely touch, earlier attempts, what names it, each with its source",
+  summary: "what is known of an item, a file or a few words, each line with its source: read it before you start",
   usage: [
     "context [ITEM|PATH|WORDS...] [--top N] [--json]   the brief before work: what an item needs and what proves it, the files it will",
     "                                      likely touch, earlier attempts, what names it; each line with its source",
