@@ -244,7 +244,7 @@ const cut = (s: string, n = 100) => (s.length > n ? `${s.slice(0, n - 1)}…` : 
 export function proofSaid(p: Proofs, verbose = false): string[] {
   if (!p.list.length) return ["proof: no pin or test proves this yet"];
   const broken = p.list.filter((x) => x.passes === false).length;
-  const head = broken ? `proof: ${broken} of ${p.list.length} does not hold` : p.proven ? "proof: passes" : "proof: nothing passing on record";
+  const head = broken ? `proof: ${broken} of ${p.list.length} does not hold` : p.proven ? "proof: passed when last run" : "proof: nothing passing on record";
   // What fails comes first: only three are shown.
   const lines = [...p.list].sort((a, b) => Number(b.passes === false) - Number(a.passes === false)).map((x) => `  ${x.kind} ${cut(x.claim ?? x.name, 60)} (${x.via}): ${x.says}`);
   return [head, ...(verbose ? lines : lines.slice(0, 3)), ...(!verbose && lines.length > 3 ? [`  … ${lines.length - 3} more`] : []), ...(p.remainder ? [`  note: ${p.remainder}`] : [])];

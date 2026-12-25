@@ -15,7 +15,7 @@ import { withLock, writeAtomic } from "./lock.ts";
 import { Looks } from "./looks.ts";
 import { Marks } from "./marks.ts";
 import { fileHashes } from "./measure.ts";
-import { specResults, type TestEnd } from "./pins.ts";
+import { specResults, type TestEnd } from "./test-ends.ts";
 import { Texts } from "./proof-texts.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };

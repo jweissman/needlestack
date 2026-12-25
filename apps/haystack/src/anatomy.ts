@@ -194,7 +194,7 @@ export function proofWords(pins: { holds?: boolean; proof?: string; stale?: stri
   return [
     ran ? `${ran} ran and passed` : "",
     ref ? `${ref} by reference (named tests exist, not run here)` : "",
-    stale ? `${stale} stale (last ran at another revision)` : "",
+    stale ? `${stale} stale (last ran on other files)` : "",
     prov ? `${prov} vouched by providers` : "",
     ref + stale ? "hs pins --run runs them" : "",
   ].filter(Boolean).join(" · ");

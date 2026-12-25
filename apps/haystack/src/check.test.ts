@@ -100,9 +100,12 @@ test("two specs that fail in two groups each say why", () => {
 test("what hs check proves, or finds broken, is what hs pins and hs verify say of it (NS-876)", () => {
   write("bell.test.ts", BELL(1));
   const said = () => hs("pins").out.split("\n")[0]!;
-  write("note.txt", "a state of the files nothing was run at\n");
-  expect(said()).toMatch(/3 stale/); // the tests above ran them at other files
-  hs("check", "lamp");
+  write("note.txt", "a file no spec reads\n");
+  hs("check");
+  expect(said()).toMatch(/3 ran and passed/);
+  write("note.txt", "and changed since\n");
+  expect(said()).toMatch(/3 ran and passed/); // what they read is as it was (NS-890)
+  write("bell.test.ts", `${BELL(1)}// said otherwise\n`);
   expect(said()).toMatch(/1 ran and passed · 2 stale/);
   write("bell.test.ts", BELL(2));
   expect(hs("check", "bell").code).toBe(1);

@@ -58,8 +58,10 @@ a capability, and the claim's proof to the claim:
 - **Id:** `CAPABILITY/claim-slug`, e.g. `slugify/keeps-unicode-letters`.
 - **Holds quasi-statically** when the file exists and declares a test of exactly
   that name, and the test is not `skip`, `todo` or `failing`. This is cheap; `haystack verify` checks it.
-- **Holds dynamically** when that test passed on its last run. `haystack pins --run` runs
-  the pinned tests and records the results, and the quasi-static check reads them back.
+- **Holds dynamically** when that test passed on the files as they are: all that its spec read is
+  unchanged since, whatever was committed. `haystack pins --run`, `hs check` and `hs proofs run` run
+  the pinned tests and record the results, and the quasi-static check reads them back. It is the named
+  test that counts, not its file: renamed or skipped, it proves nothing.
 - **A command pin** in `.haystack` is still valid for claims that are not tests:
   ```toml
   [pin.exports]

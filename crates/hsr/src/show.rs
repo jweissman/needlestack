@@ -251,7 +251,7 @@ fn proof_lines(p: &Proofs) -> Vec<String> {
     if p.lines.is_empty() {
         return vec!["proof: no pin or test proves this yet".to_owned()];
     }
-    let mut out = vec![if p.proven { "proof: passes" } else { "proof: nothing passing on record" }.to_owned()];
+    let mut out = vec![if p.proven { "proof: passed when last run" } else { "proof: nothing passing on record" }.to_owned()];
     let all: Vec<String> = p.lines.iter().map(|(kind, label, via, _, says)| format!("  {kind} {} ({via}): {says}", cut(label, 60))).collect();
     out.extend(all.iter().take(3).cloned());
     if all.len() > 3 {

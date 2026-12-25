@@ -300,7 +300,7 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   const uses = (what: RegExp) => [...new Bun.Glob("**/*.ts").scanSync(src)].filter((f) => !f.endsWith(".test.ts") && what.test(readFileSync(join(src, f), "utf8"))).sort();
   expect(uses(/^import (?!type\b).*from "bun:sqlite"/m)).toEqual(["ask-spy.preload.ts", "fact-reports.ts", "proof-texts.ts", "warehouse.ts"]);
   expect(uses(/\/proof-texts\.ts"/)).toEqual(["proofs.ts"]);
-  expect(uses(/\/proofs\.ts"/)).toEqual(["commands/core/check.ts", "commands/core/proofs.ts", "commands/index.gen.ts", "current.ts"]);
+  expect(uses(/\/proofs\.ts"/)).toEqual(["commands/core/check.ts", "commands/core/proofs.ts", "commands/index.gen.ts", "current.ts", "pins.ts"]); // pins.ts: whether a claim is proved is read from what its spec read (NS-890)
   // missions.ts puts one question to tables it makes in memory from git's history (NS-756): it never opens the warehouse on disk.
   expect(uses(/warehouse\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/plumbing/db.ts", "current.ts", "missions.ts"]);
   expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts", "missions.ts", "warehouse.ts"]);

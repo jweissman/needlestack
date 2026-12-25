@@ -265,7 +265,7 @@ export async function warnNearby(text: string, items: Item[]): Promise<void> {
 /** One pin's proof strength and freshness, in words (NS-300). */
 function proofLine(p: { proof?: string; stale?: string }, revision: string, last?: { holds?: boolean; revision: string }): string {
   if (p.proof === "provider") return "provider: vouched for by the repository's own runner (hs verify asks it; hs proofs run SPEC runs what proves it)";
-  if (p.proof === "reference") return p.stale ? `reference: its test exists; it last ran at another revision (${p.stale}), so that run is stale · hs pins --run runs it` : "reference: declared and present, no recorded run · hs pins --run runs it";
+  if (p.proof === "reference") return p.stale ? `reference: its test exists; its last passing run was on other files (${p.stale}), so that run is stale · hs pins --run runs it` : "reference: declared and present, no recorded run · hs pins --run runs it";
   if (!last) return p.proof === "runner" ? "runner: ran and passed at this revision" : "never run here";
   return `runner: ${last.holds ? "ran and passed" : "ran and failed"} at ${last.revision}${last.revision === revision ? " (this revision)" : " (stale: another revision)"}`;
 }

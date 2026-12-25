@@ -43,7 +43,7 @@ itself, and whatever hs gets wrong becomes a note or an item.
    the words "report only wrong answers, with the commands". In S-41 that found eleven faults in three commands whose own tests all passed, and a refusal that
    shut out every repository whose trunk is called `master` (NS-912, NS-925).
 
-   **Run the whole suite in the lane before it is queued** (`bun run test:slot`), once, on the lanes stacked as they will land. The nearest tests are not enough: in
+   **Run the whole suite in the lane before it is queued** (`bun run test:slot`), once, on the lanes stacked as they will land, and `hs ratchets` after it: a function one line too long costs a landing. The nearest tests are not enough: in
    S-42 two landings failed after 13 and 17 minutes on end-to-end tests that no edited file names.
 
    A landing takes 5 to 8 minutes, because the gate runs the whole suite and parity. Land lanes one at a time, or stacked in one batch. If a lane

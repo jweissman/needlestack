@@ -12,6 +12,8 @@ import { readings, recordReading, type Reading } from "./measure.ts";
 
 export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
+export { endOf, namesOf, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+import { endOf, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 
 const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
 /** The forms that take a condition before the name: test.skipIf(!built)("reads it", …). Whether it ran is the run's to say, so it is not disabled. */
@@ -254,9 +256,39 @@ export function pinReadingMatches(reading: Reading, revision: string, inputs?: s
   return reading.revision === revision && (!revision.endsWith("+dirty") || (inputs !== undefined && reading.inputs === inputs));
 }
 
+export const passedNow = (e: Ending | undefined): boolean => !!e?.now && e.ended === "passed";
+const failedNow = (e: Ending | undefined): boolean => !!e?.now && e.ended === "failed";
+
+/** How the test a claim names last ended. `now`: on the files as they are. No `ended`: its spec ran, and had no such test. `why`: what has changed since, where that is known. */
+export interface Ending { ended?: TestEnd; now: boolean; at: string; revision: string; why?: string }
+
 /**
- * The quasi-static check: cheap, no tests run. Recorded results are read back, but a run counts only at the revision
- * and dirty inputs it was recorded at (NS-394, NS-583).
+ * How each of these tests ended, for whoever asks whether a claim is proved (NS-890). A run counts where everything its spec read is as it was, whatever was
+ * committed since (hs proofs); or, for one with no such record, at the revision and dirty inputs it was made at (NS-394, NS-583). Of two that count, the later. `known` is what a caller has looked up of these specs.
+ */
+export async function endings(root: string, revision: string, proofs: PinProof[], known?: ReturnType<typeof import("./proofs.ts").known>): Promise<(p: PinProof) => Ending | undefined> {
+  const recorded = readings(root, { kind: "pin" }).filter((r) => typeof r.holds === "boolean");
+  const inputs = recorded.length ? dirtyProofInputs(root, revision) : undefined;
+  const [here, any] = [new Map<string, Ending>(), new Map<string, Ending>()];
+  for (const r of recorded) {
+    const now = pinReadingMatches(r, revision, inputs);
+    (now ? here : any).set(r.name, { ended: r.holds ? "passed" : "failed", now, at: r.at, revision: r.revision });
+  }
+  const { specs, tests } = known ?? await (await import("./proofs.ts")).lookup(root, [...new Set(proofs.map((p) => p.file))]);
+  const by = new Map(specs.map((k) => [k.spec, k]));
+  const later = (a?: Ending, b?: Ending) => (a && b ? (a.at > b.at ? a : b) : (a ?? b));
+  return (p) => {
+    const k = by.get(p.file);
+    const ended = endOf(tests(p.file), p.test);
+    const mine: Ending | undefined = k?.last && { ...(ended ? { ended } : {}), now: k.state !== "must run", at: k.last.at, revision: k.last.revision, ...(k.why ? { why: k.why } : {}) };
+    const was = later(mine, any.get(runName(p)));
+    return later(mine?.now ? mine : undefined, here.get(runName(p))) ?? (was && { ...was, ...(mine?.why ? { why: mine.why } : {}) });
+  };
+}
+
+/**
+ * The quasi-static check: cheap, no tests run. Recorded results are read back, where they count for the files as they are (`endings`). With no revision, only
+ * what the files declare is asked.
  */
 export async function checkAtlasPins(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
   // One walk of the declarations per request and atlas (NS-609); each asker gets its own list.
@@ -278,15 +310,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
   const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
   const held = await quarantined(root, quarantineFile);
-  const last = new Map<string, boolean>();
-  const elsewhere = new Set<string>();
-  const recorded = readings(root, { kind: "pin" });
-  const inputs = recorded.length ? dirtyProofInputs(root, revision) : undefined;
-  for (const r of recorded) {
-    if (typeof r.holds !== "boolean") continue;
-    if (pinReadingMatches(r, revision, inputs)) last.set(r.name, r.holds);
-    else if (r.holds) elsewhere.add(r.name);
-  }
+  const ending = revision ? await endings(root, revision, atlasPins(atlas).flatMap(({ pin }) => pin.proofs)) : () => undefined;
   const out: AtlasPinResult[] = [];
   for (const { capability, pin } of atlasPins(atlas)) {
     const detail: string[] = [];
@@ -301,11 +325,12 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
       else if (!tests) detail.push(`${proof.file} does not exist`);
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
-      else if (last.get(runName(proof)) === false) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
+      else if (failedNow(ending(proof))) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
     }
-    const proof = pin.proofs.length && pin.proofs.every((p) => last.get(runName(p)) === true) ? "runner" : "reference";
-    const stale = proof === "reference" && !detail.length && pin.proofs.some((p) => last.get(runName(p)) === undefined && elsewhere.has(runName(p)));
-    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof, ...(stale ? { stale: `its last recorded passing run was at another revision or against different worktree inputs than ${revision}` } : {}) });
+    const ends = pin.proofs.map(ending);
+    const proof = ends.length && ends.every(passedNow) ? "runner" : "reference";
+    const old = proof === "reference" && !detail.length ? ends.find((e) => e && !e.now && e.ended === "passed") : undefined;
+    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof, ...(old ? { stale: old.why ?? `its last recorded passing run was at another revision or against different worktree inputs than ${revision}` } : {}) });
   }
   return out;
 }
@@ -328,86 +353,14 @@ export async function quarantined(root: string, file = "test/quarantine.json"): 
   }
 }
 
-export type TestEnd = "passed" | "failed" | "skipped";
-
-/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, and a provider bun's own `group test`. */
-export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
-
-/** The names among these that answer to the name a pin gives. */
-export function namesOf(tests: Record<string, TestEnd>, test: string): string[] {
-  const plain = plainName(test);
-  const made = /\$\{[^}]*\}/.test(plain) ? new RegExp(`^${plain.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
-  return Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain));
-}
-
-/**
- * How the test a pin names ended, by its name however it is joined. One named by its template (`works on ${example}`) is every test made from it. Where
- * several answer to the name, one that did not pass is the answer.
- */
-export function endOf(tests: Record<string, TestEnd>, test: string): TestEnd | undefined {
-  if (Object.hasOwn(tests, test)) return tests[test];
-  const ends = namesOf(tests, test).map((n) => tests[n]!);
-  return ends.find((e) => e === "failed") ?? ends.find((e) => e !== "passed") ?? ends[0];
-}
-
-const unescape = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#10);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&", "#10": "\n" })[e]!);
-
-/** Each spec's tests from a bun JUnit report: describes outermost first, joined by " > ", as a pin names them. `twice` is told the names two tests share. */
-export function specResults(xml: string, twice?: Set<string>): Map<string, { ms: number; tests: Record<string, TestEnd> }> {
-  const out = new Map<string, { ms: number; tests: Record<string, TestEnd> }>();
-  const suites: string[] = [];
-  let file: { ms: number; tests: Record<string, TestEnd> } | undefined;
-  let at = "";
-  let test: { name: string; ended: TestEnd } | undefined;
-  // Two tests may share a name: the name passed only when each of them did.
-  const RANK: TestEnd[] = ["passed", "skipped", "failed"];
-  const close = () => {
-    if (test && file) {
-      if (Object.hasOwn(file.tests, test.name)) twice?.add(`${at}\0${test.name}`);
-      const had = Object.hasOwn(file.tests, test.name) ? file.tests[test.name]! : "passed";
-      file.tests[test.name] = RANK.indexOf(had) > RANK.indexOf(test.ended) ? had : test.ended;
-    }
-    test = undefined;
-  };
-  for (const m of xml.matchAll(/<(\/?)(testsuite|testcase|failure|skipped|error)\b((?:[^>"]|"[^"]*")*?)(\/?)>/g)) {
-    const [, end, tag, attrs, alone] = m as unknown as string[];
-    const attr = (k: string) => unescape(new RegExp(`\\b${k}="([^"]*)"`).exec(attrs!)?.[1] ?? "");
-    if (tag === "testsuite") {
-      if (end) suites.pop();
-      else {
-        if (!suites.length) out.set((at = attr("file")), (file = out.get(at) ?? { ms: Math.round(Number(attr("time")) * 1000) || 0, tests: {} }));
-        if (!alone) suites.push(attr("name"));
-      }
-    } else if (tag === "testcase") {
-      if (!end) test = { name: [...suites.slice(1), attr("name")].join(" > "), ended: "passed" };
-      if (end || alone) close();
-    } else if (test && !end) test.ended = tag === "skipped" ? "skipped" : "failed";
-  }
-  return out;
-}
-
-/** pytest's JUnit report: "Class > test" for a method of a Test class, else the function's name → passed. */
-export function pytestResults(xml: string): Map<string, boolean> {
-  const out = new Map<string, boolean>();
-  for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
-    const attr = (k: string) => unescape(new RegExp(`\\b${k}="([^"]*)"`).exec(m[1]!)?.[1] ?? "");
-    const cls = attr("classname").split(".").at(-1) ?? "";
-    const name = attr("name").replace(/\[.*\]$/, "");
-    const body = m[3] ?? "";
-    if (/<skipped\b/.test(body)) continue;
-    out.set(/^Test/.test(cls) ? `${cls} > ${name}` : name, !/<(failure|error)\b/.test(body));
-  }
-  return out;
-}
-
 /**
  * Keeps how pinned tests ended, for hs pins, hs verify and hs readiness to read back: whoever ran them (NS-876). `before` is the inputs as the run
- * began: where they changed under it, what it found is of no state of the files that can be named again.
+ * began: where they changed under it, what it found is of no state of the files that can be named again. A test that was skipped neither passed nor failed.
  */
 export function recordPinRuns(root: string, revision: string, before: string | undefined, ran: { proof: PinProof; ended?: TestEnd; cached?: boolean }[]): void {
   const at = new Date().toISOString();
   const inputs = before && before === dirtyProofInputs(root, revision) ? { inputs: before } : {};
-  for (const [name, r] of new Map(ran.map((r) => [runName(r.proof), r]))) recordReading(root, { kind: "pin", name, at, revision, ...inputs, holds: r.ended === "passed", cached: !!r.cached });
+  for (const [name, r] of new Map(ran.map((r) => [runName(r.proof), r]))) if (r.ended !== "skipped") recordReading(root, { kind: "pin", name, at, revision, ...inputs, holds: r.ended === "passed", cached: !!r.cached });
 }
 
 /** Runs every pinned test file once and records each pinned test's result. */

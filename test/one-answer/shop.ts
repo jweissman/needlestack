@@ -2,6 +2,9 @@
 // (docs/decisions/2026-12-25-one-change-one-answer.md, point 2). A spec must run when the change reaches it and its last pass no longer
 // covers the files as they are. One the change does not reach, whose recorded run does not hold either, is said apart: left out, it would be
 // taken for proved (NS-884). One that never ran and that the change does not reach is in neither: nothing is claimed of it.
+//
+// And which claims are proved after it (NS-890). A claim is proved when each test it names passed on the files as they are, whatever was committed since.
+// It is judged for the named test and not for its file: a file passes though the test was renamed or skipped, and then proves nothing.
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,31 +57,54 @@ const NEVER_RUN = "test/late.test.ts";
 export interface Case {
   /** What is done to the shop, in words, and done. */
   name: string;
-  change: (shop: Shop) => void;
+  change: (shop: Shop) => unknown;
   /** The base given to a command that takes one; without it, the trunk. */
   base?: string;
   /** The specs the change makes run again. Undefined: hs cannot know, and must say so. */
   due?: string[];
   /** The specs it does not reach that must run all the same, beside the one that failed last time. */
   apart?: string[];
+  /** The claims it leaves with no proof, beside the one whose test failed and the one whose test never ran. */
+  unproved?: string[];
+  /** The claims that do not hold. Without it, the one whose test failed on these files. */
+  broken?: string[];
 }
+
+export const CLAIMS = ["a price is in cents", "a basket adds up", "a rate is a number", "a receipt is right", "a label is short", "a label is plain", "a scale is true", "a late one is late"];
+/** Not proved whatever the change: its test failed, or never ran. */
+export const NEVER = ["a scale is true", "a late one is late"];
 
 /** It failed on these very files, so every answer names it, apart, until the change reaches it. */
 export const RED = "test/scale.test.ts";
 
-/** The eight cases of the decision, with their answers. */
+/** The cases of the decision, with their answers. */
 export const CASES: Case[] = [
   { name: "nothing changed; one spec failed last time and one never ran", change: () => {}, due: [] },
-  { name: "a file a spec reads as it runs", change: (s) => s.write("data/rates.json", '{ "vat": 21 }\n'), due: ["test/rates.test.ts"] },
-  { name: "a file imported at one remove; a claim of two proofs keeps the one that still holds", change: (s) => s.write("src/price.ts", "export const price = 41;\n"), due: ["test/basket.test.ts", "test/price.test.ts"] },
+  { name: "a file a spec reads as it runs", change: (s) => s.write("data/rates.json", '{ "vat": 21 }\n'), due: ["test/rates.test.ts"], unproved: ["a rate is a number"] },
+  { name: "a file imported at one remove; a claim of two proofs keeps the one that still holds", change: (s) => s.write("src/price.ts", "export const price = 41;\n"), due: ["test/basket.test.ts", "test/price.test.ts"], unproved: ["a price is in cents", "a basket adds up", "a receipt is right"] },
   { name: "a file that only a spec with no record imports", change: (s) => s.write("src/late.ts", "export const late = 2;\n"), due: ["test/late.test.ts"] },
   { name: "a commit of documents", change: (s) => (s.write("docs/guide.md", "# Guide, again\n"), s.commit("Say it better")), due: [] },
-  { name: "a file of the spec that failed last time", change: (s) => s.write("src/scale.ts", "export const scale = 2;\n"), due: ["test/scale.test.ts"] },
-  { name: "a file under a spec that two claims share", change: (s) => s.write("src/label.ts", 'export const label = "plum";\n'), due: ["test/label.test.ts"] },
+  { name: "a file of the spec that failed last time", change: (s) => s.write("src/scale.ts", "export const scale = 2;\n"), due: ["test/scale.test.ts"], broken: [] },
+  { name: "a file under a spec that two claims share", change: (s) => s.write("src/label.ts", 'export const label = "plum";\n'), due: ["test/label.test.ts"], unproved: ["a label is short", "a label is plain", "a receipt is right"] },
   {
     name: "a base that is not the trunk: only what came after it", base: "part-one",
     change: (s) => (s.git("checkout", "-qb", "work"), s.write("src/price.ts", "export const price = 42;\n"), s.commit("Part one"), s.git("branch", "part-one"), s.write("src/label.ts", 'export const label = "fig";\n'), s.commit("Part two")),
     due: ["test/label.test.ts"], apart: ["test/basket.test.ts", "test/price.test.ts"],
+    unproved: CLAIMS.filter((c) => c !== "a rate is a number"),
+  },
+  {
+    name: "a claim's test renamed", change: (s) => s.label(`test("a label is flat"`), due: ["test/label.test.ts"],
+    unproved: ["a label is short", "a label is plain", "a receipt is right"], broken: ["a label is plain", "a scale is true"],
+  },
+  {
+    // Its file passes: the other claims on it are proved, and nothing is due.
+    name: "a claim's test skipped, and its file run again", change: async (s) => (s.label(`test.skip("a label is plain"`), await s.hs("proofs", "run", "test/label.test.ts")), due: [],
+    unproved: ["a label is plain"], broken: ["a label is plain", "a scale is true"],
+  },
+  {
+    // Only the run knows that it was skipped. It did not fail either.
+    name: "a claim's test that skips itself as it runs", change: async (s) => (s.label(`test.skipIf(label.length > 0)("a label is plain"`), await s.hs("proofs", "run", "test/label.test.ts")), due: [],
+    unproved: ["a label is plain"],
   },
   {
     name: "a feature map that could not be read",
@@ -91,6 +117,10 @@ export class Shop {
   write(path: string, text: string): void {
     mkdirSync(dirname(join(this.root, path)), { recursive: true });
     writeFileSync(join(this.root, path), text);
+  }
+  /** The label's spec, with its second test begun this way. */
+  label(second: string): void {
+    this.write("test/label.test.ts", FILES["test/label.test.ts"]!.replace('test("a label is plain"', second));
   }
   git(...args: string[]): void {
     const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: this.root, stdin: "ignore", stdout: "ignore", stderr: "pipe" });

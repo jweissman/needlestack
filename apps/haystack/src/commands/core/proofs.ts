@@ -6,13 +6,21 @@ import type { Call, Command } from "../registry.ts";
 const SHOWN = 6;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
-  const { endOf } = await import("../../pins.ts");
   const { lookup, notEarned, predictions, run } = await import("../../proofs.ts");
   const ctx = await call.context();
-  const { allPins } = await import("../../pins.ts");
+  const { allPins, atlasPins, endings, endOf, passedNow, recordPinRuns } = await import("../../pins.ts");
   const { readRegister } = await import("../../register.ts");
   const { readAtlas } = await import("../../facts.ts");
-  const pins = async () => allPins((await readAtlas(ctx.root, ctx.config, (await readRegister(ctx.root, ctx.config.register)).items)).atlas).map((p) => p.pin);
+  const { dirtyProofInputs } = await import("../../worktree.ts");
+  const atlas = async () => (await readAtlas(ctx.root, ctx.config, (await readRegister(ctx.root, ctx.config.register)).items)).atlas;
+  const pins = async () => allPins(await atlas()).map((p) => p.pin);
+  /** Kept for hs show too, which reads the last run of each named test. Where a provider gives the map, how its claims fare is the provider's to say, and it is not started for this. */
+  const remember = async (ran: string[], before: string | undefined) => {
+    if (!ran.length || Object.keys(ctx.config.provider ?? {}).length) return;
+    const { tests } = await lookup(ctx.root, ran);
+    const named = atlasPins(await atlas()).flatMap(({ pin }) => pin.proofs).filter((p) => ran.includes(p.file));
+    recordPinRuns(ctx.root, ctx.revision, before, named.flatMap((proof) => (endOf(tests(proof.file), proof.test) ? [{ proof, ended: endOf(tests(proof.file), proof.test)! }] : [])));
+  };
   const isSpec = (f: string) => /\.(m?[jt]sx?|cjs|mts|cts)$/.test(f);
   const specsOf = (ps: Awaited<ReturnType<typeof pins>>) => [...new Set(ps.flatMap((p) => p.proofs.map((x) => x.file)).filter(isSpec))];
   // A path as typed from the root, ./ or not.
@@ -52,9 +60,11 @@ async function proofsRun(call: Call): Promise<number | undefined> {
       if (!alone || !together) return (alone ?? together)!;
       return { ...together, failed: [...alone.failed, ...together.failed].sort(), ms: alone.ms + together.ms, output: `${alone.output}\n${together.output}` };
     };
+    const before = dirtyProofInputs(ctx.root, ctx.revision);
     const r = !there.length ? { failed: [], skipped: 0, skippedMs: 0, wrong: [], ms: 0, output: "", said: [] } : there.length > 10 && !slots.slotsOff()
       ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: "proofs", root: ctx.root }, go)
       : await go();
+    await remember(there, before);
     if (call.json) console.log(JSON.stringify({ schema: 1, ran: there.length, ...(call.action === "due" ? { proved } : {}), failed: r.failed, skippable: r.skipped, wrong: r.wrong, ms: r.ms }, null, 2));
     else {
       if (r.failed.length) console.log(r.output.trimEnd().split("\n").filter((l) => /\(fail\)|error:/i.test(l)).slice(0, 40).join("\n"));
@@ -69,11 +79,12 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   if (absent.length) return console.error(`hs proofs: no file ${absent.slice(0, 3).join(", ")} here; hs proofs alone lists the specs`), 2;
   const all = words.length ? [] : await pins();
   const { never } = await import("../../check.ts");
-  const { specs: list, tests } = await lookup(ctx.root, words.length ? words : undefined, specsOf(all));
-  const by = new Map(list.map((s) => [s.spec, s]));
-  // A pin is proved when every test it names passed in a spec that is proved.
+  const found = await lookup(ctx.root, words.length ? words : undefined, specsOf(all));
+  const list = found.specs;
+  // As hs pins has it: every test it names passed, on the files as they are.
   const claims = all.filter((p) => p.proofs.length && p.proofs.every((x) => isSpec(x.file)));
-  const proved = claims.filter((p) => p.proofs.every((x) => by.get(x.file)?.state === "proved" && endOf(tests(x.file), x.test) === "passed"));
+  const ending = await endings(ctx.root, ctx.revision, claims.flatMap((p) => p.proofs), found);
+  const proved = claims.filter((p) => p.proofs.every((x) => passedNow(ending(x))));
   const said = predictions(ctx.root);
   const count = (s: string) => list.filter((k) => k.state === s);
   if (call.json) {

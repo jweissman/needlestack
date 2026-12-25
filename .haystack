@@ -289,6 +289,7 @@ modules = { core = [
   "apps/haystack/src/check.ts",
   "apps/haystack/src/spec-reads.ts",
   "apps/haystack/src/spec-report.ts",
+  "apps/haystack/src/test-ends.ts",
   "apps/haystack/src/mirror.ts",
   "apps/haystack/src/fact-reports.ts",
   "apps/haystack/src/pulls.ts",
