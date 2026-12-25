@@ -15,8 +15,10 @@ const day = (days: number) => ago(days).toISOString().slice(0, 10);
 const register = (...rows: string[]) => writeFileSync(join(root, "r.md"), `| id | what | kind | state |\n|---|---|---|---|\n${rows.map((r) => `${r} |\n`).join("")}`);
 function commit(days: number, subject: string) {
   const at = ago(days).toISOString();
-  const r = Bun.spawnSync(["sh", "-c", 'git add -A && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$0"', subject], { cwd: root, stdin: "ignore", stderr: "pipe", env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } });
-  if (r.exitCode) throw new Error(r.stderr.toString());
+  for (const args of [["add", "-A"], ["commit", "-q", "--allow-empty", "-m", subject]]) {
+    const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdin: "ignore", stderr: "pipe", env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } });
+    if (r.exitCode) throw new Error(r.stderr.toString());
+  }
 }
 const hs = (...a: string[]) => {
   const r = Bun.spawnSync([process.execPath, HS, "--root", root, ...a], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe" });

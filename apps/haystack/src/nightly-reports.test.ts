@@ -23,7 +23,7 @@ beforeEach(() => {
   writeFileSync(join(root, "atlas.md"), "# Atlas\n\n## I. House\n\n### A. Rooms\n\n- `lamp` The lamp\n  - pin: it lights → a.test.ts › `lights`\n");
   writeFileSync(join(root, "a.test.ts"), 'import { test } from "bun:test";\ntest("lights", () => {});\n');
   writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "atlas.md"\n');
-  Bun.spawnSync(["sh", "-c", "git add -A && git -c user.name=t -c user.email=t@t commit -qm one"], { cwd: root, stdin: "ignore" });
+  for (const args of [["add", "-A"], ["commit", "-qm", "one"]]) Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdin: "ignore" });
   dir = join(root, ".git/haystack/mirror/github");
   mkdirSync(join(dir, "tests"), { recursive: true });
 });

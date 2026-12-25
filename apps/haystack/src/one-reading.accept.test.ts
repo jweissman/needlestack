@@ -20,7 +20,7 @@ beforeEach(() => {
   Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: root, stdin: "ignore" });
   writeFileSync(join(root, "r.md"), "| id | what | kind | state |\n|---|---|---|---|\n| A-1 | it flickers | defect | open |\n");
   writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n');
-  Bun.spawnSync(["sh", "-c", "git add -A && git -c user.name=t -c user.email=t@t commit -qm one"], { cwd: root, stdin: "ignore" });
+  for (const args of [["add", "-A"], ["commit", "-qm", "one"]]) Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdin: "ignore" });
   dir = join(root, ".git/haystack/mirror/github");
   mkdirSync(join(dir, "tests"), { recursive: true });
 });

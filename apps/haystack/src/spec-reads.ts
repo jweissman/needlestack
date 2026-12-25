@@ -249,10 +249,8 @@ const isGit = (cmd: string[], cwd: string, env: Record<string, string | undefine
 };
 /** Programs of the system's that read only what their arguments name; the first ones the shell has of its own. */
 const BUILTINS = /^(echo|true|false|exit|test)$/;
-/** The options of each that name no other file and follow no link. */
-const OPTIONS: Record<string, RegExp> = { cat: /^$/, wc: /^-[lwc]+$/, ls: /^-[1a]+$/, cmp: /^-s$/, head: /^-[cn]$/, test: /^-[defs]$/, grep: /^-[rhoqcEFilnvw]+$/, touch: /^$/, mkdir: /^-p$/, sleep: /^$/, seq: /^$/, exit: /^$/ };
-/** What would have a shell or grep read something its line does not say. */
-const BENT = /^(GREP_OPTIONS|BASH_ENV|ENV|SHELLOPTS|BASH_FUNC_.*)$/;
+/** What would have a shell read something its line does not say. */
+const BENT = /^(BASH_ENV|ENV|SHELLOPTS|BASH_FUNC_.*)$/;
 /** Whether a path stays in the spec's own directory: no ".." and no link on the way, which could lead back into the repository. */
 const within = (cwd: string, path: string) => {
   let at = resolve(cwd, path);
@@ -260,36 +258,24 @@ const within = (cwd: string, path: string) => {
   for (; !temps.includes(at) && at !== "/"; at = nodePath.dirname(at)) if (get("node:fs").lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   return true;
 };
-/** The files one such program would read, all in the spec's own directory; undefined when it cannot be told. */
+/**
+ * The files one such program would read or make, all in the spec's own directory; undefined when it cannot be told. No other is taken, and no option that is
+ * not named here: each more is a way to read what was not said.
+ */
 const filesOf = ([name = "", ...args]: string[], cwd: string, env: Record<string, string | undefined>, shell: boolean): string[] | undefined => {
   if (!(shell && BUILTINS.test(name))) {
     const program = /^[a-z]+$/.test(name) ? Bun.which(name, { PATH: env.PATH ?? "", cwd }) : null;
     if (!program || !/^(\/usr)?\/bin\//.test(real(program))) return undefined; // one of the spec's own by that name
   }
+  const numbers = (a: string[]) => (a.every((n) => /^\d+(\.\d+)?$/.test(n)) ? [] : undefined);
   if (/^(echo|true|false)$/.test(name)) return [];
-  const options = Object.hasOwn(OPTIONS, name) ? OPTIONS[name] : undefined;
-  if (!options) return undefined;
-  if (/^(sleep|seq|exit)$/.test(name)) return args.every((a) => /^\d+(\.\d+)?$/.test(a)) ? [] : undefined;
-  const files: string[] = [];
-  let recursive = false;
-  let pattern = name === "grep";
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
-    if (a.startsWith("-") && a !== "-") {
-      if (!options.test(a)) return undefined;
-      recursive ||= name === "grep" && a.includes("r");
-      if (name === "head" && !/^\d+$/.test(args[++i] ?? "")) return undefined;
-    } else if (pattern) pattern = false;
-    else if (a !== "-") files.push(a);
-  }
-  if (name === "test" && (args.length !== 2 || !options.test(args[0]!))) return undefined;
-  if (!files.length && (name === "ls" || recursive)) files.push(".");
-  if (!files.every((f) => within(cwd, f))) return undefined;
-  for (const f of recursive ? files : []) {
-    const at = resolve(cwd, f);
-    if (get("node:fs").statSync(at, { throwIfNoEntry: false })?.isDirectory() && (get("node:fs").readdirSync(at, { recursive: true, withFileTypes: true }) as { isSymbolicLink(): boolean }[]).some((e) => e.isSymbolicLink())) return undefined;
-  }
-  return files;
+  if (/^(sleep|seq|exit)$/.test(name)) return numbers(args);
+  if (name === "head") return args[0] === "-c" && args.length === 2 ? numbers(args.slice(1)) : undefined; // of what is piped to it
+  if (!/^(cat|test|touch|mkdir)$/.test(name)) return undefined;
+  const flag = name === "test" ? /^-[def]$/ : name === "mkdir" ? /^-p$/ : undefined;
+  const files = flag?.test(args[0] ?? "") ? args.slice(1) : args;
+  if (name === "test" && (files === args || files.length !== 1)) return undefined;
+  return files.every((f) => !f.startsWith("-") && within(cwd, f)) ? files : undefined;
 };
 /** A word, a quoted text with nothing in it for the shell to work out, a joint between commands, or a redirection of what is written. */
 const TOKEN = /(\s+)|(&&|\|\||;|\|)|(\d?>&\d|\d?>>?)|'([^']*)'|"([^"$`\\]*)"|([\w.,:\/=+@%^-]+)/y;
@@ -327,8 +313,7 @@ const commandsOf = (line: string): { commands: string[][]; written: string[] } |
 };
 /**
  * A program of the system's, or a shell line of them, in a directory of the spec's own: what it reads there the spec made. A line may have one bun, which is
- * followed: with two, one's record would be taken for both. Or it is git add and commit and nothing else, held to what git is held to: a line that also
- * wrote files could give git a program to run.
+ * followed: with two, one's record would be taken for both.
  */
 const isPlain = (cmd: string[], cwd: string, env: Record<string, string | undefined>): "plain" | "bun" | undefined => {
   if (!mine(real(cwd)) || Object.keys(env).some((k) => BENT.test(k) && env[k] !== undefined)) return undefined;
@@ -338,15 +323,9 @@ const isPlain = (cmd: string[], cwd: string, env: Record<string, string | undefi
   if (!line || !line.written.every((f) => f === "/dev/null" || within(cwd, f))) return undefined;
   let buns = 0;
   const files: string[] = [];
-  const gits = line.commands.filter((c) => c[0] === "git").length;
-  if (gits && (gits < line.commands.length || line.written.length)) return undefined;
   for (const c of line.commands) {
     if (c[0] === "bun") {
       if (++buns > 1 || !isScript(c, cwd, env)) return undefined;
-    } else if (c[0] === "git") {
-      let verb = 1;
-      while (c[verb] === "-c") verb += 2;
-      if (!/^(add|commit)$/.test(c[verb] ?? "") || !isGit(c, cwd, env)) return undefined;
     } else {
       const its = filesOf(c, cwd, env, true);
       if (!its) return undefined;

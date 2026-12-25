@@ -44,26 +44,24 @@ const SPECS: Record<string, string> = {
   "tools.test.ts": inOwn(`mkdirSync(d + "/src"); writeFileSync(d + "/src/a", "x"); const said = (line: string) => { const r = sh(line); return [r.exitCode, r.stdout.toString().trim()]; };
     for (const c of [["echo", "1"], ["true"], ["cat", "x"], ["test", "-f", "x"], ["touch", "made"], ["mkdir", "-p", "deps"]]) expect(run(c).exitCode).toBe(0);
     expect(said("echo run >> runs; echo ' 7 pass' >&2; cat runs; exit 3")).toEqual([3, "run"]);
-    expect(said("grep -rho x src | wc -l")).toEqual([0, "1"]);
     expect(said("mkdir deps2 && echo \\"a b\\" > deps2/m.txt; seq 1 3 | head -c 1 2>/dev/null")).toEqual([0, "1"]);
-    expect(said("false || test -d src && ls src | cmp -s - x")[0]).toBe(1);
-    for (const c of [["git", "init", "-q"], ["git", "remote", "add", "origin", "https://127.0.0.1:1/x.git"], ["git", "remote", "-v"], ["sh", "-c", "git add src && git -c user.name=t -c user.email=t@t commit -qm one"]]) expect(run(c).exitCode).toBe(0);`),
+    expect(said("false || test -d src && cat src/a")).toEqual([0, "x"]);
+    for (const c of [["git", "init", "-q"], ["git", "remote", "add", "origin", "https://127.0.0.1:1/x.git"], ["git", "remote", "-v"]]) expect(run(c).exitCode).toBe(0);`),
   // A bun in such a line is followed, like one started alone.
-  "piped.test.ts": inOwn(`expect(sh("bun '" + import.meta.dir + "/tools/piped.ts' | cat - x").stdout.toString()).toBe("xx");`),
+  "piped.test.ts": inOwn(`expect(sh("bun '" + import.meta.dir + "/tools/piped.ts' | cat").stdout.toString()).toBe("x");`),
   "boot.test.ts": `${T}test("a", () => expect((globalThis as any).booted).toBe("x"));`,
 };
 /** Shell lines that must stay refused, each one step past one that is followed. */
 const LINES = [
-  "cat $HOME/.none", "echo `true`", 'echo "$(cat x)"', "cat x*", "cat ~/.none", "cat < x", "cat ../x", "cat /etc/hosts", "cat link/named.txt", "grep -r x .", "grep -f x x", "cp x y",
-  "echo x > /tmp/../etc/none", "echo x > link/none", "echo x & cat x", "(true)", "A=1 true", "true\ncat x", "test ! -f x", "eval true", "sed p x", "bun -e 1; bun -e 1", "bun -e 1 | cat made", "echo x > bunfig.toml && bun -e 1", "git status",
-  "git init -q && git add -A && cat x",
+  "cat $HOME/.none", "echo `true`", 'echo "$(cat x)"', "cat x*", "cat ~/.none", "cat < x", "cat ../x", "cat /etc/hosts", "cat link/named.txt", "cat -n x", "head -c 1 x", "grep x x", "wc x", "cp x y",
+  "echo x > /tmp/../etc/none", "echo x > link/none", "echo x & cat x", "(true)", "A=1 true", "true\\ncat x", "test ! -f x", "eval true", "sed p x", "bun -e 1; bun -e 1", "bun -e 1 | cat made",
+  "echo x > bunfig.toml && bun -e 1", "git status", "git init -q && git add -A",
 ];
 /** Programs, with what the recorder says of each. */
 const PROGRAMS: [code: string, why: string][] = [
   ['run(["cat", "link/named.txt"]);', "(cat link/named.txt)"],
   ['run(["cat", import.meta.dir + "/data/named.txt"]);', "(cat)"],
   ['mkdirSync(d + "/bin"); writeFileSync(d + "/bin/echo", "#!/bin/sh\\ncat link/named.txt", { mode: 0o755 }); run(["echo", "hi"], { PATH: d + "/bin:" + process.env.PATH });', "(echo hi)"],
-  ['run(["grep", "x", "x"], { GREP_OPTIONS: "-s" });', "(grep x)"],
   ['run(["sh", "-c", "true"], { "BASH_FUNC_true%%": "() { cat link/named.txt; }" });', "(sh -c)"],
   ['sh("false && bun -e 1");', "left no record of what it read"],
   ['run(["git", "init", "-q"]); run(["git", "remote", "add", "-f", "o", "/usr/none"]);', "(git remote)"],
