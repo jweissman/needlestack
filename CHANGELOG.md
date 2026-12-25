@@ -6,6 +6,35 @@ Each release, newest first. `release.yml` writes these; a tag is never moved, so
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.4/install.sh | sh`
 
+A patch for people; a script that reads `hs readiness CAP --json` has one line to change (below).
+
+**hs is no longer green about nothing.** A setting of `.haystack` that names something that is not there used to pass: a mistyped ratchet direction, a baseline or source with no file, a boundary over no files, a rule about a capability nobody has. Each is now named, with the nearest there is. `hs check` with nothing to check says so and does not pass.
+
+**The everyday commands stand at the front.**
+
+- `hs show NS-12` and `hs set NS-12 --pri P1` for an item; `hs show` alone is the last one made.
+- `hs info NAME` is one entry on anything: an item, a capability, an epic, or a word that hs prints.
+- `hs defects` and `hs features` are lists, and count themselves.
+- `hs note --to NAME "…"` leaves a note in another clone on this machine, where `hs notes` and `hs news` show it. `[neighbour.NAME] path = "../name"` says where it is. Nothing in it is run.
+
+**Connecting an agent is one command.** `hs mcp setup` shows the file that connects a client, `--apply` writes it, and `hs mcp check` tries it. The [README](https://github.com/jweissman/needlestack#readme) now starts from the everyday loop: a complaint, an item, a kept promise.
+
+**`hs verify` gives the terminal back.** When a long task is part of it, a terminal gets the answer to everything else at once, and is told when to ask again (exit 1 until then). `--foreground` waits. Scripts, gates and CI wait as before.
+
+**Work in lanes**
+
+- `hs lane onto REF LANE` moves a lane, and those stacked on it, to a new base with their own commits alone. One that does not apply is put back and named.
+- A close can be made to say what shows it. With `[register] closes_say = "S-4"`, `hs land` refuses to close an item from that sprint on unless its commit says `Shown-by:` and `Left:`. The item's row keeps both. Without the setting nothing is asked.
+
+**What you may notice after 0.5.3**
+
+- **`hs readiness CAP --json` lists held items under `held`.** They were among `open`. A script that wants both reads both.
+- **Counts agree, and some changed.** `hs stats register` and `hs info` say held items apart from open ones. A count over a register that could not be wholly read says so.
+- **A date is the day where you are.** hs wrote UTC's day, which in the evening west of Greenwich is tomorrow. Times are still kept in UTC.
+- **A quarantined spec proves nothing in `hs check` too**, as in `hs verify`.
+- **A skipped test is neither a pass nor a failure** on record.
+- **`hs register --pri P9`**, and other filters over a value nothing has, are refused with the nearest there is. They used to say "0 items".
+
 ### Enhancements
 
 - NS-910: A note with an address: hs note --to NAME writes in another clone's log, shown there and never run
