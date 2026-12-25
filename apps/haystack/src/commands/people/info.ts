@@ -1,4 +1,5 @@
-import { basename } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import { clause, draw, listed, type Aspect, type Frame } from "../../frame.ts";
 import { within } from "../../register.ts";
 import { nearest } from "../../requirements.ts";
@@ -41,7 +42,8 @@ function like(name: string, all: string[]): string[] {
 async function unknown(call: Call, name: string, kind: Kind | undefined, all: Record<Kind, string[]>): Promise<number> {
   const near = like(name, [...new Set(Object.entries(all).flatMap(([k, list]) => (!kind || k === kind ? list : [])))]);
   console.error(`hs info: no ${kind ?? "item, epic, capability or word"} is called "${name}"${near.length ? `\n  nearest: ${near.map((n) => `hs info ${n}`).join(" · ")}` : ""}`);
-  if (call.commands.find(name)) console.error(`  ${name} is a command: hs help ${name} is its page`);
+  if (existsSync(join((await call.context()).root, name))) console.error(`  ${name} is a file here: hs context ${name} says what is known of it`);
+  else if (call.commands.find(name)) console.error(`  ${name} is a command: hs help ${name} is its page`);
   else console.error("  hs register, hs epics, hs atlas and hs help ideas list the names there are");
   return 1;
 }

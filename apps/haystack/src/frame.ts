@@ -174,7 +174,8 @@ export function clause(raw: string, width = 88): string {
   const cut = text.slice(0, width - 1);
   const at = cut.lastIndexOf(" ");
   let end = at > width / 2 ? at : cut.length;
-  for (const c of text.matchAll(COMMAND)) if (c.index < end && end <= c.index + c[0].length) end = c.index;
+  // A sentence that begins with hs would be cut to nothing: there the words stay.
+  for (const c of text.matchAll(COMMAND)) if (c.index > width / 3 && c.index < end && end <= c.index + c[0].length) end = c.index;
   return `${text.slice(0, end).replace(/[\s,;:.(–—→`"…-]+$/, "")}…`;
 }
 

@@ -184,6 +184,7 @@ test("a list shows its first few, how many more, and what prints them all; a tit
   expect(listed(ten, (x) => x, "punchlist --all", { whole: true, most: 3 })).toHaveLength(10);
   expect(clause("a dozen of one fruit is a tenth off, and more", 38)).toBe("a dozen of one fruit is a tenth off…");
   expect(clause("short")).toBe("short");
+  expect(clause("NS-7 closed hs proofs calls a spec proved after a change to code that it starts", 40)).toBe("NS-7 closed hs proofs calls a spec…");
   expect(Bun.stringWidth(short("47% ready", false, "🐞 0", "x".repeat(200)))).toBeLessThanOrEqual(80);
 });
 
