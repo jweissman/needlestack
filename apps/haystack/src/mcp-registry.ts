@@ -144,7 +144,7 @@ export function registryTools(ctx: RunContext, commands: Registry, taken: Set<st
       if (c.name === "atlas" && argv.length) throw new Error("atlas as a tool gives the whole map; for one part or capability of it, context {args: [NAME]}");
       if (rule && !rule.verbs.includes(argv[0] ?? "") && !(c.name === "register" && argv[0] === undefined)) {
         const words = rule.verbs.filter(Boolean).join(", ");
-        throw new Error(`${c.name} as a tool ${words ? `reads only: ${words}` : "takes no words"} (what changes things is not reachable from here)`);
+        throw new Error(`${c.name} as a tool reads only: ${words || "it takes no word after its name"} (what changes things is not reachable from here)`);
       }
       // A task of the repository's own wins over a word of the report, and running one is run_capability's.
       if (c.name === "repo" && ctx.config.support?.[argv[0] ?? ""]) throw new Error(`repo ${argv[0]} is this repository's own task here: run_capability repo:${argv[0]}`);

@@ -334,7 +334,7 @@ test("the inner loop is reached: check runs the map's specs under run_capability
     expect(task.result.content[0].text).toBe("repo tasks is this repository's own task here: run_capability repo:tasks");
     expect(await Bun.file(join(here, "ran")).exists()).toBe(false);
     expect(push.result.content[0].text).toContain("reads only: at-stake, hotspots, domains, boundaries, nightly, tasks");
-    expect(word.result.content[0].text).toContain("pins as a tool takes no words");
+    expect(word.result.content[0].text).toContain("pins as a tool reads only: it takes no word after its name");
 
     const [deploys] = await asked(await configured('\n[support.test]\ncommand = "touch ran"\npermissions = ["network:prod"]\n'), call(1, "check", { changed: true }));
     expect(deploys.result.content[0].text).toContain("repo:test needs network:prod");
