@@ -45,7 +45,9 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
 - `--within 60` runs the specs that failed last time, then the cheapest, that fit in a minute by their kept times. What was left out is counted and the report is
   marked `?`, never `✓`. It exits 0, since that budget was asked for; anything not looked at without a budget exits 1.
 - Its runs count towards the ten that let hs skip a spec whose inputs have not changed (below). From then on it skips them, except in CI and with `--all`.
-- `hs check --changed` runs only what your change can reach and leaves verify out. It is the one for between edits; `--within 60` goes with it.
+- `hs check --changed` runs what your change can reach and leaves verify out. It is the one for between edits; `--within 60` goes with it.
+  It leaves a spec out only where that spec is proved. One whose record fails to hold for something that is no changed file is run too, and the report says how
+  many and why: a new `.env`, what `git ls-files` says, a file that was built again, what came with a merge, a run that failed. So the first one after a merge is longer.
   `hs assess` gives the same answer without running anything, and `hs ci` repeats it on a pull request. A spec with a whole record is judged by what
   it read when it last ran, so an edit to a function it never called does not reach it. One without is judged by its imports, which reach far more; the
   last line says how many were judged each way. On Kyrie an edit to one method in `items.ts` reaches 226 specs, and 204 of those are still proved.

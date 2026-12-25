@@ -37,7 +37,7 @@ const HEADER = /^(?:::group::)?([^\s:]\S*\.(?:test|spec)\.[cm]?[jt]sx?):\s*$/;
  * The tests a bun run says failed, each with its file; or undefined when they cannot all be told: a failure under no file's header, an error outside
  * any test, or a count that is not the run's own (`N fail`). Pure.
  */
-export function failedTests(output: string): { file: string; test: string; why?: string }[] | undefined {
+export function failedTests(output: string, ran: ReadonlySet<string> = new Set()): { file: string; test: string; why?: string }[] | undefined {
   const failed: { file: string; test: string; why?: string }[] = [];
   let said: string[] = []; // since the last test's result: bun prints a failure's error before its (fail) line
   let last: (typeof failed)[number] | undefined; // the result just read, when it was a failure
@@ -51,7 +51,7 @@ export function failedTests(output: string): { file: string; test: string; why?:
   let file: string | undefined;
   let count: number | undefined;
   for (const line of output.split("\n")) {
-    const header = HEADER.exec(line)?.[1];
+    const header = HEADER.exec(line)?.[1] ?? (ran.has(line.slice(0, -1)) ? line.slice(0, -1) : undefined);
     if (header) file = header;
     if (header || /^\s*\d+ (pass|fail)\s*$/.test(line)) settle();
     if (/^\((pass|skip|todo)\) /.test(line)) (said = []), (last = undefined);

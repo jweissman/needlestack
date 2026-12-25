@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { byCapability, checkFrame, fitting, never, type Checked, type Claim, type Did } from "./check.ts";
+import { apartIn, byCapability, checkFrame, fitting, never, standing, type Checked, type Claim, type Did } from "./check.ts";
 import { endOf } from "./pins.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -159,6 +159,18 @@ test("specs that must run whatever changed are counted by reason, and said where
   expect(page({ ...n, of: 11 })).not.toContain("every time"); // under half
   expect(page({ ...n, specs: 3, of: 3 })).not.toContain("every time"); // a few
   expect(page(undefined)).not.toContain("every time");
+});
+
+test("a change leaves out only what is proved, and the report says how many specs ran for something that is no changed file, and why (NS-884)", () => {
+  const claim = (id: string, ...files: string[]): Claim => ({ capability: "bell", id, claim: id, proofs: files.map((file) => ({ file, test: "x" })) });
+  const claims = [claim("told", "told.test.ts"), claim("both", "sure.test.ts", "due.test.ts"), claim("odd", "src/__tests__/odd.ts")];
+  // Nobody says anything of odd.ts, so it runs; the one beside a proved spec does too; a promise a provider vouches for does not.
+  expect(standing(["told.test.ts", "sure.test.ts", "due.test.ts", "src/__tests__/odd.ts"], claims, new Set(["sure.test.ts"]), new Set(["told"]))).toEqual(["told.test.ts", "sure.test.ts"]);
+  const why = "what git ls-files says changed";
+  expect(apartIn(["a", "b", "c", "d"], [{ spec: "a", why: ".env changed" }, { spec: "b", why }, { spec: "c", why }, { spec: "not run", why }])).toEqual({ specs: 3, why });
+  expect(apartIn(["a"], [])).toBeUndefined();
+  const page = JSON.stringify(checkFrame({ about: "x", gadgets: [], parts: [], seconds: 1, specs: { run: 4, apart: { specs: 3, why }, failed: [], proved: 0, left: [], elsewhere: 0 } }, "hs check"));
+  expect(page).toContain("3 of them for something other than these files: what git ls-files says changed");
 });
 
 test("a file a spec was seen to read is a change it must run for, though it also started a program that cannot be followed (NS-877)", () => {

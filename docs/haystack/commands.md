@@ -171,8 +171,8 @@ hs assess — which promises a change reaches, which of them are to prove again,
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel atlas, pins
-  tables    changed, receipt, spec: hs facts TABLE gives the same; this command reads them itself
+  needs     kernel atlas, pins · facts changed, reads, spec
+  tables    receipt: hs facts TABLE gives the same; this command reads them itself
   does      run what .haystack declares
 
   examples  hs assess --base main

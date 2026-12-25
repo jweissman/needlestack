@@ -69,7 +69,7 @@ export interface Checked {
   /** hs verify's own word, and the repository's check task's; absent when one capability was asked about. */
   gadgets: { name: string; ok: boolean; says: string[] }[];
   parts: Part[];
-  specs: { run: number; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
+  specs: { run: number; /** Of those, the ones no changed file accounts for, and what does for the most of them (NS-884). */ apart?: { specs: number; why: string }; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
   /** Those of the specs asked about that must run every time. */
   never?: Never;
   /** What the specs took, not what they waited for. */
@@ -88,6 +88,22 @@ export function never(known: readonly { open?: true; why?: string; last?: { ms: 
   }
   const reasons = [...by.values()].sort((a, b) => b.ms - a.ms || b.specs - a.specs || a.why.localeCompare(b.why));
   return { specs: reasons.reduce((n, r) => n + r.specs, 0), of: known.length, reasons };
+}
+
+/**
+ * The specs a change need not run: each for a reason, never for not being named (NS-884). Its record stands as the files are, or every promise it serves was
+ * shown to hold here another way (`held`: a provider's word, a run at these files). Pure.
+ */
+export function standing(specs: readonly string[], claims: readonly Claim[], proved: ReadonlySet<string>, held: ReadonlySet<string>): string[] {
+  const open = new Set(claims.filter((c) => !held.has(c.id)).flatMap((c) => c.proofs.map((p) => p.file)));
+  return specs.filter((s) => proved.has(s) || !open.has(s));
+}
+
+/** How many of the specs that ran did so for something that is no changed file, with the reason most of them share. Pure. */
+export function apartIn(run: readonly string[], apart: readonly { spec: string; why: string }[]): { specs: number; why: string } | undefined {
+  const mine = apart.filter((a) => run.includes(a.spec));
+  const [why] = [...Map.groupBy(mine, (a) => a.why)].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
+  return why === undefined ? undefined : { specs: mine.length, why };
 }
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -115,7 +131,7 @@ export function checkFrame(c: Checked, again: string): Frame {
     ...c.gadgets.map((g): Aspect => ({ name: g.name, mark: g.ok ? "✓" : "✗", value: g.says[0] ?? "", ...(g.says.length > 1 ? { lines: g.says.slice(1) } : {}) })),
     ...(claims ? [{ name: "promises", mark: bad.length ? "✗" : partial(c) ? "?" : "✓", value: [`${held} of ${claims} proved`, `in ${many(c.parts.length, "capability").replace("capabilitys", "capabilities")}`] } as Aspect] : []),
     ...bad.map((p): Aspect => ({ name: p.capability, mark: "✗", value: `${p.broke.length} of ${p.claims} do not hold`, lines: lines(p) })),
-    { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, ${c.specs.reported.at ? `which passed on these same files ${since(c.specs.reported.at)}` : "run just now"}, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
+    { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.apart ? [`${c.specs.apart.specs} of them for something other than these files: ${c.specs.apart.why}`] : []), ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, ${c.specs.reported.at ? `which passed on these same files ${since(c.specs.reported.at)}` : "run just now"}, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
     ...(c.specs.reported?.unread.length ? [{ name: "report", value: "not taken, so its specs were run or are proved as before", lines: c.specs.reported.unread } as Aspect] : []),
     ...(c.specs.reported?.misread?.length ? [{ name: "names", mark: "?", value: `${many(c.specs.reported.misread.length, "test")} hs reads in a spec, and the suite had none of that name: a pin on one proves nothing`, lines: [...c.specs.reported.misread.slice(0, SHOWN), ...(c.specs.reported.misread.length > SHOWN ? [`and ${c.specs.reported.misread.length - SHOWN} more: --json has them all`] : [])] } as Aspect] : []),
     ...(skipped.length ? [{ name: "skipped", mark: "?", value: `${many(skipped.length, "promise")} not proved: its test skipped itself here`, lines: skipped.slice(0, SHOWN).flatMap((x) => [x.claim, `  ${x.file} › ${x.test}`]) } as Aspect] : []),

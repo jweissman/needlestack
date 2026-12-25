@@ -14,6 +14,7 @@ import type { Atlas } from "./atlas.ts";
 import { readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
 import { gitText } from "./git.ts";
+import { isSpec } from "./check.ts";
 
 export interface Promise_ {
   id: string;
@@ -34,8 +35,8 @@ export interface Run {
   at: string;
 }
 
-/** What is recorded of one spec (hs proofs): whether the record holds all it read, how it stands on the files as they are, and which changed file it read, if any. */
-export interface Recorded { whole: boolean; state: "proved" | "failed" | "must run"; because?: string }
+/** What is recorded of one spec (hs proofs): whether the record holds all it read, how it stands on the files as they are and why, and which changed file it read, if any. */
+export interface Recorded { whole: boolean; state: "proved" | "failed" | "must run"; why?: string; because?: string }
 
 export type State = "proved" | "failed" | "not run";
 
@@ -62,6 +63,8 @@ export interface Assessment {
   known: { recorded: number; imported: number };
   /** The specs of the promises affected and not proved: what --ids prints. */
   must_run: string[];
+  /** Those of them that no changed file accounts for, and what does: a file the change does not hold (a merge), what git or the environment says, a run that failed (NS-884). */
+  apart: { spec: string; why: string }[];
   /** Providers with nothing that can be read here, and why: what their promises are is not known, so neither is what is affected (NS-827). */
   unread?: string[];
   /** Changed code that no proof reaches. */
@@ -127,6 +130,8 @@ export function specsOf(a: Assessment, promises: Promise_[]): string[] {
 }
 
 const TEST = /(\.|_)(test|spec)\.[a-z]+$|(^|\/)tests?\/|_test\.(go|py)$|(^|\/)test_[^/]+\.py$/;
+/** A proof this repository can run. One of bun's may have any name: a pin says that it is a test. */
+const RUNS = (f: string) => TEST.test(f) || isSpec(f);
 const CODE = /\.(m?[jt]sx?|cjs|mts|cts|py|go|rb|rs|java|kt|swift|c|cc|cpp|h)$/;
 const TRACED = /\.(m?[jt]sx?|cjs|mts|cts)$/;
 
@@ -140,6 +145,17 @@ function reach(graph: Map<string, string[]>, from: string): Set<string> {
 
 /** The command that runs what must run, for the base that was asked about. */
 const RERUN = (base?: string) => `hs assess ${base ? `--base ${base} ` : ""}--ids | hs proofs run -`;
+
+/** Which changed files a spec is led to: by its whole record, or by its imports where it has none; and what else, that is no changed file, has left a whole record unproved. */
+function ledTo(file: string, kept: Recorded | undefined, reachedBy: ReadonlyMap<string, Set<string>>): { hits: string[]; apart?: string } {
+  const read = kept?.because ? [kept.because] : [];
+  // A record that does not say everything is still sure of what it does say: a page read by an hs the spec started is no import of it (NS-877).
+  if (!kept?.whole) return { hits: [...[file, ...reachedBy.keys()].filter((f) => reachedBy.get(f)?.has(file)), ...read] };
+  const hits = reachedBy.has(file) ? [file] : read;
+  // Not proved, and by no changed file: left out, it would be taken for one that is (NS-884).
+  if (hits.length || kept.state === "proved") return { hits };
+  return { hits, apart: kept.state === "failed" ? "its last run, on these files, failed" : (kept.why ?? "changed: what it read").replace(/^changed: (.*)$/, "$1 changed") };
+}
 
 /** The four answers, from the changed files, the promises, the import graph and the recorded runs. */
 export function assess(input: {
@@ -168,32 +184,32 @@ export function assess(input: {
   const reachedBy = new Map([...changed].map((f) => [f, reach(importers, f)]));
   const affected: Affected[] = [];
   const must_run = new Set<string>();
+  const apart = new Map<string, string>();
   for (const p of input.promises) {
     const hits = new Set<string>();
     for (const { file } of p.proofs) {
-      const kept = input.recorded?.get(file);
-      if (kept?.whole) {
-        if (changed.has(file) || kept.because) hits.add(changed.has(file) ? file : kept.because!);
-        continue;
-      }
-      for (const f of [file, ...changed]) if (reachedBy.get(f)?.has(file)) hits.add(f);
-      // A record that does not say everything is still sure of what it does say: a page read by an hs the spec started is no import of it (NS-877).
-      if (kept?.because) hits.add(kept.because);
+      const to = ledTo(file, input.recorded?.get(file), reachedBy);
+      for (const f of to.hits) hits.add(f);
+      if (to.apart) apart.set(file, to.apart);
     }
-    if (!hits.size) continue;
+    const not = p.proofs.find((x) => apart.has(x.file));
+    if (!hits.size && !not) continue;
+    const why = hits.size ? `${[...hits][0]} changed` : apart.get(not!.file)!;
     const kept = p.proofs.map((x) => input.recorded?.get(x.file));
     const denied = p.provider && !p.provider.holds && p.provider.revision === input.revision; // the provider's own no stands
-    if (!denied && kept.length && kept.every((k) => k?.whole)) {
-      const state: State = kept.some((k) => k!.state === "failed") ? "failed" : kept.every((k) => k!.state === "proved") ? "proved" : "not run";
+    const whole = kept.filter((k) => k?.whole);
+    // One whole record that says no is enough; to say yes, each must.
+    if (!denied && whole.length && (whole.length === kept.length || whole.some((k) => k!.state !== "proved"))) {
+      const state: State = whole.some((k) => k!.state === "failed") ? "failed" : whole.every((k) => k!.state === "proved") ? "proved" : "not run";
       const says = { proved: "its spec passed, and nothing it ran or read of that has changed", failed: "its spec failed on the files as they are", "not run": "its spec ran what changed" }[state];
-      affected.push({ id: p.id, claim: p.claim, capability: p.capability, why: `${[...hits][0]} changed`, state, says, ...(p.provider ? { provider: p.provider.name } : {}), ...(state === "proved" ? {} : { next: RERUN(input.asked) }) });
-      if (state !== "proved") for (const proof of p.proofs) if (TEST.test(proof.file)) must_run.add(proof.file);
+      affected.push({ id: p.id, claim: p.claim, capability: p.capability, why, state, says, ...(p.provider ? { provider: p.provider.name } : {}), ...(state === "proved" ? {} : { next: RERUN(input.asked) }) });
+      if (state !== "proved") for (const proof of p.proofs) if (RUNS(proof.file)) must_run.add(proof.file);
       continue;
     }
     const blind = [...hits].map((f) => p.provider?.blind?.(f)).find((x) => x);
     const ended = blind && input.ended?.(p.proofs.map((x) => x.file));
-    affected.push({ id: p.id, claim: p.claim, capability: p.capability, why: `${[...hits][0]} changed`, ...(ended ? { state: ended, says: ended === "proved" ? "its spec passed on the files as they are" : "its spec failed on the files as they are" } : blind ? { state: "not run" as const, says: blind.says } : stateOf(p, input)), ...(p.provider ? { provider: p.provider.name } : {}), ...(blind && !ended ? { next: blind.next } : {}) });
-    if (affected.at(-1)!.state !== "proved") for (const proof of p.proofs) if (TEST.test(proof.file)) must_run.add(proof.file);
+    affected.push({ id: p.id, claim: p.claim, capability: p.capability, why, ...(ended ? { state: ended, says: ended === "proved" ? "its spec passed on the files as they are" : "its spec failed on the files as they are" } : blind ? { state: "not run" as const, says: blind.says } : stateOf(p, input)), ...(p.provider ? { provider: p.provider.name } : {}), ...(blind && !ended ? { next: blind.next } : {}) });
+    if (affected.at(-1)!.state !== "proved") for (const proof of p.proofs) if (RUNS(proof.file)) must_run.add(proof.file);
   }
   const order: Record<State, number> = { failed: 0, "not run": 1, proved: 2 };
   affected.sort((a, b) => order[a.state] - order[b.state] || a.id.localeCompare(b.id));
@@ -209,9 +225,9 @@ export function assess(input: {
   const unclaimed = code.filter((f) => TRACED.test(f) && !covered.has(f));
   const untraced = code.filter((f) => !TRACED.test(f) && !covered.has(f));
   const next = [...new Set(affected.filter((a) => a.state !== "proved").map((a) => a.next ?? (a.provider ? "hs verify" : "hs assess --run")))];
-  const specs = [...new Set(proofs.filter((f) => TEST.test(f)))];
+  const specs = [...new Set(proofs.filter(RUNS))];
   const whole = specs.filter((f) => input.recorded?.get(f)?.whole).length;
-  return { base: input.base, revision: input.revision, changed: input.changed, affected, known: { recorded: whole, imported: specs.length - whole }, must_run: [...must_run].sort(), unclaimed, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
+  return { base: input.base, revision: input.revision, changed: input.changed, affected, known: { recorded: whole, imported: specs.length - whole }, must_run: [...must_run].sort(), apart: [...apart].filter(([spec]) => must_run.has(spec)).map(([spec, why]) => ({ spec, why })).sort((a, b) => a.spec.localeCompare(b.spec)), unclaimed, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
 }
 
 function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file: string; test: string }) => Run | undefined }): { state: State; says: string } {
@@ -346,10 +362,10 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   let ended: Parameters<typeof assess>[0]["ended"];
   const { asked } = await import("./asking.ts");
   // The changed files first, each looked up in what was read (stake-reports.ts says why the order is held). A list of names is touched by what came or went.
-  const told = changed.length ? await asked(ctx, `with c as materialized (select value path from json_each($changed)), hit as (select r.spec, c.path from c cross join reads r on r.path = c.path where r.how = 'file'
+  const told = await asked(ctx, `with c as materialized (select value path from json_each($changed)), hit as (select r.spec, c.path from c cross join reads r on r.path = c.path where r.how = 'file'
 union select r.spec, d.path from changed d cross join reads r on d.path glob r.path where r.how = 'list' and d.how <> 'M'), first as (select spec, min(path) path from hit group by spec)
-select s.file, s.state, s.record, f.path because from spec s left join first f on f.spec = s.file`, { changed: JSON.stringify(changed) }) : undefined;
-  const recorded = new Map((told?.rows ?? []).map((r) => [String(r.file), { whole: r.record === "whole", state: r.state as Recorded["state"], ...(r.because ? { because: String(r.because) } : {}) }]));
+select s.file, s.state, s.record, s.why, f.path because from spec s left join first f on f.spec = s.file`, { changed: JSON.stringify(changed) });
+  const recorded = new Map((told?.rows ?? []).map((r) => [String(r.file), { whole: r.record === "whole", state: r.state as Recorded["state"], ...(r.why ? { why: String(r.why) } : {}), ...(r.because ? { because: String(r.because) } : {}) }]));
   const answer = () => {
     const newest = new Map<string, Run>();
     const runs = readings(ctx.root, { kind: "pin" });

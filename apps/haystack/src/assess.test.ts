@@ -39,6 +39,21 @@ test("a change is assessed: what it may affect, what proves it, what ran here, a
   expect(text).not.toMatch(/\b(pin|ratchet|atlas|envelope|census)s?\b/i);
 });
 
+test("a spec whose whole record no longer holds is due though no changed file accounts for it, and what does is said (NS-884)", () => {
+  const recorded = new Map([
+    ["test/parse.test.ts", { whole: true, state: "must run" as const, why: "changed: what git ls-files says" }],
+    ["test/config.test.ts", { whole: true, state: "failed" as const }],
+    ["test/render.test.ts", { whole: true, state: "proved" as const }],
+  ]);
+  const a = assess({ base: "r1", revision: "r2", changed: [], promises, graph, lastRun, recorded });
+  expect(a.affected.map((x) => [x.id, x.state, x.why])).toEqual([["config/unknown-keys", "failed", "its last run, on these files, failed"], ["parse/empty", "not run", "what git ls-files says changed"]]);
+  expect(a.must_run).toEqual(["test/config.test.ts", "test/parse.test.ts"]);
+  expect(a.apart).toEqual([{ spec: "test/config.test.ts", why: "its last run, on these files, failed" }, { spec: "test/parse.test.ts", why: "what git ls-files says changed" }]);
+  // A changed file accounts for it: it is not said twice.
+  const b = assess({ base: "r1", revision: "r2", changed: ["src/parse.ts"], promises, graph, lastRun, recorded: new Map([["test/parse.test.ts", { whole: true, state: "must run", why: "changed: src/parse.ts", because: "src/parse.ts" }]]) });
+  expect([b.must_run, b.apart]).toEqual([["test/parse.test.ts"], []]);
+});
+
 test("a provider's proof counts at its own revision, and a failed proof is listed first", () => {
   const failing: Record<string, Run> = { ...runs, "test/render.test.ts colour": { holds: false, revision: "r2", at: "2026-12-07T11:00:00Z" } };
   const a = assess({ base: "r1", revision: "r2", changed: ["spec/format.kyr", "src/render.ts"], promises, graph, lastRun: (p) => failing[`${p.file} ${p.test}`] });

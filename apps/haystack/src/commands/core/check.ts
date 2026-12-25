@@ -42,10 +42,10 @@ async function remember(ctx: Awaited<ReturnType<Call["context"]>>, proofs: Claim
 }
 
 /** The tests a run says failed, and what each said, by its spec and plain name. */
-async function whatFailed(said: string[]) {
+async function whatFailed(said: string[], ran: readonly string[]) {
   const { failedTests } = await import("../../flakes.ts");
   const { plainName } = await import("../../pins.ts");
-  const red = said.flatMap((t) => failedTests(t) ?? []);
+  const red = said.flatMap((t) => failedTests(t, new Set(ran)) ?? []);
   const by = new Map(red.flatMap((f) => (f.why ? [[`${f.file} › ${plainName(f.test)}`, f.why] as const] : [])));
   return { red, why: (spec: string, test: string) => by.get(`${spec} › ${plainName(test)}`) };
 }
@@ -94,7 +94,8 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const proofs = await import("../../proofs.ts");
   const { there, gone, notOurs } = C.sorted(root, C.specsOf(claims));
   const known = (await proofs.lookup(root, there)).specs;
-  const skip = change ? there.filter((s) => !change.must_run.includes(s)) : o.flags.has("all") || proofs.notEarned(root) ? [] : known.filter((k) => k.state === "proved").map((k) => k.spec);
+  const proved = new Set(known.filter((k) => k.state === "proved").map((k) => k.spec));
+  const skip = change ? C.standing(there, claims, proved, new Set(change.affected.flatMap((x) => (x.state === "proved" ? [x.id] : [])))) : o.flags.has("all") || proofs.notEarned(root) ? [] : [...proved];
   const wanted = there.filter((s) => !skip.includes(s));
   const reported = ctx.reports?.length ? (await import("../../spec-report.ts")).settle(root, ctx.reports, testsBySpec(claims, wanted)) : undefined;
   const due = wanted.filter((s) => !reported?.passed.has(s));
@@ -118,13 +119,13 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
   const ended = (s: string, t: string) => endOf(reported?.passed.get(s) ?? tests(s), t);
   await remember(ctx, asked.flatMap(({ pin, provided }) => (provided ? [] : pin.proofs)), did, ended, before, gadgets);
-  const { red, why } = await whatFailed(ran?.said ?? []);
+  const { red, why } = await whatFailed(ran?.said ?? [], run);
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets: gadgets.map(({ butForPins: _, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
     never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
-    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
+    specs: { run: run.length, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
   tell({ verdict: C.broken(found) ? "fails" : C.partial(found) ? "unknown" : "holds" });

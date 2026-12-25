@@ -59,8 +59,8 @@ test("a changed file names the specs that read it, or looked through its directo
   put("faces/two", "");
   const { rows, notes } = await report("at-stake");
   expect(rows).toEqual([
-    { spec: "clock.test.ts", state: "must run", capability: "clock", claim: "it ticks", because: "faces/two", files: 1 },
-    { spec: "lamp.test.ts", state: "must run", capability: "lamp", claim: "it lights", because: "src/lamp.ts", files: 1 },
+    { spec: "clock.test.ts", state: "must run", capability: "clock", claim: "it ticks", because: "faces/two", files: 1, why: null },
+    { spec: "lamp.test.ts", state: "must run", capability: "lamp", claim: "it lights", because: "src/lamp.ts", files: 1, why: null },
   ]);
   // One pinned spec was never recorded: the answer says it cannot speak for it.
   expect(notes[1]).toStartWith("1 of 3 pinned specs have no whole record");

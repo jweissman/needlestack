@@ -10,22 +10,30 @@ import type { Gold } from "./gold.ts";
 const HIT = `hit as (select r.spec, c.path from changed c cross join reads r on r.path = c.path where r.how = 'file'
 union select r.spec, c.path from changed c cross join reads r on c.path glob r.path where r.how = 'list' and c.how <> 'M'`;
 
+/**
+ * Those, and each spec whose whole record no longer holds for something that is no changed file (NS-884): what git says, the environment, a file that came with
+ * a merge, a run that failed on these files. It has no path; `why` says what it was. Left out, it would be taken for proved.
+ */
+const DUE = `${HIT}), due as (select spec, path, null why from hit union all
+select file, null, case when state = 'failed' then 'its last run, on these files, failed' else substr(why, 10) || ' changed' end
+from spec where record = 'whole' and (state = 'failed' or why glob 'changed: *') and file not in (select spec from hit)`;
+
 /** A spec by its name, as the test runners find them. */
 const SPEC = (path: string) => `(${path} glob '*[._]test.[a-z]*' or ${path} glob '*[._]spec.[a-z]*' or ${path} glob '*_test.py' or '/' || ${path} glob '*/test_*.py')`;
 
 export const STAKE_REPORTS = {
   "at-stake": {
-    description: "what your changes since the trunk reach: each spec recorded as reading a changed file, and the pins it proves",
-    returns: { spec: "text", state: "text?", capability: "text?", claim: "text?", because: "text", files: "number" },
-    sql: `with ${HIT})
-select h.spec, s.state, p.capability, p.claim, min(h.path) because, count(distinct h.path) files from hit h
+    description: "what your changes since the trunk reach: each spec recorded as reading a changed file, or whose record fails to hold for another reason (why), and the pins it proves",
+    returns: { spec: "text", state: "text?", capability: "text?", claim: "text?", because: "text?", files: "number", why: "text?" },
+    sql: `with ${DUE})
+select h.spec, s.state, p.capability, p.claim, min(h.path) because, count(distinct h.path) files, min(h.why) why from due h
 left join spec s on s.file = h.spec left join pin p on p.spec = h.spec group by h.spec, p.id order by p.id is null, p.capability, h.spec`,
   },
   reached: {
-    description: "each spec your changes since the trunk reach: those recorded as reading a changed file, and changed specs themselves; and whether it must run",
-    returns: { spec: "text", state: ["proved", "failed", "must run"], because: "text", files: "number" },
-    sql: `with ${HIT} union select path, path from changed where how <> 'D' and (path glob '*[._]test.[a-z]*' or path glob '*[._]spec.[a-z]*'))
-select h.spec, coalesce(s.state, 'must run') state, min(h.path) because, count(distinct h.path) files from hit h left join spec s on s.file = h.spec
+    description: "each spec your changes since the trunk reach: those recorded as reading a changed file, changed specs themselves, and those whose record fails to hold for another reason (why); and whether it must run",
+    returns: { spec: "text", state: ["proved", "failed", "must run"], because: "text?", files: "number", why: "text?" },
+    sql: `with ${DUE} union all select path, path, null from changed where how <> 'D' and (path glob '*[._]test.[a-z]*' or path glob '*[._]spec.[a-z]*'))
+select h.spec, coalesce(s.state, 'must run') state, min(h.path) because, count(distinct h.path) files, case when min(h.path) is null then min(h.why) end why from due h left join spec s on s.file = h.spec
 where h.spec not in (select path from changed where how = 'D') group by h.spec order by files desc, h.spec`,
   },
   near: {
