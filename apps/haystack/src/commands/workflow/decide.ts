@@ -40,10 +40,12 @@ async function decideRun(call: Call): Promise<Report | number | undefined> {
     // A sentence is a decision nobody had asked about. One word is an id that is none, and a ruling is on a question.
     if (!q && !o.values.has("ruling") && o.words.slice(1).join(" ").trim().split(/\s+/).length > 2) {
       const settles = one(o, "settles");
-      if (settles && !items.some((i) => i.id === settles)) throw new Error(`--settles ${settles}: no item has that id`);
+      const item = settles ? items.find((i) => i.id === settles) : undefined;
+      if (settles && !item) throw new Error(`--settles ${settles}: no item has that id`);
+      if (item?.state === "closed") throw new Error(`--settles ${settles}: it is closed already${item.said ? ` (${item.said})` : ""}`);
       return (await import("./_decided.ts")).decided(call, settles);
     }
-    if (!q) throw new Error(`no open question ${action}: hs decide lists them; hs decide "a sentence" records a decision of its own`);
+    if (!q) throw new Error(`no open question ${action}: hs decide lists them; hs decide "a sentence", of three words or more, records a decision of its own`);
     const ruling = need(o, "ruling");
     const apply = o.flags.has("apply");
     if (q.kind === "notes") throw new Error("notes are triaged one by one: hs notes triage --grep TEXT --to ID");
@@ -102,7 +104,7 @@ export const command: Command = {
   order: 21,
   mode: "plan",
   summary: "write a decision down, with why; or rule on what waits for a person (hs decisions is the log)",
-  usage: ["decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);", "                                  --all: also what nobody waits for (a direction with no owner, an open point in a document)", "decide TEXT [--because TEXT] [--settles ID] [--apply]  a decision nobody had asked about: a new record in docs/decisions (dry run unless --apply)", "decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line", "                                  an item: a direction item is closed with the ruling as reason, else the ruling is appended", "                                  a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT"],
+  usage: ["decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);", "                                  --all: also what nobody waits for (a direction with no owner, an open point in a document)", "decide TEXT [--because TEXT] [--settles ID] [--apply]  a decision nobody had asked about: a new record in docs/decisions (dry run unless --apply)", "    --settles ID                      closes that item, with the record as its reason", "decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line", "                                  an item: a direction item is closed with the ruling as reason, else the ruling is appended", "                                  a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT"],
   plumbing: { schema: DECIDE_SCHEMA, json: "object", exits: { 0: "the questions were written (or a ruling planned or applied)", 2: "not a use of the command, or hs failed (a message on stderr)" } },
   examples: ["decide", "decide \"Lamps are brass\" --because \"tin rusts in the hall\" --apply", "decide D1 --ruling \"ship it\" --apply"],
   see: ["decisions"],

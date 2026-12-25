@@ -9,8 +9,14 @@ import type { Call } from "../registry.ts";
 
 type Added = Extract<Change, { op: "add" }>["item"];
 
-/** An open item that says nearly the same: four words shared, and 70 % of the shorter text's. Of our own items, each beside the 60 before it, 2 % would be stopped. */
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** The item that says exactly this, whatever its length. */
+export const saysThis = (text: string, items: Item[]): Item | undefined => items.find((i) => plain(i.what) === plain(text));
+
+/** An open item that says the same, or nearly: four words shared, and 70 % of the shorter text's. Of our own items, each beside the 60 before it, 2 % would be stopped. */
 export async function saidBefore(text: string, open: Item[]): Promise<Item | undefined> {
+  const exact = saysThis(text, open);
+  if (exact) return exact;
   const { words } = await import("../../tidy.ts");
   const said = words(text);
   return open
@@ -52,10 +58,12 @@ export async function file(call: Call, kind: "defect" | "feature"): Promise<Repo
     const says = same.what.length > 150 ? `${same.what.slice(0, 149)}…` : same.what;
     return { exit: 1, data: { schema: 1, filed: false, like: same.id }, page: `· not filed: ${same.id} is open and says nearly the same\n  ${says}\n  hs ${subject} --new "…" files it all the same` };
   }
-  const { laneLease } = await import("../core/_register.ts");
+  const { laneLease, unplaced } = await import("../core/_register.ts");
   const { commitChange, seeRegister } = await import("../../register-write.ts");
   const { shell } = await import("../../execute.ts");
   const capability = one(o, "capability");
+  const nowhere = await unplaced(ctx, capability, items);
+  if (nowhere) return console.error(`hs ${subject}: not filed: ${nowhere}`), 2;
   const pri = one(o, "pri") ?? "P2";
   const item = {
     id: "", what, pri, capability,
@@ -65,11 +73,13 @@ export async function file(call: Call, kind: "defect" | "feature"): Promise<Repo
   } as Added;
   const { ids, files } = await commitChange(ctx.root, ctx.config, { op: "add", item }, undefined, await seeRegister(ctx.root, ctx.config), (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
   const id = ids[0]!;
+  const once = saysThis(what, items.filter((i) => i.state === "closed"));
   const maybe = capability ? [] : await likely(what, items);
   const page = [
     `✓ ${id} filed: ${pri} ${item.kind}${files[0] ? ` in ${files[0].path}` : ""}`,
+    ...(once ? [`  ${once.id} said this before and is closed${once.said ? ` (${once.said})` : ""}: hs register show ${once.id}`] : []),
     ...(maybe.length ? ["  which part is it about? likeliest first:", ...maybe.map((c) => `    hs register set ${id} --capability ${c} --apply`)] : []),
     `  take it back: hs register set ${id} --state wontfix --reason "…" --apply`,
   ].join("\n");
-  return { data: { schema: 1, filed: true, id, kind: item.kind, pri, capability: capability ?? null, likely: maybe }, page };
+  return { data: { schema: 1, filed: true, id, kind: item.kind, pri, capability: capability ?? null, likely: maybe, ...(once ? { closed: once.id } : {}) }, page };
 }

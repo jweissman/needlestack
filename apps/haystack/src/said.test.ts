@@ -50,6 +50,24 @@ test("what an open item already says is not filed twice, unless asked; a closed 
   expect(hs("bug", "the lamp switch sticks when it is cold").out).toStartWith("✓ A-5 filed");
 }, 60_000);
 
+test("the same words are one item however few they are, and one that is closed is named", () => {
+  expect(hs("bug", "till crashes").out).toStartWith("✓ A-4 filed");
+  expect([hs("bug", "Till crashes!").out, kept().length]).toEqual([expect.stringMatching(/^· not filed: A-4 is open/), 1]);
+  expect(hs("bug", "the lamp switch sticks when it is cold").out).toContain("A-3 said this before and is closed: hs register show A-3");
+}, 60_000);
+
+test("what hs would have to guess at is refused by name, and nothing is filed", () => {
+  writeFileSync(join(root, "map.md"), "# Map\n\n## I. House\n\n- `lamp` The lamp\n- `door` The door\n");
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n[atlas]\nsource = "map.md"\n');
+  expect(hs("bug", "it hums", "--capability", "lamps")).toMatchObject({ code: 2, err: expect.stringMatching(/not filed: capability "lamps" is not in the atlas[\s\S]*did you mean "lamp"/) });
+  expect(hs("bug", "it hums", "--pri", "P9")).toMatchObject({ code: 2, err: expect.stringContaining("P9") });
+  for (const flag of ["--pri", "--capability"]) expect(hs("bug", "it hums", flag)).toMatchObject({ code: 2, err: expect.stringContaining(`${flag} needs a value`) });
+  expect(hs("bug", "--new flag does nothing")).toMatchObject({ code: 2, err: expect.stringContaining("put -- before words that begin with dashes") });
+  expect(kept()).toEqual([]);
+  expect(hs("bug", "--capability", "lamp", "--", "--new flag does nothing").code).toBe(0);
+  expect(kept()).toEqual(["| A-4 | --new flag does nothing | defect | open | P2 | lamp |"]);
+}, 60_000);
+
 test("a register that calls a wish a requirement goes on doing so", () => {
   register([rows[0]!, rows[1]!, "| A-3 | a lamp in the cellar | requirement | open | P2 | lamp |"]);
   expect(JSON.parse(hs("feature", "a bell at the gate", "--json").out)).toMatchObject({ id: "A-4", kind: "requirement" });

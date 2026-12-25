@@ -310,6 +310,12 @@ function setFields(o: Options, items: Item[], id: string) {
 
 /** A capability the atlas does not place is a warning on stderr (NS-411), as lint's unmapped-capability; nothing is refused. */
 async function warnCapability(ctx: RunContext, capability: string | undefined, items: Item[]): Promise<void> {
+  const no = await unplaced(ctx, capability, items);
+  if (no) console.error(`warning: ${no}`);
+}
+
+/** That the feature map does not have a capability, and the nearest it has; undefined where it has it, or there is no map to ask. */
+export async function unplaced(ctx: RunContext, capability: string | undefined, items: Item[]): Promise<string | undefined> {
   if (!capability || !ctx.config.atlas?.source) return;
   const { loadAtlas, placer } = await import("../../atlas.ts");
   const atlas = await loadAtlas(ctx.root, ctx.config.atlas, items);
@@ -322,5 +328,5 @@ async function warnCapability(ctx: RunContext, capability: string | undefined, i
   const want = capability.toLowerCase();
   const names = [...allCapabilities(atlas).keys()];
   const nearest = names.find((n) => want.length >= 3 && (n.toLowerCase().includes(want) || want.includes(n.toLowerCase()))) ?? names.find((n) => within(want, n.toLowerCase(), Math.max(1, Math.floor(n.length / 3))));
-  console.error(`warning: capability "${capability}" is not in the atlas (${ctx.config.atlas.source}); ${nearest ? `did you mean "${nearest}"? ` : ""}hs register --by capability lists those in use`);
+  return `capability "${capability}" is not in the atlas (${ctx.config.atlas.source}); ${nearest ? `did you mean "${nearest}"? ` : ""}hs register --by capability lists those in use`;
 }

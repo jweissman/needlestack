@@ -909,6 +909,7 @@ hs decide — write a decision down, with why; or rule on what waits for a perso
   hs decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);
                                        --all: also what nobody waits for (a direction with no owner, an open point in a document)
   hs decide TEXT [--because TEXT] [--settles ID] [--apply]  a decision nobody had asked about: a new record in docs/decisions (dry run unless --apply)
+         --settles ID                      closes that item, with the record as its reason
   hs decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line
                                        an item: a direction item is closed with the ruling as reason, else the ruling is appended
                                        a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT

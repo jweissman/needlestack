@@ -33,8 +33,8 @@ The capability is asked for, never guessed. Tried on our own 898 items, each pla
 of the first three for 75 %. A wrong capability would spoil the map without a word, so the item is filed without one, and the three likeliest are printed
 as commands to choose from.
 
-**decide "…"** makes `docs/decisions/DATE-words-of-it.md`: the sentence as its title and under Decision, `--because "…"` under Why, and with `--settles NS-n`
-the item it settles. Without a reason it says that one is missing. A bare `hs decide` still lists what waits for a ruling.
+**decide "…"** makes `docs/decisions/DATE-words-of-it.md`: the sentence as its title and under Decision, `--because "…"` under Why, and `--settles NS-n`
+closes that item with the record as its reason. Without a reason it says that one is missing. A bare `hs decide` still lists what waits for a ruling.
 
 ## Where a note lives
 

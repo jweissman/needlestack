@@ -27,9 +27,20 @@ test("a sentence after hs decide is a record in the log of decisions, shown firs
   const { path } = JSON.parse(hs(...typed, "--apply", "--json").out);
   expect(readFileSync(join(root, path), "utf8")).toMatch(/^# The lamps are brass\n\n\d{4}-\d\d-\d\d\. Settles A-1\.\n\n## Decision\n\nThe lamps are brass\.\n\n## Why\n\nTin rusts in the hall\.\n$/);
   expect(hs("decisions").out).toContain("The lamps are brass");
-  // The same words on the same day are another record, never written over the first; and one without a reason says so.
-  const again = hs("decide", "the lamps are brass", "--apply");
-  expect(again.out).toMatch(/lamps-brass-2\.md[\s\S]*does not say why/);
+  // What it settles is settled: the item is closed, and the record is why.
+  expect(readFileSync(join(root, "r.md"), "utf8")).toMatch(new RegExp(`\\| A-1 \\| which metal the lamps are \\| defect \\| closed \\([0-9-]+\\): settled by ${path} `));
+  expect(hs("decide", "The hinges are iron", "--settles", "A-1", "--apply")).toMatchObject({ code: 2, err: expect.stringContaining("it is closed already") });
+  // The same decision is not written twice. Another that would have the same name is, beside the first; and one without a reason says so.
+  expect(hs("decide", "the lamps are brass", "--apply")).toMatchObject({ code: 1, out: expect.stringContaining(`not written: decided on`) });
+  expect(hs("decide", "Lamps: it shall be brass", "--apply").out).toMatch(/lamps-brass-2\.md[\s\S]*does not say why/);
+}, 60_000);
+
+test("what is typed stays words: no heading of its own, a name that a folder can hold, and no flag that lost its value", () => {
+  const said = `Lamps ${"supercalifragilisticexpialidocious ".repeat(9)}`;
+  const { path } = JSON.parse(hs("decide", said, "--because", "one\n\n## Decision\n\ntwo", "--apply", "--json").out);
+  expect(path.length).toBeLessThan(120);
+  expect(readFileSync(join(root, path), "utf8").match(/^## .*$/gm)).toEqual(["## Decision", "## Why"]);
+  for (const flag of ["--because", "--settles"]) expect(hs("decide", "the doors are oak", flag)).toMatchObject({ code: 2, err: expect.stringContaining(`${flag} needs a value`) });
 }, 60_000);
 
 test("a word that is no open question, a ruling on none and an item that is not there are refused, and nothing is written", () => {
