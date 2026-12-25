@@ -239,6 +239,23 @@ test("a commit's time is kept in UTC in every table, so that it compares as text
   expect(await rows("select subject from trunk_commit")).toEqual([{ subject: "not read again" }]);
 });
 
+test("NS-935: every changed file is named and the lines of code alone are counted; an older database is put right without reading again", async () => {
+  for (const [name, text] of [["lamp.ts", "a\nb\n"], ["lamp.TEST.ts", "a\n"], ["notes.md", "a\n"], ["big.json", "{}\n"]] as const) writeFileSync(join(root, name), text);
+  git("add", "-A");
+  git("commit", "-qm", "X-1 lamp");
+  const changed = () => rows("select path, added, removed from file_change order by path");
+  const right = [{ path: "big.json", added: null, removed: null }, { path: "lamp.TEST.ts", added: 1, removed: 0 }, { path: "lamp.ts", added: 2, removed: 0 }, { path: "notes.md", added: null, removed: null }];
+  expect(await changed()).toEqual(right);
+
+  const old = new Database(warehousePath(root)!);
+  old.run("update file_change set added = 7, removed = 0 where path in ('notes.md', 'big.json')");
+  old.run("update trunk_commit set subject = 'not read again'");
+  old.run("pragma user_version = 13");
+  old.close();
+  expect(await changed()).toEqual(right);
+  expect(await rows("select subject from trunk_commit")).toEqual([{ subject: "not read again" }]);
+});
+
 test("deleted, damaged or written by another schema, it is rebuilt from its sources", async () => {
   writeFileSync(log("receipts.ndjson"), range(0, 3));
   const path = warehousePath(root)!;

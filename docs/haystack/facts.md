@@ -87,6 +87,8 @@ hs facts report numbers-moved item=NS-674  # the kept numbers its commits moved
   inputs (`--commits N` for more), in throwaway worktrees made as `[adopt] link` and `setup` say, and keeps what changed from
   one to the next. A commit is asked about once. A change is dated by the first commit read that shows it.
 - **Commits** (`item_commit`) are those on the trunk whose subject names an item, written like `NS-674`.
+- **Files changed** (`file_change`) are every file each trunk commit touched. `added` and `removed` are known for code and tests; for documents,
+  data and pictures they are empty, since counting those lines is nearly all the time a first read takes.
 - **Numbers** (`number_event`) are every move of a number in a JSON file committed here: the files your ratchets keep, and any you name:
 
   A partial clone (`git clone --filter=blob:none`) leaves old versions of files out. No read fetches them: an answer that needs the

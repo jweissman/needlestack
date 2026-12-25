@@ -89,6 +89,8 @@ export function readSources<T>(root: string, files: Iterable<string>, name: stri
 
 const DOC = new Set([".md", ".mdx", ".txt", ".rst", ".adoc", ".html"]);
 const CODE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".py", ".go", ".rb", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".sh", ".sql", ".css", ".scss", ".vue", ".svelte", ".glsl", ".wgsl"]);
+/** Git attributes under which git compares the versions of code and of nothing else: a picture or a large data file is named, and never opened. */
+export const CODE_ONLY = `* -diff\n${[...CODE].map((ext) => `*${ext} !diff\n`).join("")}`;
 /** What a file is for, by its name: test files say so in their name or their directory. */
 export const kindOf = (path: string): string => {
   const ext = extname(path).toLowerCase();

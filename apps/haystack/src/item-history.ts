@@ -18,6 +18,7 @@ import { trunkOf, trunkRefJob, trunkTip } from "./git-trunk.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
 import { expandSources, normalize, providerRows } from "./register.ts";
+import { CODE_ONLY } from "./source-reads.ts";
 import { prepareWorktree } from "./worktree.ts";
 
 interface Kept { version: 1; chain: Version[]; /** Commits at which the provider gave no register: not asked again. */ failed: string[] }
@@ -188,11 +189,19 @@ export interface TrunkCommit { sha: string; at: string; subject: string; changes
 
 /**
  * The commits since `from` (all of them, without it) and the files each changed; a merge says nothing of its own. A partial clone may not hold the
- * old versions, and counting their lines would fetch them all: there the files are named and the lines are not known.
+ * old versions, and counting their lines would fetch them all: there the files are named and the lines are not known. Nor are they for a file that is
+ * not code: in Kyrie's 9,712 commits counting those took 40 s of 43, and nothing asks (NS-935).
  */
 export async function trunkCommits(root: string, from: string | undefined, to: string): Promise<TrunkCommit[]> {
   const partial = isPartial(root);
-  const log = await git(root, ["log", partial ? "--name-only" : "--numstat", "--no-renames", "-z", "--format=%x01%H%x09%cI%x09%s%x02", from ? `${from}..${to}` : to, "--"]);
+  const common = commonDirOf(root);
+  const attributes = common && join(common, "haystack", "code-only.attributes");
+  if (attributes && !partial) {
+    mkdirSync(dirname(attributes), { recursive: true });
+    await writeAtomic(attributes, CODE_ONLY);
+  }
+  const quick = attributes && !partial ? ["-c", `core.attributesFile=${attributes}`, "-c", "core.deltaBaseCacheLimit=512m"] : [];
+  const log = await git(root, [...quick, "log", partial ? "--name-only" : "--numstat", "--no-renames", "-z", "--format=%x01%H%x09%cI%x09%s%x02", from ? `${from}..${to}` : to, "--"]);
   return log.out.split("\u0001").filter((c) => c.includes("\u0002")).map((c) => {
     const [head, files] = c.split("\u0002") as [string, string];
     const [sha, at, ...subject] = head.split("\t");

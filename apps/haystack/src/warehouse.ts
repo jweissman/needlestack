@@ -13,11 +13,13 @@ import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { providedVersions, putEvents, readTrunk, registerProviders } from "./item-history.ts";
 import { checked, QuestionError } from "./fact-reports.ts";
 import { CURRENT, FACT_TABLES, type Name } from "./fact-tables.ts";
+import { phase } from "./phase.ts";
+import { kindOf } from "./source-reads.ts";
 import { haystackDir, isPure } from "./state.ts";
 
 export { FACT_TABLES };
 
-export const SCHEMA = 13;
+export const SCHEMA = 14;
 export const FILE = "facts.db";
 const TABLES = `
 create table blob_lines (blob text primary key, lines integer not null) without rowid;
@@ -136,7 +138,12 @@ function open(path: string): Database {
       if (v === SCHEMA) return;
       // 12 kept git's offsets (NS-892): put right where it stands, since reading a long history again takes minutes.
       if (v === 12) for (const t of ["item_event", "item_commit", "trunk_commit", "file_change", "number_event", "pin_event"]) db.run(`update ${t} set at = strftime('%Y-%m-%dT%H:%M:%fZ', at) where at not like '%Z'`);
-      if (v === 12) return void db.run(`pragma user_version = ${SCHEMA}`);
+      // 13 counted the lines of every file (NS-935); now only code's are known, and half a count would read as a whole one.
+      if (v === 12 || v === 13) {
+        const uncounted = db.prepare("update file_change set added = null, removed = null where path = ?");
+        for (const { path } of db.query("select distinct path from file_change").all() as { path: string }[]) if (!["code", "test"].includes(kindOf(path))) uncounted.run(path);
+        return void db.run(`pragma user_version = ${SCHEMA}`);
+      }
       for (const t of db.query("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").all() as { name: string }[]) db.run(`drop table "${t.name}"`);
       makeTables(db);
       db.run(`pragma user_version = ${SCHEMA}`);
@@ -334,7 +341,8 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
     // got to (NS-742). After five times the trunk stays as the others left it: they are busy bringing it up to date.
     const reached = () => db.query("select path, head from source where path glob 'git:*' order by path").all() as { path: string; head: string }[];
     let from = reached();
-    let trunk = config && (await readTrunk(root, config as HaystackConfig, new Map(from.map((s) => [s.path, s]))));
+    const read = () => readTrunk(root, config as HaystackConfig, new Map(from.map((s) => [s.path, s])));
+    let trunk = config && (await (from.length ? read() : phase("reading this repository's history for the first time; what it finds is kept", read)));
     const bring = db.transaction((last: boolean): boolean => {
       if (trunk && JSON.stringify(reached()) !== JSON.stringify(from)) {
         if (!last) return false;
@@ -353,7 +361,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
     });
     for (let left = 5; !bring.immediate(left === 0); left--) {
       from = reached();
-      trunk = await readTrunk(root, config as HaystackConfig, new Map(from.map((s) => [s.path, s])));
+      trunk = await read();
     }
     return db;
   } catch (e) {
