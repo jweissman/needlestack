@@ -86,14 +86,15 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   const whole = words.length > 0;
   for (const k of whole ? list.filter((k) => k.state === "proved") : []) console.log(`  ✓ ${k.spec}${day(k)}`);
   const always = never(must);
-  if (!whole && always.specs) {
-    console.log(`  ${always.specs} of them run every time, whatever changed, since hs cannot see all they use:`);
-    for (const r of always.reasons.slice(0, SHOWN)) console.log(`    ${String(r.specs).padStart(3)} ${(r.ms / 1000).toFixed(0).padStart(5)} s  ${r.why}`);
-    if (always.reasons.length > SHOWN) console.log(`    … ${always.reasons.length - SHOWN} more reasons`);
-  }
+  if (!whole && always.specs) console.log([
+    `  ${always.specs} of them run every time, whatever changed, since hs cannot see all they use:`,
+    ...always.reasons.slice(0, SHOWN).map((r) => `    ${String(r.specs).padStart(3)} ${(r.ms / 1000).toFixed(0).padStart(5)} s  ${r.why}`),
+    ...(always.reasons.length > SHOWN ? [`    … ${always.reasons.length - SHOWN} more reasons`] : []),
+  ].join("\n"));
   const rest = whole ? must : must.filter((k) => !k.open);
-  for (const k of whole ? rest : rest.slice(0, SHOWN)) console.log(`  · ${k.spec}: ${k.why}${day(k)}`);
-  if (!whole && must.length > SHOWN) console.log(`  … --json has all ${must.length} by name`);
+  const lines = (whole ? rest : rest.slice(0, SHOWN)).map((k) => `  · ${k.spec}: ${k.why}${day(k)}`);
+  if (!whole && must.length > SHOWN) lines.push(`  … --json has all ${must.length} by name`);
+  if (lines.length) console.log(lines.join("\n"));
   console.log(said.runs ? `  so far ${said.runs} runs would have skipped ${said.skipped} specs, ${said.wrong.length} of them wrongly${said.wrong.length ? `: ${said.wrong.slice(-3).map((w) => w.spec).join(", ")}` : ""}` : "  nothing is recorded yet: hs proofs run SPEC... or hs proofs run all");
   return 0;
 }

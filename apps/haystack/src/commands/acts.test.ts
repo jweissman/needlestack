@@ -151,7 +151,7 @@ const RUNS: Record<string, Run[]> = {
   lane: [r("lane add two"), r("lane ids --lane one --apply"), r("lane remove one", { before: lane })],
   lease: [r("lease ids --lane one --apply")],
   mcp: [{ words: ["mcp"], stdin: call("run_capability", { name: "verify" }) }, { words: ["mcp", "--grant", "read,note"], stdin: call("note", { text: "it hums" }) }],
-  measure: [r("measure size"), r("measure add other --command true --apply"), r("measure remove size --apply")],
+  measure: [r("measure size"), r("measure --run"), r("measure add other --command true --apply"), r("measure remove size --apply")],
   metric: [r("metric size"), r("metric add other --command true --apply")],
   mission: [r("mission new 2 --apply"), r("mission advance --apply"), r("mission advance --force --reason now --apply")],
   note: [r("note -m hums")],

@@ -14,6 +14,8 @@ async function measureRun(call: Call): Promise<number | undefined> {
     const { sectionOf } = await import("../../checks.ts");
     return check(ctx, sectionOf(ctx.config, action) ?? "measure", action, o, one(o, "command") ? "define" : "run");
   }
+  // As hs ratchets: every number at once is a look, and starts no suite to read one from (NS-882).
+  ctx.still = !o.flags.has("run") && !o.flags.has("fresh") && !process.env.CI;
   if (json) return runCapability(ctx, "measure", o);
   const { checkPins, measureRatchets, ratchetMark, ratchetOutcome, ratchetsOutcome, takeMeasures } = await import("../../execute.ts");
   const { readings, series, sparkline } = await import("../../measure.ts");
@@ -32,7 +34,7 @@ async function measureRun(call: Call): Promise<number | undefined> {
   for (const p of folded ? pins.filter((p) => !p.holds) : pins) console.log(`${pinMark(p)} pin      ${p.name.padEnd(16)} ${p.holds ? "holds" : p.error ? "unknown" : "does not hold"}${tag(p.cached)}`);
   const ratchets = await measureRatchets(ctx);
   for (const r of ratchets) {
-    console.log(`${ratchetMark(r)} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${ratchetOutcome(r) === "holds" ? "" : `${ratchetOutcome(r)} `}${r.existence ? "existence " : ""}${trend("ratchet", r.name)}${tag(r.cached)}`);
+    console.log(`${ratchetMark(r)} ratchet  ${r.name.padEnd(16)} ${String(r.reading ?? "?").padStart(6)} ${r.compare.includes("non-decreasing") || r.compare.includes("nondecreasing") ? "≥" : "≤"} ${String(r.baseline ?? "—").padEnd(6)} ${r.status.padEnd(11)} ${ratchetOutcome(r) === "holds" ? "" : `${ratchetOutcome(r)} `}${r.existence ? "existence " : ""}${trend("ratchet", r.name)}${tag(r.cached)}${ratchetOutcome(r) === "unknown" && r.detail ? `\n    ${r.detail}` : ""}`);
     if (r.failed) for (const l of r.failed.fails.slice(0, 5)) console.log(`    ${r.failed.task}: ${l.trim()}`);
   }
   const measures = await takeMeasures(ctx);
@@ -55,12 +57,12 @@ export const command: Command = {
   mode: "run",
   summary: "pins, ratchets and measures with trends (cached by inputs)",
   undo: { add: "measure remove: takes it out of .haystack; refused while a gate requires it" },
-  usage: ["measure [--all] [--fresh] [--json]   (--all: every pin that holds by name, however many)", "measure NAME", "measure [NAME] --trend [--json]   its readings by revision; alone, every number in outline", "measure add NAME --command C [--unit U] [--inputs \"glob,glob\"] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
+  usage: ["measure [--all] [--fresh] [--json]   (--all: every pin that holds by name, however many)", "measure --run                        also starts the task a ratchet is read from, such as the test suite; without it that number is unknown, and the last one is said", "measure NAME", "measure [NAME] --trend [--json]   its readings by revision; alone, every number in outline", "measure add NAME --command C [--unit U] [--inputs \"glob,glob\"] [--apply]", "measure remove NAME [--apply]   take it out of .haystack (dry run unless --apply); refused while a gate requires it"],
   plumbing: { schema: RECEIPT_SCHEMA, json: "ndjson", exits: RECEIPT_EXITS },
   reads: ["pins", "readings"],
   acts: ["write files", "run what .haystack declares"],
   examples: ["measure", "measure source_lines"],
-  booleans: ["all", "trend"],
+  booleans: ["all", "run", "trend"],
   see: ["ratchets", "gate", "verify"],
   run: measureRun,
 };

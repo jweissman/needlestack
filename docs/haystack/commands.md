@@ -445,6 +445,7 @@ hs site — the docs site: built to a directory, or served live and read-only on
 hs measure — pins, ratchets and measures with trends (cached by inputs)
 
   hs measure [--all] [--fresh] [--json]   (--all: every pin that holds by name, however many)
+  hs measure --run                        also starts the task a ratchet is read from, such as the test suite; without it that number is unknown, and the last one is said
   hs measure NAME
   hs measure [NAME] --trend [--json]   its readings by revision; alone, every number in outline
   hs measure add NAME --command C [--unit U] [--inputs "glob,glob"] [--apply]

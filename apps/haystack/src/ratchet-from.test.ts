@@ -202,6 +202,10 @@ test("hs ratchets and hs ci start no suite to read a number from: they say what 
     expect(first.out).toContain("it was never read here, and repo:test has not passed on these files; --run runs it");
     expect(first.code).not.toBe(0);
     expect(await f.runs()).toBe(0);
+    const looked = hs(f.root, "measure"); // every number at once is a look too (NS-882)
+    expect(looked.out).toMatch(/\? ratchet +passing .*unknown.*\n +it was never read here, and repo:test has not passed on these files/);
+    expect(looked.code).not.toBe(0);
+    expect(await f.runs()).toBe(0);
     expect(hs(f.root, "next").out).not.toContain("fix ");
     expect(hs(f.root, "ratchets", "--run").code).toBe(0);
     expect(await f.runs()).toBe(1);
