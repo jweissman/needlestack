@@ -33,15 +33,34 @@ const onlyLooked = (e: Entry) => {
   return e.capability === "ratchets" && off.length > 0 && off.every((r) => r.stale);
 };
 
+/**
+ * Failing receipts without the claims that hold again (NS-951): the file was put back, or mended, and nobody has asked hs verify since. Only a claim of the
+ * feature map is looked at again, since that starts nothing; a receipt that said no more than those is no news at all.
+ */
+async function stillFailing(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[], bad: Entry[]): Promise<Entry[]> {
+  const lost = (e: Entry) => ((e.digest.pins ?? []) as { name: string; holds: boolean }[]).filter((p) => !p.holds).map((p) => p.name);
+  if (!bad.some((e) => lost(e).length)) return bad;
+  const { checkAtlasPins } = await import("../../pins.ts");
+  const { readAtlas } = await import("../../facts.ts");
+  const now = await checkAtlasPins(ctx.root, (await readAtlas(ctx.root, ctx.config, items)).atlas, ctx.revision, ctx.config.pins?.quarantine);
+  const again = new Set(now.filter((p) => p.holds).map((p) => p.name));
+  return bad.flatMap((e) => {
+    const mended = lost(e).filter((n) => again.has(n));
+    if (!mended.length) return [e];
+    const failures = ((e.digest.failures ?? []) as string[]).filter((f) => !mended.some((n) => f.includes(` ${n} `)));
+    return failures.length ? [{ ...e, digest: { ...e.digest, failures, pins: (e.digest.pins as { name: string }[]).filter((p) => !mended.includes(p.name)) } }] : [];
+  });
+}
+
 /** fix: the newest failing check receipt names a pin or a ratchet; else an open P0 defect, or a P1 in the running sprint. */
 async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[], planned: boolean): Promise<NextOption | undefined> {
   const { read, latest } = await import("../../ledger.ts");
   const newest = [...latest(read(ctx.root)).values()];
   // A failure a later verify or gate pass has superseded is history, not work (NS-519: the cold review's first hs next was a 2-day-old gate).
   const lastPass = newest.filter((e: Entry) => (e.capability === "verify" || e.capability === "gate") && e.status === "passed").map((e) => e.finished_at).sort().at(-1) ?? "";
-  const bad = newest
+  const bad = await stillFailing(ctx, items, newest
     .filter((e: Entry) => CHECKS.has(e.capability) && e.status !== "passed" && e.finished_at > lastPass && !onlyLooked(e))
-    .sort((a, b) => b.finished_at.localeCompare(a.finished_at));
+    .sort((a, b) => b.finished_at.localeCompare(a.finished_at)));
   for (const e of bad) {
     const pin = (e.digest.pins as { name: string; holds: boolean }[] | undefined)?.find((p) => !p.holds);
     if (pin) {
