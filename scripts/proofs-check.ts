@@ -37,6 +37,7 @@ const texts = new Map(files.map((f) => [f, readFileSync(join(clone, f), "utf8")]
 // A repository has the one or the other, or both: 14 breaks of ours were none while only methods were looked for (NS-879).
 const [values, methods] = [shuffled(breaks(VALUE, (m) => `${m[1]}${m[2]}${m[3] ?? ""} = ${wrong(m[4]!)};`)), shuffled([...breaks(METHOD, (m) => `${m[1]}${m[2]}GONE${m[3]}`), ...breaks(FUNCTION, (m) => `${m[0]} throw new Error("BROKEN");`)])];
 
+const LONGEST = 300_000; // a whole seed took two to four minutes here
 const look = () => {
   const r = Bun.spawnSync([hs, "proofs", "--json"], { cwd: clone, stderr: "pipe" });
   if (!r.stdout.length) throw new Error(`hs proofs said nothing: ${r.stderr.toString().trim().split("\n").at(-1)}`);
@@ -50,8 +51,13 @@ for (const s of ["SIGINT", "SIGTERM"] as const) process.on(s, () => { back(); pr
 async function test(specs: string[]): Promise<{ passed: number; failed: string[] }> {
   if (!specs.length) return { passed: 0, failed: [] };
   const p = Bun.spawn(["bun", "test", "--no-isolate", "--timeout", "30000", ...specs], { cwd: clone, stdout: "pipe", stderr: "pipe" });
+  // A break can make a loop that never ends, which no test's own timeout interrupts. The run is stopped then, and that is a failure like any other.
+  let stopped = false;
+  const limit = setTimeout(() => ((stopped = true), p.kill("SIGKILL")), LONGEST);
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   await p.exited;
+  clearTimeout(limit);
+  if (stopped) return { passed: 0, failed: [`(stopped) a run of ${specs.length} specs did not end in ${LONGEST / 1000} s`] };
   const n = /^ *(\d+) pass$/m.exec(err + out);
   if (!n) throw new Error(`bun test gave no count: ${err.slice(-300)}`);
   return { passed: Number(n[1]), failed: (err + out).split("\n").filter((l) => l.startsWith("(fail)")) };
