@@ -128,6 +128,8 @@ export function controlPlane(scripts: Record<string, string>, files: string[], t
   const found = new Map<string, Found>();
   let verify: string | undefined;
   for (const [name, command] of Object.entries(scripts)) {
+    // The script init wires itself ("haystack": "hs verify"): it is hs, not a control plane of the repository's own.
+    if (/^\s*(hs|haystack)(\s|$)/.test(command)) continue;
     const planning = /haystack|census|feature-?map|planning/i.test(`${name} ${command}`);
     if (planning) evidence.push(`package.json script "${name}": ${command}`);
     if (!verify && /\bverify\b/.test(`${name} ${command}`) && /--json\b/.test(command) && (planning || /haystack|census|plan/i.test(command)) && !RUN.test(command)) verify = command;

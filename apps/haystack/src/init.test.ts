@@ -291,3 +291,13 @@ test("init does not propose a script name the repository already has; it says no
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("run a second time, init does not take its own script for a control plane of the repository's", async () => {
+  await repo({ "package.json": JSON.stringify({ scripts: { test: "bun test", haystack: "hs verify" } }), "bun.lock": "", "x.test.ts": "" }, async (root) => {
+    expect((await discover(root)).controlPlane).toBeUndefined();
+  });
+  // A script of that name which runs something of the repository's own still is one.
+  await repo({ "package.json": JSON.stringify({ scripts: { haystack: "bun scripts/haystack.ts verify" } }), "scripts/haystack.ts": "" }, async (root) => {
+    expect((await discover(root)).controlPlane).toBeDefined();
+  });
+});
