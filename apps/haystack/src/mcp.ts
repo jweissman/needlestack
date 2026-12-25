@@ -20,6 +20,7 @@ import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
 import { answerOf, FULL, registryTools } from "./mcp-registry.ts";
 import { sealed } from "./observation.ts";
+import { noteInvocation } from "./invocations.ts";
 import { relaying, type Message, type Restart } from "./mcp-relay.ts";
 import type { Registry } from "./commands/registry.ts";
 
@@ -55,6 +56,7 @@ interface Tool {
   description: string;
   inputSchema: Record<string, unknown>;
   call(args: Record<string, any>, full?: boolean): Promise<unknown>;
+  noted?(args: Record<string, any>): string;
 }
 
 const str = (description: string) => ({ type: "string", description });
@@ -339,11 +341,19 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
       let progress = 0;
       const under = () => opts.notify?.({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++progress, message: `${tool.name} is under way; checks and tests can take minutes` } });
       const beat = token !== undefined && DOES.has(tool.name) ? (under(), setInterval(under, 5000)) : undefined;
+      const { full, ...args } = (params?.arguments ?? {}) as { full?: boolean };
+      // Use is counted as a command's is (NS-401): the tool, its verb and the names of what was given, never what was said.
+      const from = performance.now();
+      const note = (code: number) => {
+        const flags = Object.keys(params?.arguments ?? {}).filter((k) => k !== "args" && k in (tool.inputSchema.properties as object)).sort().join(" ");
+        noteInvocation(ctx.root, { command: tool.noted?.(args) ?? tool.name, flags, answered: "mcp" }, performance.now() - from, code);
+      };
       try {
-        const { full, ...args } = (params?.arguments ?? {}) as { full?: boolean };
         const result = await tool.call(args, full);
+        note(0);
         return reply(id, { content: [{ type: "text", text: full ? JSON.stringify(result) : fit(result) }] });
       } catch (e) {
+        note(2);
         return reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });
       } finally {
         clearInterval(beat);

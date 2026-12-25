@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -368,4 +368,25 @@ test("a call that runs something says it is under way, to a client that asked, a
   await serveMcp({ ...ctx, config }, { grants: ["read"], version: "test" }, new Blob([JSON.stringify(call(1, "run_capability", { name: "ratchets" }))]).stream(), (m) => replies.push(m));
   expect(JSON.stringify(body(replies[0]))).toContain("repo:test has not passed on these files");
   expect(await Bun.file(join(root, "suite-ran")).exists()).toBe(false);
+});
+
+test("calls over MCP are noted as commands are, marked as coming by MCP, with nothing that was said", async () => {
+  const here = await mkdtemp(join(tmpdir(), "hs-mcp-use-"));
+  try {
+    await Bun.write(join(here, "r.md"), "| ID | What | Kind | State | Pri |\n| --- | --- | --- | --- | --- |\n| A-1 | one | defect | open | P1 |\n");
+    Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: here });
+    await mkdir(join(here, ".git/haystack"));
+    const config = await readHaystackConfig(here, '[register]\nsources = ["r.md"]\n');
+    const messages = [call(1, "register_show", { id: "A-1" }), call(2, "context", { args: ["a secret"] }), call(3, "register", { args: ["show", "A-9"], "another secret": 1 })];
+    await serveMcp({ ...ctx, root: here, config }, { grants: ["read"], version: "test", commands: COMMANDS }, new Blob([messages.map((m) => JSON.stringify(m)).join("\n")]).stream(), () => {});
+    const log = await Bun.file(join(here, ".git/haystack/invocations.ndjson")).text();
+    expect(log.trim().split("\n").map((l) => JSON.parse(l))).toMatchObject([
+      { command: "register_show", flags: "id", answered: "mcp", code: 0 },
+      { command: "context", flags: "", answered: "mcp", code: 0 },
+      { command: "register show", flags: "", answered: "mcp", code: 2 },
+    ]);
+    expect(log).not.toContain("secret");
+  } finally {
+    await rm(here, { recursive: true, force: true });
+  }
 });

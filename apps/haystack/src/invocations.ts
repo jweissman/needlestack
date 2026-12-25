@@ -71,7 +71,7 @@ export function noteStart(root: string, shape: { command: string; flags: string 
 }
 
 /** Keeps the line; never fails a command, and never makes the directory. */
-export function noteInvocation(root: string, shape: { command: string; flags: string }, ms: number, code: number, most = MOST): void {
+export function noteInvocation(root: string, shape: { command: string; flags: string; answered?: "mcp" }, ms: number, code: number, most = MOST): void {
   try {
     const dir = stateHere(root);
     if (!dir) return;
@@ -80,6 +80,6 @@ export function noteInvocation(root: string, shape: { command: string; flags: st
     } catch {} // it began before hs kept state here
     const file = join(dir, INVOCATIONS);
     if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > most) renameSync(file, join(dir, EARLIER));
-    appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...shape, answered: "typescript", ms: Math.round(ms), code })}\n`);
+    appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), answered: "typescript", ...shape, ms: Math.round(ms), code })}\n`);
   } catch {}
 }

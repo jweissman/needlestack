@@ -5,6 +5,7 @@
 // checks, measures or models, and a command that can write is exposed only for the verbs that read.
 
 import { proofWords, pinsOfReceipt } from "./anatomy.ts";
+import { shapeOf } from "./commands/words.ts";
 import { dug } from "./frame.ts";
 import { captured } from "./commands/ids.ts";
 import { answer } from "./report.ts";
@@ -57,6 +58,8 @@ export interface RegistryTool {
   description: string;
   inputSchema: Record<string, unknown>;
   call(args: Record<string, any>, full?: boolean): Promise<unknown>;
+  /** The command and verb a call is noted as (invocations.ts). */
+  noted(args: Record<string, any>): string;
 }
 
 /** The commands that become tools, in registry order. `taken` names tools that already exist and keep their own. */
@@ -134,6 +137,7 @@ export function registryTools(ctx: RunContext, commands: Registry, taken: Set<st
     name: c.name,
     description: c.name in READS ? `${c.summary} (as a tool it only reads)` : c.summary,
     inputSchema: schemaOf(c),
+    noted: (a) => shapeOf(c, { words: [c.name, ...((a.args ?? []) as unknown[]).map(String)], flags: new Set(), values: new Map() }).command,
     call: async (a, full) => {
       const argv = ((a.args ?? []) as unknown[]).map(String);
       const rule = READS[c.name];
