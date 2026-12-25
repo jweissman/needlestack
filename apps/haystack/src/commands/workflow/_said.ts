@@ -69,14 +69,19 @@ export async function file(call: Call, kind: "defect" | "feature"): Promise<Repo
     id: "", what, pri, capability,
     // A register that calls a wish a requirement, as ours does, goes on doing so.
     kind: kind === "feature" && !items.some((i) => i.kind === "feature") && items.some((i) => i.kind === "requirement") ? "requirement" : kind,
+    guessed: ["kind", ...(one(o, "pri") ? [] : ["pri"])],
     lease: await laneLease(ctx.root, ctx.config.register, items),
   } as Added;
   const { ids, files } = await commitChange(ctx.root, ctx.config, { op: "add", item }, undefined, await seeRegister(ctx.root, ctx.config), (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout));
   const id = ids[0]!;
   const once = saysThis(what, items.filter((i) => i.state === "closed"));
+  // Read back, not taken for granted: a table without the column holds neither.
+  const now = (await readRegister(ctx.root, ctx.config.register)).items.find((i) => i.id === id);
+  const lost = now ? [...(now.kind === item.kind ? [] : ["kind"]), ...(now.pri === pri ? [] : ["priority"])] : [];
   const maybe = capability ? [] : await likely(what, items);
   const page = [
-    `✓ ${id} filed: ${pri} ${item.kind}${files[0] ? ` in ${files[0].path}` : ""}`,
+    `✓ ${id} filed: ${lost.length ? "" : `${pri} `}${item.kind}${files[0] ? ` in ${files[0].path}` : ""}`,
+    ...(lost.length ? [`  the list has no place for a ${lost.join(" or a ")}, so ${lost.length > 1 ? "neither is" : "it is not"} kept there${lost.includes("kind") ? `: hs ${subject === "feature" ? "features" : "defects"} cannot tell this item from the rest` : ""}`] : []),
     ...(once ? [`  ${once.id} said this before and is closed${once.said ? ` (${once.said})` : ""}: hs register show ${once.id}`] : []),
     ...(maybe.length ? ["  which part is it about? likeliest first:", ...maybe.map((c) => `    hs register set ${id} --capability ${c} --apply`)] : []),
     `  take it back: hs register set ${id} --state wontfix --reason "…" --apply`,

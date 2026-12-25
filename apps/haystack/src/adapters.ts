@@ -23,7 +23,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetReason, planSetState, readRegister, checkClosure, SETTABLE, aliasOf as ALIAS_OF, stateOf, stateWords, type FilePatch, type Item, type RegisterRow } from "./register.ts";
 
 export type Change =
-  | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; /** The lane's leased ranges (NS-438); an adapter files by its own rules and never sees them. */ lease?: { lane: string; prefix: string; from: number; to: number }[] } }
+  | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; /** The lane's leased ranges (NS-438); an adapter files by its own rules and never sees them. */ lease?: { lane: string; prefix: string; from: number; to: number }[]; /** Fields nobody gave and hs filled in: one the table has no place for is left out, not refused. */ guessed?: string[] } }
   | { op: "set"; id: string; fields: { state?: string; pri?: string; capability?: string; owner?: string; what?: string; reason?: string } };
 
 export interface ChangePlan {
@@ -123,7 +123,7 @@ async function planByAdapter(root: string, config: HaystackConfig, name: string,
   const p = (config as { provider?: Record<string, { patch?: string; timeout?: number }> }).provider?.[name];
   if (!p?.patch) throw new Error(`[register] adapter = "${name}", but [provider.${name}] has no patch command`);
   if (!run) throw new Error("an adapter needs a runner");
-  const r = await run(p.patch, { HAYSTACK_REQUEST: JSON.stringify({ schema: 1, ...(change.op === "add" ? { op: "add", item: { ...change.item, lease: undefined } } : change) }) }, p.timeout);
+  const r = await run(p.patch, { HAYSTACK_REQUEST: JSON.stringify({ schema: 1, ...(change.op === "add" ? { op: "add", item: { ...change.item, lease: undefined, guessed: undefined } } : change) }) }, p.timeout);
   if (r.timedOut || r.exitCode !== 0) throw new Error(`adapter ${name} ${r.timedOut ?? `exited ${r.exitCode}`}: ${r.tail.slice(-2).join(" ")}`);
   let answer: { schema?: unknown; files?: unknown; ids?: unknown; error?: unknown };
   try {
@@ -148,13 +148,16 @@ async function planByAdapter(root: string, config: HaystackConfig, name: string,
 const flat = (v: string) => v.replace(/\s+/g, " ").trim();
 const words = (v: string | undefined) => (v ?? "").split(/[\s,]+/).filter(Boolean).sort().join(" ");
 
+/** A row with no place for this field: a checklist line, or a table without the column. */
+function noPlace(flag: string, row: RegisterRow | undefined): boolean {
+  if (row?.shape === "checklist") return true;
+  return (!row?.shape || row.shape === "table") && !Object.keys(row?.cells ?? {}).some((h) => h !== "__width" && (h === flag || ALIAS_OF(h) === flag));
+}
+
 /** Why a requested field did not survive, in terms of the shape it was written into. */
 function cannotHold(id: string, flag: string, row: RegisterRow | undefined, got: string, want: string): string {
   if (row?.shape === "checklist") return `--${flag}: a checklist line holds only a state, a priority (P0-P3) and an owner (@name); use a table, or leave --${flag} out`;
-  if (!row?.shape || row.shape === "table") {
-    const column = Object.keys(row?.cells ?? {}).some((h) => h !== "__width" && (h === flag || ALIAS_OF(h) === flag));
-    if (!column) return `--${flag}: this table has no \`${flag}\` column; add one (| ${flag} |) or leave --${flag} out`;
-  }
+  if (noPlace(flag, row)) return `--${flag}: this table has no \`${flag}\` column; add one (| ${flag} |) or leave --${flag} out`;
   return `${id} ${flag} reads ${got || "nothing"}, not ${want}`;
 }
 
@@ -185,7 +188,7 @@ export function readBack(change: Change, ids: string[], before: Item[], after: I
     const text: [string, string | undefined, string | undefined][] = [
       ["kind", asked.kind, it.kind], ["pri", asked.pri, it.pri], ["capability", asked.capability, it.capability], ["initiative", asked.initiative, it.initiative], ["owner", asked.owner, it.owner],
     ];
-    for (const [flag, want, got] of text) if (want && (got ?? "").toLowerCase() !== want.toLowerCase()) return cannotHold(it.id, flag, row, got ?? "", want);
+    for (const [flag, want, got] of text) if (want && (got ?? "").toLowerCase() !== want.toLowerCase() && !(asked.guessed?.includes(flag) && noPlace(flag, row))) return cannotHold(it.id, flag, row, got ?? "", want);
     if (asked.needs && words(asked.needs) !== words(it.needs.join(" "))) return cannotHold(it.id, "needs", row, it.needs.join(" "), asked.needs);
     if (asked.section && !it.section.toLowerCase().includes(asked.section.trim().toLowerCase()))
       return `--section: ${ids[0]} landed in ${it.section ? `"${it.section}"` : "no section"}, not "${asked.section}"; this ${row?.shape ?? "table"} file has no such section to put it in, so leave --section out`;

@@ -41,6 +41,19 @@ test("a sentence after hs bug or hs feature is an item at once, with the next fr
   expect(kept()[2]).toContain("wontfix");
 }, 60_000);
 
+test("a list with no column for what hs fills in still takes the sentence, and hs says what is not kept; a value the user gave is refused as before", () => {
+  writeFileSync(join(root, "r.md"), "| id | what | state |\n|---|---|---|\n| A-1 | one | open |\n");
+  const bug = hs("bug", "the till sells half an apple");
+  expect([bug.code, bug.out]).toEqual([0, expect.stringMatching(/^✓ A-2 filed: defect in r\.md\n  the list has no place for a priority, so it is not kept there/)]);
+  expect(hs("bug", "a stair creaks", "--pri", "P1")).toMatchObject({ code: 2, err: expect.stringContaining("this table has no `pri` column") });
+  expect(readFileSync(join(root, "r.md"), "utf8")).toEndWith("| A-1 | one | open |\n| A-2 | the till sells half an apple | open |\n");
+  // Such a list reads every item as a defect, so a wish is told that it will be one of them.
+  expect(hs("feature", "gift cards at the till")).toMatchObject({ code: 0, out: expect.stringContaining("no place for a kind or a priority, so neither is kept there: hs features cannot tell this item from the rest") });
+  writeFileSync(join(root, "r.md"), "# List\n\n- [ ] A-1 one\n");
+  expect(hs("bug", "a stair creaks")).toMatchObject({ code: 0, out: expect.stringContaining("filed") });
+  expect(readFileSync(join(root, "r.md"), "utf8")).toContain("a stair creaks");
+}, 60_000);
+
 test("what an open item already says is not filed twice, unless asked; a closed one does not stand in the way, and saying nothing is refused", () => {
   const again = hs("bug", "hall lamp flickers when the door shuts");
   expect([again.code, again.out]).toEqual([1, expect.stringMatching(/^· not filed: A-1 is open and says nearly the same/)]);
