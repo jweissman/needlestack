@@ -618,6 +618,9 @@ export async function readBaseline(root: string, ratchet: Ratchet): Promise<numb
   return typeof value.value === "number" ? value.value : undefined;
 }
 
+/** Which way a number may move. Any other word was read as "nondecreasing": a typo let the number rise and called it better (NS-927). */
+const DIRECTION = /non(in|de)creasing/;
+
 export function judge(compare: string, reading: number, baseline: number | undefined): RatchetStatus {
   if (baseline === undefined) return "unbaselined";
   if (reading === baseline) return "held";
@@ -649,6 +652,11 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
   for (const [name, ratchet] of named(ctx.config.ratchet, only)) {
     const compare = ratchet.compare ?? "nonincreasing";
     const base: Pick<RatchetResult, "name" | "compare" | "description" | "reused"> = { name, compare, description: ratchet.description };
+    const mistaken = [compare, ...Object.values(ratchet.directions ?? {})].find((c) => !DIRECTION.test(c));
+    if (mistaken !== undefined) {
+      out.push({ ...base, status: "error", detail: `"${mistaken}" is no direction: it is "nonincreasing" or "nondecreasing"` });
+      continue;
+    }
     if (ratchet.source) {
       // Held numbers the repository already keeps (NS-209): read as they are, each value judged on its own.
       const { freshness, heldResults } = await import("./held.ts");

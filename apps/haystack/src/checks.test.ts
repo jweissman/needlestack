@@ -63,6 +63,26 @@ test("per-name verbs define, show, re-run and tighten one ratchet", async () => 
   }
 });
 
+test("a direction that is none fails the ratchet by name, where the number that rose was called better (NS-927)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-checks-"));
+  try {
+    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+    await Bun.write(join(root, "base.json"), '{"value": 0}');
+    const x = (compare: string) => Bun.write(join(root, ".haystack"), `[ratchet.x]\ncommand = "echo 1"\ncompare = "${compare}"\nbaseline = "base.json"\n`);
+    await x("nonincresing");
+    for (const a of [["verify"], ["ratchets", "x", "--run"]]) {
+      const r = hs(root, ...a);
+      expect([a, r.code === 0, r.out]).toEqual([a, false, expect.stringContaining('"nonincresing" is no direction: it is "nonincreasing" or "nondecreasing"')]);
+    }
+    await x("nonincreasing");
+    expect(hs(root, "verify").out).toContain("x must stay at zero, found 1");
+    await x("nondecreasing");
+    expect(hs(root, "ratchets", "x", "--run")).toEqual({ code: 0, out: expect.stringContaining("ratchet x 1 (baseline 0) improved") });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("measure add defines [measure.NAME]; [metric.NAME] and metric add are accepted aliases", async () => {
   const root = await mkdtemp(join(tmpdir(), "hs-measures-"));
   try {
