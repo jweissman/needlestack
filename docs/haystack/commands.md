@@ -47,7 +47,7 @@ work chosen and finished: the plan, sprints, missions, rulings, releases
 - [`hs release`](#hs-release): the release: what it would hold, its version and preconditions; --apply dispatches release.yml
 - [`hs mission`](#hs-mission): the active mission: goal, targets, scope, status and ETA; list, show, new, advance
 - [`hs plan`](#hs-plan): size a piece of work, find its register rows, propose the missing ones (a dry run), and say what to run next
-- [`hs decide`](#hs-decide): every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)
+- [`hs decide`](#hs-decide): what waits for a person's ruling; rule on it, or write down a decision of its own (hs decisions is the log)
 - [`hs decisions`](#hs-decisions): the log of rulings: docs/decisions/, newest first, with what each supersedes
 - [`hs sprint`](#hs-sprint): the running sprint; sprint plan, sprint add, sprint retro and sprint cycle start, widen, review and close one
 
@@ -904,10 +904,11 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
 ### hs decide
 
 ```
-hs decide — every open question that needs a person's ruling, one line each; record a ruling (hs decisions is the log)
+hs decide — what waits for a person's ruling; rule on it, or write down a decision of its own (hs decisions is the log)
 
   hs decide [--all] [--grep PATTERN] [--json]  the questions: what, where it lives, age, what it holds (reads only);
                                        --all: also what nobody waits for (a direction with no owner, an open point in a document)
+  hs decide TEXT [--because TEXT] [--settles ID] [--apply]  a decision nobody had asked about: a new record in docs/decisions (dry run unless --apply)
   hs decide ID --ruling TEXT [--apply]  record a ruling (dry run unless --apply); ID is D1, an item ID, a doc path or path:line
                                        an item: a direction item is closed with the ruling as reason, else the ruling is appended
                                        a proposed design doc: its status line becomes accepted; an Open bullet: ruled DATE: TEXT
@@ -919,6 +920,7 @@ hs decide — every open question that needs a person's ruling, one line each; r
   does      write files
 
   examples  hs decide
+            hs decide "Lamps are brass" --because "tin rusts in the hall" --apply
             hs decide D1 --ruling "ship it" --apply
   see also  hs decisions
   near      hs release, hs mission, hs plan, hs sprint

@@ -22,7 +22,8 @@ record a decision nobody had asked about. We write those files by hand.
 | `hs make NS-n`, `hs make "…"` | go and do it | the item, its lane and its receipts |
 | `hs note --to NAME "…"` | tell another haystack | that repository's notes log |
 
-Each takes a sentence and needs no flag. Each says in one line what it did, where it is, and how to take it back.
+Each takes a sentence. Each says in one line what it did, where it is, and how to take it back. A note, a bug and a feature are written at once, since they
+are said many times a day. A decision is shown first and written with `--apply`, as everything else in hs is: it is rare, and it is kept for good.
 
 **bug and feature** are `hs register add` with the answers filled in: kind, the next free ID and P2. They write at once, as `note` does. Where an open item
 already says nearly the same, nothing is written: that item is shown, and `--new` files it anyway. `defect` is taken as `bug`. `hs register add` stays for
@@ -32,8 +33,8 @@ The capability is asked for, never guessed. Tried on our own 898 items, each pla
 of the first three for 75 %. A wrong capability would spoil the map without a word, so the item is filed without one, and the three likeliest are printed
 as commands to choose from.
 
-**decide "…"** writes `docs/decisions/DATE-words-of-it.md` with the headings the others have (Decision, Why, What it costs), the sentence under the first,
-and the ID of the item it settles if one is named. A bare `hs decide` still lists what waits for a ruling.
+**decide "…"** makes `docs/decisions/DATE-words-of-it.md`: the sentence as its title and under Decision, `--because "…"` under Why, and with `--settles NS-n`
+the item it settles. Without a reason it says that one is missing. A bare `hs decide` still lists what waits for a ruling.
 
 ## Where a note lives
 
