@@ -60,9 +60,10 @@ test("what a task runs in its own repository is not noted, and the command that 
 test("hs facts report commands counts them, with who answered", () => {
   const before = readFileSync(log(), "utf8");
   const line = (answered: string, ms: number, at = new Date().toISOString()) => `${JSON.stringify({ at, command: "sprint", flags: "", answered, ms, code: 0 })}\n`;
-  writeFileSync(log(), before + line("native", 4) + line("mcp", 50) + line("typescript", 300) + line("typescript", 500) + line("typescript", 9000, "2026-01-01T00:00:00.000Z"));
+  // Minutes, not milliseconds: the most time comes first, and on a busy machine a command run above took longer than a second.
+  writeFileSync(log(), before + line("native", 4) + line("mcp", 50) + line("typescript", 300_000) + line("typescript", 500_000) + line("typescript", 9_000_000, "2026-01-01T00:00:00.000Z"));
   const { rows } = JSON.parse(hs(["facts", "report", "commands", "--json"]).out);
-  expect(rows[0]).toEqual({ command: "sprint", runs: 4, native: 1, mcp: 1, typescript_ms: 400, typescript_s: 0.8 });
+  expect(rows[0]).toEqual({ command: "sprint", runs: 4, native: 1, mcp: 1, typescript_ms: 400_000, typescript_s: 800 });
   expect(rows.map((r: { command: string }) => r.command)).toContain("register --grep --state");
 });
 
