@@ -10,7 +10,7 @@ targets:
 epics: []
 initiatives: []
 target: 2027-02-04
-scope: "id in (NS-890, NS-891, NS-901, NS-930, NS-936, NS-937, NS-938, NS-939, NS-940, NS-941, NS-942, NS-943, NS-944)"
+scope: "id in (NS-890, NS-891, NS-901, NS-930, NS-936, NS-937, NS-938, NS-939, NS-940, NS-941, NS-942, NS-943, NS-944, NS-946)"
 ---
 
 # m1-alpha-r3 (steady-heron): one connected answer
@@ -37,6 +37,9 @@ there is something settled to look at.
   of an old one (NS-901): `hs help` was 293 lines on the day this was written, and is shorter when it ends.
 - *Fast.* On a full clone of an adopter, everyday questions take under half a second, the first after a clone under five, and nothing is silent
   for more than a second in a terminal (NS-943).
+- *Less code.* It ends with fewer lines of shipped TypeScript than on the day it opens, asked for by the owner on 25 December 2026. When it opens,
+  the day's reading becomes a target here (`measure:source_lines <= N`), which hs checks itself. The commands hardly used go or fold first (NS-946), from
+  a list the owner has seen.
 - *One look.* Someone who has read one report can read them all, tried by a reader who does not know hs (NS-944).
 
 **Not in scope.** Getting an adopter to use hs more deeply: that needs their agreement, and this is what would make it worth their while. needle
