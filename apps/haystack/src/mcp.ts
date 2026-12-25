@@ -32,6 +32,8 @@ export interface McpOptions {
   context?: () => Promise<RunContext>;
   /** The .haystack this session is held to, where an earlier server of it started this one; else the one `ctx` read. */
   held?: string;
+  /** Where a notification goes: a long call says it is under way. */
+  notify?: (message: unknown) => unknown;
   /** How to start again once the running code has changed (mcp-relay.ts); without it a server answers for itself. */
   restart?: Omit<Restart, "held">;
 }
@@ -264,7 +266,7 @@ function runTool(ctx: RunContext, grants: Grant[]): Tool {
   const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
   return {
     name: "run_capability",
-    description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) that is declared to need no more than ${allowed.join(", ")} (declared, not enforced: a task's own command is not confined). Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
+    description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) that is declared to need no more than ${allowed.join(", ")} (declared, not enforced: a task's own command is not confined). verify and gate run what they require, which may be the whole test suite (minutes): for a quick answer use pins, ratchets or check with changed. Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
     inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } }, grep: str("regular expression; every matching output line is returned as output_matches (at most 500)") }, ["name"]),
     call: async (a) => {
       const c = mayRun(ctx, grants, a.name);
@@ -276,7 +278,9 @@ function runTool(ctx: RunContext, grants: Grant[]): Tool {
       }
       const tail: string[] = [];
       const matches: string[] = [];
-      const receipt = await execute(ctx, { run: runId(), capability: c.name, inputs: a.inputs ?? {}, origin: "mcp" }, (e) => {
+      // As hs ratchets and hs measure: a look at the numbers starts no suite to read one from.
+      const how = c.name === "ratchets" || c.name === "measure" ? { ...ctx, still: true } : ctx;
+      const receipt = await execute(how, { run: runId(), capability: c.name, inputs: a.inputs ?? {}, origin: "mcp" }, (e) => {
         if (e.kind !== "output" || e.message === undefined) return;
         tail.push(e.message), tail.length > 40 && tail.shift();
         if (pattern?.test(e.message) && matches.length < 500) matches.push(e.message);
@@ -330,12 +334,19 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
       const tool = await current(String(params?.name)).catch((e: Error) => e);
       if (tool instanceof Error) return reply(id, { content: [{ type: "text", text: tool.message }], isError: true });
       if (!tool) return reply(id, { content: [{ type: "text", text: `no tool ${params?.name}` }], isError: true });
+      // Where the client asked to hear of progress: what a tool starts here can take minutes, and silence reads as a hang.
+      const token = params?._meta?.progressToken;
+      let progress = 0;
+      const under = () => opts.notify?.({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++progress, message: `${tool.name} is under way; checks and tests can take minutes` } });
+      const beat = token !== undefined && DOES.has(tool.name) ? (under(), setInterval(under, 5000)) : undefined;
       try {
         const { full, ...args } = (params?.arguments ?? {}) as { full?: boolean };
         const result = await tool.call(args, full);
         return reply(id, { content: [{ type: "text", text: full ? JSON.stringify(result) : fit(result) }] });
       } catch (e) {
         return reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });
+      } finally {
+        clearInterval(beat);
       }
     }
     return fail(id, -32601, `method not found: ${method}`);
@@ -346,7 +357,7 @@ export async function serveMcp(ctx: RunContext, opts: McpOptions, input: Readabl
   // Bound now: a command run in this process has its stdout captured, and what the server says is not part of it.
   const out = process.stdout.write.bind(process.stdout);
   write ??= (m) => out(`${JSON.stringify(m)}\n`);
-  const session = mcpSession(ctx, opts);
+  const session = mcpSession(ctx, { ...opts, notify: write });
   // Asked again, these say the same and change nothing.
   const rereadable = (m: Message) => !DOES.has(m.params?.name) && !["note", "attention"].includes(m.params?.name);
   const relay = opts.restart && relaying(session, write, { ...opts.restart, held: opts.held ?? digest(ctx.configText) }, rereadable);

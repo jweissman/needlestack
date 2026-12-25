@@ -355,3 +355,17 @@ test("a short answer fits its budget however large and deep, and says what was c
   expect(fit(Array.from({ length: 500 }, () => ({ what: "x".repeat(2000), more: Array(50).fill("y".repeat(300)) }))).length).toBeLessThanOrEqual(9000);
   expect(fit({ status: "passed" })).toBe('{"status":"passed"}');
 });
+
+test("a call that runs something says it is under way, to a client that asked, and a look at the ratchets starts no suite", async () => {
+  const asked = (id: number, name: string, args: Record<string, unknown>) => ({ ...call(id, name, args), params: { name, arguments: args, _meta: { progressToken: `t${id}` } } });
+  const out = await session([asked(1, "run_capability", { name: "hello" }), asked(2, "next", {}), call(3, "run_capability", { name: "hello" })]);
+  const notes = out.filter((m) => m.method === "notifications/progress");
+  expect(notes.map((m) => m.params.progressToken)).toEqual(["t1"]);
+  expect(notes[0].params.message).toContain("under way");
+  await Bun.write(join(root, "suite.haystack"), `${HAYSTACK}\n[support.test]\ncommand = "touch suite-ran; echo 3"\npermissions = ["repository:read"]\n\n[ratchet.passing]\nfrom = "repo:test"\npattern = "(\\\\d+)"\ncompare = "nondecreasing"\n`);
+  const config = await readHaystackConfig(root, await Bun.file(join(root, "suite.haystack")).text());
+  const replies: any[] = [];
+  await serveMcp({ ...ctx, config }, { grants: ["read"], version: "test" }, new Blob([JSON.stringify(call(1, "run_capability", { name: "ratchets" }))]).stream(), (m) => replies.push(m));
+  expect(JSON.stringify(body(replies[0]))).toContain("repo:test has not passed on these files");
+  expect(await Bun.file(join(root, "suite-ran")).exists()).toBe(false);
+});
