@@ -98,3 +98,11 @@ test("a number flag that is no number is refused by name, and does not answer as
     expect([...args, r.exitCode, r.stderr.toString()]).toEqual([...args, 2, expect.stringContaining(says)]);
   }
 }, 30_000);
+
+test("pin and ratchet add or remove with no name say they need one", () => {
+  const cli = join(process.cwd(), "apps/haystack/src/cli.ts");
+  for (const [subject, action] of [["ratchets", "add"], ["pins", "remove"]] as const) {
+    const r = run(cli, subject, action);
+    expect([r.exitCode, r.stderr.toString()]).toEqual([2, expect.stringContaining(`${action} needs a name`)]);
+  }
+});

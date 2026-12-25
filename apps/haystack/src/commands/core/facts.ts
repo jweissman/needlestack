@@ -31,7 +31,10 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
     return 2;
   }
   try {
-    const params = { ...report?.params, ...q.given(rest) };
+    const given = q.given(rest);
+    const word = Object.keys(given).find((k) => typeof report?.params?.[k] === "number" && typeof given[k] !== "number");
+    if (word) throw new q.QuestionError(`${word} wants a number, not "${given[word]}"`);
+    const params = { ...report?.params, ...given };
     return await answer(call, ctx, report?.sql ?? first, params, report && first);
   } catch (e) {
     if (!(e instanceof q.QuestionError)) throw e;

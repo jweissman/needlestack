@@ -107,6 +107,8 @@ test("hs facts report and query answer from the command line; a repository's rep
   const bad = hs("facts", "query", "vacuum into 'x.db'");
   expect([bad.code, bad.err.trim()]).toEqual([2, "hs facts query: a question is one SELECT (it may start with WITH or VALUES)"]);
   expect(hs("facts", "query").code).toBe(2);
+  const word = hs("facts", "report", "failing-specs", "seconds=soon");
+  expect([word.code, word.err.trim()]).toEqual([2, 'hs facts report: seconds wants a number, not "soon"']);
   const none = hs("facts", "report", "toString");
   expect([none.code, none.err]).toEqual([2, expect.stringContaining('no report "toString": failing-specs')]);
   expect(existsSync(join(root, "x.db"))).toBe(false);
