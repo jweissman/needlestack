@@ -32,6 +32,8 @@ export const command: Command = {
   family: "register",
   order: 31,
   mode: "show",
+  // As hs context: an item and not a report, so there is no word of it to open.
+  aspects: {},
   summary: "look at an item (hs register show); alone, the one made last",
   booleans: ["why"],
   usage: [

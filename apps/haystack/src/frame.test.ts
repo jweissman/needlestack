@@ -111,7 +111,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("every title is NAME, then the repository, then the rest (NS-844)", async () => {
   // The report of nothing is one line that says how to start; `next` in a pipe is its steps alone; a brief's subject is what was asked about.
-  const APART = new Set(["next", "context", "lint", "ideas", "register", "explain", "profile"]);
+  const APART = new Set(["next", "context", "lint", "ideas", "register", "show", "explain", "profile"]); // show: one item, as hs register show prints it
   const place = basename(root);
   const wrong: string[] = [];
   await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && !APART.has(c.name)).map(async (c) => {
@@ -132,7 +132,7 @@ test("a report's front page explains each noun of ours that it uses, and every n
   expect(taught.filter((w) => !PLAIN.has(w) && !GLOSS[w])).toEqual([]);
   // hs help ideas is the page of these words, and a command's own page (hs help) is not a report.
   const wrong: string[] = [];
-  const at = await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && c.name !== "ideas").map(async (c) => ({ name: c.name, ...(await hs([c.name])) })));
+  const at = await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && c.name !== "ideas" && c.name !== "show").map(async (c) => ({ name: c.name, ...(await hs([c.name])) })));
   for (const r of at) if (r.code === 0) wrong.push(...unexplained(r.out).map((w) => `hs ${r.name} uses "${w}" and does not say what it is`));
   expect(at.filter((r) => r.code === 0).length).toBeGreaterThan(15);
   expect(wrong).toEqual([]);
