@@ -133,9 +133,9 @@ export function pages(root: string, commands: Registry, opts: { live?: string; s
   out.set("site.css", CSS);
   for (const doc of docs) {
     let html = relink(headingIds(Bun.markdown.html(readFileSync(join(root, doc), "utf8"))), doc, rendered);
-    if (doc === "README.md" && opts.scene) html = html.replace(/(<h2[^>]*>Watch a check fail and recover<\/h2>)/, `$1<figure class="demo">
-<video controls playsinline preload="metadata" aria-label="Terminal recording of Orchard verification"><source src="scene.mp4" type="video/mp4"></video>
-<figcaption>Silent terminal recording. A renamed test and an extra TODO fail verify. The demo restores the files and runs the pricing proofs.</figcaption>
+    if (doc === "README.md" && opts.scene) html = html.replace(/(<h2[^>]*>From a complaint to a kept promise<\/h2>)/, `$1<figure class="demo">
+<video controls playsinline preload="metadata" aria-label="Terminal recording: a bug is filed, fixed, proved and closed"><source src="scene.mp4" type="video/mp4"></video>
+<figcaption>Silent terminal recording, on the example shop. A bug is written down, listed, fixed, proved and closed; later a renamed test breaks the promise, and hs verify names it.</figcaption>
 </figure>`);
     const title = /<h1[^>]*>(.*?)<\/h1>/.exec(html)?.[1]?.replace(/<[^>]+>/g, "") ?? doc;
     out.set(pageOf(doc), page(doc === "README.md" ? "haystack" : `${title} · haystack`, html, pageOf(doc).split("/").length - 1, frame));

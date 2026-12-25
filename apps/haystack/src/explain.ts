@@ -240,18 +240,20 @@ export const noProofLine = (id: string, closed = "closed") =>
 
 const cut = (s: string, n = 100) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** What proves an item, headed by what does not hold when something does not. */
+export function proofSaid(p: Proofs, verbose = false): string[] {
+  if (!p.list.length) return ["proof: no pin or test proves this yet"];
+  const broken = p.list.filter((x) => x.passes === false).length;
+  const head = broken ? `proof: ${broken} of ${p.list.length} does not hold` : p.proven ? "proof: passes" : "proof: nothing passing on record";
+  // What fails comes first: only three are shown.
+  const lines = [...p.list].sort((a, b) => Number(b.passes === false) - Number(a.passes === false)).map((x) => `  ${x.kind} ${cut(x.claim ?? x.name, 60)} (${x.via}): ${x.says}`);
+  return [head, ...(verbose ? lines : lines.slice(0, 3)), ...(!verbose && lines.length > 3 ? [`  … ${lines.length - 3} more`] : []), ...(p.remainder ? [`  note: ${p.remainder}`] : [])];
+}
+
 /** The short form: a few lines. verbose: the whole explanation. */
 export function renderExplain(e: Explanation, verbose: boolean): string {
   const l = e.lands;
   const out: string[] = [];
-  const proofLines = (): string[] => {
-    const p = e.proof;
-    if (!p) return [];
-    if (!p.list.length) return ["proof: no pin or test proves this yet"];
-    const head = p.proven ? "proof: passes" : "proof: nothing passing on record";
-    const lines = p.list.map((x) => `  ${x.kind} ${cut(x.claim ?? x.name, 60)} (${x.via}): ${x.says}`);
-    return [head, ...(verbose ? lines : lines.slice(0, 3)), ...(!verbose && lines.length > 3 ? [`  … ${lines.length - 3} more`] : []), ...(p.remainder ? [`  note: ${p.remainder}`] : [])];
-  };
   const lands = [
     `stream ${l.stream.name}`,
     l.sprint ? (l.sprint.in ? `in ${l.sprint.id}` : `not in ${l.sprint.id}`) : "no sprint running",
@@ -265,7 +267,7 @@ export function renderExplain(e: Explanation, verbose: boolean): string {
     const how = e.read.filter((r) => r.field === "state" && !r.how.endsWith("as is")).map((r) => `state ${r.value} (${r.how})`);
     out.push(`read: ${how.length ? how[0] : `state ${e.read.find((r) => r.field === "state")?.value ?? "?"}`}`);
     out.push(`lands: ${lands.join(" · ")}`);
-    out.push(...proofLines());
+    out.push(...(e.proof ? proofSaid(e.proof, verbose) : []));
     out.push("(--why for the whole explanation)");
     return out.join("\n");
   }
@@ -286,6 +288,6 @@ export function renderExplain(e: Explanation, verbose: boolean): string {
   }
   for (const s of l.scopes) out.push(`  scope        ${s.kind} ${s.name}: ${s.why}`);
   if (!l.scopes.length) out.push("  scope        no epic, initiative or mission selects it");
-  out.push(...proofLines());
+  out.push(...(e.proof ? proofSaid(e.proof, verbose) : []));
   return out.join("\n");
 }

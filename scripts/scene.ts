@@ -1,6 +1,6 @@
-// Records the terminal scene to mp4 (NS-485, docs/design/2026-12-11-output.md §3): the moment hs exists for. A small
-// shop (examples/orchard) claims things, each claim names its test; a refactor renames one, a TODO slips in, hs
-// catches both by name, and they are put right. Every command really runs; hs prints in colour (FORCE_COLOR).
+// Records the terminal scene to mp4 (NS-485, docs/design/2026-12-11-output.md §3): an item's whole life in a small
+// shop (examples/orchard). A bug is written down, listed, looked up, fixed (scene-fix.patch), proved and closed; later a
+// rename breaks the promise and hs names it. Every command really runs; hs prints in colour (FORCE_COLOR).
 //   bun scripts/scene.ts [--out FILE.mp4]      default site/scene.mp4
 // Needs rsvg-convert and ffmpeg (apt: librsvg2-bin ffmpeg; brew: librsvg ffmpeg).
 
@@ -14,18 +14,32 @@ const ROOT = join(import.meta.dir, "..");
 export type Step = { say: string } | { run: string; keep?: number; quiet?: boolean; exit?: number };
 
 export const SCENE: Step[] = [
-  { say: "# Orchard pins its dozen-fruit discount to a named test." },
-  { run: "hs verify", keep: 3 },
-  { say: "# A refactor renames the test. The old pin now points at a missing name." },
-  { run: "sed -i.bak 's/a dozen of one fruit/dozen fruit/' test/basket.test.ts", quiet: true },
-  { say: "# An unrelated TODO also exceeds the saved budget." },
-  { run: "sed -i.bak '1s/A basket/TODO: refunds. A basket/' src/core/basket.ts", quiet: true },
-  { run: "hs verify", keep: 12, exit: 1 },
-  { say: "# Undo the demo edits, then run the pricing proofs." },
-  { run: "git restore -- . && rm test/basket.test.ts.bak src/core/basket.ts.bak", quiet: true },
-  { run: "hs validate price", keep: 8 },
-  { say: "# Verify can now cite a recorded run for those pins." },
-  { run: "hs verify", keep: 4 },
+  { say: "# A small fruit shop keeps its to-do list beside its code, in one Markdown table." },
+  { run: "hs", keep: 5 },
+  { say: "# Something is wrong. One sentence files it." },
+  { run: "hs bug 'The till sells half an apple' --capability basket --pri P1", keep: 2 },
+  { say: "# So does a wish, and a grumble nobody has thought through yet." },
+  { run: "hs feature 'Gift cards at the till' --capability price", keep: 2 },
+  { run: "hs note -m 'the receipt feels cramped on a phone'" },
+  { say: "# What is broken? One a line." },
+  { run: "hs defects list" },
+  { say: "# What do we know about baskets?" },
+  { run: "hs info basket", keep: 13 },
+  { say: "# The fix, a test for it, and the promise tied to that test." },
+  { run: "git apply ../fix.patch", quiet: true },
+  { run: "git diff -U0 src docs/atlas.md | grep '^[+-] '" },
+  { say: "# Is every promise about baskets true? This runs the tests that prove them." },
+  { run: "hs check basket" },
+  { say: "# Yes. Close it and say why." },
+  { run: "hs set OR-11 --state closed --reason 'whole fruit only, and a test says so' --apply" },
+  { run: "git commit -qam 'Sell whole fruit only'", quiet: true },
+  { say: "# Months later a tidy-up renames that test, and nobody remembers the promise." },
+  { run: "sed -i.bak 's/half a fruit is refused/halves/' test/basket.test.ts", quiet: true },
+  { run: "hs verify", keep: 6, exit: 1 },
+  { say: "# hs does. Put the name back, and it holds again." },
+  { run: "git restore test && hs verify" },
+  { say: "# What comes next?" },
+  { run: "hs next" },
 ];
 
 const COLS = 104;
@@ -126,46 +140,52 @@ export function svg(lines: Line[]): string {
 <rect width="100%" height="100%" fill="#0f1012"/>
 <rect x="16" y="14" width="${W - 32}" height="${H - 28}" rx="12" fill="#17181a" stroke="#2c2e33"/>
 <circle cx="42" cy="38" r="6" fill="#ff5f57"/><circle cx="62" cy="38" r="6" fill="#febc2e"/><circle cx="82" cy="38" r="6" fill="#28c840"/>
-<text x="${W / 2}" y="43" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace" font-size="13" fill="#77787c">hs · the evidence for what your repository claims</text>
+<text x="${W / 2}" y="43" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace" font-size="13" fill="#77787c">hs · your repository's to-do list, and the proof that it was done</text>
 <g font-family="Menlo, DejaVu Sans Mono, monospace" font-size="17" xml:space="preserve">${rows}</g></svg>`;
 }
 
 function run(stage: string, { run: cmd, exit = 0 }: Extract<Step, { run: string }>): string {
   const bin = join(ROOT, "bin");
-  const p = Bun.spawnSync(["sh", "-c", cmd], {
+  const p = Bun.spawnSync(["sh", "-c", `exec 2>&1; ${cmd}`], { // both streams in the order they were written
     cwd: stage,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORCE_COLOR: "1", NO_COLOR: "", COLUMNS: String(COLS), HAYSTACK_RUNNER: "local:scene" },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FORCE_COLOR: "1", NO_COLOR: "", COLUMNS: String(COLS), HAYSTACK_RUNNER: "local:scene", GIT_AUTHOR_NAME: "scene", GIT_AUTHOR_EMAIL: "scene@hs", GIT_COMMITTER_NAME: "scene", GIT_COMMITTER_EMAIL: "scene@hs" },
   });
-  const output = p.stdout.toString() + p.stderr.toString();
+  const output = p.stdout.toString();
   if (p.exitCode !== exit) throw new Error(`scene command ${cmd} exited ${p.exitCode}, expected ${exit}\n${output}`);
   return output;
+}
+
+/** Runs the story on a copy of the shop under `work`: every step, with what it printed. */
+export function played(work: string): (Step & { output?: Line[] })[] {
+  const stage = join(work, "orchard");
+  cpSync(join(ROOT, "examples/orchard"), stage, { recursive: true });
+  cpSync(join(ROOT, "scripts/scene-fix.patch"), join(work, "fix.patch"));
+  run(stage, { run: "git init -q -b main && git add -A && git commit -qm orchard" });
+  return SCENE.map((s) => ("say" in s ? s : { ...s, output: printed(run(stage, s), s.keep ?? 12) }));
 }
 
 export async function record(outFile: string): Promise<void> {
   if (!Bun.which("rsvg-convert") || !Bun.which("ffmpeg")) throw new Error("the scene needs rsvg-convert and ffmpeg (apt: librsvg2-bin ffmpeg; brew: librsvg ffmpeg)");
   const work = mkdtempSync(join(tmpdir(), "hs-scene-"));
-  const stage = join(work, "orchard");
   try {
-    cpSync(join(ROOT, "examples/orchard"), stage, { recursive: true });
-    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=scene@hs", "-c", "user.name=scene", ...a], { cwd: stage });
-    git("init", "-q", "-b", "main");
-    git("add", "-A");
-    git("commit", "-qm", "orchard");
-    const steps = SCENE.map((s) => ("say" in s ? s : { ...s, output: printed(run(stage, s), s.keep ?? 12) }));
+    const steps = played(work);
     const shots = frames(steps);
     const dir = join(work, "frames");
     mkdirSync(dir);
-    const list: string[] = [];
-    for (const [i, f] of shots.entries()) {
-      const vector = join(dir, `${i}.svg`);
-      writeFileSync(vector, svg(f.lines));
-      const png = join(dir, `${i}.png`);
-      const p = Bun.spawnSync(["rsvg-convert", "-o", png, vector]);
-      if (p.exitCode !== 0) throw new Error(`rsvg-convert failed on frame ${i}: ${p.stderr.toString()}`);
-      list.push(`file '${png}'`, `duration ${f.seconds}`);
-    }
+    const list = shots.flatMap((f, i) => [`file '${join(dir, `${i}.png`)}'`, `duration ${f.seconds}`]);
+    let at = 0;
+    const draw = async () => {
+      for (let i = at++; i < shots.length; i = at++) {
+        const vector = join(dir, `${i}.svg`);
+        await Bun.write(vector, svg(shots[i]!.lines));
+        const p = Bun.spawn(["rsvg-convert", "-o", join(dir, `${i}.png`), vector], { stderr: "pipe" });
+        if ((await p.exited) !== 0) throw new Error(`rsvg-convert failed on frame ${i}: ${await new Response(p.stderr).text()}`);
+      }
+    };
+    // Four at a time: a frame is a process of its own, and a landing may be using the rest of the machine.
+    await Promise.all([draw(), draw(), draw(), draw()]);
     list.push(`file '${join(dir, `${shots.length - 1}.png`)}'`);
     writeFileSync(join(dir, "list.txt"), list.join("\n") + "\n");
     mkdirSync(dirname(outFile), { recursive: true });

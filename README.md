@@ -1,56 +1,79 @@
 # haystack (`hs`)
 
-**Gate batches of branches and check the claims your repository makes about itself.**
+**A to-do list that lives in your repository, and knows whether the work was really done.**
 
-[Start with landing](docs/adopt.md#try-landing-with-your-existing-check) or [start with checks and a register](docs/adopt.md#1-install-then-look-before-configuring-anything).
+Write down what is wrong and what you want in one sentence each. `hs` keeps the list as a Markdown table beside your
+code, tells you what to do next and why, and ties each promise you make to the test that proves it. When a later change
+breaks one, it says which. You, your team and your agents all ask the same list.
 
-Queue the branches that are ready. `hs` stacks them, gates the batch once, and when the batch fails it splits it
-until it finds the branch that broke it. The good ones land; the bad one is named with its failing test and stays in
-the queue until someone fixes or drops it. This run used four branches on a copy of
-Kyrie, a large public repository, one of which broke its arithmetic rules
-([the whole replay](docs/adopt/kyrie-landing-replay.md), which reruns in about two minutes):
+[Install](#install) · [Five minutes](#five-minutes) · [Every command](https://jweissman.github.io/needlestack/), with the recording of what follows
+
+## From a complaint to a kept promise
+
+This is [`examples/orchard`](examples/orchard), a small fruit shop. Something is wrong, so write it down:
 
 ```console
-$ hs landing enqueue quotient-spec,rules-arith,readme-landing,arith-comment --batch --apply
-queued Q-b1d5b1: quotient-spec → rules-arith → readme-landing → arith-comment onto main
-$ hs landing run --apply
-[+ 27s] gate land: fails in 16.2s
-[+ 29s] bisect: gating 2 of 4 lanes (quotient-spec, rules-arith)
-[+ 31s] bisect: gating 1 of 4 lanes (quotient-spec)
-[+ 44s] bisect: gating 3 of 4 lanes (quotient-spec, readme-landing, arith-comment)
-[+ 59s] Q-b1d5b1  PARTLY landed: quotient-spec, readme-landing, arith-comment landed; LEFT OUT rules-arith
-        (fails gate land: repo:rules: (fail) arithmetic > takes a product before a sum); trunk green
-$ hs landing
- 1. Q-ad0eb8  failed  rules-arith
-      failed: repo:rules: (fail) arithmetic > takes a product before a sum, and parentheses group
-      next: fix it, then hs landing resume Q-ad0eb8 --apply
+$ hs bug 'The till sells half an apple' --capability basket --pri P1
+✓ OR-11 filed: P1 defect in docs/register.md
+$ hs defects list
+OR-5  P1  open   store   Loading "apple:x" makes a basket with NaN apples
+OR-6  P2  open   receipt Receipt columns drift when a count has four digits
+OR-11 P1  open   basket  The till sells half an apple
 ```
 
-The gate is yours: `[gate.land]` names your own checks, run the same way on a laptop and in CI. If you already land
-through a script of your own, `hs landing` can show your queue beside its own, and
-[If you already have a landing script](docs/adopt.md#if-you-already-have-a-landing-script) says, script by script,
-what `hs` does for you and what stays yours.
+Fix it with a test, and add one line to the feature list that ties the promise to that test (a *pin*):
 
-## Watch a check fail and recover
+```markdown
+- pin: only whole fruit is sold → test/basket.test.ts › half a fruit is refused
+```
 
-Orchard links its dozen-fruit discount claim to a named test and caps the number of TODO markers.
-The recording starts with a passing verify, then renames the test and adds a TODO.
-`hs verify` reports both changes. After restoring the files, `hs validate price` runs the pricing proofs.
+Check that every promise about baskets is true, then close the item with the reason:
+
+```console
+$ hs check basket
+✓ CHECK  orchard · basket
+  promises ✓ 3 of 3 proved · in 1 capability
+  specs    1 run in 0.1 s
+$ hs set OR-11 --state closed --reason 'whole fruit only, and a test says so' --apply
+set OR-11 state open → closed: whole fruit only, and a test says so
+```
+
+Months later a tidy-up renames that test. The tests still pass; the promise has lost its proof, and `hs verify` says so:
 
 ```console
 $ hs verify
-✗ verify: 2 things no longer hold
+✗ verify: 1 thing no longer holds
 
-  ✗ a dozen is a tenth off  (pin price/a-dozen-is-a-tenth-off)
-      its test is gone: test/basket.test.ts › a dozen of one fruit is a tenth off
-
-  ✗ todos rose 1 → 2, and may only fall  (ratchet todos)
+  ✗ only whole fruit is sold  (pin basket/only-whole-fruit-is-sold)
+      its test is gone: test/basket.test.ts › half a fruit is refused
 ```
 
-A pin can hold by reference when the named test exists. Use `hs validate` to run the proof.
-Detecting a missing register identity requires a configured census.
+`hs verify` is quick because it checks that each named test is there; `hs check` runs the tests.
 
-The full documentation, with a page for every command, is at **https://jweissman.github.io/needlestack/**.
+## Every day
+
+```sh
+hs                    # where things stand, in a few lines
+hs bug "…"            # something is wrong: file it
+hs feature "…"        # something is wanted: file it
+hs note -m "…"        # a grumble, for somebody to sort out later
+hs decide "…" --because "…" --apply      # a ruling and its reason, kept in a log
+hs next               # up to four next steps, each with its reason
+
+hs defects list       # what is broken, one a line; hs features list is what is wanted
+hs show ID            # one item: where it stands and what proves it
+hs set ID --pri P1 --apply       # change it, or close it with a reason
+hs info NAME          # all that is known of an item, a part of the product or a word hs uses
+hs context PATH       # what to know before you change a file
+
+hs verify             # is each promise's test still there, and has any number got worse? Run it on every push
+hs check              # is every promise true? Runs the tests that prove them; --within 60 for a minute's worth
+hs atlas              # the feature list, and where the work is on it
+hs sprint             # what was planned for these weeks, and how far it is
+hs help               # every command, by group
+```
+
+A command that changes more than one line of the list shows what it would do, and does it with `--apply`.
 
 ## Install
 
@@ -91,7 +114,7 @@ hs verify             # run it on every push
 
 Connect an existing planning source through a provider, use your checks in a Haystack gate, or display an external
 landing queue through an adapter. [What you get on day one](docs/adopt.md#what-you-get-on-day-one-with-nothing-replaced)
-shows it on a 3,466-row register; [Adopting hs](docs/adopt.md) walks through it.
+shows it on a 3,466-row register; [Adopting hs](docs/adopt.md#1-install-then-look-before-configuring-anything) walks through it.
 
 ## The ideas
 
@@ -120,26 +143,36 @@ Every step is worth having without the next.
 | 4 | a feature list with a few pins | a feature list that checks itself |
 | 5 | a `[boundary.*]` | the architecture you intend, held |
 
-[Batch landing](docs/adopt.md#try-landing-with-your-existing-check) has its own setup path using `[gate.land]` and your existing checks.
-
-## Everyday commands
+## Your agent, on the same list
 
 ```sh
-hs                    # where things stand, in a few lines
-hs next               # up to four next steps, each with its reason
-hs verify             # the first gate: is each claim's test still there, and has any number got worse?
-hs check              # is every claim true? verify, then the specs your feature map names; --within 60 for a minute's worth
-hs register --where "kind = defect and pri <= P1"
-hs atlas              # where the work is on the feature list; hs atlas --all prints it whole
-hs landing enqueue A,B --batch --apply   # queue ready branches; hs landing run --apply gates and lands them
-hs landing            # the queue: what waits, what failed and why, with each next step
-hs lane add ID        # a working copy for one item; hs land --dry-run predicts its landing
-hs decide             # the questions waiting for a person's ruling
-hs decisions          # the log of rulings, newest first
-hs release            # what the next release would hold, and whether it is ready
-hs site --serve        # the same, as a read-only local page on 127.0.0.1: status, sprint, landing, lanes, register, docs
-hs help               # every command, by group
+hs mcp setup          # shows the file that connects an agent to this repository; --apply writes it
+hs mcp check          # starts the server as that file says, and tells you whether it answers
 ```
+
+The agent then asks what is next, reads the brief on an item and checks its own work with the same commands you do. It
+only reads until you grant more: [hs for your agent](docs/haystack/mcp.md).
+
+## Landing many branches
+
+When several branches are ready at once, `hs` stacks them, gates the batch once, and splits a batch that fails until it
+finds the branch that broke it. The good ones land; the bad one stays in the queue with its failing test named. Four
+branches on a copy of Kyrie, a large public repository, one of which broke its arithmetic rules
+([the whole replay](docs/adopt/kyrie-landing-replay.md)):
+
+```console
+$ hs landing enqueue quotient-spec,rules-arith,readme-landing,arith-comment --batch --apply
+$ hs landing run --apply
+[+ 27s] gate land: fails in 16.2s
+[+ 29s] bisect: gating 2 of 4 lanes (quotient-spec, rules-arith)
+[+ 59s] Q-b1d5b1  PARTLY landed: quotient-spec, readme-landing, arith-comment landed; LEFT OUT rules-arith
+        (fails gate land: repo:rules: (fail) arithmetic > takes a product before a sum); trunk green
+```
+
+The gate is yours: `[gate.land]` names your own checks, run the same way on a laptop and in CI.
+[Start with landing](docs/adopt.md#try-landing-with-your-existing-check) needs nothing else here, and
+[If you already have a landing script](docs/adopt.md#if-you-already-have-a-landing-script) says what stays yours.
+`hs lane add ID` makes a working copy for one item, and `hs release` says whether the next release is ready.
 
 ## This repository
 

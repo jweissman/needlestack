@@ -1,0 +1,37 @@
+diff --git a/docs/atlas.md b/docs/atlas.md
+index 5e65107..875b245 100644
+--- a/docs/atlas.md
++++ b/docs/atlas.md
+@@ -6,6 +6,7 @@
+ - `basket` Fruit in a basket, counted
+   - pin: a basket counts what is added → test/basket.test.ts › a basket counts what is added
+   - pin: adding nothing is refused → test/basket.test.ts › adding nothing is refused
++  - pin: only whole fruit is sold → test/basket.test.ts › half a fruit is refused
+ 
+ ### B. Prices
+ - `price` What a basket costs
+diff --git a/src/core/basket.ts b/src/core/basket.ts
+index ee324eb..ad2583e 100644
+--- a/src/core/basket.ts
++++ b/src/core/basket.ts
+@@ -5,7 +5,7 @@ export class Basket {
+   private counts = new Map<Fruit, number>();
+ 
+   add(fruit: Fruit, n = 1): this {
+-    if (n <= 0) throw new Error("add at least one");
++    if (!Number.isInteger(n) || n < 1) throw new Error("add at least one");
+     this.counts.set(fruit, (this.counts.get(fruit) ?? 0) + n);
+     return this;
+   }
+diff --git a/test/basket.test.ts b/test/basket.test.ts
+index 8e13a0c..a9bc9ca 100644
+--- a/test/basket.test.ts
++++ b/test/basket.test.ts
+@@ -16,3 +16,7 @@ test("a dozen of one fruit is a tenth off", () => {
+   expect(total(new Basket().add("apple", 12))).toBe(432);
+   expect(total(new Basket().add("apple", 11))).toBe(440);
+ });
++
++test("half a fruit is refused", () => {
++  expect(() => new Basket().add("apple", 1.5)).toThrow(/at least one/);
++});

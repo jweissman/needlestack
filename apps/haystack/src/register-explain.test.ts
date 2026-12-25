@@ -1,9 +1,10 @@
 // hs register show explains itself (NS-214): the row as written, the item as read, and where it lands in each view.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { proofSaid } from "./explain.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 let root: string;
@@ -96,6 +97,18 @@ test("show names the pins that would prove an item, and says so when none does",
   const j = JSON.parse(hs("register", "show", "T-1", "--json").out);
   expect(j.explain.proof).toMatchObject({ proven: false, list: [{ kind: "pin", claim: "it parses a thing", passes: null }] });
   expect(JSON.parse(hs("register", "show", "T-3", "--json").out).explain.proof).toEqual({ list: [], proven: false });
+});
+
+test("a promise that lost its test heads the item's proof, and no other pin's pass hides it", () => {
+  const file = join(root, "src/parse.test.ts");
+  const was = readFileSync(file, "utf8");
+  writeFileSync(file, 'test("renamed", () => {});\n');
+  expect(hs("register", "show", "T-1").out).toContain("proof: 1 of 1 does not hold");
+  writeFileSync(file, was);
+  const list = [{ kind: "pin" as const, name: "a", via: "x", passes: true, says: "passes" }, { kind: "pin" as const, name: "b", via: "x", passes: false, says: "does not hold" }];
+  const said = proofSaid({ list, proven: true });
+  expect(said[0]).toBe("proof: 1 of 2 does not hold");
+  expect(said[1]).toContain("pin b");
 });
 
 test("closing with no proof on record still closes, dry or applied, and says so in one line", () => {

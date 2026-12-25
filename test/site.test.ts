@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "../apps/haystack/src/commands/index.ts";
 import { build, commandsIndex, documents, pageOf, relink } from "../scripts/site.ts";
-import { cut, frames, printed, spans, svg } from "../scripts/scene.ts";
+import { cut, frames, played, printed, spans, svg } from "../scripts/scene.ts";
 
 test("every listed command has a page and a line in the index: a command advertises itself", () => {
   const out = mkdtempSync(join(tmpdir(), "site-"));
@@ -42,6 +42,20 @@ test("the scene keeps colour, bounds what it shows, and its screens never outgro
   expect(shots.some((f) => f.lines.some((l) => l.some((x) => x.text === "two")))).toBe(true);
   expect(svg([[{ text: "a <b> & c" }]])).toContain("a &lt;b&gt; &amp; c");
 });
+
+test("the recorded story runs, and what the README quotes of it is what hs prints (NS-948)", () => {
+  const work = mkdtempSync(join(tmpdir(), "scene-story-"));
+  try {
+    const said = played(work).flatMap((s) => (s.output ?? []).map((l) => l.map((x) => x.text).join("").trimEnd()));
+    const readme = readFileSync(join(import.meta.dir, "../README.md"), "utf8");
+    const story = readme.slice(readme.indexOf("## From a complaint"), readme.indexOf("## Every day"));
+    const quoted = [...story.matchAll(/```console\n([\s\S]*?)```/g)].flatMap((m) => m[1]!.split("\n")).filter((l) => l.trim() && !l.startsWith("$ ") && !/run in [\d.]+ s/.test(l));
+    expect(quoted.length).toBeGreaterThan(8);
+    expect(quoted.filter((l) => !said.includes(l.trimEnd()))).toEqual([]);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}, 60_000);
 
 test("the homepage links to both adoption paths and shows the recording only when present", () => {
   const out = mkdtempSync(join(tmpdir(), "site-demo-"));

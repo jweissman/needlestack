@@ -69,7 +69,7 @@ export function inline(text: string): string {
     .replace(/█+/g, (m) => paint("pass", m))
     .replace(/░+/g, (m) => paint("aside", m))
     .replace(HS, (m) => paint("command", m))
-    .replace(/\b(passed|improved|holds)\b/g, (m) => paint("pass", m))
+    .replace(/(?<!\b(?:no longer|not|nothing|none) )\b(passed|improved|holds)\b/g, (m) => paint("pass", m))
     .replace(/\b(failed|regressed|does not hold|disappeared)\b/g, (m) => paint("fail", m))
     .replace(/\b(unknown|not observed|not run)\b/g, (m) => paint("unknown", m))
     .replace(ID, (m) => paint("id", m))

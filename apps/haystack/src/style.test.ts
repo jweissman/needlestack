@@ -25,6 +25,8 @@ describe("styleLine", () => {
   test("a verdict's mark takes its role", () => {
     expect(styleLine("✓ verify passed")).toStartWith(paint("pass", "✓"));
     expect(styleLine("✗ verify failed: 2 of 9 claims")).toStartWith(paint("fail", "✗"));
+    expect(styleLine("✗ verify: 1 thing no longer holds")).not.toContain(paint("pass", "holds"));
+    expect(styleLine("the claim holds")).toContain(paint("pass", "holds"));
     expect(styleLine("  ? tests_haystack not observed")).toContain(paint("unknown", "?"));
   });
   test("IDs and hs commands are picked out", () => {
