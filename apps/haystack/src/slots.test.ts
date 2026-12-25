@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { goesFirst, leftovers, listSlots, slotsOff, withSlot } from "./slots.ts";
+import { GateSlot, goesFirst, leftovers, listSlots, slotsOff, withSlot } from "./slots.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/hs");
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
@@ -78,6 +78,23 @@ test("the mark of a landing that is gone holds nobody up, and one that is cancel
   await expect(landing).rejects.toThrow("cancelled");
   expect(goesFirst(dir)).toBeUndefined();
   await holder;
+});
+
+test("a landing's gate keeps one slot from its first heavy part to its end, so no other run starts between two of them", async () => {
+  const dir = tmp("hs-slots-");
+  const order: string[] = [];
+  const gate = new GateSlot();
+  expect(await gate.take(opts(dir, "test", []))).toBe(join(dir, "slot-1.lock"));
+  const lane = withSlot(opts(dir, "lane's suite", []), async () => void order.push("lane"));
+  await sleep(30);
+  expect(listSlots(dir, 1)[0]!.holder).toMatchObject({ task: "landing" });
+  expect(await gate.take(opts(dir, "parity", []))).toBe(join(dir, "slot-1.lock"));
+  order.push("parity");
+  await sleep(30);
+  gate.release();
+  await lane;
+  gate.release(); // twice is once: nobody else's slot is given back
+  expect([order, readdirSync(dir)]).toEqual([["parity", "lane"], []]);
 });
 
 test("a failing task still releases its slot", async () => {
@@ -157,6 +174,29 @@ test("a heavy task that runs another heavy task completes with one slot (re-entr
   expect(r.err).not.toContain("waiting");
   expect(existsSync(join(dir, "slot-1.lock"))).toBe(false);
 }, 8000);
+
+test("two heavy parts of a landing's gate run under one slot, taken once, and it is free when the landing ends", () => {
+  const root = tmp("hs-slots-repo-");
+  const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd });
+  const seen = join(tmp("hs-slots-seen-"), "holders");
+  const part = (name: string) => `[support.${name}]\ncommand = "sh -c 'cat $HAYSTACK_SLOT >> ${seen}; echo >> ${seen}'"\nheavy = true\npermissions = ["repository:read"]\n\n`;
+  git(root, "init", "-q", "-b", "main");
+  writeFileSync(join(root, ".haystack"), `[machine]\nslots = 1\n\n${part("suite")}${part("parity")}[gate.land]\nrequires = ["repo:suite", "repo:parity"]\n`);
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "init");
+  git(root, "switch", "-qc", "lane/a");
+  writeFileSync(join(root, "a.txt"), "a");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "Say what a.txt is for");
+  git(root, "switch", "-q", "main");
+  const dir = tmp("hs-slots-dir-");
+  const r = hs(root, { HAYSTACK_SLOTS_DIR: dir, HAYSTACK_SLOT: "" }, "land", "lane/a", "--dry-run");
+  expect([r.code, r.out + r.err]).toEqual([0, expect.not.stringContaining("waiting")]);
+  const holders = readFileSync(seen, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  expect(holders).toEqual([holders[0], holders[0]]);
+  expect(holders[0].task).toBe("landing");
+  expect(readdirSync(dir)).toEqual([]);
+}, 20_000);
 
 test("the wait line repeats at the given interval, not every poll", async () => {
   const dir = tmp("hs-slots-");

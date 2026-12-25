@@ -459,6 +459,8 @@ heavy = true
 - A run that must wait prints one line on stderr when the wait starts (`waiting for a machine slot: held by test in /…/lanes/a (pid 4242, for 2m10s)`), one when it gets the slot, and is quiet between. The slot is released when the task ends, however it ends: pass, failure, timeout.
 - A landing goes first (NS-914). While its gate waits for a slot, no other run takes one that comes free, however long that run has waited, and that run says so
   (`waiting for a machine slot: the landing in /… goes first`). It overtakes only those that wait: nothing that runs is stopped.
+- A landing keeps the slot from the first heavy part of its gate to the gate's end, under the name `landing`. Were it given back between the suite and the
+  next heavy part, a lane's run could start there, and the landing would wait for all of it.
 - A heavy task's own processes may run heavy tasks without waiting on their parent: the task's environment carries `HAYSTACK_SLOT` (the held lock file), and a run that finds it names a slot still held by a live process takes none. A long wait repeats its line at most once a minute.
 - A holder whose process is gone is cleared, with a note on stderr. hs never kills anything.
 - In CI (`CI=true`) and with `--pure` no slot is taken, and a task served from the cache never needs one. Without `[machine]`, only heavy tasks take a slot, and then with the defaults.

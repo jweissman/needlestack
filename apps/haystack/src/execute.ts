@@ -41,6 +41,8 @@ export interface RunContext {
   tasks?: Map<string, Promise<TaskRun>>;
   /** Set by a landing: a test file that fails a suite may pass alone, and is then a flake (flakes.ts, NS-656). */
   excuses?: Excuses;
+  /** Set by a landing: the machine's slot, kept for its whole gate. */
+  slot?: import("./slots.ts").GateSlot;
   /** Set by hs check: a task that declares a report writes it, and what it says is kept here (NS-841). */
   reports?: import("./spec-report.ts").SuiteReport[];
   /** The work items of the mission whose targets are being judged, picked from the register (NS-756). */
@@ -1268,9 +1270,8 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const runIt = (slot?: string) => reported ? reported.withReport(ctx.root, capability.name.slice(5), task!.report!, reports, (report) => told(report, slot)) : told({ HAYSTACK_REPORT: "" }, slot);
         // NS-542: a heavy task takes a machine slot first (not in CI, not under --pure), and gives it back whatever happens.
         const slots = await import("./slots.ts");
-        const r = task?.heavy && !slots.slotsOff()
-          ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: capability.name.slice(5), root: ctx.root, signal, first: !!ctx.excuses }, runIt)
-          : await runIt();
+        const want = { dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: capability.name.slice(5), root: ctx.root, signal };
+        const r = !task?.heavy || slots.slotsOff() ? await runIt() : ctx.slot ? await runIt(await ctx.slot.take(want)) : await slots.withSlot(want, runIt);
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
         ctx.reports?.push(...reports);
         // NS-710: a pass is kept whoever asked for the run, so a suite run in a lane answers its landing's gate. Not one given words or

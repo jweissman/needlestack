@@ -187,14 +187,40 @@ function inherited(): string | undefined {
   return h && (h.host !== hostname() || isAlive(h.pid)) ? path : undefined;
 }
 
+interface Taken { slot: string; release: () => void }
+
+/** Takes a slot, waits for one, runs `fn` with the lock file's path, and gives it back whatever `fn` does. */
+export async function withSlot<T>(o: TakeOptions, fn: (slot: string) => Promise<T>): Promise<T> {
+  const { slot, release } = await takeSlot(o);
+  try {
+    return await fn(slot);
+  } finally {
+    release();
+  }
+}
+
 /**
- * Takes a slot (waiting for one), runs `fn` with the lock file's path, and releases it in `finally`, whatever `fn` does.
- * Re-entrant for descendants: a run whose environment names a held slot (HAYSTACK_SLOT, given to the heavy task's child only)
+ * One slot for a landing's whole gate: its first heavy part takes it, before any other run that waits, and the gate's end gives it back.
+ * Given back after each part, a lane's suite could start between the landing's suite and its parity, and the landing waited for all of it.
+ */
+export class GateSlot {
+  private taken?: Taken;
+  async take(o: TakeOptions): Promise<string> {
+    return (this.taken ??= await takeSlot({ ...o, task: "landing", first: true })).slot;
+  }
+  release(): void {
+    this.taken?.release();
+    this.taken = undefined;
+  }
+}
+
+/**
+ * Takes a slot, waiting for one; whoever takes it releases it. Re-entrant for descendants: a run whose environment names a held slot (HAYSTACK_SLOT, given to the heavy task's child only)
  * takes none and says nothing, so a heavy task run by a heavy task does not wait on its own parent.
  */
-export async function withSlot<T>(o: TakeOptions, fn: (slot: string) => Promise<T>): Promise<T> {
+async function takeSlot(o: TakeOptions): Promise<Taken> {
   const parent = inherited();
-  if (parent) return fn(parent);
+  if (parent) return { slot: parent, release: () => {} };
   const say = o.say ?? ((l: string) => console.error(l));
   mkdirSync(o.dir, { recursive: true });
   const poll = o.pollMs ?? 100;
@@ -244,9 +270,6 @@ export async function withSlot<T>(o: TakeOptions, fn: (slot: string) => Promise<
   unmark();
   waitedTotal += Date.now() - began;
   if (told) say(`machine slot taken after ${span(Date.now() - began)}`);
-  try {
-    return await fn(mine);
-  } finally {
-    drop(mine);
-  }
+  const slot = mine;
+  return { slot, release: () => drop(slot) };
 }

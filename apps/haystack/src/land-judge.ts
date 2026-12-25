@@ -12,6 +12,7 @@ import { baselineLoosening, configChange, landGate, revertedFiles } from "./land
 import { failureDigest, type ChangeResult, type ConfigChange } from "./landing-record.ts";
 import { commonDir, readLanes } from "./lanes.ts";
 import { measureTime, readings } from "./measure.ts";
+import { GateSlot } from "./slots.ts";
 
 const trunkGates = new Map<string, GateResult>();
 /** A suite with more failed files than this is asked of trunk whole. */
@@ -100,9 +101,11 @@ async function judge(b: Batch, f: Found, head: string, failFast = false, asked?:
   const run = async () => {
     const t0 = performance.now();
     f.firstGate ??= t0;
+    const slot = new GateSlot();
     try {
-      return await runGate({ ...b.ctx, root: b.wt, excuses, config: { ...cfg, gate: { ...cfg.gate, [name]: gate } }, revision: head.slice(0, 12) }, name, { failFast });
+      return await runGate({ ...b.ctx, root: b.wt, excuses, slot, config: { ...cfg, gate: { ...cfg.gate, [name]: gate } }, revision: head.slice(0, 12) }, name, { failFast });
     } finally {
+      slot.release();
       f.gateMs.push(Math.round(performance.now() - t0));
     }
   };
