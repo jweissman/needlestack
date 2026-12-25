@@ -5,7 +5,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readRegister, type Item } from "../../register.ts";
 import type { Report } from "../../report.ts";
-import { one } from "../kit.ts";
+import { counted, one } from "../kit.ts";
 import type { Call } from "../registry.ts";
 
 /** What each part of `hs sprint` is given: the call, the register, and the streams with the rule that puts an item in one. */
@@ -82,9 +82,10 @@ async function ranked({ ctx, S, items, streams }: Asked) {
 /** hs sprint plan [--stream S] [--size N] [--apply] */
 async function planRun(asked: Asked): Promise<number> {
   const { call: { o, json }, ctx, S, streams } = asked;
+  const size = counted(o, "size") ?? 6;
   const picks = await ranked(asked);
   const only = one(o, "stream");
-  const sprint = S.planSprint(only ? picks.filter((p) => p.stream === only) : picks, streams, Number(one(o, "size") ?? 6));
+  const sprint = S.planSprint(only ? picks.filter((p) => p.stream === only) : picks, streams, size);
   if (json) return console.log(JSON.stringify(Object.fromEntries(sprint), null, 2)), 0;
   const text = S.renderSprintFile("S-?", new Date(), ctx.config, streams, sprint);
   if (o.flags.has("apply")) {
@@ -116,12 +117,13 @@ async function stableNow(ctx: Asked["ctx"], apply: boolean): Promise<{ failures:
  */
 async function cycleRun(asked: Asked): Promise<number> {
   const { call: { o, json }, ctx, S, items, streams } = asked;
+  const size = counted(o, "size") ?? 6;
   const closing = S.currentSprint(ctx.root, ctx.config) ?? S.readSprints(ctx.root, ctx.config).filter((x) => !x.closed).at(-1);
   if (!closing) throw new Error("no sprint to cycle: hs sprint plan --apply starts one");
   const apply = o.flags.has("apply");
   const { failures, known, receipt } = await stableNow(ctx, apply);
   const stable = !failures.length;
-  const c = S.cycle(closing, items, await ranked(asked), streams, ctx.config, { size: Number(one(o, "size") ?? 6) });
+  const c = S.cycle(closing, items, await ranked(asked), streams, ctx.config, { size });
   // NS-437: a sprint does not close while a standing delta is missed or unknown; --force --reason closes it, recorded.
   const I = await import("../../initiatives.ts");
   const { readings } = await import("../../measure.ts");

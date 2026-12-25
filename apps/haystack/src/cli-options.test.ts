@@ -84,4 +84,17 @@ test("a number flag that is no number is refused by name, and does not answer as
     const r = run(cli, ...args);
     expect([args[0], r.exitCode, r.stderr.toString()]).toEqual([args[0], 2, expect.stringContaining(`--${flag} wants a number above 0`)]);
   }
+  // Those that check for themselves, in their own words; and a sprint's size.
+  for (const [args, says] of [
+    [["sprint", "plan", "--size", "abc"], '--size wants a number above 0, not "abc"'],
+    [["sprint", "cycle", "--size", "0"], '--size wants a number above 0, not "0"'],
+    [["landing", "run", "--idle", "abc"], "--idle wants a number of seconds"],
+    [["landing", "history", "--days", "abc"], "--days wants a number of days"],
+    [["plan", "a thing", "--days", "abc"], "--days: expected a number of days above 0"],
+    [["lane", "ids", "--lane", "x", "--count", "abc"], "--count is a positive whole number"],
+    [["repo", "nightly", "--runs", "abc"], "--runs N and --seconds N"],
+  ] as const) {
+    const r = run(cli, ...args);
+    expect([...args, r.exitCode, r.stderr.toString()]).toEqual([...args, 2, expect.stringContaining(says)]);
+  }
 }, 30_000);
