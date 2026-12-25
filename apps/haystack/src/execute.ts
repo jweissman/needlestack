@@ -601,11 +601,14 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
     const was = last?.value === undefined ? "it was never read here" : `it was ${last.value} ${since(last.at)} at ${last.revision.slice(0, 9)}`;
     return { ...base, ...(last?.value === undefined ? {} : { reading: last.value }), baseline: await readBaseline(ctx.root, ratchet), status: "error", stale: true, detail: `${was}, and repo:${task} has not passed on these files${ctx.wanted ? "" : "; --run runs it"}`, ...(ctx.wanted ? { later: true as const } : {}) };
   }
-  // Before running a task to read a number, say so, with how long it took last time (NS-482): whoever waits sees the dive coming.
-  if (process.stderr.isTTY && !tasks.tasks?.has(task)) {
-    console.error(`hs: running repo:${task} (${ctx.config.support[task]!.command}) to read ratchet ${name}${last ? `; last read ${since(last.at)}` : ""}`);
-  }
-  const r = await supportRun(tasks, task, `ratchet-${name}`, true);
+  // Before running a task to read a number, say so, with how long it took last time (NS-482): whoever waits sees the dive coming. A script or an agent is told
+  // once it has waited (NS-954): what is quick, or kept, leaves no line in its way.
+  const { lastTook } = await import("./later.ts");
+  const { span } = await import("./slots.ts");
+  const took = lastTook(ctx.root, task);
+  const say = () => console.error(`hs: running repo:${task} (${ctx.config.support![task]!.command}) to read ratchet ${name}${took ? `; it took ${span(took)} last time` : ""}${last ? `; last read ${since(last.at)}` : ""}`);
+  const waited = tasks.tasks?.has(task) ? undefined : process.stderr.isTTY ? void say() : setTimeout(say, 1500);
+  const r = await supportRun(tasks, task, `ratchet-${name}`, true).finally(() => clearTimeout(waited));
   const outputs = (r.receipt?.outputs ?? {}) as { reason?: string; tail?: string[] };
   if (r.receipt && (r.receipt.status === "refused" || r.receipt.status === "error" || r.receipt.status === "cancelled")) return fail(`repo:${task} did not run: ${outputs.reason ?? r.receipt.status}`);
   if (outputs.tail?.some((l) => /^timed out after/.test(l))) return fail(`repo:${task} ${outputs.tail.find((l) => /^timed out after/.test(l))}`);

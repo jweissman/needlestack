@@ -246,6 +246,17 @@ test("a pass that is kept for the files as they are answers without a run (NS-83
   }
 });
 
+test("a script or an agent that waits for a task is told which, once it has waited; what is quick says nothing (NS-954)", async () => {
+  const f = await fixture({ print: "[ ! -e slow ] || sleep 2.5; echo ' 7 pass'" });
+  try {
+    expect(hs(f.root, "verify").out).not.toContain("running repo:test");
+    await Bun.write(join(f.root, "slow"), "");
+    expect(hs(f.root, "verify").out).toMatch(/hs: running repo:test \(.*to read ratchet/);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test("hs verify does not keep a person waiting for a suite: it runs in the background, unknown until it is done, and one that failed says so and is not begun again (NS-932)", async () => {
   const f = await fixture({ print: "while [ -e hold ]; do sleep 0.05; done; echo ' 7 pass'; [ ! -e bad ] || { echo '(fail) the lamp flickers'; exit 1; }" });
   const until = async (done: () => boolean) => { for (let k = 0; k < 200 && !done(); k++) await Bun.sleep(50); };
