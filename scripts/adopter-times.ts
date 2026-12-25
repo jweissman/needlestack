@@ -22,9 +22,10 @@ const ASKED = [
 export const NOT_ASKED: Record<string, string> = {
   ...Object.fromEntries(["verify", "check", "gate", "measure", "run", "validate", "adopt", "provider", "shadow", "ratchet"].map((c) => [c, "runs what the repository declares"])),
   ...Object.fromEntries(["release", "update"].map((c) => [c, "asks the network"])),
-  ...Object.fromEntries(["init", "offboard", "site", "note", "bug", "feature", "land"].map((c) => [c, "is there to write"])),
+  ...Object.fromEntries(["init", "offboard", "site", "note", "bug", "feature", "set", "land"].map((c) => [c, "is there to write"])),
   ...Object.fromEntries(["kernel", "mcp"].map((c) => [c, "serves until it is stopped"])),
   ...Object.fromEntries(["pin", "metric", "trend", "context", "explain"].map((c) => [c, "wants a name"])),
+  db: "is the raw tables, of which each repository keeps its own; facts is asked",
   guru: "asks a model",
   profile: "is about the person, not the repository",
 };

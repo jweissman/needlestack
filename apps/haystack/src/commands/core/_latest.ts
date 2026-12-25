@@ -1,7 +1,7 @@
 // Which item was made last (hs show with no ID). The register has no date column, so it is read from what is recorded: rows not yet
 // committed, else the newest commit that added a row, else the highest number. The rule that picked it is said with it.
 
-import { gitRaw } from "../../git.ts";
+import { gitHere } from "../../git.ts";
 import { mainPrefix, type Item } from "../../register.ts";
 
 const ROW = /^([+-])\s*\|\s*([^|]+?)\s*\|/;
@@ -28,12 +28,12 @@ function highest(ids: string[], items: Item[]): Item {
 export function latest(root: string, items: Item[]): { item: Item; rule: string } {
   const known = new Set(items.map((i) => i.id));
   const files = [...new Set(items.map((i) => i.source))].filter((f) => !f.startsWith("provider:"));
-  const fresh = added(gitRaw(root, "diff", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--", ...files) ?? "", known);
+  const fresh = added(gitHere(root, "diff", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--", ...files), known);
   if (fresh.length) return { item: highest(fresh, items), rule: "the newest row not yet committed" };
-  const log = gitRaw(root, "log", "-n", "50", "--no-color", "--no-ext-diff", "-U0", "-p", "--format=%x00%h %cs", "--", ...files) ?? "";
+  const log = gitHere(root, "log", "-n", "50", "--no-color", "--no-ext-diff", "-U0", "-p", "--format=%x00%h %cs", "--", ...files);
   for (const commit of log.split("\0").slice(1)) {
     const ids = added(commit, known);
     if (ids.length) return { item: highest(ids, items), rule: `added by the newest commit that added a row (${commit.split("\n")[0]})` };
   }
-  return { item: highest([...known], items), rule: "the highest number: git records no row being added" };
+  return { item: highest([...known], items), rule: "the highest number: no commit here shows a row being added" };
 }

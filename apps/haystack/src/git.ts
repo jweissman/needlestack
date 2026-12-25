@@ -7,6 +7,10 @@ export const gitRaw = (cwd: string, ...args: string[]): string | undefined => {
   return r.exitCode === 0 ? r.stdout.toString() : undefined;
 };
 
+/** What git can say from what is here: a clone that left old versions out is not completed from its remote (NS-743), and the answer ends at the first one missing. */
+export const gitHere = (cwd: string, ...args: string[]): string =>
+  Bun.spawnSync(["git", ...args], { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } }).stdout.toString();
+
 /** gitRaw without waiting: for questions that can be asked at once. */
 export const gitLater = async (cwd: string, ...args: string[]): Promise<string | undefined> => {
   const p = Bun.spawn(["git", ...args], { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
