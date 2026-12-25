@@ -26,7 +26,11 @@ const dir = process.env.HAYSTACK_READS!;
 const root = process.env.HAYSTACK_READS_ROOT ?? process.cwd();
 const out = kid ? `${dir}/${kid}.kid` : `${dir}/${process.pid}.ndjson`;
 const own = import.meta.path;
+/** The revision of the repository's hs, asked once by the run: handed to each program that is followed, never left for a spec or a program to see. */
+const revision = process.env.HAYSTACK_READS_REVISION;
+delete process.env.HAYSTACK_READS_REVISION;
 if (kid) {
+  if (revision) (globalThis as any)[Symbol.for("haystack.revision")] = JSON.parse(revision);
   // The program sees the environment and the arguments it would have had.
   for (const k of ["HAYSTACK_READS", "HAYSTACK_READS_OF", "HAYSTACK_READS_ROOT"]) delete process.env[k];
   const options = process.env.BUN_OPTIONS!.split(" ").slice(1).join(" ");
@@ -353,7 +357,7 @@ const following = (a: any[]): any[] => {
     if (settings && !/\s/.test(dir) && (plain === "bun" || isScript(cmd, cwd, env))) {
       const name = crypto.randomUUID();
       add(reads, `k${name}`);
-      return as({ ...env, HAYSTACK_READS: dir, HAYSTACK_READS_OF: name, HAYSTACK_READS_ROOT: root, BUN_OPTIONS: `--config=${dir}/${settings}${env.BUN_OPTIONS ? ` ${env.BUN_OPTIONS}` : ""}` });
+      return as({ ...env, HAYSTACK_READS: dir, HAYSTACK_READS_OF: name, HAYSTACK_READS_ROOT: root, ...(revision ? { HAYSTACK_READS_REVISION: revision } : {}), BUN_OPTIONS: `--config=${dir}/${settings}${env.BUN_OPTIONS ? ` ${env.BUN_OPTIONS}` : ""}` });
     }
   } catch {} // told as any other
   const [name, first] = [Array.isArray(a[0]) ? a[0] : given.cmd].flat().map(String);

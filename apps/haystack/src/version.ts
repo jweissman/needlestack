@@ -1,7 +1,7 @@
 // Which hs this is (NS-273): the version in package.json and the revision of the checkout it runs from. Every receipt
 // names it, \`hs --version\` prints it, and the CI workflow hs writes installs exactly this revision.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "../../../packages/protocol/src/build.ts";
 
@@ -25,11 +25,22 @@ export function toolVersion(): ToolVersion {
   } catch {}
   const stamped = archived(home);
   if (stamped) return (known = { name: "hs", version, revision: stamped });
+  // In a recorded run the recorder hands a program a spec started the revision its run asked git for, so no commit alone makes that spec due. Only the
+  // recorder sets this, in memory: no variable or file of a person's can, so no receipt of theirs names a revision that git did not.
+  const told = (globalThis as { [REVISION]?: [home: string, revision: string] })[REVISION];
+  known = { name: "hs", version, revision: told && told[0] === realpathSync(home) ? told[1] : revisionOf(home) };
+  return known;
+}
+
+/** Where the recorder puts it (spec-reads.ts, which imports nothing of hs's and names this itself). */
+const REVISION = Symbol.for("haystack.revision");
+
+/** The revision of the checkout at `home`, as git says it. */
+export function revisionOf(home: string): string {
   const r = Bun.spawnSync(["git", "rev-parse", "--short=7", "HEAD"], { cwd: home, stdout: "pipe", stderr: "ignore" });
   // Yes or no, not which files: a recorded spec that starts hs stays proved through a day's edits elsewhere (NS-879).
   const dirty = Bun.spawnSync(["git", "diff", "--quiet", "--no-ext-diff", "HEAD"], { cwd: home, stdout: "ignore", stderr: "ignore" }).exitCode === 1;
-  known = { name: "hs", version, revision: r.exitCode === 0 ? `${r.stdout.toString().trim()}${dirty ? "+dirty" : ""}` : "unknown" };
-  return known;
+  return r.exitCode === 0 ? `${r.stdout.toString().trim()}${dirty ? "+dirty" : ""}` : "unknown";
 }
 
 /**

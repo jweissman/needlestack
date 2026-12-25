@@ -21,6 +21,7 @@ import { Texts } from "./proof-texts.ts";
 import recorder from "./spec-reads.ts" with { type: "text" };
 import { changeOf, ranIn, readersOf, shapeOf, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
+import { revisionOf } from "./version.ts";
 
 export const [FILE, LOG, VERSION] = ["proofs.json.zst", "proofs.ndjson", 5];
 /** Version 4: the same records, each naming its inputs in a list of numbers. Read until the new file is written, which takes its place. */
@@ -590,6 +591,8 @@ export async function run(root: string, specs: string[], revision: string, { slo
   const dir = dirOf(root);
   if (!dir) throw new Error("not a git repository (or --pure), so hs keeps no proofs here");
   const before = known(root, specs).specs;
+  // Where the repository is hs's own, a spec that starts hs would ask git who it is, and so be due after every commit.
+  const its = existsSync(join(root, "apps/haystack/src/version.ts")) ? JSON.stringify([realpathSync(root), revisionOf(root)]) : undefined;
   const { specs: costs, inputs } = load(root);
   const tmp = mkdtempSync(join(tmpdir(), "haystack-proofs-"));
   const prior = asItWas(root, inputs);
@@ -612,7 +615,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
     const ends = await Promise.all(shards.filter((s) => s.specs.length).map(async (s, i) => {
       const report = join(tmp, `${i}.xml`);
       const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...s.specs.map((x) => `./${x}`)];
-      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, ...taskOf(root), HAYSTACK_READS: tmp, HAYSTACK_READS_OF: undefined, HAYSTACK_READS_ROOT: undefined, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
+      const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, ...taskOf(root), HAYSTACK_READS: tmp, HAYSTACK_READS_OF: undefined, HAYSTACK_READS_ROOT: undefined, HAYSTACK_READS_REVISION: its, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
       const text = await new Response(p.stderr).text();
       const code = await p.exited;
       return { specs: s.specs, code, text, results: existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults> };

@@ -232,6 +232,29 @@ test("a spec that looks for a file that is not there is proved though others wri
   expect(state("absent.test.ts").state).toBe("proved");
 });
 
+test("a commit of documents leaves a spec that starts this repository's hs proved, and no variable alone gives hs a revision", async () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), "proofs-hs-")));
+  const file = (f: string, text: string) => { mkdirSync(join(at, f, ".."), { recursive: true }); writeFileSync(join(at, f), text); };
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: at, stdin: "ignore" }).stdout.toString().trim();
+  for (const f of ["apps/haystack/src/version.ts", "packages/protocol/src/build.ts"]) file(f, readFileSync(new URL(`../../../${f}`, import.meta.url), "utf8"));
+  file("package.json", '{"version":"1.0.0"}');
+  file("says.ts", 'import { toolVersion } from "./apps/haystack/src/version.ts"; console.log(toolVersion().revision, process.env.HAYSTACK_READS_REVISION ?? "none");');
+  file("starts.test.ts", `${T}test("a", () => expect(Bun.spawnSync([process.execPath, "says.ts"]).stdout.toString()).toMatch(/^[0-9a-f]{7} none$/m));`);
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "a");
+  await Bun.sleep(5);
+  await run(at, ["starts.test.ts"], "r1");
+  file("notes.md", "a document");
+  git("add", "-A");
+  git("commit", "-qm", "b");
+  expect(known(at).specs[0]).toMatchObject({ spec: "starts.test.ts", state: "proved" });
+  // Without the recorder, the variables are no one's: git is asked.
+  const made = { HAYSTACK_READS_REVISION: JSON.stringify([at, "made-up"]), HAYSTACK_READS_OF: "x", HAYSTACK_READS: at };
+  expect(Bun.spawnSync([process.execPath, "says.ts"], { cwd: at, env: { ...process.env, ...made } }).stdout.toString().split(" ")[0]).toBe(git("rev-parse", "--short=7", "HEAD"));
+  rmSync(at, { recursive: true, force: true });
+}, 30_000);
+
 test("every run runs every spec, and says which a lookup would have skipped and which of those failed", async () => {
   const first = predictions(root);
   const right = await run(root, ["named.test.ts", "json.test.ts"], "r2");
