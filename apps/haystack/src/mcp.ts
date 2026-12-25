@@ -18,7 +18,7 @@ import { sprintLift } from "./sprint.ts";
 import { asReported } from "./effective.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
-import { registryTools } from "./mcp-registry.ts";
+import { answerOf, registryTools } from "./mcp-registry.ts";
 import { sealed } from "./observation.ts";
 import { relaying, type Message, type Restart } from "./mcp-relay.ts";
 import type { Registry } from "./commands/registry.ts";
@@ -46,7 +46,7 @@ export type Grant = (typeof GRANTS)[number];
 
 const READ_ONLY = ["repository:read"];
 /** The tools that run or change something here. A note is only words. */
-const DOES = new Set(["run_capability", "register_add", "register_set", "landing_enqueue"]);
+const DOES = new Set(["run_capability", "check", "register_add", "register_set", "landing_enqueue"]);
 
 interface Tool {
   name: string;
@@ -207,7 +207,39 @@ function grantedTools(ctx: RunContext, grants: Grant[]): Tool[] {
   ];
 }
 
-/** The tool that runs a capability by name, when what it declares needs no more than the grants allow. */
+/** The capability by this name, if what it declares needs no more than the grants allow; else why not. */
+function mayRun(ctx: RunContext, grants: Grant[], name: string) {
+  const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
+  const c = resolve(ctx.config, name);
+  if (!c) throw new Error(`no task by the name ${name}: the capabilities tool lists them`);
+  // "unknown" (NS-359) is reached by no grant; only a person at the terminal runs such a task.
+  const missing = c.permissions.filter((p) => p === "unknown" || !allowed.includes(p));
+  if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack (permissions = [...]) or runs it from the terminal`);
+  if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
+  // NS-360: a task's declared effects must each be covered by a grant; permissions alone keep their meaning.
+  const exceeding = effectsUncovered(c.effects, allowed);
+  if (exceeding.length) throw new Error(`${c.name} declares effects ${exceeding.join(", ")} that no grant on this server covers (--grant ${grants.join(",")}); a person runs it from the terminal`);
+  return c;
+}
+
+/** hs check, under run_capability's rule for what it starts: the specs the map names are the repository's tests, so repo:test must be allowed. */
+function checkTool(ctx: RunContext, grants: Grant[], commands: Registry): Tool {
+  return {
+    name: "check",
+    description: "Is what the feature map promises true (hs check): runs the specs its pins name and says by capability which hold. For the inner loop give changed, or about. With neither it also runs verify and the repository's own check task, which may run the whole test suite (minutes).",
+    inputSchema: obj({ about: str("an item, a capability or a part of the map: its specs alone"), changed: { type: "boolean", description: "the specs your change can reach" }, within: { type: "number", description: "seconds: the specs that fit" } }),
+    call: async (a) => {
+      const whole = !a.about && !a.changed;
+      if (!ctx.config.support?.test) throw new Error("check runs this repository's tests, and .haystack declares no [support.test] to say what that may do; a person runs hs check");
+      for (const name of [...(whole ? ["verify", ...(ctx.config.support.check ? ["repo:check"] : [])] : []), "repo:test"]) mayRun(ctx, grants, name);
+      if (String(a.about ?? "").startsWith("-")) throw new Error("about is a name, not a flag");
+      const flags = [...(a.changed ? ["--changed"] : []), ...(a.within === undefined ? [] : ["--within", String(a.within)])];
+      return answerOf(commands, commands.find("check")!, ["check", ...(a.about ? [String(a.about)] : [])], flags, ctx);
+    },
+  };
+}
+
+/** The tool that runs a capability by name, under mayRun's rule. */
 function runTool(ctx: RunContext, grants: Grant[]): Tool {
   const allowed = [...READ_ONLY, ...(grants.includes("register") ? ["register:write"] : [])];
   return {
@@ -215,15 +247,7 @@ function runTool(ctx: RunContext, grants: Grant[]): Tool {
     description: `Run a named Haystack capability (e.g. verify, pins, ratchets, repo:test, repo:check) that is declared to need no more than ${allowed.join(", ")} (declared, not enforced: a task's own command is not confined). Returns the receipt and the last 40 output lines; grep returns every matching line too (e.g. grep "\\(skip\\)|\\(todo\\)" on repo:test names the skipped tests).`,
     inputSchema: obj({ name: str("capability name"), inputs: { type: "object", additionalProperties: { type: "string" } }, grep: str("regular expression; every matching output line is returned as output_matches (at most 500)") }, ["name"]),
     call: async (a) => {
-      const c = resolve(ctx.config, a.name);
-      if (!c) throw new Error(`no task by the name ${a.name}: the capabilities tool lists them`);
-      // "unknown" (NS-359) is reached by no grant; only a person at the terminal runs such a task.
-      const missing = c.permissions.filter((p) => p === "unknown" || !allowed.includes(p));
-      if (missing.includes("unknown")) throw new Error(`${c.name} has permissions that are unknown: nothing proves what it does, and no grant reaches it; a person declares its permissions in .haystack (permissions = [...]) or runs it from the terminal`);
-      if (missing.length) throw new Error(`${c.name} needs ${missing.join(", ")}; this server was started with --grant ${grants.join(",")}`);
-      // NS-360: a task's declared effects must each be covered by a grant; permissions alone keep their meaning.
-      const exceeding = effectsUncovered(c.effects, allowed);
-      if (exceeding.length) throw new Error(`${c.name} declares effects ${exceeding.join(", ")} that no grant on this server covers (--grant ${grants.join(",")}); a person runs it from the terminal`);
+      const c = mayRun(ctx, grants, a.name);
       let pattern: RegExp | undefined;
       try {
         pattern = a.grep ? new RegExp(a.grep) : undefined;
@@ -244,9 +268,9 @@ function runTool(ctx: RunContext, grants: Grant[]): Tool {
 
 function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
   const own = [...readTools(ctx), ...grantedTools(ctx, grants)];
-  const run = runTool(ctx, grants);
+  const run = [...(commands ? [checkTool(ctx, grants, commands)] : []), runTool(ctx, grants)];
   // The registry's read commands come next; a name a tool above already holds keeps that tool (NS-340).
-  return [...own, ...(commands ? registryTools(ctx, commands, new Set([...own, run].map((t) => t.name))) : []), run];
+  return [...own, ...(commands ? registryTools(ctx, commands, new Set([...own, ...run].map((t) => t.name))) : []), ...run];
 }
 
 /** One MCP client's session: answers JSON-RPC messages; notifications get null. */

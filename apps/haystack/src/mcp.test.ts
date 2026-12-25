@@ -241,7 +241,7 @@ test("a long session answers for the commit and the files as they are, and does 
 
     await Bun.write(join(here, ".haystack"), '[register]\nsources = ["a.md", "b.md"]\n\n[support.mine]\ncommand = "touch ran"\npermissions = ["repository:read"]\n');
     expect(body(await ask("context", { args: ["B-1"] })).subject).toBe("B-1"); // what is read is read from it
-    for (const [name, args] of [["run_capability", { name: "mine" }], ["register_set", { id: "A-1", state: "closed" }]] as const) expect((await ask(name, args)).result.content[0].text).toContain(".haystack changed since this server started");
+    for (const [name, args] of [["run_capability", { name: "mine" }], ["register_set", { id: "A-1", state: "closed" }], ["check", {}]] as const) expect((await ask(name, args)).result.content[0].text).toContain(".haystack changed since this server started");
     expect(await Bun.file(join(here, "ran")).exists()).toBe(false);
   } finally {
     p.kill();
@@ -307,3 +307,40 @@ test("pins and ratchets answer with how many hold and which do not and why, not 
   expect(body(ratchets).not_holding[0].why).toContain("todo");
   expect(body(whole).outputs.ratchets[0]).toMatchObject({ name: "todo" });
 });
+
+test("the inner loop is reached: check runs the map's specs under run_capability's rule, and repo's reading words read", async () => {
+  const here = await mkdtemp(join(tmpdir(), "hs-mcp-check-"));
+  const configured = async (test: string) => {
+    await Bun.write(join(here, ".haystack"), `[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "a.md"\n\n[support.tasks]\ncommand = "touch ran"\npermissions = ["repository:read"]\n${test}`);
+    return { fresh: true, root: here, config: await readHaystackConfig(here), runner: "test", revision: "test" } as RunContext;
+  };
+  const asked = async (with_: RunContext, ...messages: unknown[]) => {
+    const out: any[] = [];
+    await serveMcp(with_, { grants: ["read"], version: "test", commands: COMMANDS }, new Blob([messages.map((m) => JSON.stringify(m)).join("\n")]).stream(), (m) => out.push(m));
+    return out;
+  };
+  try {
+    await Bun.write(join(here, "r.md"), "| ID | What | Kind | State | Pri |\n| --- | --- | --- | --- | --- |\n| D-1 | a fault | defect | open | P2 |\n");
+    await Bun.write(join(here, "a.md"), "# A\n\n## I. House\n\n- `lamp` Lamp\n  - pin: the lamp lights → lamp.test.ts › it lights\n");
+    await Bun.write(join(here, "lamp.test.ts"), 'import { expect, test } from "bun:test";\ntest("it lights", () => { expect(1).toBe(1); });\n');
+    Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: here });
+    const declared = await configured('\n[support.test]\ncommand = "bun test"\npermissions = ["repository:read"]\n');
+    const [lamp, none, stake, task, push, word] = await asked(declared, call(1, "check", { about: "lamp" }), call(2, "check", { about: "nothing" }), call(3, "repo", { args: ["at-stake"] }), call(4, "repo", { args: ["tasks"] }), call(5, "repo", { args: ["push"] }), call(6, "pins", { args: ["add"] }));
+    expect(body(lamp)).toMatchObject({ holds: true, specs: { run: 1, failed: [] }, parts: [{ capability: "lamp", held: 1 }] });
+    expect(none.result.isError).toBe(true);
+    expect(none.result.content[0].text).toContain("nothing");
+    expect(body(stake)).toHaveProperty("must_run");
+    // A task of the repository's own by the word is not run by a tool that reads.
+    expect(task.result.content[0].text).toBe("repo tasks is this repository's own task here: run_capability repo:tasks");
+    expect(await Bun.file(join(here, "ran")).exists()).toBe(false);
+    expect(push.result.content[0].text).toContain("reads only: at-stake, hotspots, domains, boundaries, nightly, tasks");
+    expect(word.result.content[0].text).toContain("pins as a tool takes no words");
+
+    const [deploys] = await asked(await configured('\n[support.test]\ncommand = "touch ran"\npermissions = ["network:prod"]\n'), call(1, "check", { changed: true }));
+    expect(deploys.result.content[0].text).toContain("repo:test needs network:prod");
+    const [undeclared] = await asked(await configured(""), call(1, "check", { about: "lamp" }));
+    expect(undeclared.result.content[0].text).toContain("declares no [support.test]");
+  } finally {
+    await rm(here, { recursive: true, force: true });
+  }
+}, 30_000);

@@ -5,11 +5,12 @@
 // checks, measures or models, and a command that can write is exposed only for the verbs that read.
 
 import { proofWords, pinsOfReceipt } from "./anatomy.ts";
+import { dug } from "./frame.ts";
 import { captured } from "./commands/ids.ts";
 import { answer } from "./report.ts";
 import { acceptedFlags, type Command, type Registry } from "./commands/registry.ts";
 import { booleanFlags } from "./commands/registry.ts";
-import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
+import { GLOBAL_BOOLEAN, options } from "./commands/kit.ts";
 import { pinReason, ratchetReason, type PinResult, type RatchetResult } from "./execute.ts";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
@@ -32,7 +33,7 @@ const READS: Record<string, { verbs: string[]; flags?: string[] }> = {
   mission: { verbs: ["", "list", "show"] },
   landing: { verbs: ["", "queue", "history"], flags: ["all", "days", "since"] },
   notes: { verbs: [""], flags: ["all"] },
-  repo: { verbs: [""], flags: ["days"] },
+  repo: { verbs: ["", "at-stake", "hotspots", "domains", "boundaries", "nightly", "tasks"], flags: ["days", "within", "runs", "seconds"] },
   pins: { verbs: [""], flags: [] },
   facts: { verbs: ["", "report", ...Object.keys(CURRENT), ...FACT_TABLES], flags: ["where", "by", "fields", "order", "limit"] },
   proofs: { verbs: [""], flags: [] },
@@ -89,19 +90,39 @@ function checked(r: Receipt) {
 // A command prints with console.log; one at a time, so the capture never mixes two answers.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Run a command in this process with --json and return what it printed. */
-async function capture(commands: Registry, c: Command, o: Options, ctx: RunContext): Promise<{ code: number | undefined; out: string }> {
+/** What a command says with --json, run in this process as `ctx` allows. */
+export async function answerOf(commands: Registry, c: Command, words: string[], flags: string[], ctx: RunContext, full?: boolean): Promise<unknown> {
+  const o = options([...words, ...flags, "--json"], booleanFlags(commands));
   const run = async () => {
     const [subject, action, name] = [c.name, o.words[1], o.words[2]];
-    const { value, out } = await captured(async () => {
-      const call = { commands, root: ctx.root, o, json: true, subject, action, name, context: async () => sealed(ctx) };
-      return answer(await c.run(call), call);
-    });
-    return { code: value, out };
+    const said: string[] = [];
+    const error = console.error;
+    console.error = (...a: unknown[]) => void said.push(a.join(" "));
+    try {
+      const { value, out } = await captured(async () => {
+        const call = { commands, root: ctx.root, o, json: true, subject, action, name, context: async () => ctx };
+        return answer(await c.run(call), call);
+      });
+      return { code: value, out, said: said.join("\n") };
+    } finally {
+      console.error = error;
+    }
   };
   const next = queue.then(run, run);
   queue = next.catch(() => undefined);
-  return next;
+  const { code, out, said } = await next;
+  // What it would not do it says on stderr, and then there is no answer to give.
+  if (code === undefined || code >= 2 || !out) throw new Error(out || said || `hs ${c.name}: that is not a use of ${c.name}`);
+  try {
+    return JSON.parse(out);
+  } catch {}
+  // A check answers with the stream of its run; its last line is the receipt, which says it all.
+  const last = out.slice(out.lastIndexOf("\n") + 1);
+  if (last.includes('"type":"receipt"')) {
+    const receipt = JSON.parse(last) as Receipt;
+    return (!full && checked(receipt)) || receipt;
+  }
+  return out.includes("\n") ? { lines: out.split("\n") } : { text: out };
 }
 
 /** The registry comes from the caller (Call.commands), so this module need not import the index that lists it. */
@@ -113,7 +134,13 @@ export function registryTools(ctx: RunContext, commands: Registry, taken: Set<st
     call: async (a, full) => {
       const argv = ((a.args ?? []) as unknown[]).map(String);
       const rule = READS[c.name];
-      if (rule && !rule.verbs.includes(argv[0] ?? "") && !(c.name === "register" && argv[0] === undefined)) throw new Error(`${c.name} as a tool reads only: ${rule.verbs.filter(Boolean).join(", ") || "no words"} (what changes things is not reachable from here)`);
+      if (c.name === "atlas" && argv.length) throw new Error("atlas as a tool gives the whole map; for one part or capability of it, context {args: [NAME]}");
+      if (rule && !rule.verbs.includes(argv[0] ?? "") && !(c.name === "register" && argv[0] === undefined)) {
+        const words = rule.verbs.filter(Boolean).join(", ");
+        throw new Error(`${c.name} as a tool ${words ? `reads only: ${words}` : "takes no words"} (what changes things is not reachable from here)`);
+      }
+      // A task of the repository's own wins over a word of the report, and running one is run_capability's.
+      if (c.name === "repo" && ctx.config.support?.[argv[0] ?? ""]) throw new Error(`repo ${argv[0]} is this repository's own task here: run_capability repo:${argv[0]}`);
       if (argv.some((w) => w.startsWith("--"))) throw new Error("give flags as properties, not in args");
       const { booleans, strings } = flagsOf(c);
       const allowed = new Set([...booleans, ...strings]);
@@ -121,19 +148,9 @@ export function registryTools(ctx: RunContext, commands: Registry, taken: Set<st
       const bad = given.filter((k) => !allowed.has(k));
       if (bad.length) throw new Error(`${c.name} does not take ${bad.join(", ")} here`);
       const flagWords = given.flatMap((k) => (a[k] === false ? [] : booleans.includes(k) ? [`--${k}`] : [`--${k}`, String(a[k])]));
-      const o = options([c.name, ...argv, ...flagWords, "--json"], booleanFlags(commands));
-      const { code, out } = await capture(commands, c, o, ctx);
-      if (code === undefined || code >= 2) throw new Error(out || `hs ${c.name}: that is not a use of ${c.name}`);
-      try {
-        return JSON.parse(out);
-      } catch {}
-      // A check answers with the stream of its run; its last line is the receipt, which says it all.
-      const last = out.slice(out.lastIndexOf("\n") + 1);
-      if (last.includes('"type":"receipt"')) {
-        const receipt = JSON.parse(last) as Receipt;
-        return (!full && checked(receipt)) || receipt;
-      }
-      return out.includes("\n") ? { lines: out.split("\n") } : { text: out };
+      // A word of repo's that another command answers (domains, boundaries) is asked of that one.
+      const words = (c.name === "repo" && dug(c, argv[0], [c.name, ...argv])) || [c.name, ...argv];
+      return answerOf(commands, commands.find(words[0]!)!, words, flagWords, sealed(ctx), full);
     },
   }));
 }
