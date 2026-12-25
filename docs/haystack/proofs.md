@@ -15,6 +15,10 @@ A spec is **proved** when its last run passed and everything it read is unchange
 the directories it listed, the files it looked for that were not there, which file each import could mean, the lockfile, the bun and package settings, and bun
 itself. Lanes of one clone share the record, so a spec proved in a lane is proved on the trunk that took the same files.
 
+Beside its last run each spec keeps, for each worktree, its newest pass on a commit as it stands and its newest on
+edited files, four in all. So an edit undone is proved again at once, and a neighbour's run does not cost you yours. If the spec failed on the files as they are, that
+is the answer whatever passed before; and one that fails though hs had it as proved loses its earlier passes.
+
 A module it loaded is compared function by function ([decision](../decisions/2026-12-22-due-by-function.md)). A change to a function
 the spec never ran leaves it proved, and so does a comment, a type, or a new method nobody names yet. The reason names the
 function: `changed: src/shop.ts (static buy)`.

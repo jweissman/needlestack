@@ -311,3 +311,47 @@ test("a folder listed once answers every pattern as a scan of it would (NS-765)"
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an edit undone, or a run in another worktree, costs no proof: an earlier pass on these very files stands, and a failure on them wins (NS-887)", async () => {
+  const here = realpathSync(mkdtempSync(join(tmpdir(), "proofs-past-")));
+  const there = `${here}-lane`;
+  const git = (...a: string[]) => expect([a, Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: here }).exitCode]).toEqual([a, 0]);
+  const spec = "lib.test.ts";
+  const says = (at = here) => known(at, [spec]).specs[0]!.state;
+  const edit = async (v: string, at = here) => (writeFileSync(join(at, "lib.ts"), `export const v = ${v};\n`), await Bun.sleep(5));
+  const ran = async (at = here, revision = "r+dirty") => (await run(at, [spec], revision)).failed;
+  try {
+    writeFileSync(join(here, "lib.ts"), "export const v = 1;\n");
+    writeFileSync(join(here, spec), `${T}import { v } from "./lib"; test("a", () => expect(v * Number(process.env.HAYSTACK_PROOFS_PAST ?? 1)).toBeLessThan(9));\n`);
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    git("worktree", "add", "-q", there);
+    expect(await ran(here, "r")).toEqual([]);
+    // Undone after it passed and after it failed; the tests named are those of the run that proves it.
+    for (const [v, failed] of [["2", []], ["10", [spec]]] as const) {
+      await edit(v);
+      expect(await ran()).toEqual([...failed]);
+      await edit("1");
+      expect([v, says(), known(here, [spec]).tests(spec)]).toEqual([v, "proved", { a: "passed" }]);
+    }
+    await edit("10");
+    expect(says()).toBe("failed");
+    await edit("1");
+    // A lane's runs, more than one, leave this worktree's proof, and this one's leave the lane's.
+    for (const v of ["3", "4", "5"]) await edit(v, there), expect(await ran(there)).toEqual([]);
+    expect([says(), says(there)]).toEqual(["proved", "proved"]);
+    await edit("6");
+    expect(says()).toBe("must run");
+    expect(await ran()).toEqual([]);
+    expect([says(), says(there)]).toEqual(["proved", "proved"]);
+    // What failed though a pass said it would not (here, by something no record sees) is believed of no earlier pass either.
+    process.env.HAYSTACK_PROOFS_PAST = "9";
+    expect(await ran()).toEqual([spec]);
+    delete process.env.HAYSTACK_PROOFS_PAST;
+    expect([says(), says(there)]).toEqual(["failed", "must run"]);
+  } finally {
+    delete process.env.HAYSTACK_PROOFS_PAST;
+    for (const d of [here, there]) rmSync(d, { recursive: true, force: true });
+  }
+}, 60_000);

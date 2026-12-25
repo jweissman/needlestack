@@ -210,7 +210,7 @@ test("hs repo at-stake and hs assess name the same specs to run, one with no rec
   put("atlas.md", `${ATLAS}- \`bell\` The bell\n  - pin: it rings → bell.test.ts › \`rings\`\n`, five);
   git(five, "add", "-A");
   git(five, "commit", "-qm", "two");
-  put("src/lamp.ts", "export const on = !!1;", five);
+  put("src/lamp.ts", "export const on = Number(\"1\") > 0;", five); // `!!1` would compile to the code they passed on
   const ids = (...a: string[]) => hs(five, ...a, "--ids").out.trim().split("\n").sort();
   expect(ids("repo", "at-stake")).toEqual(["bell.test.ts", "clock.test.ts", "lamp.test.ts"]);
   expect(ids("assess", "--base", "HEAD")).toEqual(ids("repo", "at-stake"));
