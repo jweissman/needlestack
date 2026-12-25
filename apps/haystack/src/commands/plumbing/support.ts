@@ -59,12 +59,12 @@ async function supportRun(call: Call): Promise<number | undefined> {
     const slots = await import("../../slots.ts");
     const dir = slots.slotsDir(ctx.config.machine, ctx.root);
     const states = slots.listSlots(dir, slots.slotCount(ctx.config.machine));
-    const left = slots.leftovers();
+    const [left, first] = [slots.leftovers(), slots.goesFirst(dir)];
     if (call.json) {
-      console.log(JSON.stringify({ schema: 1, dir, off: slots.slotsOff(), slots: states.map((x) => ({ slot: x.slot, held: x.held, ...(x.holder ?? {}), alive: x.alive ?? null })), leftovers: left }, null, 2));
+      console.log(JSON.stringify({ schema: 1, dir, off: slots.slotsOff(), slots: states.map((x) => ({ slot: x.slot, held: x.held, ...(x.holder ?? {}), alive: x.alive ?? null })), first: first ?? null, leftovers: left }, null, 2));
       return 0;
     }
-    console.log(`machine slots in ${dir}${slots.slotsOff() ? " (not taken here: CI or --pure)" : ""}`);
+    console.log(`machine slots in ${dir}${slots.slotsOff() ? " (not taken here: CI or --pure)" : ""}${first ? `\n  next    the landing in ${first.root}  pid ${first.pid}  waiting for ${slots.span(Date.now() - first.started)}` : ""}`);
     for (const x of states) {
       const h = x.holder;
       console.log(!x.held ? `  slot ${x.slot}  free` : !h ? `  slot ${x.slot}  held (holder unreadable)` : `  slot ${x.slot}  held by ${h.task} in ${h.root}  pid ${h.pid}${h.host ? ` on ${h.host}` : ""}  for ${slots.span(Date.now() - h.started)}  ${x.alive === undefined ? "alive: unknown (other host)" : x.alive ? "alive" : "DEAD (cleared by the next run that waits)"}`);

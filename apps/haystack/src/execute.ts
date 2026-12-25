@@ -1269,7 +1269,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         // NS-542: a heavy task takes a machine slot first (not in CI, not under --pure), and gives it back whatever happens.
         const slots = await import("./slots.ts");
         const r = task?.heavy && !slots.slotsOff()
-          ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: capability.name.slice(5), root: ctx.root, signal }, runIt)
+          ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: capability.name.slice(5), root: ctx.root, signal, first: !!ctx.excuses }, runIt)
           : await runIt();
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
         ctx.reports?.push(...reports);

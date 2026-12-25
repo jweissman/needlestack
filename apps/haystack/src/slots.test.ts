@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { leftovers, listSlots, slotsOff, withSlot } from "./slots.ts";
+import { goesFirst, leftovers, listSlots, slotsOff, withSlot } from "./slots.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/hs");
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
@@ -39,6 +39,45 @@ test("a dead holder is cleared with a note, and the run goes on", async () => {
   expect(ran).toBe(true);
   expect(said[0]).toContain("cleared a machine slot held by ghost in /gone");
   expect(said.some((l) => l.startsWith("waiting"))).toBe(false);
+});
+
+test("a landing that waits goes before a run that waited longer, which says for whom (NS-914)", async () => {
+  const dir = tmp("hs-slots-");
+  const said: string[] = [];
+  const order: string[] = [];
+  const holder = withSlot(opts(dir, "suite", []), () => sleep(150));
+  await sleep(20);
+  const lane = withSlot({ ...opts(dir, "lane's suite", said), repeatMs: 40 }, async () => void order.push("lane"));
+  await sleep(40);
+  const landing = withSlot({ ...opts(dir, "test", []), root: "/landing", first: true }, async () => {
+    order.push("landing");
+    await sleep(80);
+  });
+  await sleep(30);
+  expect(goesFirst(dir)).toMatchObject({ root: "/landing", pid: process.pid });
+  await Promise.all([holder, lane, landing]);
+  expect(order).toEqual(["landing", "lane"]);
+  expect(said.some((l) => l.startsWith(`waiting for a machine slot: the landing in /landing goes first (pid ${process.pid}, waiting for `))).toBe(true);
+  expect(readdirSync(dir)).toEqual([]);
+});
+
+test("the mark of a landing that is gone holds nobody up, and one that is cancelled takes its mark away (NS-914)", async () => {
+  const dir = tmp("hs-slots-");
+  const dead = Bun.spawnSync(["true"]);
+  writeFileSync(join(dir, `first-${dead.pid}.lock`), JSON.stringify({ pid: dead.pid, host: hostname(), task: "test", root: "/gone", started: Date.now() }));
+  let ran = false;
+  await withSlot(opts(dir, "t", []), async () => void (ran = true));
+  expect([ran, readdirSync(dir)]).toEqual([true, []]);
+  const stop = new AbortController();
+  const holder = withSlot(opts(dir, "suite", []), () => sleep(80));
+  await sleep(10);
+  const landing = withSlot({ ...opts(dir, "test", []), first: true, signal: stop.signal }, async () => {});
+  await sleep(20);
+  expect(goesFirst(dir)).toBeDefined();
+  stop.abort();
+  await expect(landing).rejects.toThrow("cancelled");
+  expect(goesFirst(dir)).toBeUndefined();
+  await holder;
 });
 
 test("a failing task still releases its slot", async () => {

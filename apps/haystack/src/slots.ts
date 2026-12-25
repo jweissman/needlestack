@@ -6,7 +6,7 @@
 
 import { breakStale } from "./lock.ts";
 import { isPure } from "./state.ts";
-import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -92,6 +92,28 @@ export function listSlots(dir: string, count: number): SlotState[] {
   return out;
 }
 
+const waitingFile = (dir: string) => join(dir, `first-${process.pid}.lock`);
+
+/** The landing that waits for a slot and goes before any other run (`first`); the longest wait where there are several. A mark whose process is gone is cleared. */
+export function goesFirst(dir: string): Holder | undefined {
+  const waiting = (existsSync(dir) ? readdirSync(dir) : []).filter((f) => /^first-\d+\.lock$/.test(f)).flatMap((f) => {
+    const h = read(join(dir, f))?.holder;
+    if (!h) return [];
+    if (h.host !== hostname() || isAlive(h.pid)) return [h];
+    drop(join(dir, f));
+    return [];
+  });
+  return waiting.sort((a, b) => a.started - b.started)[0];
+}
+
+const drop = (file: string) => {
+  try {
+    unlinkSync(file);
+  } catch {
+    // Already gone.
+  }
+};
+
 export interface Leftover {
   pid: number;
   /** The hs that ran the command it came from; it is gone. */
@@ -149,6 +171,8 @@ export interface TakeOptions {
   repeatMs?: number;
   /** Where notes go (default stderr). */
   say?: (line: string) => void;
+  /** A landing's: while it waits, no other run takes a slot that comes free. */
+  first?: boolean;
 }
 
 let waitedTotal = 0;
@@ -178,14 +202,20 @@ export async function withSlot<T>(o: TakeOptions, fn: (slot: string) => Promise<
   let told = false;
   let lastSaid = 0;
   let mine: string | undefined;
+  const me = (): string => JSON.stringify({ pid: process.pid, host: hostname(), task: o.task, root: o.root, started: Date.now() } satisfies Holder);
+  const unmark = () => { if (o.first) drop(waitingFile(o.dir)); };
   while (!mine) {
-    if (o.signal?.aborted) throw new Error("cancelled while waiting for a machine slot");
+    if (o.signal?.aborted) {
+      unmark();
+      throw new Error("cancelled while waiting for a machine slot");
+    }
     let oldest: Holder | undefined;
-    for (let k = 1; k <= o.slots && !mine; k++) {
+    const landing = o.first ? undefined : goesFirst(o.dir);
+    for (let k = 1; k <= o.slots && !mine && !landing; k++) {
       const file = fileOf(o.dir, k);
       try {
         const fd = openSync(file, "wx");
-        writeFileSync(fd, JSON.stringify({ pid: process.pid, host: hostname(), task: o.task, root: o.root, started: Date.now() } satisfies Holder));
+        writeFileSync(fd, me());
         closeSync(fd);
         mine = file;
         break;
@@ -203,22 +233,20 @@ export async function withSlot<T>(o: TakeOptions, fn: (slot: string) => Promise<
       if (h && (!oldest || h.started < oldest.started)) oldest = h;
     }
     if (mine) break;
+    if (o.first && !told) writeFileSync(waitingFile(o.dir), me());
     if (Date.now() - lastSaid >= (o.repeatMs ?? 60_000)) {
       told = true;
       lastSaid = Date.now();
-      say(oldest ? `waiting for a machine slot: held by ${oldest.task} in ${oldest.root} (pid ${oldest.pid}, for ${span(Date.now() - oldest.started)})` : "waiting for a machine slot");
+      say(landing ? `waiting for a machine slot: the landing in ${landing.root} goes first (pid ${landing.pid}, waiting for ${span(Date.now() - landing.started)})` : oldest ? `waiting for a machine slot: held by ${oldest.task} in ${oldest.root} (pid ${oldest.pid}, for ${span(Date.now() - oldest.started)})` : "waiting for a machine slot");
     }
     await new Promise((r) => setTimeout(r, poll));
   }
+  unmark();
   waitedTotal += Date.now() - began;
   if (told) say(`machine slot taken after ${span(Date.now() - began)}`);
   try {
     return await fn(mine);
   } finally {
-    try {
-      unlinkSync(mine);
-    } catch {
-      // Already gone.
-    }
+    drop(mine);
   }
 }
