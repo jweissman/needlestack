@@ -119,8 +119,9 @@ const add = (to: Set<string>, what: string) => {
   if (written) line(); // seen after the record was written: write it again, whole
 };
 const met = new Set<string>();
-/** One read: how it looked (f: the path itself, l: the names in a directory, L: the names below it, p: a package.json as bun reads it), whether the path was there then (+ or -), and the absolute path. */
-const saw = (how: "f" | "l" | "L" | "p", p: unknown) => {
+/** One read: how it looked (f: the path itself, l: the names in a directory, L: the names below it, p: a package.json as bun reads it,
+ * t: its mode, and where it leads as a link), whether the path was there then (+ or -), and the absolute path. */
+const saw = (how: "f" | "l" | "L" | "p" | "t", p: unknown) => {
   if (typeof p === "number" || p === undefined || p === null) return; // a descriptor: its open was seen
   try {
     const path = p instanceof URL ? fileURLToPath(p) : p instanceof Uint8Array ? new TextDecoder().decode(p) : String(p);
@@ -155,6 +156,8 @@ const fsBefore = (name: string) => (a: any[]) => {
   if (/^cp(Sync)?$/.test(name)) return copied(a[0]);
   if (/^(readdir|opendir)/.test(name)) return saw(a[1]?.recursive ? "L" : "l", a[0]);
   saw("f", a[0]);
+  // What these tell is not in what the file holds: a chmod or a link led elsewhere changes it.
+  if (/^(l?stat|access|readlink|realpath)(Sync)?$/.test(name)) saw("t", a[0]);
 };
 const watchFs = (o: any) => {
   const w: any = { ...o };
@@ -398,7 +401,8 @@ for (const n of ["spawn", "spawnSync"]) set(B, n, new Proxy(B[n], { apply: (t, s
 set(B, "$", watched(B.$, () => add(open, "starts another process")));
 for (const n of ["serve", "connect", "listen", "udpSocket"]) if (B[n]) set(B, n, watched(B[n], () => add(open, "uses the network")));
 if (B.build) set(B, "build", watched(B.build, () => add(open, "calls Bun.build")));
-set(B, "file", watched(B.file, (a) => saw("f", a[0])));
+for (const n of ["file", "mmap"]) set(B, n, watched(B[n], (a) => saw("f", a[0])));
+set(B, "FileSystemRouter", watched(B.FileSystemRouter, () => add(open, "calls Bun.FileSystemRouter")));
 set(globalThis, "fetch", watched(globalThis.fetch, () => add(open, "uses the network")));
 for (const n of ["WebSocket", "Worker"]) if ((globalThis as any)[n]) set(globalThis, n, watched((globalThis as any)[n], () => add(open, n === "Worker" ? "starts a worker" : "uses the network")));
 

@@ -5,7 +5,7 @@
 // (it passed and everything it read is as it was), failed (the same, but it failed), or must run, and why. Nothing is
 // skipped on this yet: every run says which specs it would have skipped, and which of those failed.
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, type Stats, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -114,6 +114,17 @@ const resolved = (text: string): string => {
   }
 };
 
+/** What a path is beside what it holds: a file or a folder, its mode, and for a link where it points and leads. Paths in the repository are said from its root, as each lane has its own. */
+function shape(at: string, root: string): string {
+  const of = (st: Stats) => `${st.isDirectory() ? "d" : st.isFile() ? "f" : st.isSymbolicLink() ? "l" : "?"}${(st.mode & 0o7777).toString(8)}`;
+  const here = (p: string) => (p === root ? "." : p.startsWith(`${root}/`) ? p.slice(root.length + 1) : p);
+  const own = lstatSync(at);
+  // The root's own mode is each checkout's: git does not keep it, and lanes share the record.
+  if (!own.isSymbolicLink() && realpathSync(at) === root) return "d .";
+  const link = own.isSymbolicLink() ? ` ${here(readlinkSync(at))} ${of(statSync(at))}` : "";
+  return `${of(own)}${link} ${here(realpathSync(at))}`;
+}
+
 /** The world as a spec's inputs see it, each looked at once. */
 export class World {
   private seen = new Map<string, string>();
@@ -168,6 +179,7 @@ export class World {
         return below ? this.looks.of(`g${path}`, join(this.at(cwd), ...from.slice(0, wild)), true, find) : find();
       }
       const at = this.at(path);
+      if (how === "t") return shape(at, realpathSync(this.root));
       if (how === "p") return sha(resolved(readFileSync(at, "utf8")));
       if (how === "s") return this.looks.of(`s${path}`, at, true, () => sha(rivals(at).join("\n")));
       if (how === "l" || how === "L") return this.looks.of(`${how}${path}`, at, how === "L", () => this.listed(how, path, at));
@@ -323,7 +335,8 @@ function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [h
     if (how === "q") {
       const [cwd, args] = JSON.parse(r.slice(1)) as [string, string[]];
       add("q", JSON.stringify([short(cwd) ?? ".", args]));
-    } else if (how !== "g") add(how, short(r.slice(2)), r[1] === "+");
+    } else if (how === "t" && /\/node_modules(\/|$)/.test(r)) continue; // as the lockfile says, however a lane links to it
+    else if (how !== "g") add(how, short(r.slice(2)), r[1] === "+");
     else {
       const [cwd, pattern, options] = JSON.parse(r.slice(1)) as [string, string, object];
       const at = short(cwd);
@@ -502,7 +515,7 @@ function judge(world: World, store: Store, changes: Changes, moves: (inputs: Mar
   const last = { at: k.at, revision: k.revision, ended: k.ended, ms: k.ms };
   if (k.open) return { spec, state: "must run", why: k.open, open: true, last };
   const changed = moves(k.inputs).map((i) => ({ i, input: store.inputs[i]! }));
-  const plain = changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path));
+  const plain = [...new Set(changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path)))];
   const reached = (i: number, path: string) => {
     const through = changes.through(i);
     const by = [...through.keys()].find((x) => k.inputs.has(x));
@@ -550,7 +563,7 @@ export function recordedReads(root: string): { /** The records themselves, for `
     const [cwd, pattern] = how === "g" ? (JSON.parse(path) as string[]) : [path, "*"];
     return `${cwd === "." ? "" : `${cwd}/`}${pattern!.replace(/\*\*\/|\{[^}]*\}|\[[^\]]*\]/g, "*")}`;
   };
-  const row = inputs.map((i) => (/^[vqs]$/.test(i[0]) ? undefined : /^[fmp]$/.test(i[0]) ? ["file", i[1]] : ["list", listed(i)]));
+  const row = inputs.map((i) => (/^[vqs]$/.test(i[0]) ? undefined : /^[fmpt]$/.test(i[0]) ? ["file", i[1]] : ["list", listed(i)]));
   return {
     store,
     of: (s) => (!Object.hasOwn(specs, s) ? "none" : specs[s]!.open ? "partial" : "whole"),
@@ -664,7 +677,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
         const saw = looked.map(([how, path, , ran]): Input => (ran ? [how, path, world.state(how, path), packed(ran)] : [how, path, world.state(how, path)]));
         // What was written, made or removed while the specs ran may not be what they read, unless it holds what it held before them:
         // a spec that writes a build's output again, as it was, changes nothing for its neighbours.
-        const moving = looked.find(([how, path, there], i) => how !== "v" && how !== "g" && how !== "q" && ((there !== undefined && there !== (saw[i]![2] !== "absent")) || (!asBefore(how, path, saw[i]![2]) && changedSince(world.at(path), how, began))));
+        const moving = looked.find(([how, path, there], i) => how !== "v" && how !== "g" && how !== "q" && how !== "t" && ((there !== undefined && there !== (saw[i]![2] !== "absent")) || (!asBefore(how, path, saw[i]![2]) && changedSince(world.at(path), how, began))));
         const open = !s || !r || !ends.length ? "it ran no test, or left no record" : whole!.open[0] ?? (moving ? `${moving[1]} changed while it ran` : e.code && !failedTest ? `its run exited ${e.code} though no test failed` : undefined);
         const was = shared && Object.hasOwn(store.specs, spec) ? store.specs[spec] : undefined;
         if (shared && (!was || !s || !r)) {

@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { specResults } from "./pins.ts";
@@ -434,3 +434,81 @@ test("an edit undone, or a run in another worktree, costs no proof: an earlier p
     for (const d of [here, there]) rmSync(d, { recursive: true, force: true });
   }
 }, 60_000);
+
+/** What a file holds is not all a spec can see of it (NS-913): each spec asks one thing more, and each change below is one of those. */
+describe("a spec must run when what it asked beside a file's text is another", () => {
+  let dir = "";
+  const at = (path: string) => join(dir, path);
+  const write = (path: string, text: string) => (mkdirSync(at(join(path, "..")), { recursive: true }), writeFileSync(at(path), text));
+  const link = (to: string, path: string) => (rmSync(at(path), { force: true }), symlinkSync(to, at(path)));
+  const spec = (body: string) => `import { expect, test } from "bun:test"; import * as fs from "node:fs"; test("a", () => { ${body} });`;
+  const specs = {
+    "mapped.test.ts": spec('expect(new TextDecoder().decode(Bun.mmap("data/mapped"))).toBe("x");'),
+    "mode.test.ts": spec('expect(fs.statSync("bin/run").mode & 0o111).not.toBe(0);'),
+    "access.test.ts": spec('fs.accessSync("bin/run", fs.constants.X_OK); expect(1).toBe(1);'),
+    "readlink.test.ts": spec('expect(fs.readlinkSync("data/a-link")).toBe("one");'),
+    "lstat.test.ts": spec('expect(fs.lstatSync("data/b-link").isSymbolicLink()).toBe(true);'),
+    "realpath.test.ts": spec('expect(fs.realpathSync("data/dir-link").endsWith("first")).toBe(true);'),
+    // The root itself has another path in each lane.
+    "root.test.ts": spec('expect(fs.realpathSync(".").length).toBeGreaterThan(1);'),
+  };
+  const states = (): Record<string, string> => Object.fromEntries(known(dir, Object.keys(specs)).specs.map((s) => [s.spec, s.state]));
+  const due = (...names: string[]): Record<string, string> => Object.fromEntries(Object.keys(specs).map((s) => [s, names.includes(s.replace(".test.ts", "")) ? "must run" : "proved"]));
+  beforeAll(async () => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "proofs-shape-")));
+    Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
+    write("bin/run", "#!/bin/sh\n");
+    chmodSync(at("bin/run"), 0o755);
+    for (const f of ["one", "two", "first/f", "second/f", "mapped"]) write(`data/${f}`, "x");
+    link("one", "data/a-link");
+    link("one", "data/b-link");
+    link("first", "data/dir-link");
+    for (const [f, s] of Object.entries(specs)) write(f, s);
+    await Bun.sleep(5);
+    await run(dir, Object.keys(specs), "r1");
+  }, 60_000);
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("a file it mapped holds something else", () => {
+    write("data/mapped", "y");
+    expect(states()).toEqual(due("mapped"));
+    write("data/mapped", "x");
+    expect(states()).toEqual(due());
+  });
+  test("a file's mode", () => {
+    chmodSync(at("bin/run"), 0o644);
+    expect(states()).toEqual(due("mode", "access"));
+    chmodSync(at("bin/run"), 0o755);
+    expect(states()).toEqual(due());
+  });
+  test("where a link points", () => {
+    link("two", "data/a-link");
+    expect(states()).toEqual(due("readlink"));
+    link("one", "data/a-link");
+    expect(states()).toEqual(due());
+  });
+  test("a link that became a file holding what it led to", () => {
+    rmSync(at("data/b-link"));
+    write("data/b-link", "x");
+    expect(states()).toEqual(due("lstat"));
+    link("one", "data/b-link");
+    expect(states()).toEqual(due());
+  });
+  test("where a link to a folder leads", () => {
+    link("second", "data/dir-link");
+    expect(states()).toEqual(due("realpath"));
+    link("first", "data/dir-link");
+    expect(states()).toEqual(due());
+  });
+  test("another lane with the same files has every one proved", () => {
+    const lane = `${dir}-lane`;
+    for (const a of [["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"], ["worktree", "add", "-q", lane]]) expect(Bun.spawnSync(["git", ...a], { cwd: dir }).exitCode).toBe(0);
+    expect(known(lane, Object.keys(specs)).specs.map((s) => s.state)).toEqual(Object.keys(specs).map(() => "proved"));
+    rmSync(lane, { recursive: true, force: true });
+  });
+  test("a later time on a file is no change", () => {
+    const later = new Date(Date.now() + 60_000);
+    for (const f of ["bin/run", "data/mapped", "data/one"]) utimesSync(at(f), later, later);
+    expect(states()).toEqual(due());
+  });
+});

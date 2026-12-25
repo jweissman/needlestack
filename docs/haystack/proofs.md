@@ -12,7 +12,7 @@ hs proofs test/tokenizer.test.ts         # the same for the ones you name
 ```
 
 A spec is **proved** when its last run passed and everything it read is unchanged: the functions it ran, the files it read,
-the directories it listed, the files it looked for that were not there, which file each import could mean, the lockfile, the bun and package settings, and bun
+the mode of a file it asked about and where a link leads, the directories it listed, the files it looked for that were not there, which file each import could mean, the lockfile, the bun and package settings, and bun
 itself. Lanes of one clone share the record, so a spec proved in a lane is proved on the trunk that took the same files.
 
 Beside its last run each spec keeps, for each worktree, its newest pass on a commit as it stands and its newest on
@@ -114,6 +114,8 @@ that changed during the run. `hs proofs` gives the reason for each. A file that 
 
 - **The environment and the clock.** A spec that depends on a variable other than `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` or `CI`, or on
   today's date, can be called proved when it would now fail. The predictions are there to catch these.
+- **A mode or a link asked of `Bun.file(…).stat()`, or of an open file.** `node:fs`'s `stat`, `lstat`, `access`, `readlink` and `realpath` are seen. A record made
+  before hs saw them knows none of it, until its spec runs again.
 - **Whether hs's own checkout has changes**, where a spec starts an hs that runs from its sources.
 - **Installed packages** are taken to be what the lockfile says. Editing `node_modules` by hand is seen only for files a spec loaded.
 - **A tool's cache.** What is under `node_modules/.cache` is not counted, since a tool may drop it at any time. The sources it was made
