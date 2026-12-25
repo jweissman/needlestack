@@ -6,6 +6,18 @@ Each release, newest first. `release.yml` writes these; a tag is never moved, so
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.3/install.sh | sh`
 
+A patch: nothing a script reads was renamed or taken away.
+
+**The first question about history no longer looks like a hang.** In a full clone of a repository with a long history, the first `hs repo` (and any other command that reads the history) could sit for most of a minute without a word. On one with 9,712 commits it took 40 seconds, and now takes 5. In a terminal it also says that it is reading, after the first second. What it reads is kept, so later runs take well under a second.
+
+**What you may notice after 0.5.2:**
+
+- **Changed lines are counted for code and tests alone.** `file_change` still names every file that each commit touched, but `added` and `removed` are empty for documents, data and pictures: counting those was nearly all of the wait. So `hs facts report hot-files kind=doc` has no `lines_changed`. Its answers about code are the same, and so is `code-risk`.
+- **The history you already have is kept.** The first run after the upgrade puts it right in place, in about a second. If you go back to 0.5.2, that version reads the history again from the start.
+- **A mistyped path in a check's `inputs` no longer passes on an old reading.** Where `inputs` matched no file, a ratchet or provider kept its first answer for ever. Now nothing is kept, and it is measured each time.
+- **A mistyped ratchet direction fails by name.** Anything but `nonincreasing` or `nondecreasing` used to be read as `nondecreasing`, so a number that rose was called better.
+- **A note is no longer a change to commit**, unless you want it to be. `hs note` writes to one log under git's own directory, the same for every worktree of a clone. Where the repository has a `docs/notes.md`, or names a file in `[register] intake`, notes go there as before.
+
 ### Enhancements
 
 - NS-909: A note goes to one log for every lane, under git's own directory, unless the repository keeps a notes file
