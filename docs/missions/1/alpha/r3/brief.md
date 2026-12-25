@@ -20,12 +20,16 @@ which item that belongs to or who last touched it, though the database can join 
 have disagreed: the [inventory](../../../../design/2026-12-24-command-inventory.md) found three answers to "what must I run after this change".
 The owner named the four themes on 25 December 2026: information integrated across commands, the commands built out, performance and aesthetics.
 
+**The path it is judged by.** Given a change, hs says which specs must run and why, runs them, and ties a failure back to the promise it breaks. Every
+command on that path uses the same evidence ([decision](../../../../decisions/2026-12-25-one-change-one-answer.md)). It is shown once from end to end, in a
+repository the reader has not seen: one claim affected, one proof that can be used again, one test that fails.
+
 **The order.** Information first, since it decides what the screens show; then the commands that reach it; speed throughout; the look last, once
 there is something settled to look at.
 
 **Done looks like.**
 
-- *One answer.* Each question that several commands answer is defined once, and a test fails when two of them disagree (NS-940). Whether a spec must
+- *One answer.* Each question that several commands answer is defined once, and a test holds them all to an answer worked out by hand (NS-940). Whether a spec must
   run is the first (NS-891, NS-890).
 - *From anywhere.* Every item, spec, file, capability or lane that hs names opens with `hs info` (NS-936, NS-941), and a failure says what it
   puts at stake (NS-942).

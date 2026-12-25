@@ -87,6 +87,7 @@ where they say so.
 | [2026-12-01: direction](decisions/2026-12-01-direction.md) | Who owns what, cost, security, messaging, product calls |
 | [2026-12-01: pals never act](decisions/2026-12-01-pals.md) | The permanent pals boundary (frozen with pals; the boundary stands) |
 | [2026-12-01: waking up](decisions/2026-12-01-waking.md) | Pals, haystacks and clusters each wake themselves (frozen with pals) |
+| [2026-12-25: one change, one answer](decisions/2026-12-25-one-change-one-answer.md) | **In force:** r3 is built around one path, from a change to the promise it breaks; silver says whether evidence applies, gold answers, the command acts; the right answer is written by hand before the code that must give it |
 | [2026-11-30: ontology](decisions/2026-11-30-ontology.md) | Pin and gate formats (NS-19, NS-64) |
 | [2026-11-30: the local outer loop](decisions/2026-11-30-local-outer-loop.md) | What phases 1 and 2 settled, and what they deferred |
 | [2026-11-30: agents and dogfooding](decisions/2026-11-30-agents-and-dogfooding.md) | Agent jobs, MCP, the actor, and the security posture |
