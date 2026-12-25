@@ -156,7 +156,7 @@ from invocation i where code is null and at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'n
   commands: {
     description: "the commands run here in the last $days days, by the time spent in those the TypeScript hs answered",
     params: { days: 30 },
-    sql: `select command || case when flags = '' then '' else ' --' || replace(flags, ' ', ' --') end command, count(*) runs, sum(answered = 'native') native,
+    sql: `select command || case when flags = '' then '' else ' --' || replace(flags, ' ', ' --') end command, count(*) runs, sum(answered = 'native') native, sum(answered = 'mcp') mcp,
 round(avg(case when answered = 'typescript' then ms end)) typescript_ms, round(sum(case when answered = 'typescript' then ms else 0 end) / 1000, 1) typescript_s
 from invocation where at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || $days || ' days') group by command, flags order by typescript_s desc, runs desc`,
   },
