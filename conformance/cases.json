@@ -2795,6 +2795,48 @@
    ]
   },
   {
+   "judge": "a pin has no command",
+   "given": {
+    ".haystack": {
+     "add": "\n[pin.p]\ncomand = \"false\"\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: .haystack [pin.p]: pin p has no command: command = \"…\""
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
+   "judge": "a gate requires nothing",
+   "given": {
+    ".haystack": {
+     "add": "\n[gate.g]\nrequire = [\"lint\"]\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: .haystack [gate.g]: gate g requires nothing: requires = [\"lint\", …] is a list of what must hold"
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
    "judge": "a gate asks only what holds",
    "given": {
     "src/core/basket.ts": {

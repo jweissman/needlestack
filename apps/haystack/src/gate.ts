@@ -4,7 +4,7 @@
 import { stateIn } from "./effective.ts";
 import { commandText } from "../../../packages/protocol/src/index.ts";
 import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, putOff, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, drifted, statusOf, verify, watchList, type Handler, type RunContext, type Verification } from "./execute.ts";
-import { envelope, judgeTrace, outcomeOf, type Cause, type Envelope, type Observation, type Outcome, type Trace } from "./evidence.ts";
+import { envelope, judgeTrace, judge as verdictOf, outcomeOf, type Cause, type Envelope, type Observation, type Outcome, type Trace } from "./evidence.ts";
 import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { entering, observing } from "./observation.ts";
 import { commonDirOf } from "./gitmemo.ts";
 
-import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerNames, registerRuleProblem, registerShape, requirementProblem, SCOPE_RULE, type Declared } from "./requirements.ts";
+import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerNames, registerRuleProblem, registerShape, requirementProblem, SCOPE_RULE, shapeProblems, type Declared } from "./requirements.ts";
 export { DEFAULT_VERIFY, gateProblems, gates, nearest, requirementProblem, type Declared };
 
 export interface RequirementResult {
@@ -368,6 +368,9 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
  * gate.ts), not which are judged. (`--pure` is a different thing: no local state.)
  */
 export async function judgeVerify(ctx: RunContext, opts: { run?: boolean } = {}): Promise<{ evidence: Envelope; gate?: GateResult; built?: Verification }> {
+  // NS-928: the kernel's verify comes here without the runner's own look at the shape of the file.
+  const wrong = shapeProblems(ctx.config).map((p) => `register: ${p.where}: ${p.message}`);
+  if (wrong.length) return { evidence: envelope(ctx.revision, [], [verdictOf("register", [], wrong, [], ["hs lint"])]) };
   if (ctx.config.gate?.verify) {
     const gate = await runGate(opts.run === undefined ? ctx : { ...ctx, run: opts.run }, "verify");
     return { evidence: gate.evidence, gate };

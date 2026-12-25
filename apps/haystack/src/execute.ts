@@ -2,6 +2,7 @@
 // bound to the capability version, inputs, runner and revision.
 
 import { openWork } from "./effective.ts";
+import { shapeProblems } from "./requirements.ts";
 import { existsSync } from "node:fs";
 import { type Excuses, failedTests, type Flake, passAlone } from "./flakes.ts";
 import { inScope, memoized, ranSomething, statusLines, statusZ } from "./gitmemo.ts";
@@ -656,6 +657,18 @@ async function recordedRatchet(ctx: RunContext, name: string, ratchet: Ratchet, 
   return { ...base, reading: last.value, baseline, status: judge(base.compare, last.value!, baseline), cached: true, existence: isExistence(base.compare, baseline) || undefined, detail: `recorded ${since(last.at)} ${at}, not run now (this command only reads); \`${refresh}\` refreshes it` };
 }
 
+/** NS-927: with a baseline a count may exit as it likes. A first one is taken only from a command that answered: 0, or 1 as grep's "none". */
+const noFirstReading = (exit: number | undefined, reading: number): string | undefined =>
+  (exit ?? 0) > 1 ? `the command exited ${exit} and there is no baseline yet, so ${reading} is not taken as a first reading (0 and 1 are)` : undefined;
+
+/** NS-927: a number with no baseline set is read and judged against nothing: never a pass. */
+function neverHeld(out: RatchetResult[], config: HaystackConfig): void {
+  for (const r of out) {
+    const unheld = r.status === "unbaselined" && config.ratchet?.[r.name] ? noBaseline(r.name, config.ratchet[r.name]!) : undefined;
+    if (unheld) Object.assign(r, { status: "error", detail: unheld });
+  }
+}
+
 export async function measureRatchets(ctx: RunContext, only?: string): Promise<RatchetResult[]> {
   const out: RatchetResult[] = [];
   // Ratchets that read one task share its single run; outside a gate run the memo lives for this call only.
@@ -722,24 +735,13 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
     }
     const lost = ratchet.baseline ? lostAt(ctx.root, ratchet.baseline) : undefined;
     const baseline = await readBaseline(ctx.root, ratchet);
-    // NS-927: with a baseline a count may exit as it likes. A first one is taken only from a command that answered: 0, or 1 as grep's "none".
-    if ((result.exit ?? 0) > 1 && baseline === undefined && !lost) {
-      out.push({ ...base, status: "error", detail: `the command exited ${result.exit} and there is no baseline yet, so ${result.reading} is not taken as a first reading (0 and 1 are)`, cached: hit });
-      continue;
-    }
-    recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: result.reading, cached: hit });
-    if (lost) {
-      out.push({ ...base, reading: result.reading, status: "error", detail: `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})`, cached: hit, lost });
-      continue;
-    }
-    const existence = isExistence(compare, baseline) || undefined;
-    out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence });
+    const unanswered = baseline === undefined && !lost ? noFirstReading(result.exit, result.reading) : undefined;
+    if (!unanswered) recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: result.reading, cached: hit });
+    const refused = lost ? `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})` : unanswered;
+    if (refused) out.push({ ...base, ...(lost ? { reading: result.reading, lost } : {}), status: "error", detail: refused, cached: hit });
+    else out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence: isExistence(compare, baseline) || undefined });
   }
-  // NS-927: a number with no baseline set, or to be set, is read and judged against nothing: never a pass.
-  for (const r of out) {
-    const unheld = r.status === "unbaselined" && ctx.config.ratchet?.[r.name] ? noBaseline(r.name, ctx.config.ratchet[r.name]!) : undefined;
-    if (unheld) Object.assign(r, { status: "error", detail: unheld });
-  }
+  neverHeld(out, ctx.config);
   if (!only) out.push(...(await providedRatchets(ctx)));
   noteRatchets(out);
   return out;
@@ -1207,7 +1209,9 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
   const event = (kind: RunEvent["kind"], message?: string, data?: unknown) =>
     emit({ type: "event", run: req.run, seq: ++seq, kind, at: new Date().toISOString(), message, data });
   const started_at = new Date().toISOString();
-  const capability = resolve(ctx.config, req.capability);
+  // NS-928: on a file of the wrong shape nothing is resolved or run; lint says what is wrong with it, and is the one thing that reads it.
+  const shape = req.capability === "lint" ? [] : shapeProblems(ctx.config);
+  const capability = shape.length ? undefined : resolve(ctx.config, req.capability);
   const receipt = (status: RunStatus, outputs: Record<string, unknown>, exit_code?: number): Receipt => ({
     type: "receipt",
     run: req.run,
@@ -1228,6 +1232,11 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
     tool: toolVersion(),
   });
 
+  if (shape.length) {
+    const failures = shape.map((p) => `${p.where}: ${p.message}`);
+    for (const f of failures) event("finding", `✗ ${f}`);
+    return receipt("failed", { failures, reason: `.haystack cannot be read as meant: ${failures.join("; ")} (hs lint)` });
+  }
   if (!capability) {
     event("refused", `no capability named ${req.capability}`);
     return receipt("refused", { reason: `no task by the name ${req.capability}: hs capabilities lists them` });

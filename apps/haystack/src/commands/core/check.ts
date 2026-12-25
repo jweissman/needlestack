@@ -71,6 +71,16 @@ async function room(ctx: Awaited<ReturnType<Call["context"]>>, within: string | 
   return { workers, take: <T>(long: boolean, go: (slot?: string) => Promise<T>) => (long && !beside && !slotsOff() ? withSlot({ dir, slots, task: "check", root: ctx.root }, go) : go()) };
 }
 
+/** NS-928: nothing here can be read from a .haystack of the wrong shape: that is said, and it is all that is. */
+async function unreadable(ctx: Awaited<ReturnType<Call["context"]>>, json: boolean): Promise<boolean> {
+  const wrong = (await import("../../requirements.ts")).shapeProblems(ctx.config).map((p) => `${p.where}: ${p.message}`);
+  if (!wrong.length) return false;
+  tell({ verdict: "fails" });
+  if (json) process.stdout.write(`${JSON.stringify({ schema: 1, holds: false, failures: wrong }, null, 2)}\n`);
+  else console.error(`hs check: nothing was checked, .haystack cannot be read as meant (hs lint)\n  ${wrong.join("\n  ")}`);
+  return true;
+}
+
 async function checkRun(call: Call): Promise<number | undefined> {
   const { o, json, root } = call;
   const about = o.words[1];
@@ -84,6 +94,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const { KNOWN } = await import("../../assess.ts");
   const ctx = await call.context();
   const say = (s: string) => json || console.error(s);
+  if (await unreadable(ctx, json)) return 1;
   const gadgets: Gadget[] = [];
   // --all runs every spec, whatever a suite's report says (NS-841).
   if (!o.flags.has("all")) ctx.reports = [];
@@ -141,8 +152,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
     specs: { run: run.length, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
-  // NS-929: nothing was checked: no promise anywhere, and verify (where it ran) judged no more than the register. That is not a pass.
-  if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed);
+  if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass
   const code = C.broken(found) || found.nothing || (C.partial(found) && !within) ? 1 : 0;
   const unknown = C.partial(found) || !!found.nothing;
   tell({ verdict: C.broken(found) ? "fails" : unknown ? "unknown" : "holds" });

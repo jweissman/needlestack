@@ -11,7 +11,7 @@ import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
 import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins, checkAtlasPins } from "./pins.ts";
-import { declared, gateProblems, registerNames, requirementProblem } from "./requirements.ts";
+import { declared, gateProblems, registerNames, requirementProblem, shapeProblems } from "./requirements.ts";
 import { aliasProblems } from "./aliases.ts";
 import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 import { mistakenDirection, noBaseline, ttlMs } from "./measure.ts";
@@ -418,6 +418,12 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   const issues: LintIssue[] = [];
   const add: Add = (level, where, rule, message) => issues.push({ level, where, rule, message });
   lintSettings(config, add);
+  // NS-928: a file of the wrong shape is explained, with its unread keys, and nothing more is made of it.
+  const shape = shapeProblems(config);
+  if (shape.length) {
+    for (const p of shape) add("error", p.where, "config-shape", p.message);
+    return { errors: issues.filter((i) => i.level === "error"), warnings: issues.filter((i) => i.level === "warning"), checked: { sources: [], tables: 0, rows: 0, atlas: null } };
+  }
   lintCommands(config, add);
   lintTasks(root, config, add);
   lintRatchetReaders(config, add);

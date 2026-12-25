@@ -469,7 +469,29 @@ pub fn names_nothing(root: &Path, config: &Value) -> bool {
         let none = |globs: &Value| !globs.as_str().into_iter().chain(strings(globs)).any(&matches);
         b["modules"].as_object().into_iter().flatten().any(|(_, globs)| none(globs)) || (b["files"].is_array() && none(&b["files"]))
     });
-    source || ratchet || boundary
+    source || ratchet || boundary || misshapen(config)
+}
+
+/// NS-928: whether a table is not of the shape hs reads (requirements.ts, shapeProblems), over-approximated as above.
+fn misshapen(config: &Value) -> bool {
+    let entries = |name: &str| config[name].as_object().into_iter().flatten().map(|(_, entry)| entry);
+    let list = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
+    let command = |v: &Value| v.is_string() || (list(v) && v.as_array().is_some_and(|a| !a.is_empty()));
+    let absent = |v: &Value| v.is_null();
+    config["register"].get("sources").is_some_and(|v| !list(v))
+        || ["support", "pin", "measure", "ratchet"].iter().any(|name| {
+            entries(name).any(|entry| match entry.get("command") {
+                Some(given) => !command(given),
+                None => !(*name == "ratchet" || (*name == "support" && entry["script"].is_string())),
+            })
+        })
+        || entries("boundary").any(|b| {
+            let parts = |key: &str, one: bool| b[key].as_object().is_some_and(|t| t.values().all(|v| list(v) || (one && v.is_string())));
+            !parts("modules", true)
+                || (!absent(&b["allow"]) && !parts("allow", false))
+                || ["files", "ignore", "roots"].iter().any(|key| !absent(&b[*key]) && !list(&b[*key]))
+        })
+        || entries("gate").any(|g| !list(&g["requires"]) || g["requires"].as_array().is_some_and(Vec::is_empty))
 }
 
 /// Whether the TypeScript hs has lint rules this front door does not carry (NS-619): [missions] (lintMissions), and the config tables whose rules are TypeScript-only. The front door

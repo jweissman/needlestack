@@ -13,6 +13,38 @@ export function gates(config: HaystackConfig): Record<string, Gate> {
 }
 
 
+/**
+ * NS-928: what in a .haystack is not of the shape hs reads, so that nothing can be judged by it: a check with no command, a list that is none.
+ * `hs lint` reports these and goes no further, and nothing is run on such a file.
+ */
+export function shapeProblems(config: HaystackConfig): { where: string; message: string }[] {
+  const out: { where: string; message: string }[] = [];
+  const bad = (table: string, message: string) => out.push({ where: `.haystack [${table}]`, message });
+  const text = (v: unknown) => typeof v === "string";
+  const list = (v: unknown) => Array.isArray(v) && v.every(text);
+  const table = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const command = (v: unknown) => text(v) || (list(v) && (v as string[]).length > 0);
+  const entries = (name: "support" | "pin" | "measure" | "ratchet" | "boundary" | "gate") => Object.entries((config[name] ?? {}) as Record<string, Record<string, unknown>>);
+  const sources: unknown = config.register?.sources;
+  if (sources !== undefined && !list(sources)) bad("register", 'sources must be a list of files, as sources = ["docs/register.md"]');
+  for (const name of ["support", "pin", "measure", "ratchet"] as const)
+    for (const [key, entry] of entries(name)) {
+      const given = entry.command;
+      // A ratchet may read numbers or a task's output instead; a script describes its own task.
+      const optional = name === "ratchet" || (name === "support" && text(entry.script));
+      if (given === undefined ? !optional : !command(given)) bad(`${name}.${key}`, `${name} ${key} ${given === undefined ? "has no command" : "has a command that is neither a line nor a list of words"}: command = "…"`);
+    }
+  for (const [key, b] of entries("boundary")) {
+    const at = `boundary.${key}`;
+    if (!table(b.modules) || !Object.values(b.modules).every((v) => text(v) || list(v))) bad(at, `boundary ${key}: modules must name its parts, as modules = { app = "src/app/**" }`);
+    if (b.allow !== undefined && (!table(b.allow) || !Object.values(b.allow).every(list))) bad(at, `boundary ${key}: allow must say what each part may import, as allow = { app = ["core"] }`);
+    for (const k of ["files", "ignore", "roots"]) if (b[k] !== undefined && !list(b[k])) bad(at, `boundary ${key}: ${k} must be a list of globs, as ${k} = ["…"]`);
+  }
+  // A gate with nothing to require passes whatever is wrong.
+  for (const [key, g] of entries("gate")) if (!list(g.requires) || !(g.requires as string[]).length) bad(`gate.${key}`, `gate ${key} requires nothing: requires = ["lint", …] is a list of what must hold`);
+  return out;
+}
+
 /** `no open P0|P1|<kind> [in <capability>]`: the register rule a gate may require. A mission's targets may also say `no open in scope` (NS-756). */
 export const REGISTER_RULE = /^no open (\S+)(?: in (\S+))?$/i;
 

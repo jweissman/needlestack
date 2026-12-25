@@ -19,6 +19,8 @@
 
 import { memoized } from "./gitmemo.ts";
 import { readSources } from "./source-reads.ts";
+import { shapeProblems } from "./requirements.ts";
+import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 
@@ -406,6 +408,8 @@ export function readBaseline(root: string, b: BoundaryConfig): BoundaryBaseline 
 }
 
 export async function checkBoundary(root: string, name: string, b: BoundaryConfig): Promise<BoundaryResult> {
+  const wrong = shapeProblems({ boundary: { [name]: b } } as unknown as HaystackConfig)[0];
+  if (wrong) throw new Error(`${wrong.message} (hs lint)`);
   // Without files, only what is under a module is read, and all of that is in one: it would pass and have judged nothing.
   if (b.complete && !b.files) throw new Error(`boundary ${name}: complete needs files, which says what must be in a module`);
   const read = await sourceFiles(root, b);
