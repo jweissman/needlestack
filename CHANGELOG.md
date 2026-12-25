@@ -2,6 +2,121 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.5.4 (2026-12-25)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.4/install.sh | sh`
+
+### Enhancements
+
+- NS-910: A note with an address: hs note --to NAME writes in another clone's log, shown there and never run
+- NS-931: hs lane onto REF: a lane, and those stacked on it, move to a new base, and what could not is named; by hand…
+- NS-936: hs info NAME: an entry, as in an encyclopedia, about an epic, an item, a capability or a word of ours: what…
+- NS-937: hs show ID and hs set ID stand side by side at the front, as hs register show and set do: what can be changed…
+- NS-938: hs defects and hs features are lists: list prints an item a line (piped, nothing else, so wc -l is the…
+- NS-939: hs db, plumbing: the database under hs facts by itself: its tables, one read-only query, its schema and its…
+- NS-940: Each question that more than one command answers (what must run after this change, does this claim hold, how…
+- NS-947: hs mcp setup connects an agent to this repository in one command: it shows and, with --apply, writes the…
+- NS-948: The README opens with the everyday loop (write down a bug, see the list, take the next, prove it, land it)…
+- NS-953: A close says what shows it and what was left: a command with its result or a test, and an item id or none; hs…
+- NS-955: hs loads only the command that is asked for: the generated index holds each command's description as data and…
+
+### Fixes
+
+- NS-890: `hs pins` and `hs proofs` do not agree on whether a claim's test has passed: at 8986b6d9, `hs pins` says "1…
+- NS-927: A setting of .haystack that names nothing is green: compare = "nonincresing" passes hs verify with the number…
+- NS-928: hs verify breaks on a .haystack that hs lint can explain: [pin.p] comand = "false" says "undefined is not an…
+- NS-929: hs check says a tick over nothing: in a repository with a failing make test, no [support.check] and no pins…
+- NS-930: hs register --state opne, --pri P9, --kind nonsense and --capability nope answer "0 items", exit 0: a value…
+- NS-932: hs verify in a lane whose files changed starts the whole suite to read one ratchet, and says nothing for…
+- NS-933: Dates that hs writes are UTC: on the evening of 24 December in New York the sprint page, the notes and the…
+- NS-945: a gate or mission rule over a capability that is not there holds: with [gate.g] requires = ["register: no…
+- NS-949: hs check --changed in a folder that has its own .haystack inside a larger git repository crashes: in…
+- NS-950: A count over a register that is not all there says nothing of it: with sources a.md and b.md and b.md moved…
+- NS-951: hs next goes on saying a claim no longer holds after the file is put back: rename a pin's test, hs verify…
+- NS-952: Words our own reports print are not known to hs explain: proved, stale, friction and candidate answer 'knows…
+- NS-954: hs verify outside a terminal waits on a long task and does not name it: with a ratchet read from a task that…
+
+### Other
+
+- I-2: Landing as a Haystack script: batch, bisect, same gate locally and in CI
+- I-5: Long-horizon context: initiatives, next best, steering
+- NS-891: Whether a spec is due is worked out in five places: proofs, assess, `repo at-stake`, `near` and pins each has…
+- NS-893: Decide what the landing queue is for: `hs landing enqueue`, hold, run and batches are 1,094 lines…
+
+Commits since v0.5.3:
+
+- 23e4f307 S-42's retro; baselines as of its last landing
+- f7d01b90 Land NS-931 NS-933 NS-910: close their register items
+- 02d0d919 NS-931: hs lane onto REF moves a lane and those stacked on it to a new base, each with its own commits alone
+- 38e3e40f NS-933: a sprint's day begins here or in UTC, whichever is first, so that a plan dated either way holds its first evening
+- 56ab67cf hs check holds a quarantined spec to prove nothing, as hs verify does (part of NS-901)
+- 2aa60cbd NS-910: hs note --to NAME leaves a note in another clone on this machine, shown there and never run
+- adad0c33 NS-933: a day that hs writes or prints is the day where the person is, not UTC's
+- aee93944 NS-893 is settled: the landing queue stays; NS-958 is filed; what NS-901 still needs is written down
+- 2fc6dd2b NS-953's row says what shows it; baselines after the landing
+- 06cb8b81 Land NS-953: close its register item
+- 93806b3d NS-953: a close says what shows it and what was left, where [register] closes_say asks for it
+- f4843eba NS-953 joins S-42
+- 423d913b Land NS-952 NS-949 NS-951 NS-954: close their register items
+- fde8ef43 NS-952: hs explain and hs info know each state, kind and verdict our reports print, in a list typed by the program's own
+- 450cd2dc NS-949: a folder that a spec asked git in may be gone, and a project inside a larger one keeps proof records of its own
+- 4353434b NS-951: hs next looks again at a claim that a failing verify named, and drops it where it holds
+- 95ef5550 NS-954: hs verify names the long task it waits for outside a terminal too, once it has waited, with how long it took last time
+- eca692a9 What NS-949 leaves over is filed
+- fceec325 NS-951, 952 and 954 join S-42; ratchets as of NS-940
+- 3d65fc10 Land NS-940 NS-950: close their register items
+- e57cbb3d NS-940: how many are open, and what belongs to a part, are held to a count worked out by hand in every command that says them
+- 2abb804e NS-950: a count over a register that is not all there says so in every command: hs says it in one place where the command did not
+- 43531241 NS-950 joins S-42
+- 89ff10a1 Land NS-891: close its register item
+- ae070b1e NS-891: which specs are due after a change is one relation in SQL, and assess selects from it with a base of its own instead of repeating it
+- 27c57012 Ratchets as of NS-890, and what NS-891 leaves over is filed as NS-956
+- 5d21981d Land NS-890: close its register item
+- 6db78f59 The test of the commands report no longer fails on a busy machine: its made-up times are longer than any real one beside them
+- 4c335cc8 NS-890: whether a claim is proved has one answer, for the test it names and the files as they are; pins, verify, readiness, proofs and assess ask one function, held to answers worked out by hand (part of NS-940, part of NS-891)
+- 8b2a8929 One answer to what must run after a change, worked out by hand for nine changes, and assess, ci, check and at-stake are held to it (part of NS-940, part of NS-891)
+- da6160e9 Land NS-955: close its register item
+- 017519e6 The speed case that asks for a made-up capability is a hand-over now: a refusal is worded by the TypeScript hs (part of NS-930)
+- 76ff8365 NS-955: a command's file is loaded when it runs; what each says of itself is data in the generated index
+- 338b92dd NS-955 joins S-42
+- c2258350 Baselines after the second landing of S-42
+- 680f110d Land NS-948 NS-947 NS-930 NS-945 NS-928 NS-929 NS-927 NS-939 NS-936 NS-938 NS-937: close their register items
+- 95cc12f3 hs show with no name never asks a remote for old versions, so it ends in a partial clone (part of NS-937)
+- e236f8de proofs and trend refuse a name that is nothing, a measure with no command says so, and hs set's advice is one hs takes (part of NS-763)
+- 384941fb hs bug and hs feature file into a list with no kind or priority column, and say what is not kept (part of NS-905)
+- 4b8ea36c NS-948: the README and the recording show the everyday loop, a complaint to a kept promise, and a test holds the README to what hs prints
+- 3f7d6797 NS-947: hs mcp setup writes the file that connects a client, hs mcp check tries it, and there is a page for both
+- 40ed06e2 Acceptance tests for a setting that names nothing, by a second hand (part of NS-927)
+- 5aa7bf6c Say a committed baseline that is not there, and a count taken from a command that exited above 1 (part of NS-927)
+- 084a75d1 NS-930: hs register refuses a filter value nothing has, with the nearest there is; a known value with no item is still 0 items
+- b45a3738 NS-945: one reading of a register rule, for the gate, missions and hs lint; an unread map is unread, not a typo
+- 3b83660d NS-928: a .haystack of the wrong shape is explained, not crashed on
+- 5d450d9c NS-929: hs check with nothing to check says so, and is no pass
+- 706d131e NS-945: a register rule over a name that nothing has is unknown, by name, in gates, missions and hs lint
+- 8b42dd6d NS-927: a setting that names nothing is named, by hs verify and hs lint
+- d332e1ce A cut title loses its command only where words are left without it (part of NS-937)
+- 9d8e5e6b hs set typed bare says what it needs (part of NS-937)
+- 1e429bb7 hs info: a file's name leads to hs context, and an entry's line that begins with hs is not cut to nothing (part of NS-936)
+- e1790d14 hs defects asks the database for the week's counts, and is listed where those that ask are (part of NS-938)
+- 3e7492e1 NS-939: hs db is the plumbing over the database under hs facts
+- bbbd6f3c hs info alone says what there are entries for, as every reading command answers (part of NS-936)
+- dc958b7c NS-936: hs info NAME is one entry on an item, an epic, a capability or a word of ours
+- a019dcfe NS-938: hs defects and hs features are nouns: listed one a line, and counted
+- 24e0818b hs show is an item view, as hs register show is, to the frame's tests (part of NS-937)
+- f33b57b2 NS-937: hs show and hs set stand at the front, and hs show alone is the item made last
+- dbbf64a2 I-2 and I-5 are closed: every item of both is (the commit before this one said so too early)
+- 847ad452 What an audit of 198 closed items left: NS-950 to 954, I-2 and I-5 closed, and three practices written where they are read
+- 4b038bd1 NS-946 and NS-947 belong to the cli capability
+- 1526a3b2 The line limit to 50,000, r3 to end with fewer lines than it opens with; NS-946 to 949
+- d0189aee One change, one answer: the order of work for r3, from an outside review whose claims were checked
+- 43b030df m1-alpha-r3 is planned: one connected answer, from anywhere, fast; its items NS-940 to 944, and NS-945, a rule that passes over nothing
+- a9e62ff7 S-42: show, info, lists that can be counted, and the raw database (NS-936 to 939)
+- f257b8ce Land NS-932: close its register item
+- 6348426d NS-932: hs verify in a terminal runs a long task in the background, and says when to ask again
+- ec21bea4 File NS-936 and NS-937: an entry about anything, and show beside set
+- b57b326f The written notes of v0.5.3 in the changelog
+- 7a10beca S-42: v0.5.3 went out as a hotfix, and why
+
 ## v0.5.3 (2026-12-25)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.3/install.sh | sh`
