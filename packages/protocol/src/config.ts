@@ -208,7 +208,7 @@ export interface Ratchet extends CacheRule {
 }
 
 export interface RegisterConfig {
-  /** Raw intake for `haystack note` (default docs/notes.md). */
+  /** Raw intake for `haystack note` (default: docs/notes.md where there is one, else a log under git's own directory). */
   intake?: string;
   /** Markdown files whose tables are the register. Authoritative; never a second store. */
   sources?: string[];

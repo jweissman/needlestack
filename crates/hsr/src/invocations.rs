@@ -17,10 +17,10 @@ pub fn handed_over() {
     HANDED.store(true, Ordering::Relaxed);
 }
 
-/// <git common dir>/haystack from git's own files, without starting git; None when hs keeps no state there yet.
-fn directory(root: &Path) -> Option<PathBuf> {
+/// <git common dir>, the same from every worktree, from git's own files, without starting git.
+pub(crate) fn common_directory(root: &Path) -> Option<PathBuf> {
     let dot = root.join(".git");
-    let common = if dot.is_dir() {
+    Some(if dot.is_dir() {
         dot
     } else {
         let text = fs::read_to_string(&dot).ok()?;
@@ -29,8 +29,12 @@ fn directory(root: &Path) -> Option<PathBuf> {
             Ok(pointer) => git.join(pointer.trim()),
             Err(_) => git,
         }
-    };
-    let found = common.join("haystack");
+    })
+}
+
+/// <git common dir>/haystack; None when hs keeps no state there yet.
+fn directory(root: &Path) -> Option<PathBuf> {
+    let found = common_directory(root)?.join("haystack");
     found.is_dir().then_some(found)
 }
 

@@ -59,6 +59,7 @@ export const STORES: Store[] = [
   { path: "trials.ndjson", class: "history", version: 1, what: "each agent attempt on the ladder, and its cost" },
   { path: "evolution.ndjson", class: "history", version: 1, what: "evolution runs" },
   { path: "evolution", class: "personal", version: 1, what: "evolution run logs" },
+  { path: "notes.md", class: "history", version: 1, what: "what hs note wrote down, where the repository has no notes file of its own; nothing else holds it" },
   { path: "lanes.json", class: "personal", version: 1, what: "this clone's lanes" },
   { path: "lanes", class: "personal", version: 1, what: "lane working copies" },
   { path: "integration", class: "personal", version: 1, what: "throwaway copies where landings are checked" },

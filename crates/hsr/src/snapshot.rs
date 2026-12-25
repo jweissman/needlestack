@@ -347,7 +347,7 @@ fn input_paths(root: &Path, config: &Value) -> Result<BTreeSet<PathBuf>> {
     {
         add_paths(root, source, &mut files)?;
     }
-    files.insert(root.join(crate::intake::notes_path(config)));
+    files.insert(crate::intake::notes_path(root, config));
     let sprint_dir = root.join(crate::sprint::directory(config));
     if let Ok(entries) = fs::read_dir(sprint_dir) {
         files.extend(entries.filter_map(|entry| {

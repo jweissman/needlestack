@@ -388,7 +388,7 @@ fn config(config: &Value, args: &Value) -> Answer<Value> {
 }
 
 fn notes(root: &Path, config: &Value, args: &Value) -> Result<Value> {
-    let text = crate::intake::read_optional(&root.join(crate::intake::notes_path(config)))?;
+    let text = crate::intake::read_optional(&crate::intake::notes_path(root, config))?;
     let all = args["all"] == true;
     let offset = number(args, "offset", 0);
     let limit = number(args, "limit", 50).min(MAX);

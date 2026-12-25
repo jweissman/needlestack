@@ -162,4 +162,5 @@ Without the driver, git calls the second case a conflict too, since the rows are
 - **Not both for the same items.** Two lists that must agree will not.
 
 **Notes** are the step before an item: `hs note -m "…"` writes raw friction to
-`docs/notes.md`, and a person triages it.
+a log beside the receipts, `.git/haystack/notes.md`, and a person triages it. It is no change to commit, every lane of the clone writes to the same log, and it is lost with the clone:
+what others should see becomes an item (`hs notes triage --new`) or a decision. A repository that has a `docs/notes.md`, or names a file in `[register] intake`, keeps its notes there.

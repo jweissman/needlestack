@@ -264,13 +264,13 @@ describe("haystack note", () => {
   test("raw intake is written at once, outside the register, and counted until triaged", async () => {
     const f = box.f;
     const r = await f.hs("note", "-m", "the slug for café looks wrong", "--as", "dana");
-    expect(r.stdout).toContain("noted in docs/notes.md");
+    expect(r.stdout).toContain("noted in .git/haystack/notes.md");
     const notes = ((await f.hs("notes", "--json")).json() as { rows: { author: string; text: string }[] }).rows;
     expect(notes).toEqual([expect.objectContaining({ author: "dana", text: "the slug for café looks wrong" })]);
     expect((await f.hs("lint")).code).toBe(0); // the register is untouched
     expect((await f.hs("stats", "--json")).json().notes.untriaged).toBe(1);
-    const text = await f.read("docs/notes.md");
-    await f.write("docs/notes.md", text.replace("looks wrong", "looks wrong → WG-12"));
+    const text = await f.read(".git/haystack/notes.md");
+    await f.write(".git/haystack/notes.md", text.replace("looks wrong", "looks wrong → WG-12"));
     expect((await f.hs("notes")).stdout).toContain("every note is triaged");
   });
 });

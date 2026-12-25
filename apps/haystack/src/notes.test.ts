@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addNote, applyTriage, markNote, planTriage, readNotes } from "./notes.ts";
@@ -110,3 +110,31 @@ test("a note is written without asking a model; triage may ask, and makes one no
     rmSync(repo, { recursive: true, force: true });
   }
 }, 30_000);
+
+test("a note goes to one log for every lane, outside the checkout, unless the repository keeps a notes file", async () => {
+  const git = (cwd: string, ...a: string[]) => {
+    const p = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd, stdout: "pipe", stderr: "pipe" });
+    if (p.exitCode !== 0) throw new Error(p.stderr.toString());
+    return p.stdout.toString().trim();
+  };
+  const [main, lane] = [join(root, "main"), join(root, "lane")];
+  git(root, "init", "-q", main);
+  git(main, "commit", "-q", "--allow-empty", "-m", "one");
+  git(main, "worktree", "add", "-q", lane);
+  expect(await readNotes(main)).toEqual([]);
+  expect((await addNote(main, {}, "from the checkout", "ann")).path).toBe(".git/haystack/notes.md");
+  const second = await addNote(lane, {}, "from a lane", "bob");
+  expect(second.path).toBe(join(realpathSync(main), ".git/haystack/notes.md"));
+  for (const at of [main, lane]) {
+    expect((await readNotes(at)).map((n) => `${n.author}: ${n.text}`)).toEqual(["ann: from the checkout", "bob: from a lane"]);
+    expect(git(at, "status", "--porcelain")).toBe("");
+  }
+  expect((await applyTriage(lane, {}, "from a lane", "A-1")).marked).toHaveLength(1);
+  expect((await readNotes(main)).map((n) => n.triaged)).toEqual([undefined, "A-1"]);
+  // A file the repository names, or docs/notes.md where there is one, is where its notes stay.
+  expect((await addNote(main, { intake: "said.md" } as never, "named", "ann")).path).toBe("said.md");
+  mkdirSync(join(main, "docs"));
+  writeFileSync(join(main, "docs/notes.md"), "# Notes\n\n- 2026-12-01 ann: an old one\n");
+  expect((await addNote(main, {}, "a new one", "ann")).path).toBe("docs/notes.md");
+  expect((await readNotes(main)).map((n) => n.text)).toEqual(["an old one", "a new one"]);
+});

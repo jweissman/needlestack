@@ -126,7 +126,7 @@ function inputsOf(ctx: RunContext): string[] {
   const sprints = [...new Bun.Glob(`${sprintDir(ctx.config)}/*.md`).scanSync({ cwd: ctx.root, onlyFiles: true })];
   const mission = ctx.config.missions;
   const briefs = mission ? [mission.register ?? "docs/missions.md", ...new Bun.Glob(`${mission.dir ?? "docs/missions"}/**/brief.md`).scanSync({ cwd: ctx.root, onlyFiles: true })] : [];
-  return [".haystack", ...briefs, ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.config.register ?? {}), sprintDir(ctx.config), ...sprints, ...provided, ...accepted, ...watched(ctx.root, globsOf(ctx))];
+  return [".haystack", ...briefs, ...expandSources(ctx.root, ctx.config.register?.sources ?? []), ...(ctx.config.atlas?.source ? [ctx.config.atlas.source] : []), notesPath(ctx.root, ctx.config.register), sprintDir(ctx.config), ...sprints, ...provided, ...accepted, ...watched(ctx.root, globsOf(ctx))];
 }
 
 /** git's own files that move with HEAD: HEAD, the branch it names, packed refs, the index. Read, never spawned. */
