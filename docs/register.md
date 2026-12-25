@@ -13,10 +13,10 @@ Edit by hand or with `hs register add|set ... --apply`.
 |---|---|---|---|---|---|---|---|---|
 | I-0 | Ground: git, safe agents, scoped agent access | initiative | wontfix (2026-12-23): hs starts no agents and has no workers since 2026-12-17 (needle and pals retired), so nothing here can carry it (docs/decisions/2026-12-23-backlog-burndown.md) | P0 |  |  |  | human |
 | I-1 | Haystack adoptable on its own: init, feature pins, CI gate, pins page | initiative | active | P1 | | | | human |
-| I-2 | Landing as a Haystack script: batch, bisect, same gate locally and in CI | initiative | open | P1 | | | | human |
+| I-2 | Landing as a Haystack script: batch, bisect, same gate locally and in CI | initiative | closed (2026-12-25): all 21 of its items are closed: batches, bisection and one gate here and in CI all run | P1 |  |  |  | human |
 | I-3 | Traffic view: needle as air-traffic control over changes and agents | initiative | closed (2026-12-17): wontfix: retired with needle (docs/decisions/2026-12-17-retire-needle.md; code at tag needle-final) | P1 |  |  |  | human |
 | I-4 | Repair loop: failed landings go back to their agents | initiative | wontfix (2026-12-23): hs starts no agents and has no workers since 2026-12-17 (needle and pals retired), so nothing here can carry it (docs/decisions/2026-12-23-backlog-burndown.md) | P2 |  |  | I-2 | human |
-| I-5 | Long-horizon context: initiatives, next best, steering | initiative | active | P1 | | | | human |
+| I-5 | Long-horizon context: initiatives, next best, steering | initiative | closed (2026-12-25): all 53 of its items are closed; what follows it is m1-alpha-r3 | P1 |  |  |  | human |
 | I-6 | Hosted Space Needle and remote runners | initiative | closed (2026-12-17): wontfix: retired with needle (docs/decisions/2026-12-17-retire-needle.md; code at tag needle-final) | P3 |  |  | I-3 | human |
 | I-7 | Intelligence in running systems: declared, read-only probes with explicit per-environment authority | initiative | wontfix (2026-12-23): hs starts no agents and has no workers since 2026-12-17 (needle and pals retired), so nothing here can carry it (docs/decisions/2026-12-23-backlog-burndown.md) | P2 |  |  |  | human |
 
