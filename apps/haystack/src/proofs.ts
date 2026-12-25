@@ -225,9 +225,9 @@ export class World {
 }
 
 let ran: string | undefined;
-/** Moved on when the recorder learns to see what it passed over (2: modes, links and mapped files, NS-913): a record made before cannot say it was looked at,
- * so it proves nothing, and its spec runs once more. */
-const RECORDER = 2;
+/** Moved on when the recorder learns to see what it passed over (2: modes, links and mapped files, NS-913; 3: what a tsconfig.json extends): a record made
+ * before cannot say it was looked at, so it proves nothing, and its spec runs once more. */
+const RECORDER = 3;
 /** What runs the specs, and the few settings of the environment that change what most programs do. */
 function runtime(): string {
   if (ran) return ran;
@@ -303,7 +303,7 @@ function told(dir: string, text: string, imports: Map<string, string[]>): (Seen 
   return out;
 }
 
-/** A tsconfig.json or jsconfig.json, and every file in the repository's reach it takes settings from by `extends`: bun follows them to resolve an import. One that names a package is as the lockfile says. */
+/** A tsconfig.json or jsconfig.json and every file it takes settings from by `extends`. Bun joins what is written there to the folder of the file it is in, and looks for no package. */
 function configsOf(root: string, path: string, seen = new Set<string>()): string[] {
   if (seen.has(path)) return [];
   seen.add(path);
@@ -313,8 +313,8 @@ function configsOf(root: string, path: string, seen = new Set<string>()): string
   } catch {
     return [path];
   }
-  const named = [from].flat().filter((f): f is string => typeof f === "string" && /^\.\.?\//.test(f)).map((f) => join(dirname(path), f));
-  return [path, ...named.flatMap((p) => configsOf(root, p.endsWith(".json") || existsSync(resolve(root, p)) ? p : `${p}.json`, seen))];
+  const named = [from].flat().filter((f): f is string => typeof f === "string" && f !== "");
+  return [path, ...named.flatMap((f) => configsOf(root, relative(root, resolve(root, dirname(path), f)), seen))];
 }
 
 /** A recorded spec's inputs: what it loaded and read, and what decided how bun ran it. Undefined paths are outside the question: temporary files, devices, and node_modules/.cache, whose entries a tool may drop at any time and makes again from what the spec also read. */

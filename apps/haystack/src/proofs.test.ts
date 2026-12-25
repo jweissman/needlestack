@@ -524,4 +524,12 @@ test("a setting a tsconfig.json takes from another file, by extends, is one of a
   expect(state("settings/which.test.ts")).toMatchObject({ state: "proved" });
   base("b");
   expect(state("settings/which.test.ts")).toMatchObject({ state: "must run", why: "changed: settings/base.json" });
+  base("a");
+  // Written without "./", or through a second file, it is followed the same.
+  put("settings/more/tsconfig.json", '{"extends":"../base.json"}\n');
+  put("settings/tsconfig.json", '{"extends":"more/tsconfig.json"}\n');
+  await run(root, ["settings/which.test.ts"], "r4");
+  expect(state("settings/which.test.ts")).toMatchObject({ state: "proved" });
+  base("b");
+  expect(state("settings/which.test.ts")).toMatchObject({ state: "must run", why: "changed: settings/base.json" });
 });
