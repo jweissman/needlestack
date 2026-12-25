@@ -20,7 +20,12 @@ description = "Unit and end-to-end tests (no network)"
 # so the land gate keeps every test and the passing-tests ratchet. Each worker loads test/setup.ts, so each gets its own temp dir.
 # --timings (NS-825): each file's time, so that the slowest start first (151 s to 139 on a 12-core Mac). It orders the files and leaves none out.
 # bun test --parallel --timeout 20000 --timings=test/timings.json --update-timings writes it again, when it is far off.
-command = "bun test --parallel --timeout 20000 --timings=test/timings.json"
+# env (NS-859): as CI runs it. bun prints otherwise under GitHub Actions, and leaves that out again where an agent runs it, so
+# main's CI was red eleven times for what no landing here saw. bun test by hand is still run as whoever runs it.
+# report (NS-841): hs check takes a promised test from this run and does not run its spec again. hs names the file, or leaves it empty.
+command = 'env -u CLAUDECODE CI=true GITHUB_ACTIONS=true bun test --parallel --timeout 20000 --timings=test/timings.json ${HAYSTACK_REPORT:+--reporter=junit --reporter-outfile="$HAYSTACK_REPORT"}'
+shell = true
+report = "junit"
 permissions = ["repository:read"]
 # NS-542: the whole suite is the heavy run: it takes the machine's one slot, so lanes' suites queue instead of starving a landing's.
 heavy = true

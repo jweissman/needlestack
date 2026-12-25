@@ -14,7 +14,8 @@ const countedBy = (r: { command?: string; from?: string }): string[] => {
   if (r.from) {
     // Flags only (`--timeout 20000`, NS-496), never a path: the suite it runs is every file bunfig.toml does not ignore. The times it
     // keeps only order the files; any other flag that takes a word (a name pattern, paths to ignore) could leave some out.
-    expect(config.support[r.from.replace(/^repo:/, "")]!.command).toMatch(/^bun test(?: --timings=[\w./-]+| --[\w-]+(?:[ =]\d+)?)*$/);
+    // What env sets before it is what CI has set (NS-859), and the report it writes of itself changes nothing that is run (NS-841).
+    expect(config.support[r.from.replace(/^repo:/, "")]!.command).toMatch(/^(?:env(?: -u \w+| \w+=\w+)+ )?bun test(?: --timings=[\w./-]+| --[\w-]+(?:[ =]\d+)?)*(?: \$\{HAYSTACK_REPORT:\+--reporter=junit --reporter-outfile="\$HAYSTACK_REPORT"\})?$/);
     return ["."];
   }
   return /bun test (.*?) 2>&1/.exec(r.command!)![1]!.split(" ");
