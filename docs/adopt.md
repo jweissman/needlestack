@@ -57,7 +57,7 @@ See the [repository overview](../README.md#this-repository) for the frozen compa
 hs: no .haystack yet; reading this repository as `hs init` would (hs init --apply keeps it)
 kestrel · main @ 108dfa8 · 1 commits in 7d
 
-REGISTER     5 items · 3 open · 0 active · 2 closed   (doc/bugs.md)
+REGISTER     5 items · 3 open · 2 closed   (doc/bugs.md)
   open by    P1 1 · P2 1 · P0 1
   oldest     KS-201 (52d) · KS-101 (30d) · KS-103 (7d)
 

@@ -229,6 +229,7 @@ async function capabilityEntry(k: Known, name: string): Promise<Entry> {
   const { readiness } = await import("../../readiness.ts");
   const state = (await readiness(ctx).catch(() => undefined))?.capabilities.find((c) => c.id === name)?.state;
   const open = openWork(mine).length;
+  const closed = mine.filter((i) => i.state === "closed").length;
   const urgent = openWork(mine).filter((i) => /^P[01]$/i.test(i.pri) && facetOf(i) === "defects").length;
   return {
     kind: "capability",
@@ -236,7 +237,7 @@ async function capabilityEntry(k: Known, name: string): Promise<Entry> {
     what,
     stands: [
       ...(state ? [{ text: stateSaid(state), source: "hs help states" }] : []),
-      { text: `${mine.length} items name it: ${open} open${urgent ? ` (${urgent} urgent defects)` : ""} · ${mine.filter((i) => i.state === "closed").length} closed`, source: `hs register --capability ${name}` },
+      { text: `${mine.length} items name it: ${open} open${urgent ? ` (${urgent} urgent defect${urgent === 1 ? "" : "s"})` : ""}${mine.length > open + closed ? ` · ${mine.length - open - closed} held` : ""} · ${closed} closed`, source: `hs register --capability ${name}` },
       ...lines,
     ],
     belongs: mine.map(itemLineOf),

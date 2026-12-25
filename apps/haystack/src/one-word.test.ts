@@ -40,7 +40,7 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("open is one number in every report, and what is held is said beside it, never in it (NS-816)", () => {
-  expect(hs("stats", "register")).toContain("9 work items · 6 open · 2 held · 0 active · 1 closed");
+  expect(hs("stats", "register")).toContain("9 work items · 6 open · 2 held · 1 closed");
   expect(hs("atlas")).toContain("1 items done, 6 open, 2 held");
   expect(hs("atlas", "--all")).toContain("(6 open, 2 held)");
   expect(hs("tidy", "ownerless")).toContain("6 items with no owner");

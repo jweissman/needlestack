@@ -171,7 +171,7 @@ describe("hs stats", () => {
     const summary = (await f.hs("stats")).stdout;
     expect(summary).toMatch(/work\s+2 open/);
     expect(summary).toContain("✓ verify");
-    expect((await f.hs("stats", "register")).stdout).toContain("REGISTER     4 work items · 2 open · 1 active · 2 closed");
+    expect((await f.hs("stats", "register")).stdout).toContain("REGISTER     4 work items · 2 open (1 active) · 2 closed");
     expect((await f.hs("stats", "recent")).stdout).toContain("WG-10");
   });
 });

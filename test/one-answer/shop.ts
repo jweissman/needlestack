@@ -157,3 +157,23 @@ export class Shop {
     rmSync(this.root, { recursive: true, force: true });
   }
 }
+
+/** Nine items, one in each state, and the words a register may have for them. */
+export const NINE = `| id | what | kind | state | pri | capability |
+|---|---|---|---|---|---|
+| S-1 | the till is slow | defect | open | P2 | till |
+| S-2 | the till is wrong | defect | in-progress | P1 | till |
+| S-3 | a till that prints | feature | open | P2 | till |
+| S-4 | an old fault | defect | closed | P1 | till |
+| S-5 | a fault set aside | defect | held | P3 | shelf |
+| S-6 | not worth it | defect | wontfix | P3 | shelf |
+| S-7 | a shelf held with string | debt | open | P3 | shelf |
+| S-8 | a fault of no place | defect | open | P0 | |
+| S-9 | a taller shelf | requirement | blocked | P2 | shelf |
+`;
+/** Work somebody has begun is open. What is on hold is neither open nor closed. */
+export const COUNTED = {
+  open: ["S-1", "S-2", "S-3", "S-7", "S-8"], active: ["S-2"], held: ["S-5", "S-9"], closed: ["S-4", "S-6"],
+  defects: { open: ["S-1", "S-2", "S-8"], held: 1, closed: 2 }, features: { open: ["S-3"], held: 1, closed: 0 },
+  of: { till: { all: ["S-1", "S-2", "S-3", "S-4"], open: ["S-1", "S-2", "S-3"], says: "4 items name it: 3 open (1 urgent defect) · 1 closed" }, shelf: { all: ["S-5", "S-6", "S-7", "S-9"], open: ["S-7"], says: "4 items name it: 1 open · 2 held · 1 closed" } },
+};

@@ -76,17 +76,18 @@ function nextMove(c: Capability, open: Line[]): string {
   return open.length ? `nothing for readiness; open here: ${open[0]!.id}` : "nothing: it is ready";
 }
 
-async function capability(ctx: Context, r: Readiness, c: Capability, about: string, whole: boolean): Promise<{ frame: Frame; items: Line[]; pins: Pin[]; next: string }> {
+async function capability(ctx: Context, r: Readiness, c: Capability, about: string, whole: boolean): Promise<{ frame: Frame; open: Line[]; held: Line[]; pins: Pin[]; next: string }> {
   const { askedAll, report } = await import("../../asking.ts");
   const { observed } = await import("../../observation.ts");
   const { MEANING, PIN_IS, heldBy, plural } = await import("../../readiness.ts");
   const read = observed(ctx);
   const [items, pins] = (await askedAll(read, [report(read, "readiness-items", { id: c.id }), report(read, "readiness-pins", { id: c.id })]))!.map((a) => a.rows) as unknown as [Line[], Pin[]];
   const open = items.filter((i) => i.state !== "held");
-  const held = items.length - open.length;
+  const [set, held] = [items.filter((i) => i.state === "held"), items.length - open.length];
   const next = nextMove(c, open);
   return {
-    items,
+    open,
+    held: set,
     pins,
     next,
     frame: {
@@ -170,7 +171,7 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   } else if (found) {
     const view = await capability(ctx, r, found, about, whole || part !== undefined);
     frame = view.frame;
-    data = { capability: found, open: view.items, pins: view.pins, next: view.next };
+    data = { capability: found, open: view.open, held: view.held, pins: view.pins, next: view.next };
   } else if (state) {
     frame = await listOf(r, state, about, whole);
     data = { state, capabilities: r.capabilities.filter((c) => c.state === state) };

@@ -2,7 +2,7 @@
 // worked out by hand (one-answer/shop.ts). Commands that agree can all be wrong: on the day this was written three of them were, in the same way.
 
 import { expect, test } from "bun:test";
-import { CASES, CLAIMS, NEVER, RED, Shop, type Case } from "./one-answer/shop.ts";
+import { CASES, CLAIMS, COUNTED, NEVER, NINE, RED, Shop, type Case } from "./one-answer/shop.ts";
 
 /** The one that failed is in every answer; the rest are the case's. */
 const all = (c: Case) => [...new Set([...c.due!, ...(c.apart ?? []), RED])].sort();
@@ -74,3 +74,37 @@ for (const c of CASES.filter((c) => c.due))
       shop.close();
     }
   }, 60_000);
+
+test("how many are open, and what belongs to a part of the map: each command that says it says the same", async () => {
+  const shop = await Shop.open();
+  try {
+    shop.write("register.md", NINE);
+    const json = async (...a: string[]) => JSON.parse((await shop.hs(...a, "--json")).out);
+    const ids = async (...a: string[]) => lines((await shop.hs(...a, "--ids")).out);
+    const [stats, kanban, defects, features, punchlist, readiness] = await Promise.all(["stats", "kanban", "defects", "features", "punchlist", "readiness"].map((w) => json(w)));
+    const n = (x: string[]) => x.length;
+    const { open, active, held, closed } = COUNTED;
+    expect(stats.register).toMatchObject({ total: 9, by_state: { open: n(open) - n(active), active: n(active), held: n(held), closed: n(closed) } });
+    expect((await shop.hs("stats", "register")).out).toContain("9 work items · 5 open (1 active) · 2 held · 2 closed");
+    expect((await shop.hs("stats")).out).toMatch(/work +5 open/);
+    expect((await shop.hs("atlas")).out).toMatch(/4 open, 2 held[^]*unmapped +1 item/); // S-8 has no place on the map
+    const column = (t: string) => kanban.rows.find((r: { title: string }) => r.title === t).cards.map((c: { id: string }) => c.id).sort();
+    expect([[...column("open"), ...column("active")].sort(), column("active"), column("held"), column("closed")]).toEqual([open, active, held, closed]);
+    expect(defects).toMatchObject({ open: n(COUNTED.defects.open), held: COUNTED.defects.held, closed: COUNTED.defects.closed });
+    expect(features).toMatchObject({ open: n(COUNTED.features.open), held: COUNTED.features.held, closed: COUNTED.features.closed });
+    expect(await ids("defects", "list")).toEqual(COUNTED.defects.open);
+    expect(await ids("features", "list")).toEqual(COUNTED.features.open);
+    expect(punchlist.rows.map((r: { item: { id: string } }) => r.item.id).sort()).toEqual(COUNTED.defects.open);
+    expect([readiness.defects.open, readiness.features.open]).toEqual([n(COUNTED.defects.open), n(COUNTED.features.open)]);
+    for (const [part, of] of Object.entries(COUNTED.of)) {
+      const [info, ready, context] = await Promise.all([json("info", part), json("readiness", part), json("context", part)]);
+      expect(await ids("register", "--capability", part)).toEqual(of.all);
+      expect(info.entries[0].belongs.map((b: { text: string }) => b.text.split(" ")[0]).sort()).toEqual(of.all);
+      expect(info.entries[0].stands.map((b: { text: string }) => b.text)).toContain(of.says);
+      expect([part, ready.open.map((i: { id: string }) => i.id).sort(), ready.held.length]).toEqual([part, of.open, of.all.length - of.open.length - 1]); // one of each is closed
+      expect(context.parts.find((p: { part: string }) => p.part === "item").rows.map((r: { id: string }) => r.id).filter((id: string) => of.open.includes(id)).sort()).toEqual(of.open);
+    }
+  } finally {
+    shop.close();
+  }
+}, 60_000);
