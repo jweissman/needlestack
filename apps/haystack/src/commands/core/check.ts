@@ -54,6 +54,20 @@ async function whatFailed(said: string[], ran: readonly string[]) {
 const testsBySpec = (claims: readonly Claim[], specs: readonly string[]): Map<string, string[]> =>
   new Map(specs.map((s) => [s, claims.flatMap((c) => c.proofs.filter((p) => p.file === s).map((p) => p.test))]));
 
+/**
+ * How many workers there are, and how the run gets them. A long one waits for the machine's one heavy slot, as a suite does; half a minute of one part does
+ * not. One with a budget never waits, since that is time too: it runs beside whoever holds the slot, on half the workers.
+ */
+async function room(ctx: Awaited<ReturnType<Call["context"]>>, within: string | undefined, say: (s: string) => unknown) {
+  const { heldBy, slotCount, slotsDir, slotsOff, withSlot } = await import("../../slots.ts");
+  const { workersHere } = await import("../../check.ts");
+  const [dir, slots] = [slotsDir(ctx.config.machine, ctx.root), slotCount(ctx.config.machine)];
+  const beside = within && !slotsOff() ? heldBy(dir, slots) : undefined;
+  const workers = beside ? Math.max(1, workersHere() >> 1) : workersHere();
+  if (beside) say(`  · ${beside.task} in ${beside.root} holds the machine's heavy slot: to keep to ${within} s this runs beside it, on ${workers} worker${workers === 1 ? "" : "s"}`);
+  return { workers, take: <T>(long: boolean, go: (slot?: string) => Promise<T>) => (long && !beside && !slotsOff() ? withSlot({ dir, slots, task: "check", root: ctx.root }, go) : go()) };
+}
+
 async function checkRun(call: Call): Promise<number | undefined> {
   const { o, json, root } = call;
   const about = o.words[1];
@@ -99,21 +113,17 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const wanted = there.filter((s) => !skip.includes(s));
   const reported = ctx.reports?.length ? (await import("../../spec-report.ts")).settle(root, ctx.reports, testsBySpec(claims, wanted)) : undefined;
   const due = wanted.filter((s) => !reported?.passed.has(s));
-  const workers = C.workersHere();
+  const { workers, take } = await room(ctx, within, say);
   const ms = new Map(known.flatMap((k) => (k.last?.ms ? [[k.spec, k.last.ms] as const] : [])));
   if (ctx.config.assess?.timings) for (const [s, sec] of (await (await import("../../lint.ts")).readTimings(root, ctx.config.assess.timings)).seconds) if (!ms.has(s)) ms.set(s, sec * 1000);
   const { run, left } = within ? C.fitting(due, ms, new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec)), Number(within), workers) : { run: due, left: [] };
-  const slots = await import("../../slots.ts");
   const expected = Math.max(run.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...run.map((s) => ms.get(s) ?? 0)) / 1000;
   const untimed = run.some((s) => !ms.has(s));
   if (run.length) say(`  › ${run.length} spec${run.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
   const go = (slot?: string) => proofs.run(root, run, ctx.revision, { slot, workers });
-  // A long run waits for the machine's one heavy slot, as a suite does; half a minute of one part does not wait minutes behind a suite.
   const long = untimed ? run.length > 10 : expected > 30;
   const before = (await import("../../worktree.ts")).dirtyProofInputs(root, ctx.revision);
-  const ran = !run.length ? undefined : long && !slots.slotsOff()
-    ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, root), slots: slots.slotCount(ctx.config.machine), task: "check", root }, go)
-    : await go();
+  const ran = run.length ? await take(long, go) : undefined;
   const { specs: now, tests } = await proofs.lookup(root, there);
   const failed = new Set(ran?.failed);
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);

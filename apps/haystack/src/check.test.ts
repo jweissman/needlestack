@@ -1,7 +1,7 @@
 // NS-833: hs check runs what verify judges and then the specs the feature map names, and never calls a promise kept that it did not look at.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { apartIn, byCapability, checkFrame, fitting, never, standing, type Checked, type Claim, type Did } from "./check.ts";
 import { endOf } from "./pins.ts";
@@ -148,6 +148,24 @@ test("a budget that leaves a promise out is no pass, and says so; a word that na
   expect(some.out).toMatch(/left +\? \d specs? did not fit, so \d promises were not looked at: hs check runs them all/);
   expect(some.code).toBe(0);
   for (const words of [["check", "nosuch"], ["check", "--within", "soon"]]) expect(hs(...words)).toMatchObject({ code: 2, out: "" });
+}, 60_000);
+
+test("a budget is all the time there is: it does not wait for the machine's slot, and says beside whom it runs", () => {
+  const was = readFileSync(join(root, ".haystack"), "utf8");
+  // One spec, thought to take 40 s and so long enough to queue, and a neighbour that holds the only slot for as long as this test lives.
+  write(".haystack", `${was}\n[machine]\ndir = "${join(root, ".git", "slots")}"\n\n[assess]\ntimings = "times.json"\n`);
+  write("times.json", '{"slow.test.ts": 40}');
+  write("slow.test.ts", LAMP);
+  const map = readFileSync(join(root, "a.md"), "utf8");
+  write("a.md", `${map}- \`slow\` Slow\n  - pin: slow lights → slow.test.ts › it lights\n`);
+  write(".git/slots/slot-1.lock", JSON.stringify({ pid: process.pid, host: hostname(), task: "test", root: "/lane/next", started: Date.now() }));
+  const { CI: _, ...env } = process.env; // in CI there are no slots
+  const p = Bun.spawnSync([process.execPath, CLI, "check", "slow", "--within", "60"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 15_000, env: { ...env, NO_COLOR: "1", COLUMNS: "200", HAYSTACK_OFFLINE: "1" } });
+  write(".haystack", was);
+  write("a.md", map);
+  for (const f of ["slow.test.ts", "times.json", ".git/slots"]) rmSync(join(root, f), { recursive: true });
+  expect([p.exitCode, p.stdout.toString()]).toEqual([0, expect.stringMatching(/^✓ CHECK[\s\S]*specs +1 run/)]);
+  expect(p.stderr.toString()).toMatch(/test in \/lane\/next holds the machine's heavy slot: to keep to 60 s this runs beside it, on \d+ workers?/);
 }, 60_000);
 
 test("specs that must run whatever changed are counted by reason, and said where they are most of them (NS-880)", () => {

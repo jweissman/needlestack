@@ -73,6 +73,12 @@ function read(path: string): { seen: string; holder?: Holder } | undefined {
   return { seen };
 }
 
+/** Who holds the slots where none is free: what somebody with no time to wait works beside. */
+export function heldBy(dir: string, count: number): Holder | undefined {
+  const all = listSlots(dir, count);
+  return all.every((s) => s.holder && s.alive !== false) ? all[0]!.holder : undefined;
+}
+
 /** The slots and who holds them, read without taking any. */
 export function listSlots(dir: string, count: number): SlotState[] {
   const out: SlotState[] = [];

@@ -56,7 +56,8 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
   it read when it last ran, so an edit to a function it never called does not reach it. One without is judged by its imports, which reach far more; the
   last line says how many were judged each way. On Kyrie an edit to one method in `items.ts` reaches 226 specs, and 204 of those are still proved.
 - How each promised test ended is kept, so `hs pins`, `hs verify` and `hs readiness` say it afterwards, for as long as the files stay as they were.
-- A run expected to take more than half a minute waits for the machine's heavy slot, as a suite does.
+- A run expected to take more than half a minute waits for the machine's heavy slot, as a suite does. One with `--within` never waits: it runs beside whoever has the
+  slot, on half the workers, and says so.
 
 ### A suite that already ran them (NS-841)
 
