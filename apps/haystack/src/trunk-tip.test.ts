@@ -77,8 +77,8 @@ test("a checkout that cannot say what changed is refused by every check of a cha
   git(temp, "clone", "-q", "--depth", "1", "--branch", "topic", `file://${root}`, shallow);
   git(shallow, "checkout", "-q", "--detach");
   for (const ref of ["refs/heads/topic", "refs/remotes/origin/topic"]) git(shallow, "update-ref", "-d", ref);
-  for (const a of asks) expect([a, hs(shallow, ...a)]).toEqual([a, { code: 2, out: "", err: expect.stringContaining("this clone has no main and no origin/main to compare with: fetch the trunk") }]);
-  expect(hs(shallow, "facts", "query", "select path from changed").out).toContain("only what is not committed: this clone has no main");
+  for (const a of asks) expect([a, hs(shallow, ...a)]).toEqual([a, { code: 2, out: "", err: expect.stringContaining("this clone has no main or master, its own or origin's, to compare with: fetch the trunk") }]);
+  expect(hs(shallow, "facts", "query", "select path from changed").out).toContain("only what is not committed: this clone has no main or master");
   expect(hs(shallow, "assess", "--base", "HEAD").code).toBe(0);
   // The trunk is there, and the history that would join them is not.
   git(shallow, "fetch", "-q", "--depth", "1", "origin", "main:main");
@@ -92,11 +92,35 @@ test("a checkout that cannot say what changed is refused by every check of a cha
   expect(noBase(young, "HEAD")).toBeUndefined(); // the only branch there is
   expect(hs(young, "assess").code).toBe(0);
   git(young, "switch", "-qc", "work");
-  expect(noBase(young, "HEAD")).toContain("no main and no origin/main");
-  git(young, "branch", "-qm", "first", "master");
-  git(young, "switch", "-q", "master");
-  expect(noBase(young, "HEAD")).toBeUndefined();
+  expect(noBase(young, "HEAD")).toContain("no main or master");
 }, 60_000);
+
+test("a trunk called master is measured from as main is, and one that only origin has, by its name there", async () => {
+  const origin = join(temp, `m-origin${n}`);
+  const clone = join(temp, `m-clone${n}`);
+  git(temp, "init", "-q", "-b", "master", origin);
+  writeFileSync(join(origin, ".haystack"), "[register]\nsources = []\n");
+  commit(origin, "one");
+  expect([trunkTip(origin), noBase(origin, "master")]).toEqual(["master", undefined]);
+  git(origin, "switch", "-qc", "feature");
+  commit(origin, "mine");
+  const mine = [{ path: "mine" }];
+  const changed = (cwd: string) => question(cwd, "select path from changed");
+  expect([trunkTip(origin), await changed(origin)]).toEqual(["master", mine]);
+  // As CI has it: the whole history, a commit checked out, no branch of its own.
+  git(temp, "clone", "-q", origin, clone);
+  git(clone, "checkout", "-q", "--detach", "origin/feature");
+  git(clone, "branch", "-qD", "feature");
+  expect([trunkTip(clone), noBase(clone, trunkTip(clone)), await changed(clone)]).toEqual(["origin/master", undefined, mine]);
+  expect([trunkTip(clone, "master"), trunkTip(clone, "origin/master"), trunkTip(clone, "dev")]).toEqual(["origin/master", "origin/master", "dev"]);
+  expect(noBase(clone, "dev")).toBe("this clone has no dev and no origin/dev to compare with: fetch it");
+  // A local master that only lags is measured from its upstream, as main is.
+  git(clone, "branch", "-q", "master", "origin/master");
+  git(origin, "switch", "-q", "master");
+  commit(origin, "two");
+  git(clone, "fetch", "-q");
+  expect(trunkTip(clone)).toBe("origin/master");
+}, 30_000);
 
 test("that the trunk is behind its upstream is asked of git once and kept for the next command; that it is not, is asked again (NS-787)", () => {
   const kept = join(root, ".git/haystack/behind.txt");

@@ -55,9 +55,9 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
   `hs assess` gives the same answer without running anything, and `hs ci` repeats it on a pull request. A spec with a whole record is judged by what
   it read when it last ran, so an edit to a function it never called does not reach it. One without is judged by its imports, which reach far more; the
   last line says how many were judged each way. On Kyrie an edit to one method in `items.ts` reaches 226 specs, and 204 of those are still proved.
-- What changed is counted from the trunk: `[land] trunk`, else `main`, else `origin/main`; `--base REF` names another. Where this clone has none of them, or not the
-  history that joins it to your commits, `check --changed`, `assess` and `repo at-stake` refuse with exit 2: compared with `HEAD` they would pass over everything
-  that is committed. A pull request's checkout is such a clone unless it is fetched whole (`actions/checkout` with `fetch-depth: 0`).
+- What changed is counted from the trunk: `[land] trunk`, else `main`, else `master`, here or on origin; `--base REF` names another. Where this clone has none of
+  them, or not the history that joins it to your commits, `check --changed`, `assess` and `repo at-stake` refuse with exit 2: compared with `HEAD` they would pass over
+  everything that is committed. A pull request's checkout is such a clone unless it is fetched whole (`actions/checkout` with `fetch-depth: 0`).
 - How each promised test ended is kept, so `hs pins`, `hs verify` and `hs readiness` say it afterwards, for as long as the files stay as they were.
 - A run expected to take more than half a minute waits for the machine's heavy slot, as a suite does. One with `--within` never waits: it runs beside whoever has the
   slot, on half the workers, and says so.

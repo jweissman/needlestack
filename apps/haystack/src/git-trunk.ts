@@ -23,11 +23,16 @@ export const trunkRefJob = (name: string) => ({ [`trunkRef\0${name}`]: { args: [
  * its own is the trunk, and so is it for everything that moves it (hs land).
  */
 export function trunkTip(root: string, trunk?: string): string {
-  const name = trunkOf(root, trunk);
-  return memoized(root, `trunkTip\0${name}`, () => {
-    if (name === "HEAD") return tryGit(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main") ? "origin/main" : name;
+  const named = trunkOf(root, trunk);
+  return memoized(root, `trunkTip\0${named}`, () => {
+    const has = (ref: string) => refExistsFromFiles(root, ref) ?? ok(root, "rev-parse", "--verify", "--quiet", ref);
+    // No local main: origin's, or else a master, as main would be.
+    if (named === "HEAD" && has("refs/remotes/origin/main")) return "origin/main";
+    const name = named !== "HEAD" ? named : has("refs/heads/master") || has("refs/remotes/origin/master") ? "master" : undefined;
+    if (!name) return "HEAD";
     const [key, job] = Object.entries(trunkRefJob(name))[0]!;
     const [here = "", upstream] = (memoized(root, key, () => tryGit(root, ...job.args)) ?? "").trim().split("\t");
+    if (!here) return has(`refs/remotes/origin/${name}`) ? `origin/${name}` : name;
     const there = upstream && (refShaFromFiles(root, `refs/remotes/${upstream}`) ?? tryGit(root, "rev-parse", "--verify", "--quiet", `refs/remotes/${upstream}`)?.trim());
     if (!there || there === here) return name;
     // One commit is behind another for good, and asking took 80 ms in a clone with thousands of packs.
@@ -38,15 +43,19 @@ export function trunkTip(root: string, trunk?: string): string {
 }
 /**
  * Why nothing here can say what changed since the trunk; undefined where git can. A shallow checkout of a pull request has no trunk in it, and compared with
- * HEAD all that was committed would be passed over: a check would be green about nothing. Someone on the only branch there is, or on a `master`, stands on the trunk.
+ * HEAD all that was committed would be passed over: a check would be green about nothing. Someone on the only branch there is stands on the trunk.
  */
 export function noBase(root: string, tip: string): string | undefined {
   if (headShaFromFiles(root) === undefined && !ok(root, "rev-parse", "--verify", "--quiet", "HEAD")) return undefined; // nothing is committed yet
-  if (tip !== "HEAD") return memoized(root, `mergeBase\0${tip}`, () => tryGit(root, "merge-base", tip, "HEAD") ?? null) ? undefined : `git finds no commit that ${tip} and this checkout share: fetch more of its history (actions/checkout: fetch-depth: 0)`;
+  if (tip !== "HEAD") {
+    if (memoized(root, `mergeBase\0${tip}`, () => tryGit(root, "merge-base", tip, "HEAD") ?? null)) return undefined;
+    if (!ok(root, "rev-parse", "--verify", "--quiet", `${tip}^{commit}`)) return `this clone has no ${tip} and no origin/${tip} to compare with: fetch it`;
+    return `git finds no commit that ${tip} and this checkout share: fetch more of its history (actions/checkout: fetch-depth: 0)`;
+  }
   const here = tryGit(root, "symbolic-ref", "--short", "-q", "HEAD")?.trim();
   const refs = () => tryGit(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")?.trim().split("\n") ?? [];
-  if (here === "master" || (here && refs().length === 1 && tryGit(root, "rev-parse", "--is-shallow-repository")?.trim() === "false")) return undefined;
-  return "this clone has no main and no origin/main to compare with: fetch the trunk (actions/checkout: fetch-depth: 0), or name it, trunk = \"NAME\" under [land] in .haystack";
+  if (here && refs().length === 1 && tryGit(root, "rev-parse", "--is-shallow-repository")?.trim() === "false") return undefined;
+  return 'this clone has no main or master, its own or origin\'s, to compare with: fetch the trunk (actions/checkout: fetch-depth: 0), or name it, trunk = "NAME" under [land] in .haystack';
 }
 
 const behind = new Map<string, boolean>();
