@@ -512,3 +512,16 @@ describe("a spec must run when what it asked beside a file's text is another", (
     expect(states()).toEqual(due());
   });
 });
+
+test("a setting a tsconfig.json takes from another file, by extends, is one of a spec's inputs", async () => {
+  put("settings/a.ts", "export default 1;\n");
+  put("settings/b.ts", "export default 2;\n");
+  const base = (to: string) => put("settings/base.json", `// a comment\n{"compilerOptions":{"paths":{"@which":["./${to}.ts"]}},}\n`);
+  base("a");
+  put("settings/tsconfig.json", '{"extends":"./base.json"}\n');
+  put("settings/which.test.ts", `${T}import w from "@which"; test("a", () => expect(w).toBe(1));\n`);
+  await run(root, ["settings/which.test.ts"], "r3");
+  expect(state("settings/which.test.ts")).toMatchObject({ state: "proved" });
+  base("b");
+  expect(state("settings/which.test.ts")).toMatchObject({ state: "must run", why: "changed: settings/base.json" });
+});

@@ -303,6 +303,20 @@ function told(dir: string, text: string, imports: Map<string, string[]>): (Seen 
   return out;
 }
 
+/** A tsconfig.json or jsconfig.json, and every file in the repository's reach it takes settings from by `extends`: bun follows them to resolve an import. One that names a package is as the lockfile says. */
+function configsOf(root: string, path: string, seen = new Set<string>()): string[] {
+  if (seen.has(path)) return [];
+  seen.add(path);
+  let from: unknown;
+  try {
+    from = (Bun.JSONC.parse(readFileSync(resolve(root, path), "utf8")) as { extends?: unknown }).extends;
+  } catch {
+    return [path];
+  }
+  const named = [from].flat().filter((f): f is string => typeof f === "string" && /^\.\.?\//.test(f)).map((f) => join(dirname(path), f));
+  return [path, ...named.flatMap((p) => configsOf(root, p.endsWith(".json") || existsSync(resolve(root, p)) ? p : `${p}.json`, seen))];
+}
+
 /** A recorded spec's inputs: what it loaded and read, and what decided how bun ran it. Undefined paths are outside the question: temporary files, devices, and node_modules/.cache, whose entries a tool may drop at any time and makes again from what the spec also read. */
 function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [how: string, path: string, there?: boolean, ran?: number[]][] {
   const real = realpathSync(root);
@@ -332,7 +346,10 @@ function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [h
     for (let d = dirname(p); !dirs.has(d); d = dirname(d)) dirs.add(d);
   }
   // What bun reads of a package.json by itself; a spec or program that opens one has it among its reads, whole.
-  for (const d of dirs) add("p", join(d, "package.json")), add("f", join(d, "tsconfig.json"));
+  for (const d of dirs) {
+    add("p", join(d, "package.json"));
+    for (const name of ["tsconfig.json", "jsconfig.json"]) for (const c of configsOf(root, join(d, name))) add("f", c);
+  }
   for (const r of reads) {
     const how = r[0]!;
     if (how === "q") {
