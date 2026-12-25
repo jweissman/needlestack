@@ -82,7 +82,8 @@ One agent per lane, on a mid-sized model. Save the largest model for design ques
 - the files to start from;
 - the rules: smallest complete change, with tests that fail before the change; tier-0 tests never use the network;
   spawned processes get stdin `"ignore"`; no edits to `docs/register.md`, `docs/sprints/`, `ratchets/` or baselines;
-  no `hs note`; no push; commit messages start with the item id;
+  no `hs note`; no push; commit messages start with the item id, and from S-43 the body of the one that
+  closes it says `Shown-by:` and `Left:` ([register](haystack/register.md), NS-953): what the item asked for and did not get is an item, never a silence;
 - `bun bin/hs check --changed` first, which runs what the change reaches (NS-860), then
 - the gates: `bun check`, `bun run test:slot` (the whole suite, queued for the machine's one heavy slot), and
   `bun bin/hs land --dry-run` in the lane (silent for minutes: don't wrap it in a timeout; `--no-gate` first says in a

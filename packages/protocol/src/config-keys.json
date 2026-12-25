@@ -14,7 +14,8 @@
   },
   "adapter": true,
   "prefixes": true,
-  "census": true
+  "census": true,
+  "closes_say": true
  },
  "missions": {
   "register": true,

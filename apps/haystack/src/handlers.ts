@@ -3,6 +3,7 @@
 // registered here, and every process that dispatches (hs, hs serve, MCP) loads this module once. This is the seed of one command
 // registry (NS-295): a name, and the handler that answers it.
 
+import { closeProblem, noteText } from "./close-note.ts";
 import { handle } from "./execute.ts";
 import { gateHandlers, rule } from "./gate.ts";
 import { asReported } from "./effective.ts";
@@ -67,12 +68,14 @@ export function loadHandlers(): void {
       const { shell } = await import("./execute.ts");
       let plan;
       try {
+        const wrong = op === "set" && closeProblem(ctx.root, ctx.config, await readRegister(ctx.root, ctx.config.register), { id: i.id ?? "", state: i.state }, { shown: i.shown, left: i.left });
+        if (wrong) throw new Error(wrong);
         plan = await planChange(
           ctx.root,
           ctx.config,
           op === "add"
             ? { op: "add", item: { id: i.id ?? "", what: i.what ?? "", kind: i.kind, pri: i.pri, capability: i.capability, section: i.section, initiative: i.initiative, needs: i.needs, owner: i.owner } }
-            : { op: "set", id: i.id ?? "", fields: { state: i.state ?? "" } },
+            : { op: "set", id: i.id ?? "", fields: { state: i.state ?? "", reason: noteText({ shown: i.shown, left: i.left }) } },
           (command, env, timeout) => shell(command, ctx.root, env, undefined, undefined, timeout),
         );
       } catch (e) {

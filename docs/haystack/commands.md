@@ -268,7 +268,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
                   (no --id: the next free ID)  [--initiative I] [--needs "A B"] [--owner agent|human] [--apply]
                   [--from-issue N]          its words and kind from a GitHub issue, and the link kept (issue #N); --what and --kind win
   hs register issues [--refresh] [--json]   the open GitHub issues no item answers, then those items came from (--refresh asks GitHub, and keeps what it said)
-  hs register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)
+  hs register set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--shown WORDS --left none|IDS] [--apply]   (--reason says why, with any change; several ids, or a selector: one patch)
   hs register kanban|punchlist|streams|epics|tidy|burnzone|paths   views of the register: each the command it was, with its flags
   hs register merge [--json] [--ratchet lower|higher [--bar FILE|REV:PATH]] BASE OURS THEIRS   git merge driver: merge a register by row id (--json: a JSON file by key or id; --ratchet: stricter number wins, a weakened one is refused, unless it is no weaker than the trunk's, --bar) into OURS; exit 1 on a conflict (docs/haystack/register.md)
 
@@ -314,7 +314,7 @@ hs show — look at an item (hs register show); alone, the one made last
 ```
 hs set — change an item (hs register set); a dry run unless --apply
 
-  hs set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--apply] [--json]
+  hs set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--shown WORDS --left none|IDS] [--apply] [--json]
                                            as hs register set: a dry run unless --apply
 
   family    register: the work: items, the notes they come from, and the views of them

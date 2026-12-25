@@ -77,6 +77,19 @@ last event of any kind, so an edit today is not "unchanged for 38 days".
 | P2 | Planned, valuable work: features, and friction that costs time every day | the sprint's normal work |
 | P3 | Polish, ideas, someday | never blocks anything |
 
+**A close says what shows it, and what was left (opt in, NS-953).** `[register] closes_say = "S-4"` asks for both from that sprint on, of each
+item closed as delivered work:
+
+- **In a lane** they are two lines in the body of the commit whose subject leads with the item's id: `Shown-by: test/lamp.test.ts › it lights`
+  (a test, or a command and what it gave) and `Left: none`, or the ids of the items that have the rest. `hs land` refuses before its gate
+  when one is missing or `Left` names an item there is not; a dry run says so too.
+- **By hand:** `hs set X-1 --state closed --shown "…" --left none --apply`.
+
+The state cell keeps them: `closed (2026-12-25): shown by test/lamp.test.ts › it lights; left: none`. A duplicate, a superseded item and a
+wontfix are not asked. `hs lint` warns (`unshown-close`) of an item of the running sprint closed without them, as when its row was edited by hand;
+a question that `hs decide --settles` closed has its record to show, and a checklist line has nowhere to say it. Without the key nothing is
+asked for, and what is said is still kept.
+
 **A census of its IDs (opt in).** `[register] census = "ratchets/identities.json"`
 holds the IDs of the register's items, the atlas's capabilities and its pins
 (`CAPABILITY/claim-slug`, or the pin's own id), as

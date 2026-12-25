@@ -17,7 +17,7 @@ use Shape::{Entries, Keys, Whole};
 
 /// Every top-level table or key hsr reads, and what it reads inside it.
 const READ: &[(&str, Shape)] = &[
-    ("register", Keys(&["sources", "prefixes", "states", "kinds", "intake", "census", "homes"])),
+    ("register", Keys(&["sources", "prefixes", "states", "kinds", "intake", "census", "homes", "closes_say"])),
     ("atlas", Keys(&["source", "aliases", "kinds"])),
     // days and scope: read only when a sprint file is written (plan --apply) or a landing is judged against it (funnel).
     ("sprint", Keys(&["dir", "retro", "days", "scope"])),

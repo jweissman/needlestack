@@ -230,6 +230,11 @@ export interface RegisterConfig {
    * An ID that disappears fails verify by name until a person removes it from the file; `hs ratchets --update` adds new ones.
    */
   census?: string;
+  /**
+   * The first sprint (`"S-4"`) from which closing an item as delivered must say what shows it and what was left (NS-953): `Shown-by:` and
+   * `Left:` in the commit that closes it, or `hs set ID --state closed --shown … --left …`. Absent, nothing is asked for.
+   */
+  closes_say?: string;
 }
 
 export interface AtlasConfig {

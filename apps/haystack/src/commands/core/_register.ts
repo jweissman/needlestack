@@ -3,6 +3,7 @@
 
 import type { Change, ChangePlan } from "../../adapters.ts";
 import type { HaystackConfig } from "../../../../../packages/protocol/src/index.ts";
+import { closeProblem, noteText, type CloseNote } from "../../close-note.ts";
 import { asReported } from "../../effective.ts";
 import type { RunContext } from "../../execute.ts";
 import { itemLine, readRegister, select, stateOf, stateWords, type Item } from "../../register.ts";
@@ -263,6 +264,11 @@ async function change(asked: Asked): Promise<number> {
   const changes: Change[] = o.words[1] === "add" ? [await addition(asked)] : (await chosen(asked)).map((id) => ({ op: "set" as const, id, fields: setFields(o, facts.items, id) }));
   const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
   // Every refusal comes before the first write.
+  const note = noteAsked(o);
+  for (const c of changes) {
+    const wrong = c.op === "set" && closeProblem(ctx.root, ctx.config, facts, { id: c.id, ...c.fields }, note);
+    if (wrong) throw new Error(wrong);
+  }
   for (const c of changes) if (c.op === "set" && c.fields.state) await checkFunnel(ctx, c.id, c.fields.state, c.fields.reason, facts.items);
   const { seeRegister, commitChange } = await import("../../register-write.ts");
   const seen = await seeRegister(ctx.root, ctx.config);
@@ -313,6 +319,9 @@ export async function laneLease(root: string, config: HaystackConfig["register"]
   return fits.length ? fits : undefined;
 }
 
+/** What a close says of itself (NS-953): --shown and --left. */
+const noteAsked = (o: Options): CloseNote => ({ shown: one(o, "shown")?.trim(), left: one(o, "left")?.trim() });
+
 /** What `hs register set` changes (NS-190): --duplicate-of closes with the other item named, which must exist. */
 function setFields(o: Options, items: Item[], id: string) {
   const append = one(o, "append")?.trim();
@@ -320,10 +329,11 @@ function setFields(o: Options, items: Item[], id: string) {
   const was = items.find((i) => i.id === id)?.what;
   const dup = one(o, "duplicate-of");
   if (dup && !items.some((i) => i.id === dup)) throw new Error(`--duplicate-of ${dup}: no such item`);
-  if (one(o, "reason") && !one(o, "state") && !dup && !["pri", "capability", "owner", "what", "append"].some((f) => one(o, f))) throw new Error("--reason says why a change was made: give --state, --pri, --capability, --owner, --what or --append with it");
+  const reason = one(o, "reason");
+  if (reason && !one(o, "state") && !dup && !["pri", "capability", "owner", "what", "append"].some((f) => one(o, f))) throw new Error("--reason says why a change was made: give --state, --pri, --capability, --owner, --what or --append with it");
   return {
     state: dup ? (one(o, "state") ?? "closed") : one(o, "state"),
-    reason: dup ? `duplicate of ${dup}${one(o, "reason") ? `; ${one(o, "reason")}` : ""}` : one(o, "reason"),
+    reason: noteText(noteAsked(o), dup ? `duplicate of ${dup}${reason ? `; ${reason}` : ""}` : reason),
     pri: one(o, "pri"),
     capability: one(o, "capability"),
     owner: one(o, "owner"),

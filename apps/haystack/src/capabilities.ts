@@ -71,6 +71,8 @@ function intrinsicInputs(name: Intrinsic, config: HaystackConfig): Record<string
     return {
       id: { description: "Existing item id" },
       state: { description: "New state", values: statesOf(config.register) },
+      shown: { description: "With a closing state: what shows it is done, a test or a command and what it gave" },
+      left: { description: "With a closing state: none, or the ids of the items that have what is left" },
     };
   if (name === "pins") return { run: { description: "Run the atlas pins' tests and record the results first", values: ["true", "false"] } };
   if (name === "gate") return { name: { description: "The gate to run", values: ["verify", ...Object.keys(config.gate ?? {}).filter((g) => g !== "verify")] } };

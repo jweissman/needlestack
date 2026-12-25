@@ -208,6 +208,9 @@ with*: a leading list (`NS-411, NS-412 and NS-413: ...`) or a clause after `; ` 
 register's own id prefixes. An id mentioned mid-sentence is never closed; an id the register lacks is ignored and
 reported as a `warning:` line. The landing commit, the receipt's `closed` list and the `closed:` line name them all.
 
+**What a close says (NS-953).** The same commit's body may hold `Shown-by:` and `Left:`, which the item's state cell keeps. With
+`[register] closes_say` a landing without them is refused before the gate ([register](register.md)).
+
 **The gate judges what is published (NS-397).** The closures are staged as a commit on the candidate *before* the
 gate runs, so the landing gate sees the register as it will be on trunk, and trunk moves to exactly that judged head.
 Every bisect trial stages only its own subset's closures. The receipt's `judged` is the revision the gate ran on and

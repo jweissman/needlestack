@@ -128,6 +128,8 @@ async function candidate(b: Batch, f: Found): Promise<void> {
     if (!b.opts.dryRun) throw e;
     f.refusals.push(e.message); // a dry run names it beside the others
   });
+  f.refusals.push(...f.unsaid);
+  if (f.unsaid.length && !b.opts.dryRun) throw new RefusedEarly();
   await refuseEarly(b, f);
   f.clear = b.opts.noGate;
   if (f.clear) return;

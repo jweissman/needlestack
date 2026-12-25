@@ -12,8 +12,10 @@ import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins, checkAtlasPins } from "./pins.ts";
 import { declared, gateProblems, goneBaseline, mapUnread, registerNames, requirementFault, shapeProblems } from "./requirements.ts";
+import { closesSay, closesSayProblem, saysBoth } from "./close-note.ts";
+import { currentSprint } from "./sprint-file.ts";
 import { aliasProblems } from "./aliases.ts";
-import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
+import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, isDelivered, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 import { mistakenDirection, noBaseline, ttlMs } from "./measure.ts";
 import { matchesNothing } from "./boundaries.ts";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -206,6 +208,8 @@ function lintDeclarations(config: HaystackConfig, sources: string[], add: Add): 
   }
   // NS-437: an initiative's delta parses and names a measure or ratchet that exists.
   for (const p of initiativeProblems(config)) add("error", `.haystack [initiative.${p.name}]`, "initiative", p.message);
+  const wrong = closesSayProblem(config);
+  if (wrong) add("error", ".haystack [register]", "closes-say", wrong);
   if (!sources.length) add("error", ".haystack", "no-sources", "[register] sources is empty; nothing can read a register");
 
   for (const [kind, home] of Object.entries(config.register?.homes ?? {}))
@@ -351,6 +355,21 @@ function lintItems(config: HaystackConfig, items: Items, faults: string[], issue
   }
 }
 
+/** NS-953: an item of the running sprint that was closed as delivered, and whose row does not say what shows it and what was left. */
+function lintCloses(root: string, config: HaystackConfig, items: Items, rows: RegisterRow[], add: Add): void {
+  if (closesSayProblem(config) || !closesSay(root, config)) return;
+  const listed = new Set(currentSprint(root, config)!.streams.flatMap((s) => s.ids));
+  const written = new Map(rows.map((r) => [`${r.source}:${r.line}`, r]));
+  for (const i of items.filter((x) => listed.has(x.id) && isDelivered(x) && !x.source.startsWith("provider:"))) {
+    const where = `${i.source}:${i.line}`;
+    const row = written.get(where);
+    // A checklist line has only a box: it has nowhere to say it.
+    if (!row || row.shape === "checklist") continue;
+    const cell = Object.entries(row.cells).find(([name]) => aliasOf(name) === "state")?.[1] ?? "";
+    if (!saysBoth(cell)) add("warning", where, "unshown-close", `${i.id} is closed, and its row does not say what shows it and what was left: hs set ${i.id} --state closed --shown "…" --left none --apply`);
+  }
+}
+
 /** The atlas: it must be there and parse, and register capabilities should be on it. Null when there is none to read. */
 async function lintAtlas(root: string, config: HaystackConfig, atlasSource: string, snapshot: Atlas | undefined, items: Items, sources: string[], add: Add): Promise<Atlas | null> {
   const file = Bun.file(`${root}/${atlasSource}`);
@@ -439,6 +458,7 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   // Everything the normalizer already refuses: widths, ids, states, kinds, references, cycles.
   const { items, faults } = normalize(rows, config.register);
   lintItems(config, items, faults, issues, add);
+  lintCloses(root, config, items, rows, add);
   const atlasSource = config.atlas?.source ?? null;
   const atlas = atlasSource ? await lintAtlas(root, config, atlasSource, snapshot, items, sources, add) : null;
   // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.

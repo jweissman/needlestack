@@ -513,6 +513,7 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
         .iter()
         .any(|name| table(name).is_some())
         || any_with("land", &["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout"])
+        || any_with("register", &["closes_say"])
         || any_with("adopt", &["link", "setup", "mutations"])
         || any_with("plan", &["urgent"])
         || any_with("sprint", &["retro"])

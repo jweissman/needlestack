@@ -17,7 +17,7 @@
 //   - untriaged notes that mention it.
 //   prevalence = 1 + log2(1 + area/3 + 2·lookalikes + unblocks + notes).
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { unknownFields, type Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -25,6 +25,7 @@ import { baseFields, epicMembership } from "./epics.ts";
 import { effectiveOf, openWork } from "./effective.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate } from "./plan.ts";
+import { currentSprint, readSprints, sprintDir, type Sprint } from "./sprint-file.ts";
 import { ITEM_FIELDS, closedNotDelivered, readRegister, isDelivered, itemSelector, type Item } from "./register.ts";
 
 export interface Stream {
@@ -194,54 +195,9 @@ export function planSprint(picks: Pick[], streams: Stream[], size = 6): Map<stri
 
 // ---- The sprint file ----
 
-export interface Sprint {
-  id: string;
-  path: string;
-  start: string;
-  end: string;
-  /** Cycled: frozen as a record, no longer running. */
-  closed?: string;
-  streams: { name: string; about?: string; ids: string[] }[];
-}
+export { currentSprint, parseSprint, readSprints, sprintDir, type Sprint } from "./sprint-file.ts";
 
-export const sprintDir = (config: HaystackConfig) => (config as { sprint?: { dir?: string } }).sprint?.dir ?? "docs/sprints";
 const sprintDays = (config: HaystackConfig) => (config as { sprint?: { days?: number } }).sprint?.days ?? 14;
-
-/** A heading of several words is a stream when items are under it, and prose when none are. */
-const holds = (s: Sprint["streams"][number]) => s.ids.length > 0 || !/\s/.test(s.name);
-
-export function parseSprint(text: string, path: string): Sprint | null {
-  const head = /^# Sprint (S-\d+)\b.*?(\d{4}-\d{2}-\d{2}).*?(\d{4}-\d{2}-\d{2})/m.exec(text);
-  if (!head) return null;
-  const streams: Sprint["streams"] = [];
-  for (const line of text.split("\n")) {
-    const h = /^## (\S.*?)(?:\s+[—-]\s+(.*))?\s*$/.exec(line);
-    // The retro and the review a sprint gathers are not streams.
-    if (h && (h[1] === "Review" || h[1] === "Retro")) break;
-    if (h) streams.push({ name: h[1]!, about: h[2], ids: [] });
-    const item = /^\s*- \[[ xX]\] \*{0,2}([A-Z][A-Z0-9]*-\d+)/.exec(line);
-    if (item && streams.length) streams.at(-1)!.ids.push(item[1]!);
-  }
-  const closed = /^_Closed on (\d{4}-\d{2}-\d{2})/m.exec(text)?.[1];
-  return { id: head[1]!, path, start: head[2]!, end: head[3]!, ...(closed ? { closed } : {}), streams: streams.filter(holds) };
-}
-
-/** All sprints, oldest first. */
-export function readSprints(root: string, config: HaystackConfig): Sprint[] {
-  const dir = join(root, sprintDir(config));
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => /^S-\d+\.md$/.test(f))
-    .map((f) => parseSprint(readFileSync(join(dir, f), "utf8"), join(sprintDir(config), f)))
-    .filter((s): s is Sprint => !!s)
-    .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)));
-}
-
-/** The sprint running today, if any. */
-export function currentSprint(root: string, config: HaystackConfig, now = new Date()): Sprint | undefined {
-  const today = now.toISOString().slice(0, 10);
-  return readSprints(root, config).filter((s) => !s.closed && s.start <= today && today <= s.end).at(-1);
-}
 
 export function renderSprintFile(id: string, start: Date, config: HaystackConfig, streams: Stream[], sprint: Map<string, Pick[]>, exits: Record<string, string> = {}): string {
   const end = new Date(start.getTime() + (sprintDays(config) - 1) * 86_400_000);

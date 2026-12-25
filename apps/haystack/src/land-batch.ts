@@ -7,11 +7,12 @@ import { madeBy, mergeRuleFault, readHaystackConfig } from "../../../packages/pr
 import type { RunContext } from "./execute.ts";
 import type { Flake } from "./flakes.ts";
 import type { GateResult } from "./gate.ts";
+import { closesSay, leftProblem, noteText, trailers, type CloseNote } from "./close-note.ts";
 import { makers, matching } from "./generated.ts";
 import { gitOk, gitRaw, gitStrict } from "./git.ts";
 import { idPrefix, leadingIds, STRATEGIES, type Change, type ChangeResult, type ConfigChange, type Landing, type Strategy } from "./landing-record.ts";
 import { commonDir, readLanes } from "./lanes.ts";
-import { expandSources, planSetState, readRegister, type Item } from "./register.ts";
+import { expandSources, planSetState, readRegister, type Item, type RegisterFacts } from "./register.ts";
 import { selfArgv } from "./self.ts";
 import { slotWaited } from "./slots.ts";
 import { prepareWorktree } from "./worktree.ts";
@@ -78,6 +79,8 @@ export interface Found {
   proposed: string[];
   warnings: string[];
   refusals: string[];
+  /** NS-953: what the closes do not say of themselves, where the repository asks for it. */
+  unsaid: string[];
   leaseRefusals: string[];
   leaseWarnings: string[];
   prepared?: Landing["prepare"];
@@ -95,7 +98,7 @@ export interface Found {
 }
 
 export const nothingFound = (from: string): Found => ({
-  results: [], head: from, whole: from, gateRuns: 0, proposed: [], warnings: [], refusals: [], leaseRefusals: [], leaseWarnings: [], bounds: [], stalls: [], flakes: [],
+  results: [], head: from, whole: from, gateRuns: 0, proposed: [], warnings: [], refusals: [], unsaid: [], leaseRefusals: [], leaseWarnings: [], bounds: [], stalls: [], flakes: [],
   failedFiles: new Map(), gateMs: [], began: performance.now(), slotBefore: slotWaited(),
 });
 
@@ -290,23 +293,45 @@ export function closures(cs: (Pick<Change, "name" | "item"> & { subjects: string
 }
 
 /** What a stacked worktree would land: its head, the items it closes and what to say of others. */
-export interface Staged { head: string; proposed: string[]; warnings: string[] }
+export interface Staged { head: string; proposed: string[]; warnings: string[]; unsaid: string[] }
+
+/** NS-953: what the commits that lead with an id say of its close, the newest that says a thing winning. */
+export function notesOf(messages: string[], prefixes: Set<string>): Map<string, CloseNote> {
+  const notes = new Map<string, CloseNote>();
+  for (const message of messages) for (const id of leadingIds(message.split("\n", 1)[0]!, prefixes)) notes.set(id, { ...trailers(message), ...notes.get(id) });
+  return notes;
+}
+
+/** What keeps a landing from closing these: each item with no trailer that says one of the two, or one whose Left names nothing. */
+function unsaidOf(ids: string[], notes: Map<string, CloseNote>, facts: RegisterFacts): string[] {
+  return ids.flatMap((id) => {
+    const { shown, left } = notes.get(id) ?? {};
+    const wrong = left && leftProblem(id, left, facts);
+    if (shown && left && !wrong) return [];
+    const why = wrong ? `says "Left: ${left}", and ${wrong}` : `would close without saying ${shown ? "what was left" : left ? "what shows it" : "what shows it or what was left"}`;
+    return [`${id} ${why}. The body of the commit whose subject leads with ${id} has both lines: "Shown-by: a test, or a command and what it gave" and "Left: none", or the id of the item that has the rest`];
+  });
+}
 
 /**
  * NS-397: the closures as a commit on the worktree's head, so the gate judges the very revision that is published. Used by the full batch
  * and by every bisect trial, so each tested subset carries only its own closures.
  */
 export async function stage(b: Batch, cs: Change[]): Promise<Staged> {
-  const { items } = await readRegister(b.wt, b.config.register);
+  const facts = await readRegister(b.wt, b.config.register);
+  const { items } = facts;
   const prefixes = new Set([...(b.config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
-  const { ids, warnings } = closures(cs.map((c) => ({ ...c, subjects: git(b.root, "log", "--format=%s", `${b.from}..${c.branch}`).split("\n") })), items, prefixes);
+  const messages = new Map(cs.map((c) => [c, git(b.root, "log", "-z", "--format=%B", `${b.from}..${c.branch}`).split("\0")]));
+  const said = (c: Change) => messages.get(c)!;
+  const { ids, warnings } = closures(cs.map((c) => ({ ...c, subjects: said(c).map((m) => m.split("\n", 1)[0]!) })), items, prefixes);
+  const notes = notesOf(cs.flatMap(said), prefixes);
   for (const id of ids) {
-    const patch = await planSetState(b.wt, b.config.register, id, "closed");
+    const patch = await planSetState(b.wt, b.config.register, id, "closed", undefined, noteText(notes.get(id) ?? {}));
     await Bun.write(join(b.wt, patch.path), patch.next);
     git(b.wt, "add", "--", patch.path);
   }
   if (ids.length) git(b.wt, "commit", "--quiet", "-m", `Land ${ids.join(" ")}: close ${ids.length === 1 ? "its register item" : "their register items"}`);
-  return { head: git(b.wt, "rev-parse", "HEAD"), proposed: ids, warnings };
+  return { head: git(b.wt, "rev-parse", "HEAD"), proposed: ids, warnings, unsaid: closesSay(b.wt, b.config) ? unsaidOf(ids, notes, facts) : [] };
 }
 
 /**

@@ -6,6 +6,8 @@ profile = "bun-monorepo"
 [register]
 sources = ["docs/register.md"]
 census = "ratchets/identities.json"
+# NS-953: from this sprint on, a close says what shows it and what was left (docs/haystack/register.md).
+closes_say = "S-43"
 states = ["open", "active", "held", "closed"]
 kinds = ["initiative", "defect", "requirement", "direction", "support", "friction", "debt"]
 
@@ -322,6 +324,8 @@ modules = { core = [
   "apps/haystack/src/pin-syntax.ts",
   "apps/haystack/src/providers.ts",
   "apps/haystack/src/register.ts",
+  "apps/haystack/src/close-note.ts",
+  "apps/haystack/src/sprint-file.ts",
   "apps/haystack/src/requirements.ts",
   "apps/haystack/src/version.ts",
   "apps/haystack/src/state.ts",
