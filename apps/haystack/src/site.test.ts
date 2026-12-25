@@ -1,10 +1,10 @@
 // hs site --serve (NS-461): the live pages are read-only, local, escaped and drawn from the commands' own code. Tier 0: localhost only.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serveSite, type Site } from "./site.ts";
+import { build, serveSite, type Site } from "./site.ts";
 import { COMMANDS } from "./commands/index.ts";
 
 let root: string;
@@ -114,3 +114,19 @@ test("every report is a page, its settings are fields, and what a register says 
   expect(unasked).not.toContain("no value for");
   expect(await (await get("/reports/nothing-here")).text()).toContain("No such report");
 }, 60_000);
+
+test("a build writes over nothing of anyone's: not into the repository or above it, and not over a page it did not make", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hs-site-out-"));
+  const repo = join(dir, "repo");
+  mkdirSync(join(dir, "theirs"), { recursive: true });
+  mkdirSync(repo);
+  writeFileSync(join(repo, "README.md"), "# A thing\n");
+  writeFileSync(join(dir, "theirs/index.html"), "mine");
+  expect(() => build(repo, repo, COMMANDS)).toThrow("the repository or a folder above it");
+  expect(() => build(dir, repo, COMMANDS)).toThrow("the repository or a folder above it");
+  expect(() => build(join(dir, "theirs"), repo, COMMANDS)).toThrow("index.html is there already");
+  expect(readFileSync(join(dir, "theirs/index.html"), "utf8")).toBe("mine");
+  // Its own build is written over, and a folder that holds nothing it would write is taken.
+  for (const out of [join(repo, "site"), join(repo, "site"), join(dir, "new")]) expect(build(out, repo, COMMANDS)).toContain("index.html");
+  rmSync(dir, { recursive: true, force: true });
+});

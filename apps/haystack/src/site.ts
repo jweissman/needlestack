@@ -5,7 +5,7 @@
 // everything they print is escaped: register text is untrusted.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, posix } from "node:path";
+import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { FAMILIES, booleanFlags, manPage, type Call, type Command, type Registry } from "./commands/registry.ts";
 import { context, options } from "./commands/kit.ts";
 import { answer } from "./report.ts";
@@ -150,6 +150,10 @@ export function pages(root: string, commands: Registry, opts: { live?: string; s
 export function build(out: string, root: string, commands: Registry): string[] {
   const all = pages(root, commands, { scene: existsSync(join(out, "scene.mp4")) });
   all.set(".nojekyll", "");
+  // Nothing of anyone's is written over: not into the repository's own root or above it, and over a page only where an earlier build left it.
+  if (!relative(resolve(out), resolve(root)).startsWith("..")) throw new Error(`--out ${out}: the repository or a folder above it; give the site a folder of its own`);
+  const theirs = existsSync(join(out, ".nojekyll")) ? undefined : [...all.keys()].find((path) => existsSync(join(out, path)));
+  if (theirs) throw new Error(`--out ${out}: ${theirs} is there already and is no earlier build of this site; give the site a folder of its own`);
   for (const [path, text] of all) {
     mkdirSync(dirname(join(out, path)), { recursive: true });
     writeFileSync(join(out, path), text);
