@@ -38,6 +38,10 @@ itself, and whatever hs gets wrong becomes a note or an item.
    Then check main's CI for the pushed commit (`gh run list --branch main --limit 1`, `gh run watch ID`). The local
    gate does not run in CI's environment, and S-15 ran six landings on a red main before the release found it.
 
+   **A new command, or a refusal that did not exist, is tried by a second agent before it lands**: ten minutes in throwaway repositories, with the lane's tip and
+   the words "report only wrong answers, with the commands". In S-41 that found eleven faults in three commands whose own tests all passed, and a refusal that
+   shut out every repository whose trunk is called `master` (NS-912, NS-925).
+
    A landing takes 5 to 8 minutes, because the gate runs the whole suite and parity. Land lanes one at a time. If a lane
    conflicts with something that landed since it started, `git rebase main` in the lane, resolve it, run its tests,
    and land it again. Removing a lane refuses while its branch holds unlanded work, so a failed landing loses nothing.
