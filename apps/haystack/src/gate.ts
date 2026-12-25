@@ -390,18 +390,21 @@ export const gateHandlers: Record<"gate" | "verify", Handler> = {
     const name = req.inputs?.name;
     if (!name) return receipt("passed", { gates: Object.entries(gates(ctx.config)).map(([n, g]) => ({ name: n, ...g })) });
     if (!gates(ctx.config)[name]) return receipt("refused", { reason: `no gate named ${name}` });
-    const g = await runGate(ctx, name);
+    const said = new Set<string>();
+    const g = await runGate({ ...ctx, said }, name);
+    for (const n of said) event("notice", n);
     for (const r of g.requirements) event("finding", `${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${r.requirement}${r.notRun ? " (not run)" : ""}${r.detail.length ? `: ${r.detail.join("; ")}` : ""}`, r);
     return receipt(statusOf(g.evidence), { ...g });
   },
   verify: async ({ ctx, event, receipt }) => {
-    const j = await judgeVerify(ctx);
+    const said = new Set<string>();
+    const j = await judgeVerify({ ...ctx, said });
     if (j.gate) {
       const g = j.gate;
       for (const f of g.failures) event("finding", f);
       // The same watch list the intrinsic verify gives, so needle's orient reads either (attention, notices).
       const watch = await watchList(ctx);
-      for (const n of watch.notices) event("notice", n);
+      for (const n of [...said, ...watch.notices]) event("notice", n);
       return receipt(statusOf(g.evidence), { ...g, ...watch });
     }
     const v = j.built!;

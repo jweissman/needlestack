@@ -2,7 +2,7 @@
 // bound to the capability version, inputs, runner and revision.
 
 import { openWork } from "./effective.ts";
-import { shapeProblems } from "./requirements.ts";
+import { goneBaseline, shapeProblems } from "./requirements.ts";
 import { existsSync } from "node:fs";
 import { type Excuses, failedTests, type Flake, passAlone } from "./flakes.ts";
 import { inScope, memoized, ranSomething, statusLines, statusZ } from "./gitmemo.ts";
@@ -52,6 +52,8 @@ export interface RunContext {
   inScope?: (items: Item[]) => Promise<Item[]>;
   /** The .haystack text `config` came from, empty without one (NS-696): an acceptance names its digest. */
   configText?: string;
+  /** NS-927: filled by measuring, for a gate run whose result carries no readings: what to say beside the verdict. */
+  said?: Set<string>;
 }
 
 /** What one run of a support task left: its receipt (none when the cache answered) and its output, stdout and stderr together. */
@@ -545,6 +547,10 @@ export interface RatchetResult {
   existence?: boolean;
   /** The baseline file is gone but was committed (NS-390): the short sha that last had it. Never held, never re-adopted by --update. */
   lost?: string;
+  /** NS-927: the committed baseline is not there and never was: judged against nothing, so an error, and --update may make it. */
+  absent?: true;
+  /** NS-927: said beside a judged reading that it is one to look at: its command exited above 1. */
+  note?: string;
   /** A numeric ratchet a provider supplies (NS-333): the provider, and the file and line its held value lives in. */
   provider?: string;
   file?: string;
@@ -661,11 +667,22 @@ async function recordedRatchet(ctx: RunContext, name: string, ratchet: Ratchet, 
 const noFirstReading = (exit: number | undefined, reading: number): string | undefined =>
   (exit ?? 0) > 1 ? `the command exited ${exit} and there is no baseline yet, so ${reading} is not taken as a first reading (0 and 1 are)` : undefined;
 
-/** NS-927: a number with no baseline set is read and judged against nothing: never a pass. */
-function neverHeld(out: RatchetResult[], config: HaystackConfig): void {
+/** NS-927: tsc and the linters exit above 1 when they count something, so it stays a reading; a command that broke does too, so it is said. */
+const exitNote = (name: string, exit: number | undefined, reading: number, baseline: number | undefined): { note?: string } =>
+  (exit ?? 0) > 1 && baseline !== undefined ? { note: `ratchet ${name}: its command exited ${exit}; its ${reading} was taken as the reading` } : {};
+
+/** NS-927: what a run says beside its verdict about the numbers it read: none of it fails, and none of it should pass unseen. */
+export const ratchetNotes = (ratchets: RatchetResult[]): string[] =>
+  ratchets.flatMap((r) => (r.status === "unbaselined" ? [`ratchet ${r.name} has no baseline yet, so ${r.reading} was judged against nothing: hs ratchets ${r.name} --update makes it`] : r.note ? [r.note] : []));
+
+/** NS-927: a number with no baseline set, or a committed one that is not there, is read and judged against nothing: never a pass. */
+function neverHeld(root: string, out: RatchetResult[], config: HaystackConfig): void {
   for (const r of out) {
-    const unheld = r.status === "unbaselined" && config.ratchet?.[r.name] ? noBaseline(r.name, config.ratchet[r.name]!) : undefined;
-    if (unheld) Object.assign(r, { status: "error", detail: unheld });
+    const ratchet = r.status === "unbaselined" ? config.ratchet?.[r.name] : undefined;
+    if (!ratchet) continue;
+    const unheld = noBaseline(r.name, ratchet);
+    const gone = unheld ? undefined : goneBaseline(root, r.name, ratchet.baseline);
+    if (unheld ?? gone) Object.assign(r, { status: "error", detail: unheld ?? gone, ...(gone ? { absent: true } : {}) });
   }
 }
 
@@ -739,11 +756,12 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
     if (!unanswered) recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: result.reading, cached: hit });
     const refused = lost ? `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})` : unanswered;
     if (refused) out.push({ ...base, ...(lost ? { reading: result.reading, lost } : {}), status: "error", detail: refused, cached: hit });
-    else out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence: isExistence(compare, baseline) || undefined });
+    else out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence: isExistence(compare, baseline) || undefined, ...exitNote(name, result.exit, result.reading, baseline) });
   }
-  neverHeld(out, ctx.config);
+  neverHeld(ctx.root, out, ctx.config);
   if (!only) out.push(...(await providedRatchets(ctx)));
   noteRatchets(out);
+  for (const note of ratchetNotes(out)) ctx.said?.add(note);
   return out;
 }
 
@@ -834,7 +852,7 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
       changed.push(`${r.name}: replaced a lost baseline (${ratchet.baseline}, committed at ${r.lost}) → ${r.reading}`);
       continue;
     }
-    if (r.status === "improved" || r.status === "unbaselined") {
+    if (r.status === "improved" || r.status === "unbaselined" || r.absent) {
       await Bun.write(`${ctx.root}/${ratchet.baseline}`, `${JSON.stringify({ value: r.reading }, null, 2)}\n`);
       const zero = isExistence(r.compare, r.reading) ? " (now an existence test)" : "";
       changed.push(`${r.name}: ${r.baseline ?? "none"} → ${r.reading}${zero}`);
@@ -1113,7 +1131,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const unread = ratchets.filter((r) => r.status === "observed");
   // NS-927: said, not failed: what is declared and not there yet, so that a pass is not read as having judged it.
   const notYet = [
-    ...ratchets.filter((r) => r.status === "unbaselined").map((r) => `ratchet ${r.name} has no baseline yet, so ${r.reading} was judged against nothing: hs ratchets ${r.name} --update makes it`),
+    ...ratchetNotes(ratchets),
     ...linted.warnings.filter((w) => w.rule === "missing-source" && !w.where.startsWith("provider:")).map((w) => `${w.where}: ${w.message}`),
   ];
   const evidence = envelope(ctx.revision, [lintSeen, ...providerSeen, ...pinsV.observations, ...ratchetsV.observations, ...boundarySeen], [registerV, pinsV.verdict, ratchetsV.verdict, boundariesV], at);
@@ -1267,6 +1285,7 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
       case "ratchets": {
         const ratchets = await measureRatchets(ctx);
         for (const r of ratchets) event("finding", r.status === "observed" ? `observed ratchet ${r.name} ${r.detail}` : `${r.status} ratchet ${r.name} ${r.baseline ?? "—"} → ${r.reading ?? "?"}${r.provider ? ` (provider ${r.provider}: ${r.status === "error" ? r.detail : `${r.file}:${r.line}`})` : ""}`, r);
+        for (const r of ratchets) if (r.note) event("finding", r.note);
         return receipt(OUTCOME_TABLE[ratchetsOutcome(ratchets)].status, { ratchets: ratchets.map(withVerdict) });
       }
       case "measure": {

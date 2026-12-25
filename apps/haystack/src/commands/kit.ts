@@ -325,7 +325,7 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
     if (json) console.log(JSON.stringify({ kind, ...("status" in result ? withVerdict(result) : result) }, null, 2));
     else if ("holds" in result) console.log(`${result.holds ? "✓" : "✗"} pin ${name} ${result.holds ? "holds" : "does not hold"}${result.detail.length ? `\n  │ ${result.detail.join("\n  │ ")}` : ""}`);
     else if ("status" in result) {
-      console.log(`${ratchetMark(result)} ratchet ${name} ${result.reading ?? "?"} (baseline ${result.baseline ?? "—"}) ${result.status}${result.existence ? " · existence test" : ""}${ratchetOutcome(result) === "holds" ? "" : ` · ${ratchetOutcome(result)}`}${result.detail ? `\n  ${result.detail}` : ""}`);
+      console.log(`${ratchetMark(result)} ratchet ${name} ${result.reading ?? "?"} (baseline ${result.baseline ?? "—"}) ${result.status}${result.existence ? " · existence test" : ""}${ratchetOutcome(result) === "holds" ? "" : ` · ${ratchetOutcome(result)}`}${result.detail ? `\n  ${result.detail}` : ""}${result.note ? `\n  ${result.note}` : ""}`);
       if (result.failed) for (const l of result.failed.fails.slice(0, 5)) console.log(`  ${result.failed.task}: ${l.trim()}`);
     }
     else console.log(`· measure ${name} ${result.value ?? "?"}${result.unit ? ` ${result.unit}` : ""}${result.error ? ` — ${result.error}` : ""}`);

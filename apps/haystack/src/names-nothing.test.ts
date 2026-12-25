@@ -95,3 +95,49 @@ test("a boundary that names parts and judges nothing, and one whose modules are 
   const hs = repo('[boundary.parts]\nmodules = { later = "nowhere/**" }\nfiles = []\n[boundary.arch]\nmodules = { core = "src/**", one = ["src/a.ts"] }\n');
   for (const cmd of ["verify", "lint", "boundaries"]) expect(hs(cmd).code).toBe(0);
 });
+
+const committed = (files: Record<string, string>) => {
+  const root = mkdtempSync(join(tmpdir(), "hs-gone-"));
+  roots.push(root);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const git = (...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+  git("init", "-q");
+  const hs = (...args: string[]) => {
+    const p = Bun.spawnSync([process.execPath, BIN, ...args], { cwd: root, env: { ...process.env, CI: "", HAYSTACK_TELEMETRY: "off" } });
+    return { code: p.exitCode, all: p.stdout.toString() + p.stderr.toString() };
+  };
+  const commit = () => void [git("add", "-A"), git("commit", "-qm", "x")];
+  return { root, hs, commit };
+};
+const held = (command: string, baseline: string) => `[register]\nsources = ["r.md"]\n[ratchet.todo]\ncommand = "${command}"\nbaseline = "${baseline}"\n`;
+const REG = "| id | what | state | pri |\n|---|---|---|---|\n| T-1 | a thing | open | P2 |\n";
+
+test("a committed ratchet whose baseline is not there is unknown by name, and --update makes it", () => {
+  const { hs, commit } = committed({ ".haystack": held("echo 3", "ratchets/todso.json"), "r.md": REG, "ratchets/todos.json": '{"value":3}\n' });
+  const before = hs("verify");
+  expect([before.code, before.all.includes("has no baseline yet")]).toEqual([0, true]);
+  commit();
+  const after = hs("verify");
+  expect(after.code).toBe(1);
+  expect(after.all).toContain("ratchets/todso.json is committed in .haystack and the file is not there");
+  expect(after.all).toContain("did you mean ratchets/todos.json?");
+  expect(after.all).toContain("hs ratchets todo --update");
+  const linted = hs("lint");
+  expect([linted.code, linted.all.includes("ratchets/todso.json is committed")]).toEqual([0, true]);
+  expect(hs("ratchets", "--update").all).toContain("todo: none → 3");
+  expect(hs("verify").code).toBe(0);
+});
+
+test("a command that exits above 1 beside a baseline is judged, and said; one that exits 1 is not remarked on", () => {
+  for (const [exit, said] of [[7, true], [1, false]] as const) {
+    const { hs, commit } = committed({ ".haystack": held(`echo 3; exit ${exit}`, "b.json"), "r.md": REG, "b.json": '{"value":3}\n' });
+    commit();
+    for (const args of [["verify"], ["ratchets"]]) {
+      const r = hs(...args);
+      expect([r.code, r.all.includes(`ratchet todo: its command exited ${exit}; its 3 was taken as the reading`)]).toEqual([0, said]);
+    }
+  }
+});

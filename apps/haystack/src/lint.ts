@@ -11,7 +11,7 @@ import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
 import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
 import { atlasPins, checkAtlasPins } from "./pins.ts";
-import { declared, gateProblems, mapUnread, registerNames, requirementFault, shapeProblems } from "./requirements.ts";
+import { declared, gateProblems, goneBaseline, mapUnread, registerNames, requirementFault, shapeProblems } from "./requirements.ts";
 import { aliasProblems } from "./aliases.ts";
 import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
 import { mistakenDirection, noBaseline, ttlMs } from "./measure.ts";
@@ -161,12 +161,14 @@ function oneGroup(pattern: string, named: string, kind: string, ratchet: string,
   }
 }
 
-function lintRatchetReaders(config: HaystackConfig, add: Add): void {
+function lintRatchetReaders(root: string, config: HaystackConfig, add: Add): void {
   // NS-927: a ratchet with a word that is no direction, or nothing to be held against, judges nothing.
   for (const [name, r] of Object.entries(config.ratchet ?? {})) {
     const [wrong, unheld] = [mistakenDirection(r), noBaseline(name, r)];
     if (wrong !== undefined) add("error", `.haystack [ratchet.${name}]`, "ratchet-compare", `ratchet ${name}: "${wrong}" is no direction: it is "nonincreasing" or "nondecreasing"`);
     if (unheld) add("error", `.haystack [ratchet.${name}]`, "ratchet-baseline", `ratchet ${name}: ${unheld}`);
+    const gone = unheld || r.source ? undefined : goneBaseline(root, name, r.baseline);
+    if (gone) add("warning", `.haystack [ratchet.${name}]`, "ratchet-baseline", `ratchet ${name}: ${gone}`);
   }
   // NS-450: a ratchet that reads a support task names a task that exists and a pattern with one capture group.
   for (const [name, r] of Object.entries(config.ratchet ?? {})) {
@@ -426,7 +428,7 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   }
   lintCommands(config, add);
   lintTasks(root, config, add);
-  lintRatchetReaders(config, add);
+  lintRatchetReaders(root, config, add);
   // NS-327: [alias] words name an hs command, and take no word hs or a support task already uses.
   for (const p of aliasProblems(config)) add("error", `.haystack [alias] ${p.alias}`, "alias", `${p.alias}: ${p.problem}`);
   // NS-370: [assess] lanes and timings must be well formed; a declared timings file that is missing or unreadable is reported.

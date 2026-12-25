@@ -196,6 +196,7 @@ test("hs ratchets and hs ci start no suite to read a number from: they say what 
   const f = await fixture({ extra: '\n[ratchet.todos]\ncommand = "echo 0"\nbaseline = "ratchets/todos.json"\ncompare = "nonincreasing"\n' });
   try {
     await Bun.write(join(f.root, ".gitignore"), "runs\n");
+    await Bun.write(join(f.root, "ratchets/todos.json"), JSON.stringify({ value: 0 })); // committed, so it must be there (NS-927)
     for (const a of [["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one"]]) Bun.spawnSync(["git", ...a], { cwd: f.root });
     const first = hs(f.root, "ratchets");
     expect(first.out).toStartWith("? ratchets");

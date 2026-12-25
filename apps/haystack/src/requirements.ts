@@ -2,8 +2,9 @@
 // checks, so `hs lint` can resolve every gate's requirements before any run without reaching into gate.ts.
 
 import type { Gate, HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { gitText } from "./git.ts";
 import { allCapabilities, type Atlas, type AtlasNode } from "./atlas.ts";
 import { DEFAULT_KINDS, DEFECT_KINDS, distance, type Item } from "./register.ts";
 
@@ -136,6 +137,23 @@ export function nearest(name: string, names: string[]): string | undefined {
   const limit = Math.max(2, Math.floor(name.length / 3));
   const best = names.map((n) => [n, distance(name.toLowerCase(), n.toLowerCase())] as const).sort((a, b) => a[1] - b[1])[0];
   return best && best[1] <= limit ? best[0] : undefined;
+}
+
+/**
+ * NS-927: HEAD already declares this ratchet with this baseline, and neither the disk nor HEAD has the file: the ratchet is past being set
+ * up and nobody is about to make it, so a mistyped path would stay green for ever. Undefined while it is being set up, and with no git.
+ */
+export function goneBaseline(root: string, name: string, path: unknown): string | undefined {
+  if (typeof path !== "string" || existsSync(join(root, path)) || gitText(root, "ls-tree", "--name-only", "HEAD", "--", path)) return undefined;
+  try {
+    const committed = Bun.TOML.parse(gitText(root, "show", "HEAD:./.haystack") ?? "") as { ratchet?: Record<string, { baseline?: unknown }> };
+    if (committed.ratchet?.[name]?.baseline !== path) return undefined;
+  } catch {
+    return undefined;
+  }
+  const dir = dirname(path);
+  const near = existsSync(join(root, dir)) ? nearest(basename(path), readdirSync(join(root, dir))) : undefined;
+  return `its baseline ${path} is committed in .haystack and the file is not there, so nothing it reads is judged${near ? ` (did you mean ${join(dir, near)}?)` : ""}: hs ratchets ${name} --update makes it`;
 }
 
 /** What a requirement can name: the checks and tasks the configuration (and the atlas) declare. */
