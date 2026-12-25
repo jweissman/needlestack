@@ -193,7 +193,7 @@ test("NS-615: plus adds skipped tests in, so a machine that skips reads what one
 });
 
 test("hs ratchets and hs ci start no suite to read a number from: they say what it was, never that it holds; --run and a CI run measure (NS-836)", async () => {
-  const f = await fixture({ extra: '\n[ratchet.todos]\ncommand = "echo 0"\ncompare = "nonincreasing"\n' });
+  const f = await fixture({ extra: '\n[ratchet.todos]\ncommand = "echo 0"\nbaseline = "ratchets/todos.json"\ncompare = "nonincreasing"\n' });
   try {
     await Bun.write(join(f.root, ".gitignore"), "runs\n");
     for (const a of [["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "one"]]) Bun.spawnSync(["git", ...a], { cwd: f.root });

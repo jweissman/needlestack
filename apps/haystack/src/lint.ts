@@ -14,7 +14,10 @@ import { atlasPins, checkAtlasPins } from "./pins.ts";
 import { gateProblems } from "./requirements.ts";
 import { aliasProblems } from "./aliases.ts";
 import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
-import { ttlMs } from "./measure.ts";
+import { mistakenDirection, noBaseline, ttlMs } from "./measure.ts";
+import { matchesNothing } from "./boundaries.ts";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 export interface LintResult {
   errors: LintIssue[];
@@ -159,6 +162,12 @@ function oneGroup(pattern: string, named: string, kind: string, ratchet: string,
 }
 
 function lintRatchetReaders(config: HaystackConfig, add: Add): void {
+  // NS-927: a ratchet with a word that is no direction, or nothing to be held against, judges nothing.
+  for (const [name, r] of Object.entries(config.ratchet ?? {})) {
+    const [wrong, unheld] = [mistakenDirection(r), noBaseline(name, r)];
+    if (wrong !== undefined) add("error", `.haystack [ratchet.${name}]`, "ratchet-compare", `ratchet ${name}: "${wrong}" is no direction: it is "nonincreasing" or "nondecreasing"`);
+    if (unheld) add("error", `.haystack [ratchet.${name}]`, "ratchet-baseline", `ratchet ${name}: ${unheld}`);
+  }
   // NS-450: a ratchet that reads a support task names a task that exists and a pattern with one capture group.
   for (const [name, r] of Object.entries(config.ratchet ?? {})) {
     if (r.from === undefined && r.pattern === undefined) continue;
@@ -250,11 +259,42 @@ function lintTables(source: string, found: ReturnType<typeof tables>, parsed: Re
   }
 }
 
+/** A file that holds a register and is a letter or two from a source that is not there: beside it, or in a folder named nearly as its own. */
+function nearlyNamed(root: string, source: string): string | undefined {
+  const near = (dir: string, want: string) => {
+    try {
+      return readdirSync(join(root, dir)).filter((n) => n !== want && within(n, want, want.length >= 8 ? 2 : 1)).map((n) => join(dir, n));
+    } catch {
+      return [];
+    }
+  };
+  const [dir, name] = [dirname(source), basename(source)];
+  const found = existsSync(join(root, dir)) ? near(dir, name) : near(dirname(dir), basename(dir)).map((d) => join(d, name));
+  return found.find((f) => statSync(join(root, f), { throwIfNoEntry: false })?.isFile() && parseRegister(readFileSync(join(root, f), "utf8"), f).length > 0);
+}
+
+/**
+ * NS-927: a source that names nothing and was never committed. A repository none of whose sources is there yet is a beginning, and so is the file a
+ * [register.homes] names for a kind nothing has been filed under. Beside a source that is there, or nearly the name of a register that is, it is wrong.
+ */
+function lintAbsent(root: string, config: HaystackConfig, source: string, add: Add): void {
+  const sources = config.register?.sources ?? [];
+  const there = (s: string) => s.startsWith("provider:") || expandSources(root, [s]).some((f) => existsSync(join(root, f)));
+  const glob = /[*?[{]/.test(source);
+  const near = glob ? undefined : nearlyNamed(root, source);
+  const others = !Object.values(config.register?.homes ?? {}).includes(source) && sources.some((s) => s !== source && there(s));
+  const nothing = glob ? `[register] sources names ${source}, which matches no file` : `[register] sources names ${source}, which is not there`;
+  if (near || others) add("error", source, "missing-source", `${nothing}, so nothing is read from it${near ? `; did you mean ${near}?` : ""}`);
+  else add("warning", source, "missing-source", glob ? `${nothing} yet` : `no register here yet; hs register add --id ID --what "…" --apply starts it`);
+}
+
 /** Every source's rows, and what is wrong with a source or its tables. */
 async function readSources(root: string, config: HaystackConfig, sources: string[], provided: Provided | undefined, add: Add): Promise<{ rows: RegisterRow[]; tableCount: number }> {
   const legal = new Set(config.register?.prefixes ?? []);
   const rows: RegisterRow[] = [];
   let tableCount = 0;
+  // A pattern that matches no file is gone from the expansion, so it is named here or nowhere.
+  for (const source of sources) if (!source.startsWith("provider:") && !expandSources(root, [source]).length) lintAbsent(root, config, source, add);
   for (const source of expandSources(root, sources)) {
     if (source.startsWith("provider:")) {
       rows.push(...(await providerSource(root, config, source, provided, add)));
@@ -266,8 +306,8 @@ async function readSources(root: string, config: HaystackConfig, sources: string
       const { lostAt } = await import("./lost.ts");
       const lost = lostAt(root, source);
       if (lost) add("error", source, "missing-source", `${source} was committed (last at ${lost}) and is gone; restore it (git checkout ${lost} -- ${source}) or point [register] sources at its new path`);
-      // Never committed: a beginning, not a fault: the first `hs register add` writes it.
-      else add("warning", source, "missing-source", `no register here yet; hs register add --id ID --what "…" --apply starts it`);
+      // Never committed: a beginning, not a fault: the first `hs register add` writes it. Unless the name is wrong.
+      else lintAbsent(root, config, source, add);
       continue;
     }
     const text = await file.text();
@@ -398,6 +438,8 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   if (atlas) await lintPinNames(root, atlas, atlasSource, add);
   // NS-433: the mission register, only when [missions] is declared.
   issues.push(...(await (await import("./mission-register.ts")).lintMissions(root, config)));
+  for (const [name, b] of Object.entries(config.boundary ?? {}))
+    for (const nothing of await matchesNothing(root, b)) add("error", `.haystack [boundary.${name}]`, "boundary-empty", `boundary ${name}: ${nothing}`);
   const identities = lintCensus(root, config, items, atlas, issues, add);
   return {
     errors: issues.filter((i) => i.level === "error"),

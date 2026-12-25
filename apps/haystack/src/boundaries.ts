@@ -100,6 +100,8 @@ export interface BoundaryResult {
   /** The largest knot of files that import each other, and its baseline. */
   knot: { size: number; files: string[]; baseline?: number };
   status: "held" | "improved" | "regressed";
+  /** NS-927: what it names that is no file (a module, or `files`): these fail, whatever the baseline holds. */
+  nothing: string[];
   /** NS-502: source files in a directory a module lists files from, that no module claims. A warning, never a failure. */
   unassigned: { file: string; nearest?: string }[];
 }
@@ -295,6 +297,28 @@ function cyclesOf(moduleKnots: string[][], graph: Map<string, Set<string>>, refu
   return out;
 }
 
+/**
+ * NS-927: what a boundary names that is no file here, in words: a module whose globs match none, and a `files` list that reads none. A boundary with
+ * `files = []` says it names parts and judges nothing, so nothing is asked of it.
+ */
+export async function matchesNothing(root: string, b: BoundaryConfig): Promise<string[]> {
+  if (b.files && !b.files.length) return [];
+  const any = async (patterns: string[]) => {
+    for (const pattern of patterns)
+      try {
+        for await (const f of new Bun.Glob(pattern).scan({ cwd: root, onlyFiles: true, dot: true })) if (!f.includes("node_modules/")) return true;
+      } catch (e) {
+        // A folder that is not there holds no file.
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+    return false;
+  };
+  const out: string[] = [];
+  for (const [name, p] of Object.entries(b.modules ?? {})) if (!(await any([p].flat()))) out.push(`module ${name} matches no file (${[p].flat().join(", ")})`);
+  if (b.files && !(await any(b.files))) out.push(`files matches no file (${b.files.join(", ")}), so nothing is read`);
+  return out;
+}
+
 /** Every source file the boundary covers (relative to root, ignores applied). */
 export async function sourceFiles(root: string, b: BoundaryConfig): Promise<Set<string>> {
   const adapter = ADAPTERS[b.language ?? "typescript"];
@@ -431,8 +455,10 @@ export async function checkBoundary(root: string, name: string, b: BoundaryConfi
   const shown = new Map<string, string>();
   const isNew = new Set(fresh);
   for (const e of moduleKnots.length ? [...edges].sort((x, y) => Number(isNew.has(edgeName(y))) - Number(isNew.has(edgeName(x))) || (edgeName(x) < edgeName(y) ? -1 : 1)) : []) if (!shown.has(`${e.a}>${e.b}`)) shown.set(`${e.a}>${e.b}`, edgeName(e));
+  const nothing = await matchesNothing(root, b);
   return {
     name,
+    nothing,
     files: fileGraph.size,
     coverage: { scanned: read.size, assigned, unassigned: read.size - assigned, importing: fileGraph.size, modules },
     edges: edges.length,
@@ -449,7 +475,7 @@ export async function checkBoundary(root: string, name: string, b: BoundaryConfi
     refused: [...refused].sort(),
     knot,
     unassigned: await unassignedFiles(root, b),
-    status: fresh.length || grew ? "regressed" : fixed.length || (base && knot.size < base.knot) ? "improved" : "held",
+    status: fresh.length || grew || nothing.length ? "regressed" : fixed.length || (base && knot.size < base.knot) ? "improved" : "held",
   };
 }
 
@@ -486,6 +512,7 @@ export function renderBoundary(r: BoundaryResult, o: { all?: boolean } = {}): st
   for (const [a, tos] of Object.entries(r.graph).sort())
     out.push(`    ${a.padEnd(12)} → ${Object.entries(tos).sort().map(([b, n]) => `${pairs.has(`${a}>${b}`) ? "✗ " : r.crossing.includes(`${a}>${b}`) ? "↻ " : ""}${b} ${n}`).join(" · ")}`);
   for (const c of r.cycles) out.push(`  cycle: ${c.modules.join(" → ")}, by`, ...c.witness.map((w) => `    ${refused.has(w) ? "✗" : "·"} ${w}${refused.has(w) ? "  forbidden" : ""}`));
+  if (r.nothing.length) out.push("", "  names nothing (fail):", ...r.nothing.map((n) => `    ${n}`));
   if (r.unassigned.length && !r.strays.length) out.push("", "  warning: in no module, though modules list files beside them (add each to a module; this does not fail):", ...r.unassigned.map((u) => `    ${u.file}${u.nearest ? ` (nearest: ${u.nearest})` : ""}`));
   const { crossed, circling, stray } = freshOf(r);
   if (crossed.length) out.push("", "  new, forbidden (fail):", ...crossed.map((v) => `    ${v}`));

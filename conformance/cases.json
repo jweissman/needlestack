@@ -1772,6 +1772,84 @@
    ]
   },
   {
+   "judge": "a source that is not there stands beside one that is",
+   "given": {
+    ".haystack": {
+     "take": "[\"docs/register.md\"]",
+     "put": "[\"docs/register.md\", \"docs/nope.md\"]"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: docs/nope.md: [register] sources names docs/nope.md, which is not there, so nothing is read from it"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a boundary's module matches no file",
+   "given": {
+    ".haystack": {
+     "add": "\n[boundary.gone]\nmodules = { gone = \"src/gone/**\" }\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: .haystack [boundary.gone]: boundary gone: module gone matches no file (src/gone/**)"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "fails",
+     "explanation": [
+      "boundary: gone: module gone matches no file (src/gone/**) (hs boundaries gone)"
+     ],
+     "causes": [
+      "product"
+     ]
+    }
+   ]
+  },
+  {
    "judge": "a pin's test is renamed",
    "given": {
     "test/basket.test.ts": {
@@ -2299,6 +2377,50 @@
      "rule": "ratchets",
      "outcome": "holds",
      "explanation": []
+    },
+    {
+     "rule": "boundaries",
+     "outcome": "holds",
+     "explanation": []
+    }
+   ]
+  },
+  {
+   "judge": "a number keeps no baseline anywhere",
+   "given": {
+    ".haystack": {
+     "add": "\n[ratchet.crates]\ncommand = [\"cat\", \"crates.txt\"]\n"
+    },
+    "crates.txt": {
+     "add": "3\n"
+    }
+   },
+   "outcome": "fails",
+   "verdicts": [
+    {
+     "rule": "register",
+     "outcome": "fails",
+     "explanation": [
+      "register: .haystack [ratchet.crates]: ratchet crates: no baseline, so nothing it reads is judged: set baseline = \"ratchets/crates.json\", then hs ratchets crates --update"
+     ],
+     "causes": [
+      "product"
+     ]
+    },
+    {
+     "rule": "pins",
+     "outcome": "holds",
+     "explanation": []
+    },
+    {
+     "rule": "ratchets",
+     "outcome": "unknown",
+     "explanation": [
+      "ratchet: crates could not be measured (no baseline, so nothing it reads is judged: set baseline = \"ratchets/crates.json\", then hs ratchets crates --update)"
+     ],
+     "causes": [
+      "broke"
+     ]
     },
     {
      "rule": "boundaries",

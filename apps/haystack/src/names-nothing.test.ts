@@ -1,0 +1,97 @@
+// NS-927: a setting of .haystack that names nothing is never green: hs verify and hs lint say so by name. Beside each fault, the honest case stays green.
+import { afterEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+const BIN = join(import.meta.dir, "../../../bin/hs");
+const REGISTER = "| id | what | state | pri |\n|---|---|---|---|\n| T-1 | a thing | open | P2 |\n";
+const roots: string[] = [];
+afterEach(() => roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true })));
+
+/** A repository with a register and one source file, and `more` of .haystack after the register's sources. */
+function repo(more = "", sources = '"docs/register.md"', files: Record<string, string> = {}) {
+  const root = mkdtempSync(join(tmpdir(), "hs-nothing-"));
+  roots.push(root);
+  for (const [path, text] of Object.entries({ ".haystack": `[register]\nsources = [${sources}]\n${more}`, "docs/register.md": REGISTER, "src/a.ts": "export const a = 1;\n", ...files })) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  const hs = (...args: string[]) => {
+    const p = Bun.spawnSync([process.execPath, BIN, ...args], { cwd: root, env: { ...process.env, CI: "", HAYSTACK_TELEMETRY: "off" } });
+    return { code: p.exitCode, out: p.stdout.toString() + p.stderr.toString() };
+  };
+  return hs;
+}
+
+const ratchet = (command: string, baseline = 'baseline = "ratchets/n.json"\n') => `[ratchet.n]\ncommand = "${command}"\nshell = true\n${baseline}`;
+
+test("a ratchet with no baseline setting fails verify and lint by name", () => {
+  const hs = repo(ratchet("echo 7", ""));
+  for (const cmd of ["verify", "lint"]) {
+    const r = hs(cmd);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('set baseline = "ratchets/n.json"');
+  }
+});
+
+test("a baseline yet to be made passes and is said; a command that failed gives no first reading", () => {
+  const fresh = repo(ratchet("echo 7"));
+  const said = fresh("verify");
+  expect(said.code).toBe(0);
+  expect(said.out).toContain("ratchet n has no baseline yet");
+  expect(fresh("ratchets", "--update").out).toContain("n: none → 7");
+  expect(fresh("verify").code).toBe(0);
+
+  // As grep -c with nothing found: exit 1 is an answer.
+  expect(repo(ratchet("echo 0; exit 1"))("verify").code).toBe(0);
+
+  const broken = repo(ratchet("echo 7; exit 3"));
+  const r = broken("verify");
+  expect(r.code).toBe(1);
+  expect(r.out).toContain("the command exited 3 and there is no baseline yet");
+  expect(broken("ratchets", "--update").out).toContain("n: no first baseline written");
+});
+
+test("a source that is not there fails beside one that is, and when a register has nearly its name", () => {
+  for (const [sources, says] of [
+    ['"docs/register.md", "docs/nope.md"', "sources names docs/nope.md, which is not there"],
+    ['"docs/registr.md"', "did you mean docs/register.md?"],
+    ['"docs/register.md", "isues/*.md"', "sources names isues/*.md, which matches no file"],
+  ]) {
+    const hs = repo("", sources);
+    for (const cmd of ["verify", "lint"]) {
+      const r = hs(cmd);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain(says!);
+    }
+  }
+});
+
+test("a repository with no register yet, a kind's own file not yet written and a pattern that matches are not faults", () => {
+  const beginning = repo("", '"BACKLOG.md"')("verify");
+  expect(beginning.code).toBe(0);
+  expect(beginning.out).toContain("BACKLOG.md: no register here yet");
+  expect(repo('[register.homes]\ndefect = "docs/bugs.md"\n', '"docs/register.md", "docs/bugs.md"')("verify").code).toBe(0);
+  expect(repo("", '"docs/*.md"')("verify").code).toBe(0);
+});
+
+test("a boundary's module or files list that matches no file fails verify, lint and boundaries by name", () => {
+  for (const [more, says] of [
+    ['[boundary.arch]\nmodules = { core = "src/cor/**" }\n', "module core matches no file (src/cor/**)"],
+    ['[boundary.arch]\nmodules = { core = "src/**" }\nfiles = ["sr/**/*.ts"]\n', "files matches no file (sr/**/*.ts)"],
+  ]) {
+    const hs = repo(more);
+    for (const cmd of ["verify", "lint", "boundaries"]) {
+      const r = hs(cmd);
+      expect(r.out).toContain(says!);
+      expect(r.code).toBe(1);
+    }
+  }
+});
+
+test("a boundary that names parts and judges nothing, and one whose modules are there, stay green", () => {
+  const hs = repo('[boundary.parts]\nmodules = { later = "nowhere/**" }\nfiles = []\n[boundary.arch]\nmodules = { core = "src/**", one = ["src/a.ts"] }\n');
+  for (const cmd of ["verify", "lint", "boundaries"]) expect(hs(cmd).code).toBe(0);
+});

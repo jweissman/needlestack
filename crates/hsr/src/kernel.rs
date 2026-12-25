@@ -168,7 +168,7 @@ impl Kernel<'_> {
         let id = &request["id"];
         if request["op"] == "verify"
             && snapshot::config(self.root)
-                .is_ok_and(|config| config["gate"].get("verify").is_some())
+                .is_ok_and(|config| config["gate"].get("verify").is_some() || crate::lint::names_nothing(self.root, &config))
         {
             return self.delegate(request, output);
         }

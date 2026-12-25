@@ -459,3 +459,11 @@ export function series(rs: Reading[], limit = 12): { revision: string; value: nu
     .slice(-limit)
     .map((r) => ({ revision: r.revision, value: r.value!, at: r.at }));
 }
+
+/** NS-927: the word of a ratchet's `compare` or `directions` that is neither direction, which would be read as one of them. */
+export const mistakenDirection = (r: { compare?: string; directions?: Record<string, string> }): string | undefined =>
+  [r.compare ?? "nonincreasing", ...Object.values(r.directions ?? {})].find((c) => !/non(in|de)creasing/.test(c));
+
+/** NS-927: what is wrong with a ratchet that keeps no held value anywhere, or nothing when it does. */
+export const noBaseline = (name: string, r: { source?: string; baseline?: unknown }): string | undefined =>
+  r.source || r.baseline !== undefined ? undefined : `no baseline, so nothing it reads is judged: set baseline = "ratchets/${name}.json", then hs ratchets ${name} --update`;

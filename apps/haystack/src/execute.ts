@@ -20,7 +20,7 @@ import { since } from "./style.ts";
 export { since };
 export { toolVersion } from "./version.ts";
 import { collector, entering, notObserved, observing, type Policy } from "./observation.ts";
-import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, sourceTime, type PassRecord, keepMeasureTime } from "./measure.ts";
+import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, sourceTime, mistakenDirection, noBaseline, type PassRecord, keepMeasureTime } from "./measure.ts";
 import { expandSources, isDefect, isWork, readRegister, type Item } from "./register.ts";
 import { gitText } from "./git.ts";
 
@@ -632,9 +632,6 @@ export async function readBaseline(root: string, ratchet: Ratchet): Promise<numb
   return typeof value.value === "number" ? value.value : undefined;
 }
 
-/** Which way a number may move. Any other word was read as "nondecreasing": a typo let the number rise and called it better (NS-927). */
-const DIRECTION = /non(in|de)creasing/;
-
 export function judge(compare: string, reading: number, baseline: number | undefined): RatchetStatus {
   if (baseline === undefined) return "unbaselined";
   if (reading === baseline) return "held";
@@ -666,7 +663,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
   for (const [name, ratchet] of named(ctx.config.ratchet, only)) {
     const compare = ratchet.compare ?? "nonincreasing";
     const base: Pick<RatchetResult, "name" | "compare" | "description" | "reused"> = { name, compare, description: ratchet.description };
-    const mistaken = [compare, ...Object.values(ratchet.directions ?? {})].find((c) => !DIRECTION.test(c));
+    const mistaken = mistakenDirection(ratchet);
     if (mistaken !== undefined) {
       out.push({ ...base, status: "error", detail: `"${mistaken}" is no direction: it is "nonincreasing" or "nondecreasing"` });
       continue;
@@ -708,7 +705,7 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       continue;
     }
     const command = ratchet.command;
-    const { result, cached: hit, why: reused } = await cached(ctx, `ratchet:${name}`, command, ratchet, async () => {
+    const { result, cached: hit, why: reused } = await cached(ctx, `ratchet:${name}`, command, ratchet, async (): Promise<{ error?: string; reading?: number; exit?: number }> => {
       const r = await collector(ctx, `ratchet ${name}`, () => shell(command, ctx.root, {}, undefined, undefined, ratchet.timeout));
       if (r.timedOut) return { error: r.timedOut };
       const reading = lastNumber(r.stdout);
@@ -716,22 +713,32 @@ export async function measureRatchets(ctx: RunContext, only?: string): Promise<R
       // A reading from a run the sandbox refused or a signal cut short is not a reading of the product.
       if (r.outcome === "refused" || r.outcome === "signal") return { error: endedBy(r)! };
       if (reading === undefined) return { error: "command printed no number" };
-      return { reading };
+      return { reading, ...(r.exitCode ? { exit: r.exitCode } : {}) };
     });
     if (reused) base.reused = reused;
     if (result.reading === undefined) {
       out.push({ ...base, status: "error", detail: result.error, cached: hit });
       continue;
     }
-    recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: result.reading, cached: hit });
     const lost = ratchet.baseline ? lostAt(ctx.root, ratchet.baseline) : undefined;
+    const baseline = await readBaseline(ctx.root, ratchet);
+    // NS-927: with a baseline a count may exit as it likes. A first one is taken only from a command that answered: 0, or 1 as grep's "none".
+    if ((result.exit ?? 0) > 1 && baseline === undefined && !lost) {
+      out.push({ ...base, status: "error", detail: `the command exited ${result.exit} and there is no baseline yet, so ${result.reading} is not taken as a first reading (0 and 1 are)`, cached: hit });
+      continue;
+    }
+    recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: result.reading, cached: hit });
     if (lost) {
       out.push({ ...base, reading: result.reading, status: "error", detail: `baseline lost: ${ratchet.baseline} was committed at ${lost}; restore it (git checkout ${lost} -- ${ratchet.baseline})`, cached: hit, lost });
       continue;
     }
-    const baseline = await readBaseline(ctx.root, ratchet);
     const existence = isExistence(compare, baseline) || undefined;
     out.push({ ...base, reading: result.reading, baseline, status: judge(compare, result.reading, baseline), cached: hit, existence });
+  }
+  // NS-927: a number with no baseline set, or to be set, is read and judged against nothing: never a pass.
+  for (const r of out) {
+    const unheld = r.status === "unbaselined" && ctx.config.ratchet?.[r.name] ? noBaseline(r.name, ctx.config.ratchet[r.name]!) : undefined;
+    if (unheld) Object.assign(r, { status: "error", detail: unheld });
   }
   if (!only) out.push(...(await providedRatchets(ctx)));
   noteRatchets(out);
@@ -814,6 +821,7 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
   if (!only) changed.push(...(await tightenProvided(ctx)));
   for (const r of measured) {
     const ratchet = ctx.config.ratchet?.[r.name];
+    if (ratchet?.baseline && r.reading === undefined && r.status === "error" && !existsSync(`${ctx.root}/${ratchet.baseline}`)) changed.push(`${r.name}: no first baseline written: ${r.detail}`);
     if (!ratchet?.baseline || r.reading === undefined) continue;
     if (r.lost) {
       if (!adopt) {
@@ -1039,6 +1047,7 @@ export async function boundariesVerdict(ctx: RunContext, rule: string, at: strin
     const r = await checkBoundary(ctx.root, name, b);
     observations.push({ id: `boundary:${name}`, value: { fresh: r.fresh.length, knot: r.knot.size }, sources: [...Object.values(b.modules ?? {}).flat(), ...(b.baseline ? [b.baseline] : [])], revision: ctx.revision, at, execution: "ran" });
     const { crossed, circling, stray } = freshOf(r);
+    for (const n of r.nothing) fails.push(`${prefix}${name}: ${n} (hs boundaries ${name})`);
     for (const v of crossed) fails.push(`${prefix}${name}: ${v} crosses a line (hs boundaries ${name})`);
     // A whole new folder may be in none: one line, and the first few (NS-866).
     if (stray.length) fails.push(`${prefix}${name}: ${stray.length === 1 ? `${stray[0]} is` : `${stray.length} files are`} in no module${stray.length > 1 ? `: ${stray.slice(0, 3).join(", ")}${stray.length > 3 ? ", …" : ""}` : ""} (hs boundaries ${name})`);
@@ -1100,6 +1109,11 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const ratchetsV = ratchetsVerdict("ratchets", ratchets, ctx.config, ctx.revision, at, "ratchet: ");
   const { observations: boundarySeen, verdict: boundariesV } = await boundariesVerdict(ctx, "boundaries", at, "boundary: ");
   const unread = ratchets.filter((r) => r.status === "observed");
+  // NS-927: said, not failed: what is declared and not there yet, so that a pass is not read as having judged it.
+  const notYet = [
+    ...ratchets.filter((r) => r.status === "unbaselined").map((r) => `ratchet ${r.name} has no baseline yet, so ${r.reading} was judged against nothing: hs ratchets ${r.name} --update makes it`),
+    ...linted.warnings.filter((w) => w.rule === "missing-source" && !w.where.startsWith("provider:")).map((w) => `${w.where}: ${w.message}`),
+  ];
   const evidence = envelope(ctx.revision, [lintSeen, ...providerSeen, ...pinsV.observations, ...ratchetsV.observations, ...boundarySeen], [registerV, pinsV.verdict, ratchetsV.verdict, boundariesV], at);
   const failures = reasons(evidence);
   keepEvidence(ctx.root, "verify", evidence);
@@ -1120,7 +1134,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
     },
     ratchets,
     pins: pins.map((p) => ({ name: p.name, holds: p.holds })),
-    ...(await watchList(ctx).then((w) => ({ ...w, notices: [...w.notices, ...(unread.length ? [`${unread.length} held value${unread.length === 1 ? "" : "s"} unread by hs (the repository's own tools hold ${unread.length === 1 ? "it" : "them"}): add command = "…" to its [ratchet] to gate ${unread.length === 1 ? "it" : "them"}`] : [])] }))),
+    ...(await watchList(ctx).then((w) => ({ ...w, notices: [...w.notices, ...notYet, ...(unread.length ? [`${unread.length} held value${unread.length === 1 ? "" : "s"} unread by hs (the repository's own tools hold ${unread.length === 1 ? "it" : "them"}): add command = "…" to its [ratchet] to gate ${unread.length === 1 ? "it" : "them"}`] : [])] }))),
     evidence,
     next: nextSteps(evidence),
   };

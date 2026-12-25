@@ -11,7 +11,7 @@ const HS = join(import.meta.dir, "../../../../bin/hs");
 /** These serve until stopped, ask GitHub, or need a word to do anything. */
 const APART = new Set(["kernel", "mcp", "site", "update"]);
 const SMALL = {
-  ".haystack": '[register]\nsources = ["r.md"]\n[atlas]\nsource = "atlas.md"\n[support.hello]\ncommand = "true"\npermissions = ["repository:read"]\n[ratchet.n]\ncommand = "echo 1"\ncompare = "nonincreasing"\n[pin.p]\ncommand = "true"\n',
+  ".haystack": '[register]\nsources = ["r.md"]\n[atlas]\nsource = "atlas.md"\n[support.hello]\ncommand = "true"\npermissions = ["repository:read"]\n[ratchet.n]\ncommand = "echo 1"\nbaseline = "ratchets/n.json"\ncompare = "nonincreasing"\n[pin.p]\ncommand = "true"\n',
   "r.md": "# R\n\n| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| T-1 | a thing | defect | open | P1 | lamp |\n",
   "atlas.md": "## I. Room\n\n- `lamp` Lamp\n  - pin: it lights → a.test.ts › it lights\n",
   "a.test.ts": 'import { test } from "bun:test";\ntest("it lights", () => {});\n',

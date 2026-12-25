@@ -431,6 +431,47 @@ fn unknown_key(config: &Value, keys: &Value) -> bool {
     })
 }
 
+/// NS-927: whether a setting names nothing: a source or a module that matches no file, a ratchet with a word that is no direction or nothing to be
+/// held against. The TypeScript hs judges and words each (lint.ts, boundaries.ts), so lint and verify are asked of it. Asking it when nothing is
+/// wrong costs only time, so this may say yes too often and never too seldom.
+pub fn names_nothing(root: &Path, config: &Value) -> bool {
+    let matches = |pattern: &str| {
+        let pattern = match pattern.strip_suffix("**") {
+            Some(_) => format!("{pattern}/*"),
+            None => pattern.to_owned(),
+        };
+        crate::paths::expand(root, &pattern).is_ok_and(|files| {
+            files
+                .iter()
+                .any(|file| !file.split('/').any(|part| part == "node_modules") && root.join(file).is_file())
+        })
+    };
+    let source = strings(&config["register"]["sources"]).any(|source| {
+        !source.starts_with("provider:")
+            && if source.contains(['*', '?', '[', '{']) {
+                !matches(source)
+            } else {
+                !root.join(source).exists()
+            }
+    });
+    let ratchet = config["ratchet"].as_object().into_iter().flatten().any(|(_, r)| {
+        let direction = |word: &Value| word.as_str().is_some_and(|w| w.contains("nonincreasing") || w.contains("nondecreasing"));
+        let wrong = r.get("compare").is_some_and(|word| !direction(word))
+            || r["directions"].as_object().into_iter().flatten().any(|(_, word)| !direction(word));
+        // A first baseline not yet written is judged by the TypeScript too: it looks at what the command exited with.
+        let unheld = r.get("source").is_none() && r["baseline"].as_str().is_none_or(|path| !root.join(path).exists());
+        wrong || unheld
+    });
+    let boundary = config["boundary"].as_object().into_iter().flatten().any(|(_, b)| {
+        if b["files"].as_array().is_some_and(Vec::is_empty) {
+            return false;
+        }
+        let none = |globs: &Value| !globs.as_str().into_iter().chain(strings(globs)).any(&matches);
+        b["modules"].as_object().into_iter().flatten().any(|(_, globs)| none(globs)) || (b["files"].is_array() && none(&b["files"]))
+    });
+    source || ratchet || boundary
+}
+
 /// Whether the TypeScript hs has lint rules this front door does not carry (NS-619): [missions] (lintMissions), and the config tables whose rules are TypeScript-only. The front door
 /// hands lint over whenever one could fire, so it never answers differently. The parity shapes (scripts/parity.ts) hold this.
 pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> bool {
@@ -458,6 +499,7 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
         || entries_with("measure", &["command"])
         || entries_with("ratchet", &["command", "from", "pattern", "plus"])
         || unknown_key(config, &KNOWN)
+        || names_nothing(root, config)
         || table("ratchet").is_some_and(|table| {
             table.values().any(|r| r.get("baseline").is_some_and(|b| !b.is_string()))
         })

@@ -120,7 +120,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
     // What the TypeScript hs puts first in every --json answer (NS-845, envelope.ts).
     let mut envelope = json_output.then(|| Envelope::of(root, &original));
     let config = snapshot::config(root)?;
-    if words[0] == "verify" && config["gate"].get("verify").is_some() {
+    if words[0] == "verify" && (config["gate"].get("verify").is_some() || lint::names_nothing(root, &config)) {
         let mut command = front::reference(root)?;
         command.args(&args);
         if json_output {
