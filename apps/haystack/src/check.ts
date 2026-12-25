@@ -155,9 +155,9 @@ export function checkFrame(c: Checked, again: string): Frame {
   return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) || c.nothing ? "?" : "✓", about: c.about, ...(c.rests && !claims && !c.nothing ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };
 }
 
-/** The specs that are there, those that are not, those in quarantine, and those hs has no runner for. */
+/** The specs that are there, those that are not, those in quarantine with why, and those hs has no runner for. */
 export function sorted(root: string, specs: readonly string[], quarantine: ReadonlyMap<string, string> = new Map()) {
-  const out = specs.filter((s) => quarantine.has(s));
+  const out = new Map(specs.flatMap((s) => (quarantine.has(s) ? [[s, quarantine.get(s)!] as const] : [])));
   const ours = specs.filter((s) => isSpec(s) && !quarantine.has(s));
   return { there: ours.filter((s) => existsSync(join(root, s))), gone: ours.filter((s) => !existsSync(join(root, s))), notOurs: specs.filter((s) => !isSpec(s) && !quarantine.has(s)), out };
 }

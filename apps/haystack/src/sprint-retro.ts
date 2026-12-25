@@ -120,8 +120,12 @@ export const ghReleaseRun: ReleaseRunLookup = (root, tag, sha, at) => {
   }
 };
 
-/** When a sprint's day begins. hs writes a plan's dates in UTC, so that is how they are read, wherever the clone is (NS-711). */
-export const dayStart = (day: string) => new Date(`${day}T00:00:00`);
+/**
+ * When a sprint's day begins and ends. hs writes the day it is where the person is (NS-933), and until then wrote UTC's: a day is the longest of the
+ * two, so that an evening's landing is in the sprint that dates it either way (NS-711). The tag that closed the sprint before bounds it exactly.
+ */
+export const dayStart = (day: string) => new Date(Math.min(Date.parse(`${day}T00:00:00`), Date.parse(`${day}T00:00:00Z`)));
+const dayEnd = (day: string) => new Date(Math.max(Date.parse(`${day}T00:00:00`), Date.parse(`${day}T00:00:00Z`)) + DAY);
 
 /** The release cut from a sprint: local git says the tag and whether it holds the last landing; the lookup says how its run ended. */
 export function releaseFacts(root: string, window: { from: Date; to?: Date }, lookup: ReleaseRunLookup = ghReleaseRun): ReleaseFacts {
@@ -216,7 +220,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
   // A tag's own commit belongs to the sprint it closed; the next sprint starts after it.
   const fromExclusive = from === cut && !!cycleAt;
   const ended = sprint.closed ? commitTime(["-1", "--format=%cI", `refs/tags/sprint/${sprint.id}`, "--"]) : undefined;
-  const to = ended ?? (sprint.closed ? new Date(dayStart(sprint.closed).getTime() + DAY) : new Date(Math.max(now.getTime(), from.getTime())));
+  const to = ended ?? (sprint.closed ? dayEnd(sprint.closed) : new Date(Math.max(now.getTime(), from.getTime())));
   const toInclusive = !!ended;
   const inWindow = (at: string) => { const t = new Date(at).getTime(); return (fromExclusive ? t > from.getTime() : t >= from.getTime()) && (toInclusive ? t <= to.getTime() : t < to.getTime()); };
   const items = (await readRegister(root, config.register)).items;

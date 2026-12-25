@@ -1,11 +1,12 @@
 import { userInfo } from "node:os";
 import { readRegister } from "../../register.ts";
+import type { Report } from "../../report.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-async function noteRun(call: Call): Promise<number | undefined> {
+async function noteRun(call: Call): Promise<Report | number> {
   const { o, json } = call;
   const ctx = await call.context();
   const { addNote } = await import("../../notes.ts");
@@ -13,8 +14,7 @@ async function noteRun(call: Call): Promise<number | undefined> {
   const [to, author] = [one(o, "to"), one(o, "as") ?? userInfo().username];
   if (to !== undefined) {
     const left = await (await import("../../neighbours.ts")).leaveNote(ctx.root, ctx.config, to, text, author);
-    console.log(json ? JSON.stringify(left.note) : `left with ${to}, in ${left.path}:${left.note.line}${left.tracked ? " (a file that clone commits)" : ""}: hs notes and hs news show it there; nothing in it is run`);
-    return 0;
+    return { data: left.note, page: `left with ${to}, in ${left.path}:${left.note.line}${left.tracked ? " (a file that clone commits)" : ""}: hs notes and hs news show it there; nothing in it is run` };
   }
   const { path, note } = await addNote(ctx.root, ctx.config.register ?? {}, text, author);
   console.log(json ? JSON.stringify(note) : `noted in ${path}:${note.line} — triage will turn it into an item`);

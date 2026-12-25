@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { releaseFacts, describeRelease, matchRun, actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
+import { dayStart, releaseFacts, describeRelease, matchRun, actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
 import type { Item } from "./register.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -363,7 +363,7 @@ test("release facts: a tag that holds the landing is proven by a succeeded run, 
   expect(describeRelease(unknown)).toContain("release run: unknown (gh unavailable)");
 });
 
-test("a sprint's days are UTC wherever the clone is: an evening's landing west of Greenwich is in the sprint its plan dates (NS-711)", () => {
+test("a sprint's day begins here or in UTC, whichever is first: an evening's landing is in the sprint its plan dates, whoever wrote the date (NS-711, NS-933)", () => {
   releaseRepo();
   const today = new Date().toISOString().slice(0, 10);
   git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "later"]);
@@ -373,7 +373,20 @@ test("a sprint's days are UTC wherever the clone is: an evening's landing west o
   expect(r.exitCode).toBe(0);
   const landing = git(["rev-parse", "HEAD"]).trim();
   const code = `import { dayStart, releaseFacts } from ${JSON.stringify(join(import.meta.dir, "sprint-retro.ts"))}; console.log(releaseFacts(${JSON.stringify(root)}, { from: dayStart(${JSON.stringify(today)}) }, () => undefined).lastLanding);`;
+  // Written in UTC, as plans were: held wherever it is read.
   for (const TZ of ["America/New_York", "UTC", "Asia/Tokyo"]) expect(Bun.spawnSync([process.execPath, "-e", code], { env: { ...process.env, TZ } }).stdout.toString().trim()).toBe(landing);
+});
+
+test("a day written where it began before UTC's holds that evening too", () => {
+  const was = process.env.TZ;
+  process.env.TZ = "Asia/Tokyo";
+  try {
+    expect(dayStart("2026-12-25").toISOString()).toBe("2026-12-24T15:00:00.000Z");
+    process.env.TZ = "America/New_York";
+    expect(dayStart("2026-12-25").toISOString()).toBe("2026-12-25T00:00:00.000Z");
+  } finally {
+    process.env.TZ = was;
+  }
 });
 
 test("lint rejects an unknown [sprint.retro] release", async () => {
