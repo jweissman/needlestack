@@ -17,7 +17,7 @@ import { haystackDir, isPure } from "./state.ts";
 
 export { FACT_TABLES };
 
-export const SCHEMA = 12;
+export const SCHEMA = 13;
 export const FILE = "facts.db";
 const TABLES = `
 create table blob_lines (blob text primary key, lines integer not null) without rowid;
@@ -134,6 +134,9 @@ function open(path: string): Database {
     db.transaction(() => {
       const v = (db.query("pragma user_version").get() as { user_version: number }).user_version;
       if (v === SCHEMA) return;
+      // 12 kept git's offsets (NS-892): put right where it stands, since reading a long history again takes minutes.
+      if (v === 12) for (const t of ["item_event", "item_commit", "trunk_commit", "file_change", "number_event", "pin_event"]) db.run(`update ${t} set at = strftime('%Y-%m-%dT%H:%M:%fZ', at) where at not like '%Z'`);
+      if (v === 12) return void db.run(`pragma user_version = ${SCHEMA}`);
       for (const t of db.query("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'").all() as { name: string }[]) db.run(`drop table "${t.name}"`);
       makeTables(db);
       db.run(`pragma user_version = ${SCHEMA}`);

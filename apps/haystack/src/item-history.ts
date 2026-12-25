@@ -232,12 +232,15 @@ const countedFiles = (config: HaystackConfig) => [
   ...(config.atlas?.source ? [config.atlas.source] : []).map((file) => ({ file, table: "pin_event" as const, source: `git:pins:${file}`, count: (text: string) => pinCounts(text, file) })),
 ];
 
+/** Git gives a commit's time with its author's offset; every other log here writes UTC, and SQL compares them as text (NS-892). */
+const UTC = "strftime('%Y-%m-%dT%H:%M:%fZ', ?)";
+
 /**
  * Adds the events of a register's versions to the warehouse. Where they are `all` that is kept and begin in the middle, what
  * the first already held is `there`: nobody knows when it was filed, but it was by then (NS-822).
  */
 export function putEvents(db: Database, source: string, versions: Version[], all = false): void {
-  const put = db.prepare("insert into item_event values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const put = db.prepare(`insert into item_event values (?, ?, ?, ?, ?, ${UTC}, ?, ?, ?, ?)`);
   if (all) for (const v of versions.slice(0, 1)) if (v.boundary) for (const r of v.changed) put.run(source, r.id, "there", null, null, v.at, v.sha, r.kind, r.what, v.subject);
   for (const e of transitions(versions).events) put.run(source, e.id, e.change, e.from, e.to, e.at, e.sha, e.kind, e.what, e.subject);
 }
@@ -288,9 +291,9 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
     const keep = db.prepare("insert or replace into source (path, bytes, head, read_at) values (?, ?, ?, ?)");
     if (start !== to) {
       if (!start) for (const t of ["item_commit", "trunk_commit", "file_change"]) db.run(`delete from ${t}`);
-      const put = db.prepare("insert into trunk_commit values (?, ?, ?, ?)");
-      const item = db.prepare("insert into item_commit values (?, ?, ?, ?, ?, ?)");
-      const change = db.prepare("insert into file_change values (?, ?, ?, ?, ?, ?)");
+      const put = db.prepare(`insert into trunk_commit values (?, ?, ${UTC}, ?)`);
+      const item = db.prepare(`insert into item_commit values (?, ?, ?, ${UTC}, ?, ?)`);
+      const change = db.prepare(`insert into file_change values (?, ?, ${UTC}, ?, ?, ?)`);
       for (const c of commits) {
         put.run(LOG, c.sha, c.at, c.subject);
         const own = new Set(leading(c.subject));
@@ -308,7 +311,7 @@ export async function readTrunk(root: string, config: HaystackConfig, known: Map
     }
     for (const f of files) {
       if (!f) continue;
-      const put = db.prepare(`insert into ${f.table} values (?, ?, ?, ?, ?, ?, ?)`);
+      const put = db.prepare(`insert into ${f.table} values (?, ?, ?, ?, ?, ${UTC}, ?)`);
       if (f.fresh) db.run(`delete from ${f.table} where source = ?`, [f.source]);
       for (const r of f.rows) put.run(f.source, ...r);
       keep.run(f.source, 0, to, now);

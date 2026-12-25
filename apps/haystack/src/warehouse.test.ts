@@ -210,6 +210,35 @@ test("NS-688: the register's whole history is in it, however many commits, and a
   expect(await filed()).toEqual([{ n: 2, first: "1700000000", x: 1 }]);
 });
 
+test("a commit's time is kept in UTC in every table, so that it compares as text with the times hs writes; one kept with git's offset is put right where it stands (NS-892)", async () => {
+  writeFileSync(join(root, "r.md"), "| id | what | kind | state |\n| --- | --- | --- | --- |\n| X-1 | a thing | defect | open |\n");
+  writeFileSync(join(root, "a.md"), "# A\n\n## House\n\n- `lamp` Lamp\n  - pin: it lights → lamp.test.ts › it lights\n");
+  writeFileSync(join(root, "n.json"), '{"value": 3}');
+  git("add", "-A");
+  const west = "2026-12-03T23:30:00-05:00";
+  Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "X-1 filed"], { cwd: root, env: { ...process.env, GIT_AUTHOR_DATE: west, GIT_COMMITTER_DATE: west } });
+  const config = { register: { sources: ["r.md"] }, atlas: { source: "a.md" }, facts: { numbers: ["n.json"] } };
+  const from = ["item_event", "item_commit", "trunk_commit", "file_change", "number_event", "pin_event"];
+  const times = async () => {
+    const db = (await warehouse(root, config))!;
+    try {
+      return Object.fromEntries(from.map((t) => [t, (db.query(`select distinct at from ${t}`).all() as { at: string }[]).map((r) => r.at)]));
+    } finally {
+      db.close();
+    }
+  };
+  const right = Object.fromEntries(from.map((t) => [t, ["2026-12-04T04:30:00.000Z"]]));
+  expect(await times()).toEqual(right);
+
+  const old = new Database(warehousePath(root)!);
+  for (const t of from) old.run(`update ${t} set at = '${west}'`);
+  old.run("update trunk_commit set subject = 'not read again'");
+  old.run("pragma user_version = 12");
+  old.close();
+  expect(await times()).toEqual(right);
+  expect(await rows("select subject from trunk_commit")).toEqual([{ subject: "not read again" }]);
+});
+
 test("deleted, damaged or written by another schema, it is rebuilt from its sources", async () => {
   writeFileSync(log("receipts.ndjson"), range(0, 3));
   const path = warehousePath(root)!;

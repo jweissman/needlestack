@@ -131,7 +131,7 @@ test("one item from first to last, what broke it, what it costs and which number
   const broken = { spec: "lamp.test.ts", red_since: "2026-12-06", red_runs: 2, first_red: s5, last_green: sha[4]!.slice(0, 9), landed_between: "X-1" };
   expect(await question("broken-items")).toEqual([{ item: "X-1", state: "P1 open", ...broken }, { item: "X-2", state: "P1 open", ...broken }]);
   expect(await question("item-times", { recent: 2 })).toEqual(["X-1", "X-2"].map((item) => ({ item, specs: 1, now_s: 9, before_s: 1, spec: "lamp.test.ts" })));
-  expect(await question("numbers-moved", { days: 3650 })).toEqual([{ item: "X-1", file: "timings.json", name: "files.lamp.test.ts", was: 1000, now: 4000, times: 4, at: "2026-12-03", sha: s3 }]);
+  expect(await question("numbers-moved", { days: 3650 })).toEqual([{ item: "X-1", file: "timings.json", name: "files.lamp.test.ts", was: 1000, now: 4000, times: 4, at: "2026-12-04", sha: s3 }]);
 });
 
 test("commits and numbers are read once: what is new is added, and a history that was rewritten is read again", async () => {
