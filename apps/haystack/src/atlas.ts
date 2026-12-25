@@ -105,7 +105,7 @@ export function parseAtlas(text: string, source: string): { atlas: Atlas; issues
   const pinIds = new Map<string, number>();
   let lastDepth = -1;
   let lastCap: AtlasCapability | undefined;
-  text.split("\n").forEach((raw, i) => {
+  text.split(/\r?\n/).forEach((raw, i) => {
     const line = i + 1;
     const heading = /^(#{2,6})\s+(.*)$/.exec(raw);
     if (heading) {

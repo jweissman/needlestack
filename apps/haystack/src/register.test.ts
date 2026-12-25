@@ -312,3 +312,9 @@ test("a register file with nothing to read a register from is said; a table with
   expect((await readRegister(root, { sources: ["empty.md"] })).faults).toEqual([]);
   rmSync(root, { recursive: true, force: true });
 });
+
+test("a checklist line with a Windows line ending keeps it at the end when it is written", () => {
+  const text = "- [ ] T-1 A thing\r\n- [ ] T-2 Another\r\n";
+  const item = normalize(parseRegister(text, "todo.md")).items[0]!;
+  expect(setCell(text, item, "pri", "P1")).toBe("- [ ] T-1 A thing P1\r\n- [ ] T-2 Another\r\n");
+});

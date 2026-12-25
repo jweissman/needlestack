@@ -168,7 +168,7 @@ pub fn load(root: &Path, config: &Value, manifests: &Manifests, items: &[Item]) 
             }
         } else {
             match fs::read_to_string(root.join(&source)) {
-                Ok(text) => parse(&mut atlas, &source, &text),
+                Ok(text) => parse(&mut atlas, &source, text.trim_start_matches('\u{feff}')),
                 Err(error) => atlas.faults.push(format!("{source}: {error}")),
             }
         }

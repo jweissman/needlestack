@@ -348,7 +348,7 @@ function checklistRow(line: string, n: number, source: string, section: string):
 
 /** A file of `---` front matter with an id: one item per file (`issues/KS-1.md`). */
 function frontMatterRow(text: string, source: string): RegisterRow | undefined {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   if (lines[0]?.trim() !== "---") return undefined;
   const close = lines.findIndex((l, k) => k > 0 && l.trim() === "---");
   if (close < 0) return undefined;
@@ -373,7 +373,7 @@ export function parseRegister(text: string, source: string): RegisterRow[] {
   const front = frontMatterRow(text, source);
   if (front) return [front];
   const rows = parseTables(text, source);
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   let section = "";
   let open: RegisterRow | undefined;
   let level = 0;
@@ -420,7 +420,7 @@ export function parseRegister(text: string, source: string): RegisterRow[] {
 }
 
 function parseTables(text: string, source: string): RegisterRow[] {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   const rows: RegisterRow[] = [];
   let section = "";
   let header: string[] | null = null;
@@ -674,7 +674,7 @@ interface Table {
 
 /** Register tables by their header, so an empty table is still a table. */
 export function tables(text: string): Table[] {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   const out: Table[] = [];
   let section = "";
   for (let i = 0; i < lines.length; i++) {
@@ -757,7 +757,9 @@ export function setCell(text: string, item: Item, field: keyof Item, value: stri
 /** A checklist line keeps its shape: the box for the state, a P-token for the priority, an @name for the owner. */
 function setChecklist(lines: string[], row: RegisterRow, item: Item, field: keyof Item, value: string): string {
   const k = row.line - 1;
-  let line = lines[k]!;
+  // A Windows line ending stays at the end, whatever is appended to the line.
+  const end = lines[k]!.endsWith("\r") ? "\r" : "";
+  let line = lines[k]!.slice(0, lines[k]!.length - end.length);
   if (field === "state") {
     const word = value.replace(/\s*\(.*$/, "").replace(/:.*$/, "").trim().toLowerCase();
     const state = stateOf(word, STATE_WORDS);
@@ -768,7 +770,7 @@ function setChecklist(lines: string[], row: RegisterRow, item: Item, field: keyo
   } else if (field === "owner") {
     line = /\s@[\w.-]+/.test(line) ? line.replace(/(\s)@[\w.-]+/, `$1@${value}`) : `${line} @${value}`;
   } else throw new Error(`${item.id} is a checklist line: it has no ${String(field)}; write it in the line's text`);
-  lines[k] = line;
+  lines[k] = line + end;
   return lines.join("\n");
 }
 

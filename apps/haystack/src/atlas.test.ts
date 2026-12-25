@@ -4,6 +4,14 @@ import { normalize, parseRegister } from "./register.ts";
 import { punchlist } from "./punchlist.ts";
 import type { Item } from "./register.ts";
 
+test("a map and a register with Windows line endings read as with Unix ones", () => {
+  const map = "# Atlas\n\n## Core\n\n- `core` Core — the middle\n  - pin: adds → src/a.test.ts › adds\n";
+  const register = "# Work\n\n## Parser\n\n| id | what | state |\n| --- | --- | --- |\n| T-1 | A thing | open |\n\n- [ ] T-2 Another P1\n";
+  const windows = (text: string) => text.replace(/\n/g, "\r\n");
+  expect(parseAtlas(windows(map), "atlas.md")).toEqual(parseAtlas(map, "atlas.md"));
+  expect(parseRegister(windows(register), "register.md")).toEqual(parseRegister(register, "register.md"));
+});
+
 const ATLAS = `# Atlas
 
 ## I. Experience — what people see

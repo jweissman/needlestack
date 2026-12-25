@@ -428,7 +428,6 @@ fn mission_scope(root: &Path, config: &Value) -> Option<Option<String>> {
 pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[String], today: chrono::NaiveDate) -> Option<Shown> {
     let health = config.get("health").cloned().unwrap_or(Value::Null);
     if config["provider"].as_object().is_some_and(|table| !table.is_empty())
-        || !atlas.faults.is_empty()
         || root.join("test/quarantine.json").exists()
         || !sprint::plain_directory(config)
     {

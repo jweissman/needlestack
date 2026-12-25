@@ -310,20 +310,81 @@ export function lintShapes(): [string, string][] {
     "lint initiative": { ".haystack": `${BASE}[initiative.i]\nper_sprint = "bad"\n` },
     "lint support-script-undescribed": { ".haystack": BASE, "script/run": "#!/bin/sh\ntrue\n" },
   };
-  const out: [string, string][] = [];
-  for (const [name, files] of Object.entries(shapes)) {
-    const root = mkdtempSync(join(tmpdir(), "hs-lintshape-"));
-    for (const [path, text] of Object.entries({ "register.md": REGISTER, ...files })) {
-      mkdirSync(join(root, path, ".."), { recursive: true });
-      writeFileSync(join(root, path), text, { mode: path === "script/run" ? 0o755 : 0o644 });
-    }
-    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", ...a], { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore" });
-    git("init", "-q", "-b", "main");
-    git("add", "-A");
-    git("commit", "-qm", "parity");
-    out.push([name, root]);
+  return Object.entries(shapes).map(([name, files]) => [name, shapeRepo({ "register.md": REGISTER, ...files })]);
+}
+
+/** A git repository of these files, committed once. */
+function shapeRepo(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "hs-lintshape-"));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text, { mode: path === "script/run" ? 0o755 : 0o644 });
   }
-  return out;
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=parity", "-c", "user.email=parity@example.invalid", ...a], { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-qm", "parity");
+  return root;
+}
+
+/**
+ * Registers and maps with something wrong or unusual in them, where the two were once seen to answer differently. A fault is
+ * handed over (the TypeScript hs words it); Windows line endings, a byte order mark and reordered columns are no fault and
+ * both read them alike. Each shape asks only the commands that could differ on it.
+ */
+export function faultShapes(): [string, string, string[][]][] {
+  const REG = `# Register
+
+| id | what | kind | state | pri | capability | initiative | needs |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| I-1 | An aim | initiative | open | P1 | | | |
+| T-1 | A thing | defect | open | P1 | cap-one | I-1 | |
+| T-2 | Other thing | requirement | closed (2026-12-01): done | P2 | cap-two | I-1 | T-1 |
+| T-3 | Third thing | defect | held (2026-12-02): waits | P0 | cap-one | | T-1 T-2 |
+`;
+  const MAP = `# Atlas
+
+## Part one
+
+- \`cap-one\` Cap one
+  - pin: it is plain → src/a.test.ts › \`plain\`
+- \`cap-two\` Cap two
+`;
+  const CONFIG = '[register]\nsources = ["register.md"]\n[atlas]\nsource = "atlas.md"\n';
+  const files = (over: Record<string, string | undefined>) =>
+    Object.fromEntries(Object.entries({ ".haystack": CONFIG, "register.md": REG, "atlas.md": MAP, "src/a.test.ts": 'import { test } from "bun:test";\ntest("plain", () => {});\n', ...over }).filter((e): e is [string, string] => e[1] !== undefined));
+  const row = (...cells: string[]) => `${REG}| ${cells.join(" | ")} |\n`;
+  const odd = (state: string, needs = "") => row("T-9", "Odd", "defect", state, "P2", "cap-one", "", needs);
+  const crlf = (text: string) => text.replace(/\n/g, "\r\n");
+  const lint = ["lint", "--json"], atlas = ["atlas", "--json"], items = ["register", "--json"], show = ["register", "show", "T-1", "T-3"];
+  // Columns named in one order and filled in another: every state then reads as unknown.
+  const misnamed = REG.replace("| id | what | kind | state | pri |", "| id | what | state | kind | pri |");
+  const moved = REG.split("\n").map((line) => (line.startsWith("|") ? line.replace(/^\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|/, "|$1|$2|$4|$3|") : line)).join("\n");
+  const shapes: [string, Record<string, string | undefined>, string[][]][] = [
+    ["fault map no part", { "atlas.md": "# Atlas\n\n- `cap-one` Cap one\n" }, [lint]],
+    ["fault map empty", { "atlas.md": "" }, [lint]],
+    ["fault map only a title", { "atlas.md": "# Atlas\n" }, [lint]],
+    ["fault capability twice", { "atlas.md": `${MAP}- \`cap-one\` Again\n` }, [lint, atlas]],
+    ["fault pin no test", { "atlas.md": MAP.replace(" › `plain`", "") }, [lint]],
+    ["fault map missing", { "atlas.md": undefined }, [lint, atlas]],
+    ["fault pipe in code", { "register.md": row("T-9", "`a|b`", "defect", "open", "P2", "cap-one", "", "") }, [lint, items]],
+    ["fault unknown state", { "register.md": odd("dunno") }, [lint, items]],
+    ["fault needs loop", { "register.md": `${odd("open", "T-10")}| T-10 | Odd | defect | open | P2 | cap-one | | T-9 |\n` }, [lint, items]],
+    ["fault state dated bare", { "register.md": odd("closed 2026-12-01") }, [lint, items]],
+    ["fault columns misnamed", { "register.md": misnamed }, [lint, items, ["register"], ["register", "--state", "open"]]],
+    ["fault register gone", { "register.md": undefined }, [items]],
+    ["fault config empty", { ".haystack": "" }, [items]],
+    ["read second table", { "register.md": `${REG}\n## More\n\n| id | what | state |\n| --- | --- | --- |\n| U-1 | Thing | open |\n` }, [lint]],
+    ["read map windows", { "atlas.md": crlf(MAP) }, [lint, atlas, show]],
+    ["read map marked", { "atlas.md": `\ufeff${MAP.replace("# Atlas\n\n", "")}` }, [lint, atlas]],
+    ["read register windows", { "register.md": crlf(REG) }, [atlas, items, show]],
+    ["read register marked", { "register.md": `\ufeff${REG}` }, [atlas, items, show]],
+    ["read checklist windows", { "register.md": crlf("# Todo\n\n## Parser\n\n- [ ] T-1 A thing P1\n- [x] T-3 Another @me\n") }, [lint, items]],
+    ["read columns moved", { "register.md": moved }, [lint, items, show]],
+    // What lint says of items and tables is no fault of the reader's, and hsr words it itself.
+    ["read lint findings", { "register.md": `${REG}| T-4 | | defect | open | high | nowhere | | |\n| T-5 | No state | defect | | | | | |\n| I-2 | Inner aim | initiative | open | P1 | cap-one | I-1 | |\n\n| id | what | stat | severity | impact |\n| --- | --- | --- | --- | --- |\n| V-1 | Thing | open | awful | vast |\n` }, [lint]],
+  ];
+  return shapes.map(([name, over, commands]) => [name, shapeRepo(files(over)), commands]);
 }
 
 /**
@@ -401,7 +462,7 @@ export async function pooled<T, R>(all: readonly T[], most: number, f: (x: T) =>
 export const SIDE_BY_SIDE = Math.max(1, Math.floor(cpus().length / 2));
 
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
-  const roots: [string, string][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ["needlestack", REPO]];
+  const roots: [string, string, string[][]?][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ...faultShapes(), ["needlestack", REPO]];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: "off" };
   const go = async (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
@@ -417,10 +478,13 @@ export async function porcelain(native: string): Promise<{ name: string; command
     }
   };
   // One repository's commands run in turn, each with its answer from hs before hsr's; the repositories are apart from each other, so they run side by side.
-  const one = async ([name, root]: [string, string]) => {
+  const one = async ([name, root, only]: [string, string, string[][]?]) => {
     const out: { name: string; command: string; ms: [number, number]; diffs: string[] }[] = [];
-    const ids = (parse((await go([...HS, "--root", root, "register", "--json"], root)).out).items ?? []).map((i: { id: string }) => i.id);
-    for (const command of [...NATIVE, ...LISTS, ...shows(ids)]) {
+    const every = async () => {
+      const ids = (parse((await go([...HS, "--root", root, "register", "--json"], root)).out).items ?? []).map((i: { id: string }) => i.id);
+      return [...NATIVE, ...LISTS, ...shows(ids)];
+    };
+    for (const command of only ?? (await every())) {
       const a = await go([...HS, "--root", root, ...command], root);
       const b = await go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
       const diffs = differences(parse(a.out), parse(b.out));

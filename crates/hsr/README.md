@@ -8,6 +8,14 @@ installed as `hs`, it is the **native front door**:
   `atlas --json`, `lint --json`, `register` with its filters, `sprint`, and `register show ID...` (ids only: the
   short explanation, in [src/show.rs](src/show.rs); `--why`, `--verbose` and `--json` are handed over, and so is any
   item whose pins do not hold or whose selectors hsr cannot evaluate exactly).
+- **A fault is handed over** (one rule): where the register or the map has a fault (a duplicate ID, an unknown state,
+  a missing or unreadable file, a map with no `##` heading, and every other fault hsr finds as it reads them), the
+  TypeScript hs answers the whole question, so a fault has one wording. A `sprint` or `register` listing reads only the
+  register, so only its faults hand those over. What lint says of items and tables that hsr reads soundly (an empty
+  `what`, a priority that is not P0–P3) stays native, and the parity shapes hold those words. A clean repository keeps
+  its native answer. Windows line endings, a byte order mark and columns in another order are no faults: both read them
+  alike. Run by itself (no `HS_FALLBACK`, not installed as `hs`), and as `hsr kernel`, hsr words faults its own way, and
+  those words are not held equal to the TypeScript hs's.
 - **Handed over:** every other command goes to the TypeScript hs, unchanged: the same arguments, environment and
   exit code.
 - **Repositories with providers** are always handed over. hs's views read accepted provider results, which hsr does
@@ -23,7 +31,7 @@ bun scripts/parity.ts --porcelain "$PWD/target/release/hsr"          # the nativ
 ```
 
 CI runs all four (`.github/workflows/haystack.yml`, job `hsr`). A command joins native.json only when it matches on
-every repository shape in the suite.
+every repository shape in the suite, the faulty ones included (`faultShapes` in [scripts/parity.ts](../../scripts/parity.ts)).
 
 **Measured on this machine:**
 - native register, atlas and lint answer in 5–9 ms, against 31–48 ms for the TypeScript hs;

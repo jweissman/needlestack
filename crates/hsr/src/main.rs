@@ -171,11 +171,18 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
         .map(|v| v["detail"].as_str().unwrap_or_default().to_owned())
         .collect();
     facts.faults.extend(provider_faults);
+    // The one rule for a fault (README.md): the TypeScript hs words what is wrong with a register or a map, so a question
+    // whose answer would meet one is handed over whole. Run by itself, hsr reports faults in its own words.
+    let atlas = (showing || matches!(words[0], "atlas" | "lint"))
+        .then(|| atlas::load(root, &config["atlas"], &manifests, &facts.items));
+    if front::active() && (!facts.faults.is_empty() || atlas.as_ref().is_some_and(|atlas| !atlas.faults.is_empty())) {
+        return front::hand_over(&original);
+    }
     let mut ok = facts.faults.is_empty();
     let output = match words.as_slice() {
         ["register", "show", ids @ ..] if showing => {
             // `hs register show ID...` as the TypeScript hs prints it (show.rs); what it cannot say exactly is handed over.
-            let atlas = atlas::load(root, &config["atlas"], &manifests, &facts.items);
+            let atlas = atlas.expect("show reads the atlas");
             let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
             let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
             let Some(shown) = show::run(root, &config, &facts, &atlas, &ids, today) else {
@@ -290,8 +297,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
             return Ok(0);
         }
         _ => {
-            let atlas = atlas::load(root, &config["atlas"], &manifests, &facts.items);
-
+            let atlas = atlas.expect("atlas and lint read the atlas");
             ok = facts.faults.is_empty() && atlas.faults.is_empty();
             match words[0] {
                 "atlas" => {

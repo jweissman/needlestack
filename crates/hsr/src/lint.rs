@@ -91,66 +91,71 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
             .or_default()
             .push(item);
     }
-    // Warnings tied to a table precede row-level warnings.
-    for table in &facts.tables {
-        let where_ = format!("{}:{}", table.source, table.line);
-        for column in &table.header {
-            if field(column).is_none()
-                && let Some(near) = COLUMNS.iter().find(|key| {
-                    key.len() > 3 && distance(column, key) <= if key.len() >= 6 { 2 } else { 1 }
-                })
-            {
-                report.add(
-                    "warning",
-                    &where_,
-                    "unknown-column",
-                    format!("column \"{column}\" is not read; did you mean \"{near}\"?"),
-                );
-            }
-        }
-        for needed in ["what", "state", "pri"] {
-            if !table
-                .header
-                .iter()
-                .any(|column| field(column) == Some(needed))
-            {
-                report.add(
-                    "warning",
-                    &where_,
-                    "missing-column",
-                    format!("table has no {needed} column"),
-                );
-            }
-        }
-        let rows = by_source
-            .get(table.source.as_str())
-            .map_or(&[][..], Vec::as_slice);
-        let line_of = |item: &Item| item.line;
-        let from = rows.partition_point(|item| line_of(item) <= table.line + 1);
-        let through = rows.partition_point(|item| line_of(item) <= table.end);
-        let items = &rows[from..through];
-        let mut counts: Vec<(&str, usize)> = Vec::new();
-        for item in items {
-            let name = prefix(item.id.as_str());
-            if let Some((_, count)) = counts.iter_mut().find(|(key, _)| *key == name) {
-                *count += 1;
-            } else {
-                counts.push((name, 1));
-            }
-        }
-        if counts.len() > 1 {
-            counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-            let main = counts[0].0;
-            for item in items {
-                let id = item.id.as_str();
-                let name = prefix(id);
-                if name != main && !legal.contains(&name) && counts.contains(&(name, 1)) {
+    // Warnings tied to a table precede row-level warnings. As the TypeScript hs orders them: source by source, what every
+    // table's header lacks, then every table's stray id prefixes.
+    for tables in facts.tables.chunk_by(|a, b| a.source == b.source) {
+        for table in tables {
+            let where_ = format!("{}:{}", table.source, table.line);
+            for column in &table.header {
+                if field(column).is_none()
+                    && let Some(near) = COLUMNS.iter().find(|key| {
+                        key.len() > 3 && distance(column, key) <= if key.len() >= 6 { 2 } else { 1 }
+                    })
+                {
                     report.add(
                         "warning",
-                        &location(item),
-                        "id-prefix",
-                        format!("{id} does not share this table's {main}- prefix"),
+                        &where_,
+                        "unknown-column",
+                        format!("column \"{column}\" is not read; did you mean \"{near}\"?"),
                     );
+                }
+            }
+            for needed in ["what", "state", "pri"] {
+                if !table
+                    .header
+                    .iter()
+                    .any(|column| field(column) == Some(needed))
+                {
+                    report.add(
+                        "warning",
+                        &where_,
+                        "missing-column",
+                        format!("table has no {needed} column"),
+                    );
+                }
+            }
+        }
+        for table in tables {
+            let rows = by_source
+                .get(table.source.as_str())
+                .map_or(&[][..], Vec::as_slice);
+            let line_of = |item: &Item| item.line;
+            let from = rows.partition_point(|item| line_of(item) <= table.line + 1);
+            let through = rows.partition_point(|item| line_of(item) <= table.end);
+            let items = &rows[from..through];
+            let mut counts: Vec<(&str, usize)> = Vec::new();
+            for item in items {
+                let name = prefix(item.id.as_str());
+                if let Some((_, count)) = counts.iter_mut().find(|(key, _)| *key == name) {
+                    *count += 1;
+                } else {
+                    counts.push((name, 1));
+                }
+            }
+            if counts.len() > 1 {
+                counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+                let main = counts[0].0;
+                for item in items {
+                    let id = item.id.as_str();
+                    let name = prefix(id);
+                    if name != main && !legal.contains(&name) && counts.contains(&(name, 1)) {
+                        report.add(
+                            "warning",
+                            &location(item),
+                            "id-prefix",
+                            format!("{id} does not share this table's {main}- prefix"),
+                        );
+                    }
                 }
             }
         }

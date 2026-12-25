@@ -68,3 +68,23 @@ describe.skipIf(!built)("every native command is hs's answer or a hand-over (NS-
     }
   }
 });
+
+const CONFIG = '[register]\nsources = ["register.md"]\n[atlas]\nsource = "atlas.md"\n';
+const MAP = "# Atlas\n\n## Core\n\n- `core` Core\n";
+const windows = (text: string) => text.replace(/\n/g, "\r\n");
+
+describe.skipIf(!built)("a fault in the register or the map is the TypeScript hs's to word", () => {
+  test("a fault is handed over, and Windows lines and a byte order mark are read alike", () => {
+    for (const args of NATIVE.filter((a) => a[0] !== "sprint")) {
+      const faulty = compare(repo({ ".haystack": CONFIG, "register.md": `${REGISTER}| X-1 | the same id | defect | open | P2 |\n`, "atlas.md": MAP }), args);
+      expect(faulty.handedOver).toBe(true);
+    }
+    for (const over of [{ "register.md": windows(REGISTER), "atlas.md": windows(MAP) }, { "register.md": `\ufeff# Register\n\n${REGISTER}`, "atlas.md": `\ufeff${MAP.replace("# Atlas\n\n", "")}` }]) {
+      for (const args of [["register", "--json"], ["atlas", "--json"]]) {
+        const r = compare(repo({ ".haystack": CONFIG, ...over }), args);
+        expect(r.handedOver).toBe(false);
+        expect(r.native.out).toBe(r.ts.out);
+      }
+    }
+  }, 60_000);
+});

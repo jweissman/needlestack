@@ -654,7 +654,8 @@ pub fn load(root: &Path, config: &Value, manifests: &super::providers::Manifests
 
 fn read_source(reader: &mut Reader, path: &Path, source: &str) {
     match fs::read_to_string(path) {
-        Ok(text) => reader.file(&text, source),
+        // A byte order mark is not part of the first line, as the TypeScript hs reads it.
+        Ok(text) => reader.file(text.trim_start_matches('\u{feff}'), source),
         Err(error) => reader.facts.faults.push(format!("{source}: {error}")),
     }
 }

@@ -38,20 +38,6 @@ pub fn list_filters(words: &[String]) -> Option<Vec<(&'static str, String)>> {
     Some(out)
 }
 
-/// A repository whose register sources are all present files or patterns or providers: a missing one is partial data the
-/// TypeScript hs words (NS-421), so a human read is handed over.
-fn sources_present(root: &Path, config: &serde_json::Value) -> bool {
-    config["register"]["sources"]
-        .as_array()
-        .is_some_and(|sources| {
-            sources.iter().filter_map(serde_json::Value::as_str).all(|source| {
-                source.starts_with("provider:")
-                    || source.contains(['*', '?', '[', '{'])
-                    || root.join(source).is_file()
-            })
-        })
-}
-
 /// The accepted provider results a native answer is made from (set by `native` when the repository has providers).
 static ACCEPTED: std::sync::OnceLock<crate::providers::Manifests> = std::sync::OnceLock::new();
 
@@ -59,19 +45,8 @@ pub fn accepted() -> Option<&'static crate::providers::Manifests> {
     ACCEPTED.get()
 }
 
-fn census_readable(
-    root: &Path,
-    config: &serde_json::Value,
-    census: &serde_json::Value,
-) -> Option<()> {
+fn census_readable(root: &Path, census: &serde_json::Value) -> Option<()> {
     let file = root.join(census.as_str()?);
-    if let Some(source) = config["atlas"]["source"]
-        .as_str()
-        .filter(|source| !source.starts_with("provider:"))
-        && !root.join(source).exists()
-    {
-        return None;
-    }
     if !file.exists() {
         return Some(());
     }
@@ -171,15 +146,13 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
     if !crate::reads::all_read(&config) {
         return None;
     }
-    // Human porcelain (NS-350): a terminal's width cuts lines, a missing source is worded by the TypeScript hs, and a
-    // repository with a provider waits for NS-606 (docs/decisions/2026-12-16-reads-are-observations.md).
+    // Human porcelain (NS-350): a terminal's width cuts lines, and a repository with a provider waits for NS-606 (docs/decisions/2026-12-16-reads-are-observations.md).
     if rest.first().is_some_and(|word| word == "register" || word == "sprint")
         && !rest.iter().any(|word| word == "--json")
     {
         use std::io::IsTerminal;
         if (std::io::stdout().is_terminal() && !showing)
             || config["provider"].as_object().is_some_and(|table| !table.is_empty())
-            || !sources_present(&root, &config)
         {
             return None;
         }
@@ -199,9 +172,9 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
         ACCEPTED.set(manifests).ok()?;
     }
     // The identity census ([register] census, NS-391) is judged by lint (hsr computes it, NS-595); hand over a census
-    // this does not read exactly as the TypeScript hs does: not a path, unreadable, not lists of IDs, or an atlas missing.
+    // this does not read exactly as the TypeScript hs does: not a path, unreadable, or not lists of IDs.
     if let Some(census) = config["register"].get("census") {
-        census_readable(&root, &config, census)?;
+        census_readable(&root, census)?;
     }
     Some(
         [
