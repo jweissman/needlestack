@@ -62,6 +62,17 @@ test("hs check runs verify, the repository's own check task and the specs the ma
   expect(JSON.parse(hs("check", "bell", "--json").out)).toMatchObject({ schema: 1, holds: false, specs: { run: 1, failed: ["bell.test.ts"] } });
 }, 60_000);
 
+test("a quarantined spec is not run and proves nothing, in hs check as in hs verify, with the reason given (NS-901)", () => {
+  write("test/quarantine.json", JSON.stringify({ files: { "lamp.test.ts": "flaky on CI" } }));
+  const [check, verify] = [hs("check", "lamp"), hs("verify")];
+  const all = JSON.parse(hs("check", "lamp", "--json").out);
+  rmSync(join(root, "test"), { recursive: true });
+  expect([check.code, verify.code]).toEqual([1, 1]);
+  expect(check.out).toContain("its spec is quarantined: flaky on CI");
+  expect(all).toMatchObject({ holds: false, specs: { run: 0 } });
+  expect(hs("check", "lamp").code).toBe(0);
+}, 60_000);
+
 test("a nested test is the same test however its name is joined, and one that is not there is said to be missing", () => {
   write("bell.test.ts", `import { describe, expect, test } from "bun:test";\ndescribe("it", () => { test("rings", () => { expect(1).toBe(1); }); });\n`);
   const r = hs("check", "bell"); // the map says "it rings", the run "it > rings"; "it stops" is no longer there

@@ -26,6 +26,7 @@ export const SAID_WORDS: Record<Said, [means: string, see: string]> = {
   left: ["it did not fit the time that --within gave: not run, and never called a pass", "hs check --within 60"],
   gone: ["the file that a claim names as its proof is not there", "hs pins"],
   "not ours": ["a file bun does not run: the repository's own runner proves it", "hs check"],
+  quarantined: ["the spec is held out of the suite on purpose (test/quarantine.json, or [pins] quarantine), so what it proves does not hold", "hs pins"],
   holds: ["what was asked of it is so, on the files as they are", "hs verify"],
   fails: ["what was asked of it is not so", "hs verify"],
   unknown: ["it was not measured, or could not be: neither a pass nor a failure", "hs verify"],

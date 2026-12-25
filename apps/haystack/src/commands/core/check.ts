@@ -107,7 +107,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   // Read after verify: what a provider gives is current once verify has judged it.
   const { readRegister } = await import("../../register.ts");
   const { readAtlas } = await import("../../facts.ts");
-  const { allPins, endOf, pinsFor } = await import("../../pins.ts");
+  const { allPins, endOf, pinsFor, quarantined } = await import("../../pins.ts");
   const items = (await readRegister(root, ctx.config.register)).items;
   const { atlas } = await readAtlas(root, ctx.config, items);
   const only = about ? pinsFor(atlas, about, items) : () => true;
@@ -121,7 +121,8 @@ async function checkRun(call: Call): Promise<number | undefined> {
   if (about && !claims.length) return console.error(`hs check: no test proves anything about ${about}: hs atlas ${about} shows what is claimed`), 1;
 
   const proofs = await import("../../proofs.ts");
-  const { there, gone, notOurs } = C.sorted(root, C.specsOf(claims));
+  const quarantine = await quarantined(root, ctx.config.pins?.quarantine);
+  const { there, gone, notOurs, out } = C.sorted(root, C.specsOf(claims), quarantine);
   const known = (await proofs.lookup(root, there)).specs;
   const proved = new Set(known.filter((k) => k.state === "proved").map((k) => k.spec));
   const skip = change ? C.standing(there, claims, proved, new Set(change.affected.flatMap((x) => (x.state === "proved" ? [x.id] : [])))) : o.flags.has("all") || proofs.notEarned(root) ? [] : [...proved];
@@ -141,7 +142,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const ran = run.length ? await take(long, go) : undefined;
   const { specs: now, tests } = await proofs.lookup(root, there);
   const failed = new Set(ran?.failed);
-  const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
+  const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const), ...out.map((s) => [s, "quarantined"] as const)]);
   const ended = (s: string, t: string) => endOf(reported?.passed.get(s) ?? tests(s), t);
   await remember(ctx, asked.flatMap(({ pin, provided }) => (provided ? [] : pin.proofs)), did, ended, before, gadgets);
   const { red, why } = await whatFailed(ran?.said ?? [], run);
@@ -149,7 +150,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets: gadgets.map(({ butForPins: _, bare: __, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
-    never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
+    never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (quarantine.has(s) ? `its spec is quarantined${quarantine.get(s) ? `: ${quarantine.get(s)}` : ""}` : why(s, t))),
     specs: { run: run.length, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass

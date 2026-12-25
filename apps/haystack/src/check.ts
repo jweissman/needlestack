@@ -10,8 +10,10 @@ import { since } from "./style.ts";
 /** A claim of the map and the tests that prove it. */
 export interface Claim { capability: string; id: string; claim: string; proofs: { file: string; test: string }[] }
 
-/** What a spec did: it ran and passed or failed, it was not run because it is proved as the files are, or there was no time or no runner for it. */
-export type Did = "passed" | "failed" | "proved" | "left" | "gone" | "not ours";
+/**
+ * What a spec did: it ran and passed or failed, it was not run because it is proved as the files are, or there was no time or no runner for it. One in quarantine is not run, and proves
+ * nothing: hs verify says the same. */
+export type Did = "passed" | "failed" | "proved" | "left" | "gone" | "not ours" | "quarantined";
 
 export const isSpec = (f: string) => /\.(m?[jt]sx?|cjs|mts|cts)$/.test(f);
 
@@ -49,11 +51,12 @@ export function byCapability(claims: readonly Claim[], did: (spec: string) => Di
     parts.set(c.capability, p);
     p.claims++;
     const ran = (f: string) => ["passed", "failed", "proved"].includes(did(f));
-    const not = c.proofs.filter((x) => did(x.file) === "gone" || (ran(x.file) && ended(x.file, x.test) !== "passed"));
+    const out = (f: string) => ["gone", "quarantined"].includes(did(f));
+    const not = c.proofs.filter((x) => out(x.file) || (ran(x.file) && ended(x.file, x.test) !== "passed"));
     // A test that skipped itself said nothing either way, so it breaks no claim and proves none.
-    const bad = not.find((x) => did(x.file) === "gone" || ended(x.file, x.test) !== "skipped");
+    const bad = not.find((x) => out(x.file) || ended(x.file, x.test) !== "skipped");
     if (bad) {
-      const end = did(bad.file) === "gone" ? "the spec is gone" : ended(bad.file, bad.test);
+      const end = did(bad.file) === "gone" ? "the spec is gone" : did(bad.file) === "quarantined" ? error(bad.file, bad.test) ?? "its spec is quarantined" : ended(bad.file, bad.test);
       p.broke.push({ claim: c.claim, ...bad, why: end === "absent" ? "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end });
     } else if (not[0]) p.unsaid++, (p.skipped ??= []).push({ claim: c.claim, ...not[0] });
     else if (c.proofs.length && c.proofs.every((x) => ran(x.file))) p.held++;
@@ -152,8 +155,9 @@ export function checkFrame(c: Checked, again: string): Frame {
   return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) || c.nothing ? "?" : "✓", about: c.about, ...(c.rests && !claims && !c.nothing ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };
 }
 
-/** The specs that are there, those that are not, and those hs has no runner for. */
-export function sorted(root: string, specs: readonly string[]) {
-  const ours = specs.filter(isSpec);
-  return { there: ours.filter((s) => existsSync(join(root, s))), gone: ours.filter((s) => !existsSync(join(root, s))), notOurs: specs.filter((s) => !isSpec(s)) };
+/** The specs that are there, those that are not, those in quarantine, and those hs has no runner for. */
+export function sorted(root: string, specs: readonly string[], quarantine: ReadonlyMap<string, string> = new Map()) {
+  const out = specs.filter((s) => quarantine.has(s));
+  const ours = specs.filter((s) => isSpec(s) && !quarantine.has(s));
+  return { there: ours.filter((s) => existsSync(join(root, s))), gone: ours.filter((s) => !existsSync(join(root, s))), notOurs: specs.filter((s) => !isSpec(s) && !quarantine.has(s)), out };
 }
