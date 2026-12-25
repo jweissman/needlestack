@@ -2,6 +2,151 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.5.2 (2026-12-25)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.2/install.sh | sh`
+
+### Enhancements
+
+- NS-859: The landing gate runs our suite as CI does (CI and GITHUB_ACTIONS set, no CLAUDECODE), or a second short run…
+- NS-880: `hs check` says how many of the specs it ran could never have been reused, and the commonest reason, so that…
+- NS-881: More of our specs can have a recorded run reused: 76 of the 137 pinned ones still must run each time (61 are…
+- NS-900: Which of our own features do we never use? Since 22 December, of 46 listed commands: provider, validate…
+- NS-905: Say a fault or a wish in one sentence and it is an item: hs bug and hs feature
+- NS-906: hs decide "a sentence" writes a decision record of its own, with why and the item it settles
+- NS-907: hs help begins with what a person would say: note, bug, feature, decide; then know, do, look around, set up
+- NS-914: A landing that waits for the machine's heavy slot goes before a lane's own run, and the run that is overtaken…
+
+### Fixes
+
+- NS-882: A bare hs measure starts the whole test suite and says nothing: on main at baa5dbce it ran repo:test for over…
+- NS-883: hs check runs every promised spec again when the suite has already passed on these same files: the pass of…
+- NS-884: hs check --changed can pass over a red spec. (1) A new file changes only what `git ls-files` says to a pinned…
+- NS-885: Every commit makes 69 of our 155 recorded specs due, whatever it changed: they start hs, and hs asks git who…
+- NS-886: A release voids every proof: each folder's whole package.json is an input of every spec, so its `version`…
+- NS-887: A proof is lost by an edit that was undone, and by a colleague's lane: one record is kept for each spec, the…
+- NS-888: The native reader and the TypeScript one answer differently where a register or a map has a fault in it, and…
+- NS-889: What `hs repo at-stake`, `hs repo` and `hs news` ask twice: at-stake starts `git status` five times and…
+- NS-892: Times in the history tables are not all of one form, so SQL that compares them as text is wrong…
+- NS-894: An `hs mcp` server that outlives its code breaks: one started from the source checkout on 21 December answers…
+- NS-895: `pins` and `ratchets` asked over MCP answer with the event stream as one string, cut at 400 characters…
+- NS-896: The inner loop cannot be reached over MCP: there is no `check` tool, and `repo` with the word at-stake is…
+- NS-897: MCP answers are not short: `atlas` gives 154,423 characters and `stats` 36,543 where the tool says that lists…
+- NS-899: Calls over MCP are not in the invocation log, so nobody can tell whether it is used: 7,169 rows since 22…
+- NS-902: `hs check --changed --within 60` took 5m42s: it waited 4m22s for the machine's one heavy slot, held by…
+- NS-904: Writes to a file with CRLF line ends are not faithful: rewriting a table's cell drops the `\r` of its row…
+- NS-908: hs sprint retro and cycle ask GitHub how the release ended and do not declare it, so nothing says which…
+- NS-911: scripts/proofs-check.ts waits for ever where a break made an endless loop: seed 3 stood for eleven minutes on…
+- NS-912: A flag that lost its value is dropped without a word: hs bug "x" --pri files at P2, hs decide "…" --because…
+- NS-913: hs proofs says "proved" while bun test fails, where a spec reads a file by Bun.mmap, a mode by stat or access…
+- NS-915: hs proofs says a spec that starts echo, cat or ls must run on Ubuntu 26.04, where /usr/bin holds links to…
+- NS-916: A landing gives the machine's slot back between its suite and its parity: a lane's suite can start there, and…
+- NS-917: hs pins --grep "machine's slot" says "no pins here" where the map has a pin of that claim and 350 others; hs…
+- NS-918: A number flag that is no number is not refused: hs stats --days abc says "Invalid Date", hs provider check…
+- NS-919: hs site --out . writes over the repository's own index.html and site.css without a word, and --out .. writes…
+- NS-920: hs init --apply run a second time writes nothing and says to adopt a provider: it takes the script it wrote…
+- NS-921: hs check --changed and hs assess judge an empty change, exit 0 and say that no promise is touched where they…
+- NS-922: hs proofs says proved while bun test fails when a tsconfig.json takes its paths by extends and the file it…
+- NS-923: The register's merge driver drops a change: a row deleted on our side and changed on theirs exits 1 with no…
+- NS-924: An argument that a tool does not take is passed over in silence: over MCP register_list {"stat": "open"}…
+- NS-925: hs measures a change from no trunk where the trunk is called master or only origin has it: hs check --changed…
+
+### Friction
+
+- NS-898: `run_capability verify` over MCP starts the whole suite and says nothing for minutes; a client gives up first…
+
+### Other
+
+- NS-903: The parity cases for `kernel verify` over the lint shapes compare TypeScript with TypeScript: the front door…
+
+Commits since v0.5.1:
+
+- d7073468 Close S-41: the retro, the next sprint's items, baselines, and the line limit at 42,000
+- d9f4c7bf Land NS-925: close its register item
+- 189d9c57 NS-925: a trunk called master is measured from as main is, and one that only origin has, by its name there
+- f6f2823d File NS-925 into S-41
+- 015d3d20 Land NS-921 NS-922 NS-923 NS-924: close their register items
+- ef26e269 NS-921: a check of a change refuses where nothing says what changed
+- 1c4ec5a7 What a tsconfig.json extends is followed as bun follows it, and records made before are not trusted (part of NS-922)
+- 934523f3 Words sent to a capability over MCP are refused, where they were dropped in silence (part of NS-924)
+- e1909fc3 NS-922: A setting a tsconfig.json takes by extends, and jsconfig.json, are inputs of a recorded spec
+- 763431a0 A --base that is not there is refused, not read as HEAD; --base without --changed is refused (part of NS-921)
+- 082c49ac NS-923: The register merge marks a row deleted on our side and changed on theirs, instead of dropping the change
+- 44136f34 A report's number given as a word, and a pin or ratchet added with no name, are refused by name (part of NS-924)
+- 49bb1b57 NS-924: An MCP tool refuses an argument it does not take, or one it needs and was not given
+- 826c308c File NS-921 to 924 into S-41
+- 5add694c Land NS-919 NS-918 NS-920 NS-917 NS-916: close their register items
+- 4fab0713 A sprint's --size that is no number is refused before any work (part of NS-918)
+- 6bb691f0 NS-919: hs site writes over nothing of anyone's
+- 5c45a796 NS-918: A number flag that is no number is refused by name
+- 06b77d4f NS-920: init run a second time does not take its own wiring for another control plane
+- 67e98991 NS-917: a search of the pins reads their claims, and says when nothing matches
+- 7d528a55 NS-916: a landing keeps the machine's slot for its whole gate
+- ac229d94 File NS-916 to 920 into S-41
+- e9ae1ba2 Land NS-915: close its register item
+- 749a9725 NS-915: a program that Ubuntu 26.04 keeps as a link in /usr/bin is still the system's
+- 5ffd9ac5 File NS-915 into S-41
+- d62144a2 Land NS-913 NS-903 NS-904 NS-914: close their register items
+- 6a9fe068 What was recorded before hs saw modes and links is not trusted: each spec runs once more (part of NS-913)
+- d9cc6bcd NS-913: hs proofs sees a file's mode, where a link leads and a mapped file
+- bb22a5b6 NS-903: parity asks hsr's own kernel verify, and hsr fails a pin whose spec is not there
+- 1d74649d NS-904: a file with Windows line endings is written as one with Unix endings is
+- 5e13a3ba NS-914: a landing that waits for the machine's slot goes before a lane's own run, which says for whom it waits
+- 83df9283 File NS-914 into S-41
+- 765512c2 Two notes from today's landings
+- 113048c8 Land NS-912 NS-911 NS-908 NS-907 NS-906 NS-905 NS-892: close their register items
+- 06f276e4 Filing names the fault of a provider that was not read, and the lists of commands know the new ones (part of NS-905, part of NS-907)
+- f92cd8bf The same words are one item, a part the map lacks is refused, and a decision closes what it settles (part of NS-905, part of NS-906)
+- 30ce8599 NS-912: a flag that lost its value is refused by every command, and words that begin with dashes go after --
+- 2ad52881 --root after the command is taken, and register add refuses a priority that is none
+- 61fa1920 NS-911: The check that proved is true stops a run that a break made endless, and counts it as failed
+- fbf42e24 NS-908: hs asks the network in six files and no other, held by a test; hs sprint says that its retro asks GitHub; the design gives make to needle
+- b2137cbc NS-907: hs help begins with what a person would say: note, bug, feature, decide; then know, do, look around, set up
+- db192867 NS-906: hs decide "a sentence" writes a decision down as a record of its own
+- 1fca788c NS-905: hs bug and hs feature: say it in a sentence and it is an item
+- 5f4b2933 The check that proved is true breaks code again: it put back every break once half of what can be proved starts hs (part of NS-881)
+- 0621de65 What a spec may start and still be reused is written down, and a slow machine's "1m ago" is no fact to compare (part of NS-881)
+- 8919f1f3 Five verbs, proposed: note, bug, feature, decide and make, where a note lives, and what make would ask of hs
+- 3e6256a4 (part of NS-896) the check tool runs everything only when asked to with all
+- 7851a2af NS-892: the warehouse keeps a commit's time in UTC, as every other time in it, so that SQL compares them rightly
+- 17af6c1b File NS-912 to NS-914; the tester's four into S-41
+- 3e85c8b9 File NS-905 to NS-911, said in a sentence each; five of them and NS-892 into S-41
+- 00514e79 Land NS-900 NS-899 NS-898 NS-897 NS-896 NS-895 NS-894 NS-886 NS-885 NS-881 NS-888 NS-902 NS-889 NS-887 NS-884: close their register items
+- 8b0e35c0 NS-900: which of hs's own features nobody here uses is asked with one script, and the log notes a report's own words
+- 44b60f86 (part of NS-899) hs facts report commands counts the calls over MCP beside the native ones
+- 7fa04c42 (part of NS-896) a refusal of a word still says the tool reads only
+- e4dc8d33 (part of NS-894) the MCP restart relay lives with the server, and the starters of hs name it
+- 1905196c NS-899: calls over MCP are noted in the invocation log, marked as coming by MCP
+- 4a636c68 NS-898: an MCP call that runs something says it is under way, and run_capability ratchets and measure start no suite
+- 8976dbae NS-897: a short MCP answer fits about 9,000 characters however large, and says what was cut and how to get it
+- 20e1bb23 NS-896: the inner loop can be reached over MCP: a check tool, repo's reading words, and a refusal that names what is allowed
+- 52751533 NS-895: the pins and ratchets tools answer with how many hold and which do not and why, not with their stream of events
+- ee64a9cb NS-894: hs mcp starts a fresh server once its own code has changed, with the same grants and held to the first .haystack
+- 87ac029f NS-886: A release's new version number no longer voids every recorded run: package.json counts as bun reads it
+- 517ce119 NS-885: A recorded spec that starts hs stays proved after a commit: the recorder hands a started hs its revision
+- 2c573ea7 The shell reader keeps only what earns its place (part of NS-881)
+- 61c55902 NS-881: a recorded run is reused where a spec runs a system program, or a plain shell line, in a directory of its own
+- 41045264 NS-888: The native hs hands a register or map with a fault to the TypeScript hs, and both read Windows line endings and a byte order mark alike
+- 9b84333f NS-902: hs check with a budget never waits for the machine's slot: it runs beside whoever holds it, on half the workers, and says so
+- 19c2cdeb NS-889: hs news and hs repo rank the domains without counting their lines, while git reads the log: 1.5 s to 0.9 s on a large repository
+- a5ba4967 (part of NS-889) hs repo at-stake asks git and judges the specs once, from 2.1 s to under 1 s on a large repository
+- 9a1562ff NS-887: an undone edit, or a neighbour's lane, no longer costs a spec its proof
+- 9761601b NS-884: hs check --changed leaves a spec out only where it is proved
+- 85a88a70 File NS-900 into S-41: which of our own features nobody uses
+- 8302baa0 File NS-894 to NS-904: what driving the project through MCP showed, and a budget that waits for the slot; seven into S-41
+- be3c187a File the architecture review's findings, NS-885 to NS-893: five into S-41
+- 8986b6d9 File NS-884: hs check --changed can pass over a red spec; into S-41
+- 5987bbdc Land NS-883: close its register item
+- 6fb51cb5 NS-883: a suite's report is kept with its pass, so hs check does not run again what has just passed
+- 77adad91 File NS-883: hs check runs again what the suite just passed, because its report is not kept; into S-41
+- 18897015 Land NS-859 NS-882 NS-880: close their register items
+- ab04a2f4 NS-882: every number at once is a look: hs measure starts no suite to read one from
+- 1bec0045 NS-880: hs check and hs proofs say how many specs can never be reused, and why
+- f16cc9cb NS-859: the suite runs as CI runs it, here and in the landing gate, and writes a report that hs check reads
+- 41a0bff8 File NS-882: a bare hs measure starts the whole suite and says nothing; into S-41
+- baa5dbce Close S-40 with its review, and plan S-41: a check runs only what a change can have broken
+- f7e3c0a5 v0.5.1's notes in the changelog, as published
+
 ## v0.5.1 (2026-12-24)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.1/install.sh | sh`
