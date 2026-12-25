@@ -73,6 +73,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const about = o.words[1];
   if (o.words.length > 2) return undefined;
   const changed = o.flags.has("changed");
+  if (!changed && one(o, "base") !== undefined) return console.error("hs check: --base goes with --changed"), 2;
   if (changed && about) return console.error("hs check: --changed is about your change, so it takes no name"), 2;
   const within = one(o, "within");
   if (within !== undefined && !(Number(within) > 0)) return console.error("hs check: --within takes a number of seconds"), 2;

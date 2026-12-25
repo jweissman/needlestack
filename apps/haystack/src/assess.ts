@@ -347,7 +347,9 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   let base: string;
   try {
     base = mergeBase(ctx.root, ref);
-  } catch {
+  } catch (e) {
+    // A base that was asked for and is not there is refused: comparing with HEAD instead would pass over what was committed.
+    if (opts.base || process.env.HAYSTACK_CI_BASE) throw e;
     // No trunk to compare with: the uncommitted change.
     base = gitText(ctx.root, "rev-parse", "HEAD") || "HEAD";
   }

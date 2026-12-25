@@ -136,6 +136,11 @@ test("--changed runs what the change reaches and nothing else, and says what tha
   // One the change does not touch is still proved, though it imports the file that did change.
   expect(JSON.parse(hs("assess", "--base", "main", "--json").out).must_run).toEqual(["bell.test.ts"]);
   expect(hs("check", "lamp", "--changed").code).toBe(2);
+  // A base that is not there is refused, never read as HEAD (which would pass over what was committed); --base alone says nothing.
+  for (const [args, says] of [[["check", "--changed", "--base", "mian"], "cannot find a merge base with mian"], [["assess", "--base", "mian"], "cannot find a merge base with mian"], [["check", "--base", "main"], "--base goes with --changed"]] as const) {
+    const no = hs(...args);
+    expect([...args, no.code, no.err]).toEqual([...args, 2, expect.stringContaining(says)]);
+  }
   write("src/tone.ts", "export const tone = 1;\n");
   expect(hs("check", "--changed", "--base", "main")).toMatchObject({ code: 0 });
 }, 60_000);
