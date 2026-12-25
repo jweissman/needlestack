@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { options } from "./commands/kit.ts";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,4 +46,20 @@ test("--version followed by a version names it, as hs release's help writes it; 
   expect(options(["release", "--version", "1.2.0", "--apply"]).values.get("version")).toEqual(["1.2.0"]);
   expect(options(["release", "--version=1.2.0"]).values.get("version")).toEqual(["1.2.0"]);
   for (const argv of [["--version"], ["release", "--version", "--json"], ["--version", "release"]]) expect(options(argv).flags.has("version")).toBe(true);
+});
+
+test("--root after the command names the repository, as before it, and is not passed over", () => {
+  const cli = join(process.cwd(), "apps/haystack/src/cli.ts");
+  const dir = mkdtempSync(join(tmpdir(), "hs-root-"));
+  Bun.spawnSync(["git", "init", "-q", dir]);
+  writeFileSync(join(dir, ".haystack"), '[register]\nsources = ["register.md"]\n');
+  writeFileSync(join(dir, "register.md"), "| id | what | state |\n| --- | --- | --- |\n| ZZ-1 | only here | open |\n");
+  const r = run(cli, "register", "--root", dir);
+  expect([r.exitCode, r.stdout.toString()]).toEqual([0, expect.stringContaining("ZZ-1")]);
+  expect(run(cli, "register", "--root").stderr.toString()).toContain("--root needs a directory");
+  // A priority that is none is refused when an item is added, as when one is set.
+  const bad = run(cli, "register", "add", "--what", "x", "--pri", "P9", "--apply", "--root", dir);
+  expect([bad.exitCode, bad.stderr.toString()]).toEqual([2, expect.stringContaining("priority P9 is not P0–P3")]);
+  expect(readFileSync(join(dir, "register.md"), "utf8")).not.toContain("P9");
+  rmSync(dir, { recursive: true, force: true });
 });

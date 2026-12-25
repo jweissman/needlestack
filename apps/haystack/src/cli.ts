@@ -141,6 +141,9 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   }
   if (argv[0] === "--update") argv = ["update", ...argv.slice(1)]; // as people type it (NS-679)
   let o = options(argv, booleanFlags(COMMANDS));
+  // --root means the same after the command as before it. It was accepted there and ignored, so a write went to the repository hs was run in.
+  if (o.flags.has("root")) throw new Error("--root needs a directory");
+  root = o.values.get("root")?.at(-1) ?? root;
   // `hs status` is bare `hs`, because people type it first (NS-327); a command of that name would win.
   if (o.words[0] === "status" && !COMMANDS.find("status")) o = { ...o, words: o.words.slice(1) };
   // Register ids print as links to their row on a terminal (NS-442); piped output and --json stay plain.

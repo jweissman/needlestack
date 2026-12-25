@@ -856,6 +856,7 @@ export async function planAdd(
   if (!values.id && values.what) values = { ...values, id: values.lease?.length ? nextLeasedId(facts.items, values.lease) : nextId(facts.items) };
   if (!values.id || !values.what) throw new Error("id and what are required");
   if (facts.items.some((i) => i.id === values.id)) throw new Error(`${values.id} already exists`);
+  if (values.pri && !/^P[0-3]$/.test(values.pri)) throw new Error(`priority ${values.pri} is not P0–P3`);
   const kind = values.kind ?? "defect";
   const kinds = config.kinds ?? DEFAULT_KINDS;
   if (!kinds.includes(kind)) throw new Error(`unknown kind ${kind} (expected ${kinds.join(", ")})`);
