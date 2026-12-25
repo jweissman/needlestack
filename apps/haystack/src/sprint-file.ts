@@ -1,5 +1,6 @@
 // The sprint file as it is read back (docs/sprints/S-4.md): its dates, its streams and their ids, and which sprint is running. Making one is sprint.ts.
 
+import { dayOf } from "./calendar.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -48,6 +49,6 @@ export function readSprints(root: string, config: HaystackConfig): Sprint[] {
 
 /** The sprint running today, if any. */
 export function currentSprint(root: string, config: HaystackConfig, now = new Date()): Sprint | undefined {
-  const today = now.toISOString().slice(0, 10);
+  const today = dayOf(now);
   return readSprints(root, config).filter((s) => !s.closed && s.start <= today && today <= s.end).at(-1);
 }

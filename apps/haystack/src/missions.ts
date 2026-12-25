@@ -3,6 +3,7 @@
 // Status is never typed in: targets are judged by the ordinary gate machinery, scope is read from the register,
 // velocity from its history: the weeks of the `weekly-flow` question, asked of the scope alone (NS-756).
 
+import { addDays, dayOf } from "./calendar.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./execute.ts";
@@ -222,7 +223,7 @@ export function judge(eta: MissionView["eta"], target: string | undefined, now: 
   if (!eta) return { status: "unknown", why: "there is no ETA to compare with the target" };
   const end = Date.parse(`${target}T23:59:59Z`);
   if (Number.isNaN(end)) return { status: "unknown", why: `target "${target}" is not a date (YYYY-MM-DD)` };
-  const by = (days: number) => new Date(now.getTime() + days * DAY).toISOString().slice(0, 10);
+  const by = (days: number) => addDays(dayOf(now), days);
   if (now.getTime() + eta.max * DAY <= end) return { status: "on track", why: `the ETA's upper end (${by(eta.max)}) is within the target ${target}` };
   if (now.getTime() + eta.min * DAY > end) return { status: "off track", why: `even the ETA's lower end (${by(eta.min)}) is past the target ${target}` };
   return { status: "at risk", why: `the ETA range ${by(eta.min)} to ${by(eta.max)} straddles the target ${target}` };
@@ -424,7 +425,7 @@ export interface Plan {
   from?: string;
 }
 
-const today = (now = new Date()) => now.toISOString().slice(0, 10);
+const today = (now = new Date()) => dayOf(now);
 
 /** The register text with `row` appended to its table (a new register when the file is missing or has no table). */
 function withRow(text: string, row: Omit<MissionRow, "line">): string {

@@ -5,6 +5,7 @@
 // (it passed and everything it read is as it was), failed (the same, but it failed), or must run, and why. Nothing is
 // skipped on this yet: every run says which specs it would have skipped, and which of those failed.
 
+import { dayOf } from "./calendar.ts";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, type Stats, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -629,7 +630,7 @@ export function notEarned(root: string, now = Date.now()): string | undefined {
   if (process.env.CI) return "CI runs every spec: hs proofs run";
   const { tested, wrong } = predictions(root);
   const lately = wrong.filter((w) => now - Date.parse(w.at) < WINDOW_MS);
-  if (lately.length) return `a lookup was wrong about ${lately.at(-1)!.spec} on ${lately.at(-1)!.at.slice(0, 10)}; nothing is skipped for 30 days after that`;
+  if (lately.length) return `a lookup was wrong about ${lately.at(-1)!.spec} on ${dayOf(lately.at(-1)!.at)}; nothing is skipped for 30 days after that`;
   return tested < EARNED ? `${tested} of the ${EARNED} full runs that would have skipped something are recorded here; hs proofs run adds one` : undefined;
 }
 

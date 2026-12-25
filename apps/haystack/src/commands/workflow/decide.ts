@@ -1,5 +1,6 @@
 // hs decide (NS-492): the questions that need a person's ruling, one line each; hs decide ID --ruling TEXT records one.
 
+import { dayOf } from "../../calendar.ts";
 import { basename } from "node:path";
 import type { RunContext } from "../../execute.ts";
 import { clause, listed, show } from "../../frame.ts";
@@ -51,7 +52,7 @@ async function decideRun(call: Call): Promise<Report | number | undefined> {
     if (q.kind === "notes") throw new Error("notes are triaged one by one: hs notes triage --grep TEXT --to ID");
     if (q.kind === "item") {
       const item = items.find((i) => i.id === q.where)!;
-      const fields = item.kind === "direction" ? { state: "closed", reason: ruling } : { what: `${item.what} — ruled ${new Date().toISOString().slice(0, 10)}: ${ruling}` };
+      const fields = item.kind === "direction" ? { state: "closed", reason: ruling } : { what: `${item.what} — ruled ${dayOf()}: ${ruling}` };
       const change = { op: "set" as const, id: item.id, fields };
       const { planChange } = await import("../../adapters.ts");
       const { seeRegister, commitChange } = await import("../../register-write.ts");

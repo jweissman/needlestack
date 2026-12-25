@@ -3,6 +3,7 @@
 // the bullets of "## Open" sections in design docs and decision records; untriaged notes, as one summary line.
 // Reads only; `rule` plans the write for one question, and the command applies it with --apply.
 
+import { dayOf, daysBetween } from "./calendar.ts";
 import { existsSync, readdirSync } from "node:fs";
 import type { HaystackConfig, RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { indexJob, indexZ, prefetch } from "./gitmemo.ts";
@@ -23,10 +24,9 @@ export interface Question {
 }
 
 const cut = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const DAY = 86_400_000;
 const ageOf = (date: string | undefined, now: Date): number | null => {
-  const t = date ? Date.parse(date.slice(0, 10)) : NaN;
-  return Number.isNaN(t) ? null : Math.max(0, Math.floor((now.getTime() - t) / DAY));
+  const age = date ? daysBetween(dayOf(date), dayOf(now)) : NaN;
+  return Number.isNaN(age) ? null : Math.max(0, age);
 };
 export const dateIn = (path: string) => /(\d{4}-\d{2}-\d{2})/.exec(path.split("/").pop() ?? "")?.[1];
 
@@ -157,7 +157,7 @@ export interface FileRuling {
 
 /** The doc rewritten for a ruling: the status line says accepted, or the Open bullet carries the ruling. Nothing is written here. */
 export async function ruleDoc(root: string, q: Question, ruling: string, now = new Date()): Promise<FileRuling> {
-  const date = now.toISOString().slice(0, 10);
+  const date = dayOf(now);
   const text = ruling.replace(/\s+/g, " ").trim();
   const path = q.where.replace(/:\d+$/, "");
   const lines = (await Bun.file(`${root}/${path}`).text()).split("\n");

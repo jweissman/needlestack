@@ -325,6 +325,7 @@ modules = { core = [
   "apps/haystack/src/providers.ts",
   "apps/haystack/src/register.ts",
   "apps/haystack/src/close-note.ts",
+  "apps/haystack/src/calendar.ts",
   "apps/haystack/src/sprint-file.ts",
   "apps/haystack/src/requirements.ts",
   "apps/haystack/src/version.ts",

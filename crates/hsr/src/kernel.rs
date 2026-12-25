@@ -290,7 +290,7 @@ impl Kernel<'_> {
             "sprint" => Payload::Json(crate::sprint::progress(
                 self.root,
                 &snapshot.config,
-                now().date_naive(),
+                crate::sprint::today(),
                 &snapshot.register.items,
             )),
             "notes" => {

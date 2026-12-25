@@ -1,3 +1,4 @@
+import { dayOf } from "../../calendar.ts";
 import { readRegister } from "../../register.ts";
 import type { Item } from "../../register.ts";
 import type { Report } from "../../report.ts";
@@ -14,7 +15,7 @@ async function noteToItem(call: Call, items: Item[]): Promise<number> {
   const found = (await readNotes(ctx.root, register)).filter((n) => !n.triaged && n.text.toLowerCase().includes(match.toLowerCase()));
   if (found.length !== 1) throw new Error(found.length ? `${found.length} notes say "${match}": an item is made of one, so say more of it` : `no untriaged note says "${match}"`);
   const note = found[0]!;
-  const change = { op: "add" as const, item: { id: "", what: `${one(o, "what") ?? note.text} (note, ${note.at.slice(0, 10)})`, kind: one(o, "kind"), pri: one(o, "pri"), capability: one(o, "capability") } };
+  const change = { op: "add" as const, item: { id: "", what: `${one(o, "what") ?? note.text} (note, ${dayOf(note.at)})`, kind: one(o, "kind"), pri: one(o, "pri"), capability: one(o, "capability") } };
   const { shell } = await import("../../execute.ts");
   const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
   if (!o.flags.has("apply")) {
@@ -46,7 +47,7 @@ async function notesRun(call: Call): Promise<Report | number> {
       const waiting = (await readNotes(ctx.root, ctx.config.register ?? {})).filter((n) => !n.triaged && n.text.toLowerCase().includes(match.toLowerCase()));
       if (!waiting.length) console.log("no untriaged note matches");
       for (const n of waiting) {
-        console.log(`${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text}`);
+        console.log(`${dayOf(n.at)}  ${n.author.padEnd(12)} ${n.text}`);
         await warnNearby(n.text, items);
       }
       if (waiting.length) console.log("an item carries it: --to ID; it is a new one: --new [--kind K] [--pri P] [--capability C]; neither: --to none");
@@ -55,7 +56,7 @@ async function notesRun(call: Call): Promise<Report | number> {
     const id = need(o, "to");
     if (/^[A-Za-z][\w-]*-\d+$/.test(id) && !items.some((i) => i.id === id)) throw new Error(`no item ${id}`);
     const plan = await planTriage(ctx.root, ctx.config.register ?? {}, need(o, "grep"), id);
-    for (const n of plan.marked) console.log(`${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text.slice(0, 90)}  → ${id}`);
+    for (const n of plan.marked) console.log(`${dayOf(n.at)}  ${n.author.padEnd(12)} ${n.text.slice(0, 90)}  → ${id}`);
     if (!plan.marked.length) console.log("no untriaged note matches");
     else if (o.flags.has("apply")) console.log(`triaged ${(await applyTriage(ctx.root, ctx.config.register ?? {}, need(o, "grep"), id)).marked.length} note(s)`);
     else console.log(`dry run: ${plan.marked.length} note(s); re-run with --apply`);
@@ -64,7 +65,7 @@ async function notesRun(call: Call): Promise<Report | number> {
   const all = await readNotes(ctx.root, ctx.config.register ?? {});
   const grep = grepOf(o);
   const shown = (o.flags.has("all") ? all : all.filter((n) => !n.triaged)).filter((n) => matches(grep, n.author, n.text, n.triaged));
-  const lines = shown.map((n) => `${n.at.slice(0, 10)}  ${n.author.padEnd(12)} ${n.text}${n.triaged ? `  → ${n.triaged}` : ""}`);
+  const lines = shown.map((n) => `${dayOf(n.at)}  ${n.author.padEnd(12)} ${n.text}${n.triaged ? `  → ${n.triaged}` : ""}`);
   return { data: shown, page: lines.join("\n") || (all.length ? "every note is triaged" : "no notes yet — haystack note -m \"…\"") };
 }
 

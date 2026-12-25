@@ -1,6 +1,7 @@
 // What hs knows of one name (NS-936): an item, an epic, a number to move, a capability or a word of ours, each as one entry of the same
 // shape, every line with where it can be opened. info.ts draws it. Nothing is run; history is what git's subjects say.
 
+import { dayOf } from "../../calendar.ts";
 import { asReported, effectiveOf, openWork } from "../../effective.ts";
 import { epicMembership, epicsOf, epicsReport, baseFields, type Epic } from "../../epics.ts";
 import { facetOf } from "../../facets.ts";
@@ -185,7 +186,7 @@ async function initiativeEntry({ ctx }: Known, name: string): Promise<Entry> {
     kind: "initiative",
     name,
     what: { text: `a number to move a little each sprint: ${def.measure}, by ${def.per_sprint}`, source: `.haystack [initiative.${name}]` },
-    stands: [{ text: last ? `${def.measure} was ${last.value} at ${last.at.slice(0, 10)}` : `${def.measure} has no reading yet`, source: `hs measure ${def.measure}` }],
+    stands: [{ text: last ? `${def.measure} was ${last.value} at ${dayOf(last.at)}` : `${def.measure} has no reading yet`, source: `hs measure ${def.measure}` }],
     belongs: [],
     proof: [],
     lately: [],

@@ -2,6 +2,7 @@
 // cheaply and without running anything: the register and its git history, the
 // plan over it, the local receipt ledger, git activity, and — when a Space
 
+import { dayOf } from "./calendar.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { effectiveOf } from "./effective.ts";
@@ -604,7 +605,7 @@ export function render(s: Stats, now = new Date(s.generated_at), only: readonly 
   if (opts.flow) add(...opts.flow);
   else if (f.oldest_open.length) add(`  oldest     ${f.oldest_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.age_days}d)`).join(" · ")}`);
   if (f.stale_open.length) add(`  stale      ${f.stale_open.map((o) => `${o.id} (${o.at_least ? "≥" : ""}${o.days_since_change}d unchanged)`).join(" · ")}`);
-  if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest?.slice(0, 10)} — haystack notes`);
+  if (s.notes.untriaged) add(`  notes      ${s.notes.untriaged} untriaged since ${s.notes.oldest && dayOf(s.notes.oldest)} — haystack notes`);
   if (s.landing) add(`  landing    ${s.landing} — hs landing queue`);
   if (s.census) add(`  census     ${s.census}`);
   for (const fault of r.faults.slice(0, 3)) add(`  ✗ fault    ${fault}`);

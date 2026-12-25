@@ -1,6 +1,7 @@
 // hs release (NS-499): what the next release would hold, the version its semantics give, and every precondition
 // release.yml checks. Reads only; the one thing it can do is dispatch release.yml, as the named capability `dispatchRelease`.
 
+import { dayOf, daysBetween } from "./calendar.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -191,8 +192,6 @@ export interface PlanOptions {
   runGate: () => Promise<{ ok: boolean; detail: string }>;
 }
 
-const DAY = 86_400_000;
-const dayOf = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
 /** NS-511: a release closes a sprint. The running sprint and its state as a precondition. */
 export function sprintCheck(root: string, config: HaystackConfig, o: { hotfix?: boolean; reason?: string; now?: Date }): { check: Precondition; hotfix?: Plan["hotfix"] } {
@@ -209,8 +208,8 @@ export function sprintCheck(root: string, config: HaystackConfig, o: { hotfix?: 
   const rc = retroConfig(config);
   const retro = retroState(readFileSync(join(root, s.path), "utf8"), rc.questions);
   if (!rc.required || retro.ok) return { check: { name, ok: true, detail: rc.required ? `${s.id}'s retro is recorded; this release closes it` : `${s.id}'s retro is not required; this release closes it` } };
-  const today = Math.floor((Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`) - dayOf(s.start)) / DAY) + 1;
-  const total = Math.round((dayOf(s.end) - dayOf(s.start)) / DAY) + 1;
+  const today = daysBetween(s.start, dayOf(now)) + 1;
+  const total = daysBetween(s.start, s.end) + 1;
   return { check: { name, ok: false, detail: `${s.id} is on day ${today} of ${total} and its retro is not recorded: a release closes a sprint (hs sprint retro --apply first), or --hotfix --reason R` } };
 }
 
@@ -222,7 +221,7 @@ export const addHotfix = (text: string, day: string, version: string, reason: st
 export function recordHotfix(root: string, p: Plan, now = new Date()): string | undefined {
   if (!p.hotfix) return undefined;
   const file = join(root, p.hotfix.sprint);
-  writeFileSync(file, addHotfix(readFileSync(file, "utf8"), now.toISOString().slice(0, 10), p.version, p.hotfix.reason));
+  writeFileSync(file, addHotfix(readFileSync(file, "utf8"), dayOf(now), p.version, p.hotfix.reason));
   return p.hotfix.sprint;
 }
 

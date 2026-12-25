@@ -174,7 +174,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
         ["register", "show", ids @ ..] if showing => {
             // `hs register show ID...` as the TypeScript hs prints it (show.rs); what it cannot say exactly is handed over.
             let atlas = atlas.expect("show reads the atlas");
-            let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
+            let today = sprint::today();
             let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
             let Some(shown) = show::run(root, &config, &facts, &atlas, &ids, today) else {
                 return front::hand_over(&original);
@@ -284,7 +284,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
             return Ok(read_exit(ok));
         }
         ["sprint"] => {
-            let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
+            let today = sprint::today();
             let board = sprint::board(root, &config, today, &facts.items)
                 .ok_or("sprint: this repository's sprint directory is not read natively")?;
             use std::io::Write;

@@ -3,6 +3,7 @@
 // git), the questions, and the record in the sprint file. Answers are never generated here: they come from a person
 // or a file. No store of its own.
 
+import { dayOf } from "./calendar.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig, SprintRetroConfig } from "../../../packages/protocol/src/index.ts";
@@ -120,7 +121,7 @@ export const ghReleaseRun: ReleaseRunLookup = (root, tag, sha, at) => {
 };
 
 /** When a sprint's day begins. hs writes a plan's dates in UTC, so that is how they are read, wherever the clone is (NS-711). */
-export const dayStart = (day: string) => new Date(`${day}T00:00:00Z`);
+export const dayStart = (day: string) => new Date(`${day}T00:00:00`);
 
 /** The release cut from a sprint: local git says the tag and whether it holds the last landing; the lookup says how its run ended. */
 export function releaseFacts(root: string, window: { from: Date; to?: Date }, lookup: ReleaseRunLookup = ghReleaseRun): ReleaseFacts {
@@ -245,7 +246,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
     byKind,
     notesWritten: notes.filter((n) => inWindow(/T/.test(n.at) ? n.at : `${n.at}T00:00:00Z`)).length,
     notesUntriaged: untriaged.length,
-    ...(untriaged.length ? { oldestUntriaged: untriaged.map((n) => n.at.slice(0, 10)).sort()[0] } : {}),
+    ...(untriaged.length ? { oldestUntriaged: untriaged.map((n) => dayOf(n.at)).sort()[0] } : {}),
   };
 
   const receipts = (await landingHistory(root, from)).filter((l) => inWindow(l.at));
@@ -280,7 +281,7 @@ export async function buildReport(inp: ReportInput): Promise<RetroReport> {
 
   return {
     sprint: sprint.id,
-    window: { from: sprint.start, to: sprint.closed ?? now.toISOString().slice(0, 10) },
+    window: { from: sprint.start, to: sprint.closed ?? dayOf(now) },
     plan,
     unplanned,
     intake,

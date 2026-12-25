@@ -1,5 +1,6 @@
 // Shared by more than one hs command; a file whose name starts with _ is not itself a command.
 
+import { dayOf } from "../../calendar.ts";
 import { openWork } from "../../effective.ts";
 import { appendFileSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -293,7 +294,7 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
   const { userInfo } = await import("node:os");
   const who = spawnSync("git", ["config", "user.name"], { cwd: ctx.root }).stdout.toString().trim() || userInfo().username;
   const { appendFileSync } = await import("node:fs");
-  appendFileSync(file, R.renderRetro({ report, questions: settings.questions, answers, who, day: new Date().toISOString().slice(0, 10), also }));
+  appendFileSync(file, R.renderRetro({ report, questions: settings.questions, answers, who, day: dayOf(), also }));
   if (!json) console.log(`\nrecorded the retro in ${sprint.path}`);
   const filed: string[] = [];
   const links: string[] = [];
@@ -321,7 +322,7 @@ async function addRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>, ite
   const sprint = S.currentSprint(ctx.root, ctx.config);
   if (!sprint) throw new Error("no sprint is running: hs sprint plan --apply starts one");
   const { withLock, writeAtomic } = await import("../../lock.ts");
-  const day = new Date().toISOString().slice(0, 10);
+  const day = dayOf();
   const apply = o.flags.has("apply");
   const file = join(ctx.root, sprint.path);
   const run = async () => {

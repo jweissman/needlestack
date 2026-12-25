@@ -6,6 +6,7 @@
 // the same one (docs/design/2026-12-24-five-verbs.md). A repository that has a
 // docs/notes.md, or names a file in [register] intake, keeps its notes there.
 
+import { dayOf } from "./calendar.ts";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -73,7 +74,7 @@ async function addNoteLocked(root: string, config: RegisterConfig, text: string,
   const prior = existsSync(full) ? await Bun.file(full).text() : HEADER;
   const at = now.toISOString().slice(0, 19) + "Z";
   // The same words again, the same day, before anyone triaged them: counted on the first, not a new line (NS-313).
-  const same = (await readNotes(root, config)).find((n) => !n.triaged && n.at.slice(0, 10) === at.slice(0, 10) && repeated(n.text).text === clean);
+  const same = (await readNotes(root, config)).find((n) => !n.triaged && dayOf(n.at) === dayOf(at) && repeated(n.text).text === clean);
   if (same) {
     const lines = prior.split("\n");
     const times = repeated(same.text).times + 1;

@@ -1,3 +1,4 @@
+import { dayOf } from "../../calendar.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { one } from "../kit.ts";
@@ -93,7 +94,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   const must = count("must run");
   console.log(`${list.length} specs: ${count("proved").length} proved at these inputs, ${count("failed").length} failed at them, ${must.length} must run`);
   if (claims.length) console.log(`${claims.length} pins proved by specs: ${proved.length} proved at these inputs`);
-  const day = (k: (typeof list)[number]) => (k.last ? `  (last ${k.last.ended} ${k.last.at.slice(0, 10)} at ${k.last.revision})` : "");
+  const day = (k: (typeof list)[number]) => (k.last ? `  (last ${k.last.ended} ${dayOf(k.last.at)} at ${k.last.revision})` : "");
   for (const k of count("failed")) console.log(`  ✗ ${k.spec}${day(k)}`);
   const whole = words.length > 0;
   for (const k of whole ? list.filter((k) => k.state === "proved") : []) console.log(`  ✓ ${k.spec}${day(k)}`);

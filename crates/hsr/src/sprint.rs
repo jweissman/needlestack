@@ -16,6 +16,32 @@ pub struct Sprint {
     pub streams: Vec<(String, Vec<String>)>,
 }
 
+/// The day it is where the person is, as calendar.ts has it (NS-933): this machine's zone, and UTC where that is not known.
+pub fn today() -> NaiveDate {
+    let now = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now());
+    local_day(now.timestamp()).unwrap_or_else(|| now.date_naive())
+}
+
+#[cfg(unix)]
+#[allow(clippy::unnecessary_cast)]
+fn local_day(seconds: i64) -> Option<NaiveDate> {
+    let at = seconds as libc::time_t;
+    let mut parts = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // SAFETY: both pointers are to values that live through the call; localtime_r fills `parts` or gives null.
+    let parts = unsafe {
+        if libc::localtime_r(&raw const at, parts.as_mut_ptr()).is_null() {
+            return None;
+        }
+        parts.assume_init()
+    };
+    NaiveDate::from_ymd_opt(parts.tm_year + 1900, u32::try_from(parts.tm_mon).ok()? + 1, u32::try_from(parts.tm_mday).ok()?)
+}
+
+#[cfg(not(unix))]
+fn local_day(_seconds: i64) -> Option<NaiveDate> {
+    None
+}
+
 pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> {
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^S-\d+\.md$").unwrap());
     static HEAD: LazyLock<Regex> = LazyLock::new(|| {

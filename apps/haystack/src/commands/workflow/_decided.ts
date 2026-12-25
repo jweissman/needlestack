@@ -1,5 +1,6 @@
 // hs decide "…" (docs/design/2026-12-24-five-verbs.md): a decision nobody had asked about is a record of its own, in the log hs decisions reads.
 
+import { dayOf } from "../../calendar.ts";
 import { existsSync } from "node:fs";
 import type { Report } from "../../report.ts";
 import { one } from "../kit.ts";
@@ -47,7 +48,7 @@ export async function decided(call: Call, settles: string | undefined): Promise<
   const { saysThis } = await import("./_said.ts");
   const before = (await readDecisions(root)).find((d) => saysThis(said, [{ what: d.title } as never]));
   if (before) return { exit: 1, data: { schema: 1, written: false, path: before.path, title: before.title }, page: `· not written: decided on ${before.date} already, in ${before.path}` };
-  const { path, text } = record(root, said, { why, settles }, new Date().toISOString().slice(0, 10));
+  const { path, text } = record(root, said, { why, settles }, dayOf());
   const apply = o.flags.has("apply");
   // The item's change is planned before anything is written, so that one the register refuses leaves no record behind.
   const close = settles ? await closing(call, settles, path) : undefined;

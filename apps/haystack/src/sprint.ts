@@ -17,6 +17,7 @@
 //   - untriaged notes that mention it.
 //   prevalence = 1 + log2(1 + area/3 + 2·lookalikes + unblocks + notes).
 
+import { addDays, dayOf } from "./calendar.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { unknownFields, type Fields } from "../../../packages/lang/src/select.ts";
@@ -199,10 +200,9 @@ export { currentSprint, parseSprint, readSprints, sprintDir, type Sprint } from 
 
 const sprintDays = (config: HaystackConfig) => (config as { sprint?: { days?: number } }).sprint?.days ?? 14;
 
-export function renderSprintFile(id: string, start: Date, config: HaystackConfig, streams: Stream[], sprint: Map<string, Pick[]>, exits: Record<string, string> = {}): string {
-  const end = new Date(start.getTime() + (sprintDays(config) - 1) * 86_400_000);
-  const day = (d: Date) => d.toISOString().slice(0, 10);
-  const out = [`# Sprint ${id}: ${day(start)} → ${day(end)}`, "", "_Planned by `hs sprint plan`: each stream's ready items by severity × prevalence. Edit freely; hs reads the ids back. Closing an item in the register is what counts._", ""];
+export function renderSprintFile(id: string, begins: Date, config: HaystackConfig, streams: Stream[], sprint: Map<string, Pick[]>, exits: Record<string, string> = {}): string {
+  const start = dayOf(begins);
+  const out = [`# Sprint ${id}: ${start} → ${addDays(start, sprintDays(config) - 1)}`, "", "_Planned by `hs sprint plan`: each stream's ready items by severity × prevalence. Edit freely; hs reads the ids back. Closing an item in the register is what counts._", ""];
   for (const [name, picks] of sprint) {
     const about = streams.find((s) => s.name === name)?.about;
     out.push(`## ${name}${about ? ` — ${about}` : ""}`, "");
@@ -287,7 +287,7 @@ export function cycle(closing: Sprint, items: Item[], picks: Pick[], streams: St
     if (carry.length || fresh.length) sprint.set(s, [...carry, ...fresh]);
   }
   const n = Number(closing.id.slice(2)) + 1;
-  const day = now.toISOString().slice(0, 10);
+  const day = dayOf(now);
   const review = [
     "",
     `## Review`,

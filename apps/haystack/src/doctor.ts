@@ -3,6 +3,7 @@
 // notes), and says what to do about each. Asked a question (hs doctor "why are we strained?"), it answers in a
 // few lines from those findings, through a local model, and only from them. It takes no actions.
 
+import { dayOf, daysBetween } from "./calendar.ts";
 import { openWork } from "./effective.ts";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -109,14 +110,14 @@ async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[];
   const S = await import("./sprint.ts");
   const sprints = S.readSprints(ctx.root, ctx.config);
   const last = sprints.at(-1);
-  const today = now.toISOString().slice(0, 10);
+  const today = dayOf(now);
   if (last && last.end < today) add({ check: "sprint", verdict: "warn", says: `${last.id} ended ${last.end}`, next: "hs sprint cycle" });
   else if (last) {
     const prog = S.progress(last, items);
     const done = prog.reduce((n, p) => n + p.done, 0);
     const total = prog.reduce((n, p) => n + p.total, 0);
-    const elapsed = days(last.start, now);
-    const length = days(last.start, new Date(`${last.end}T00:00:00Z`)) + 1;
+    const elapsed = daysBetween(last.start, today);
+    const length = daysBetween(last.start, last.end) + 1;
     const behind = elapsed >= 3 && done / Math.max(1, total) < elapsed / length / 2;
     add({
       check: "sprint",

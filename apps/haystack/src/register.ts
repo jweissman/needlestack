@@ -6,6 +6,7 @@
 // `id` column is part of the register. Column names are matched loosely so a
 // repository can keep its own words (status/state, title/what, priority/pri).
 
+import { dayOf } from "./calendar.ts";
 import { counted, snap } from "./gitmemo.ts";
 import { Glob } from "bun";
 import { selector } from "../../../packages/lang/src/select.ts";
@@ -951,7 +952,7 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
   const before = rawCell(text, item, "state");
   const word = state.toLowerCase() === meant && !(Array.isArray(config.states) || !config.states) ? words[meant]![0]! : state;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayOf();
   // A narrative cell ("open (2026-12-03): acceptance: …") keeps its evidence: only the leading word changes, and its
   // date, if it has one, becomes today's.
   const lead = leadingState(before, words);
@@ -987,7 +988,7 @@ export async function planSetReason(root: string, config: RegisterConfig = {}, i
   const trimmed = before.trim().replace(/^[*_]+/, "");
   const word = lead ? trimmed.slice(0, lead.said.length) : item.state;
   const old = (lead ? trimmed.slice(lead.said.length) : trimmed).replace(/^[*_]*\s*(\(\d{4}-\d{2}-\d{2}\))?\s*[:·—–]?\s*/, "").trim();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayOf();
   const why = reason.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
   const cell = `${word} (${today}): ${why}${old ? `; was: ${old.replace(/\|/g, "/")}` : ""}`;
   return { path: item.source, next: setCell(text, item, "state", cell), description: `set ${id} reason: ${why}` };

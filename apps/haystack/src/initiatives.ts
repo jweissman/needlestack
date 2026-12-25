@@ -11,6 +11,7 @@
 // (readings.ndjson, which `hs measure NAME --trend` reads); "now" is the latest reading. With no reading at or before the start, the
 // initiative is `unknown`, never met. Pure: readings and sprints come in, verdicts go out. Core: it imports nothing of hs's.
 
+import { dayOf } from "./calendar.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 
 export interface Delta {
@@ -60,7 +61,6 @@ export interface Judgement {
   why?: string;
 }
 
-const dayOf = (at: string) => at.slice(0, 10);
 const num = (n: number) => String(Math.round(n * 100) / 100);
 
 /** The measure's readings in time order. Pins are not measures. */

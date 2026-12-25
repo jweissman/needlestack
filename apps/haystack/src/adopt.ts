@@ -5,6 +5,7 @@
 //   hs adopt parity [--json]      NS-354: the native gate and hs verify over the same mutations, in a throwaway worktree
 //   hs adopt promote [--apply]    NS-357: once readiness holds, the change that makes hs verify the first gate
 
+import { dayOf } from "./calendar.ts";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1294,7 +1295,7 @@ export function planPromotion(root: string, r: Promotable, opts: { keepOracle?: 
   const t = toolVersion();
   const receipt = {
     schema: 1,
-    promoted: new Date().toISOString().slice(0, 10),
+    promoted: dayOf(),
     hs: `${t.version} (${t.revision})`,
     window: { days: r.days, revisions: r.observed.length, disagreements: r.disagreements.length },
     acceptance: r.cases.map((c) => ({ case: c.case, agreed: c.agreed })),
