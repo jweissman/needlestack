@@ -14,7 +14,7 @@ import { readAtlas } from "./facts.ts";
 import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
 import { numberFiles, numbersIn } from "./item-history.ts";
-import { indexJob, indexZ, memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
+import { counted, indexJob, indexZ, memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
@@ -84,6 +84,14 @@ async function accepted(root: string, config: RunContext["config"]) {
   // One that has a result does not speak for one that has none (NS-770).
   const without = Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command && !providers.some((p) => p.provider === n));
   return { register, atlas, providers, says: [...providers.map((p) => ({ missing: false, says: `provider ${p.provider}: ${provisional.includes(p.provider) ? "provisional, from its last run" : "as accepted"} at ${p.revision}` })), ...(providers.length ? without.map((n) => `provider ${n} has no accepted result yet: hs verify runs it`) : stale ? [stale] : []).map((says) => ({ missing: true, says }))] };
+}
+
+/** The records of what each spec read, and each judged against the files as they are. Nothing is run. */
+async function judgedNow(root: string) {
+  counted("specs judged");
+  const record = recordedReads(root);
+  const world = await worldOf(root, record.store);
+  return { record, world, judged: known(root, undefined, [], record.store, world).specs };
 }
 
 /** Each pin's holds, held_by and fault: a declared one as hs pins judges it, a provided one as its provider last said. Nothing is run. */
@@ -177,9 +185,11 @@ class Reading {
   /** The pins of the atlas, what proves an item, and each spec on record. */
   async facts(): Promise<void> {
     // Each spec on record is judged while git answers, which the facts below wait for (NS-780).
-    if (this.wanted.has("spec")) this.record = recordedReads(this.root);
-    const world = this.record && (await worldOf(this.root, this.record.store));
-    const judged = this.record && known(this.root, undefined, [], this.record.store, world).specs;
+    // Judged once in a command: hs repo at-stake reads twice, for what must run and then for what that proves, and each look stats every file a spec read.
+    const looked = this.wanted.has("spec") ? await memoized(this.root, "specs as judged", () => judgedNow(this.root)) : undefined;
+    this.record = looked?.record;
+    const world = looked?.world;
+    const judged = looked?.judged;
     const { register, atlas, providers } = await this.work();
     const pins: unknown[][] = [];
     // Whether each holds is read only when asked: it opens every proof file the atlas names (NS-764).

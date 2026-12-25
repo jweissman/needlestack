@@ -1,6 +1,7 @@
 // hs repo (NS-489): the code, as deep as the register. A portrait; repo: support tasks by name; push for trunk.
 
 import { basename } from "node:path";
+import { memoScope, snapshotScope, statusLines, statusZ } from "../../gitmemo.ts";
 import { readRegister } from "../../register.ts";
 import { show, type Aspect, type Frame } from "../../frame.ts";
 import { one, runCapability } from "../kit.ts";
@@ -39,7 +40,8 @@ async function portrait(call: Call) {
   const answers = (await askedAll(ctx, [FILES, report(ctx, "hot-files", { days }), report(ctx, "code-risk")])) ?? (await askedAll(ctx, [FILES]))!;
   const [files, hotspots = [], risk = []] = answers.map((a) => a.rows) as [{ path: string; kind: string; lines: number }[], { path: string; commits: number; defects_fixed: number }[]?, { component: string; mean_rank: number }[]?];
   const [code, tests] = ["code", "test"].map((k) => files.filter((f) => f.kind === k)) as [typeof files, typeof files];
-  const dirty = git(ctx.root, "status", "--porcelain", "--untracked-files=no").out.split("\n").filter(Boolean).length;
+  // Of the status the tables were filled from: asking again for tracked files alone walked them a second time.
+  const dirty = statusLines(statusZ(ctx.root) ?? "").filter((l) => !l.startsWith("??")).length;
   const head = git(ctx.root, "rev-parse", "--short", "HEAD").out || null;
   const t = trunkOf(ctx.root, ctx.config.land?.trunk);
   let domains: { module: string; risk: number; class: string }[] = [];
@@ -121,7 +123,13 @@ async function push(call: Call): Promise<number> {
   return 0;
 }
 
+/** Every other word only reads, so git is asked each thing once and the parts see one checkout: at-stake started git status five times. */
 async function repoRun(call: Call): Promise<number | undefined> {
+  if (call.action === "push" || (call.action && (await call.context()).config.support?.[call.action])) return repoWords(call);
+  return snapshotScope(() => memoScope(() => repoWords(call)));
+}
+
+async function repoWords(call: Call): Promise<number | undefined> {
   const { action, json, o } = call;
   // A support task of the repository's own wins over a word of the report.
   if (!action || (command.aspects![action] === "here" && !(await call.context()).config.support?.[action])) {
