@@ -119,8 +119,8 @@ const add = (to: Set<string>, what: string) => {
   if (written) line(); // seen after the record was written: write it again, whole
 };
 const met = new Set<string>();
-/** One read: how it looked (f: the path itself, l: the names in a directory, L: the names below it), whether the path was there then (+ or -), and the absolute path. */
-const saw = (how: "f" | "l" | "L", p: unknown) => {
+/** One read: how it looked (f: the path itself, l: the names in a directory, L: the names below it, p: a package.json as bun reads it), whether the path was there then (+ or -), and the absolute path. */
+const saw = (how: "f" | "l" | "L" | "p", p: unknown) => {
   if (typeof p === "number" || p === undefined || p === null) return; // a descriptor: its open was seen
   try {
     const path = p instanceof URL ? fileURLToPath(p) : p instanceof Uint8Array ? new TextDecoder().decode(p) : String(p);
@@ -190,7 +190,11 @@ const isScript = (cmd: string[], cwd: string, env: Record<string, string | undef
   if (!program || !exists(program)) return false;
   if (is(program)) {
     if (/^(-e|--eval|-p|--print)$/.test(args[0] ?? "")) return args.length > 1;
-    if (args[0] === "run") args.shift();
+    // `bun run` tells the program its package's version in the environment, where no read is seen.
+    if (args[0] === "run") for (let d = cwd, shifted = args.shift(); shifted; d = nodePath.dirname(d)) {
+      saw("f", nodePath.join(d, "package.json"));
+      if (d === root || d === nodePath.dirname(d) || exists(nodePath.join(d, "package.json"))) break;
+    }
     const script = args[0] ?? "";
     // A bare word may be a package's script, which is a shell command.
     return /^[^-].*[./]/.test(script) && !/\.(?![cm]?[jt]sx?$)\w+$/.test(script) && !!get("node:fs").statSync(resolve(cwd, script), { throwIfNoEntry: false })?.isFile();
@@ -417,7 +421,8 @@ if (testing) testing.mock.module("bun:sqlite", () => ({ ...sqlite, Database, def
 else [sqlite.Database, sqlite.default] = [Database, Database];
 
 if (!testing) {
-  for (const s of SETTINGS) saw("f", s);
+  // Of package.json bun reads only what finds modules; one the program opens itself is seen as any file is.
+  for (const s of SETTINGS) saw(s === "package.json" ? "p" : "f", s);
   Bun.plugin({ name: "haystack-reads", setup: (b) => void b.onResolve({ filter: /.*/ }, (a) => {
     if (resolving) return undefined;
     asked.push([a.path, a.importer]);

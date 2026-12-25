@@ -255,6 +255,27 @@ test("a commit of documents leaves a spec that starts this repository's hs prove
   rmSync(at, { recursive: true, force: true });
 }, 30_000);
 
+test("a new version or other words about the package leave a spec proved; what bun reads of package.json does not, nor does anything where the spec opens it", async () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), "proofs-package-")));
+  const was = { name: "x", version: "1.0.0", type: "module", main: "a.ts", dependencies: {}, imports: { "#a": "./a.ts" }, exports: "./a.ts" };
+  const pack = (more: object) => writeFileSync(join(at, "package.json"), JSON.stringify({ ...was, ...more }));
+  pack({});
+  writeFileSync(join(at, "a.ts"), "export const a = 1;");
+  writeFileSync(join(at, "loads.test.ts"), `${T}import { a } from "#a"; test("a", () => expect([a, Bun.spawnSync([process.execPath, "a.ts"]).exitCode]).toEqual([1, 0]));`);
+  writeFileSync(join(at, "opens.test.ts"), `${T}import { readFileSync } from "node:fs"; test("a", () => expect(readFileSync("package.json", "utf8")).toContain("x"));`);
+  writeFileSync(join(at, "started.test.ts"), `${T}test("a", () => expect(Bun.spawnSync([process.execPath, "-e", "await Bun.file('package.json').text()"]).exitCode).toBe(0));`);
+  writeFileSync(join(at, "ran.ts"), "console.log(process.env.npm_package_version);");
+  writeFileSync(join(at, "ran.test.ts"), `${T}test("a", () => expect(Bun.spawnSync([process.execPath, "run", "ran.ts"]).stdout.toString()).toBe("1.0.0\\n"));`);
+  Bun.spawnSync(["git", "init", "-q"], { cwd: at });
+  await Bun.sleep(5);
+  await run(at, ["loads.test.ts", "opens.test.ts", "ran.test.ts", "started.test.ts"], "r1");
+  const due = (more: object) => (pack(more), known(at).specs.filter((s) => s.state !== "proved").map((s) => s.spec.split(".")[0]));
+  expect(due({})).toEqual([]);
+  expect(due({ version: "1.0.1", description: "d", scripts: { a: "b" }, repository: "r", keywords: ["k"], license: "MIT", author: "a" })).toEqual(["opens", "ran", "started"]);
+  for (const more of [{ dependencies: { y: "1" } }, { imports: { "#a": "./b.ts" } }, { exports: "./b.ts" }, { type: "commonjs" }, { main: "b.ts" }, { name: "y" }, { workspaces: ["p"] }]) expect([more, due(more)]).toEqual([more, ["loads", "opens", "ran", "started"]]);
+  rmSync(at, { recursive: true, force: true });
+}, 30_000);
+
 test("every run runs every spec, and says which a lookup would have skipped and which of those failed", async () => {
   const first = predictions(root);
   const right = await run(root, ["named.test.ts", "json.test.ts"], "r2");

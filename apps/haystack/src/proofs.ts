@@ -30,7 +30,7 @@ const TIMEOUT_MS = 30_000;
 const [KEEP_MS, WINDOW_MS, EARNED, PAST] = [90 * 86_400_000, 30 * 86_400_000, 10, 4];
 
 /**
- * How it was looked at (f, l, L, g, q as in spec-reads.ts; v: the runtime; s: which names in a folder of modules one import could mean; m: a module whose functions were watched), the path from the root, and what was
+ * How it was looked at (f, l, L, g, q as in spec-reads.ts; v: the runtime; s: which names in a folder of modules one import could mean; m: a module whose functions were watched; p: a package.json, as bun reads it), the path from the root, and what was
  * there. For a module, the functions the spec ran, too: where the last one known ends, then where each that ran ends, each as its distance from the one before.
  */
 type Input = [how: string, path: string, state: string, ran?: string];
@@ -101,6 +101,19 @@ function rivals(folder: string): string[] {
   return [...by.values()].filter((v) => v.length > 1).map((v) => v.sort().join(" ")).sort();
 }
 
+/** The fields of a package.json that only describe the package or name its commands: bun reads none of them to find or load a module. */
+const DESCRIBES = ["version", "description", "keywords", "homepage", "bugs", "license", "author", "contributors", "funding", "repository", "scripts"];
+
+/** A package.json without those, so that a release's new version number is no change to a spec that never opened the file. Any field not named there counts, in the order written. */
+const resolved = (text: string): string => {
+  try {
+    const all = JSON.parse(text) as Record<string, unknown>;
+    return JSON.stringify(Object.entries(all).filter(([k]) => !DESCRIBES.includes(k)));
+  } catch {
+    return text; // not plain JSON: all of it
+  }
+};
+
 /** The world as a spec's inputs see it, each looked at once. */
 export class World {
   private seen = new Map<string, string>();
@@ -155,6 +168,7 @@ export class World {
         return below ? this.looks.of(`g${path}`, join(this.at(cwd), ...from.slice(0, wild)), true, find) : find();
       }
       const at = this.at(path);
+      if (how === "p") return sha(resolved(readFileSync(at, "utf8")));
       if (how === "s") return this.looks.of(`s${path}`, at, true, () => sha(rivals(at).join("\n")));
       if (how === "l" || how === "L") return this.looks.of(`${how}${path}`, at, how === "L", () => this.listed(how, path, at));
       return this.listed(how, path, at);
@@ -302,7 +316,8 @@ function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [h
     if (p.includes("/index.")) add("s", dirname(dirname(p)));
     for (let d = dirname(p); !dirs.has(d); d = dirname(d)) dirs.add(d);
   }
-  for (const d of dirs) for (const f of ["package.json", "tsconfig.json"]) add("f", join(d, f));
+  // What bun reads of a package.json by itself; a spec or program that opens one has it among its reads, whole.
+  for (const d of dirs) add("p", join(d, "package.json")), add("f", join(d, "tsconfig.json"));
   for (const r of reads) {
     const how = r[0]!;
     if (how === "q") {
@@ -535,7 +550,7 @@ export function recordedReads(root: string): { /** The records themselves, for `
     const [cwd, pattern] = how === "g" ? (JSON.parse(path) as string[]) : [path, "*"];
     return `${cwd === "." ? "" : `${cwd}/`}${pattern!.replace(/\*\*\/|\{[^}]*\}|\[[^\]]*\]/g, "*")}`;
   };
-  const row = inputs.map((i) => (/^[vqs]$/.test(i[0]) ? undefined : i[0] === "f" || i[0] === "m" ? ["file", i[1]] : ["list", listed(i)]));
+  const row = inputs.map((i) => (/^[vqs]$/.test(i[0]) ? undefined : /^[fmp]$/.test(i[0]) ? ["file", i[1]] : ["list", listed(i)]));
   return {
     store,
     of: (s) => (!Object.hasOwn(specs, s) ? "none" : specs[s]!.open ? "partial" : "whole"),
