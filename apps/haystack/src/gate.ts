@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { entering, observing } from "./observation.ts";
 import { commonDirOf } from "./gitmemo.ts";
 
-import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerShape, requirementProblem, type Declared } from "./requirements.ts";
+import { DEFAULT_VERIFY, gateProblems, gates, nearest, REGISTER_RULE, registerNames, registerRuleProblem, registerShape, requirementProblem, SCOPE_RULE, type Declared } from "./requirements.ts";
 export { DEFAULT_VERIFY, gateProblems, gates, nearest, requirementProblem, type Declared };
 
 export interface RequirementResult {
@@ -173,17 +173,24 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const observations = [registerObservation(ctx, facts, at)];
     try {
       // NS-756: the goal's own rule: nothing left of what the mission took on.
-      const scoped = /^no open in scope$/i.test(arg.trim());
+      const names = registerNames(ctx.config, items, facts.atlas);
+      const scope = SCOPE_RULE.exec(arg.trim());
+      // A capability that is itself called scope is that capability, outside a mission.
+      const scoped = !!scope && (!scope[1] || !!ctx.inScope || !names.capabilities!.includes("scope"));
+      const rule = scoped ? (scope![1] ? `no open ${scope![1]}` : "") : arg;
       if (scoped && !ctx.inScope) return misconfigured(`"register: ${arg}" judges a mission's scope: name it among a mission's targets`);
       const picked = scoped ? await ctx.inScope!(items) : [];
       if (scoped && !picked.length) return { passed: false, detail: ["the mission's scope has no items, so nothing of it is shown to be closed"], outcome: "unknown", causes: ["unread"], next: ["hs mission scope"], observations };
       // A held item still counts: putting work on hold is not a way past a gate. The line says it is held.
       const state = stateIn(items);
-      const bad = scoped ? picked.filter((i) => i.state !== "closed") : registerRule(arg, items);
+      const bad = scoped ? (rule ? registerRule(rule, picked) : picked.filter((i) => i.state !== "closed")) : registerRule(rule, items);
       // A source committed before and unreadable now: the absence is not known, whatever lint requires (NS-421). Items found are still failures.
       if (!bad.length && partial.length) return { passed: false, detail: [`the register is partial, so "${arg}" cannot be claimed: ${partial.map((p) => `${p.source} is ${p.why}; restore it (${p.restore})`).join("; ")}`], outcome: "unknown", causes: ["unread"], next: partial.map((p) => p.restore), observations };
       // Over a register hs could not wholly read, "none open" is not known (NS-392): unknown, naming the fault. Open items found are still failures.
       if (!bad.length && faults.length) return { passed: false, detail: [`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`], outcome: "unknown", causes: ["unread"], next: ["hs lint"], observations };
+      // NS-945: nothing found under a name nothing has is no absence.
+      const unnamed = bad.length ? undefined : registerRuleProblem(rule, names);
+      if (unnamed) return { ...misconfigured(`"register: ${arg}": ${unnamed}`), observations };
       return { passed: !bad.length, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} ${state(i)}: ${i.what}`), observations, ...(bad.length ? { witnesses: bad.map((i) => i.id) } : {}) };
     } catch (e) {
       return misconfigured((e as Error).message);

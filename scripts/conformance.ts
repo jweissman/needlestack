@@ -83,6 +83,7 @@ export const JUDGED: Pick<Judgement, "judge" | "given">[] = [
   { judge: "a gate collects every failure", given: { ...twoLaws, ".haystack": gate('"lint", "pins", "boundaries", "register: no open P0"', 'mode = "collect"\n') } },
   { judge: "a gate wants no open P1, and one is", given: { ".haystack": gate('"register: no open P1"') } },
   { judge: "a gate names a rule there is not", given: { ".haystack": gate('"register"') } },
+  { judge: "a gate's rule names a capability that is not there", given: { ".haystack": gate('"register: no open P1 in baskte"') } },
   { judge: "a gate asks only what holds", given: { ...twoLaws, ".haystack": gate('"lint", "register: no open P0"') } },
 ];
 

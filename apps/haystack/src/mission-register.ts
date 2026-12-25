@@ -200,6 +200,23 @@ export function rowLine(header: string[], r: Omit<MissionRow, "line">): string {
 export const REGISTER_INTRO = "# Missions\n\nThe mission register (docs/haystack/missions.md). Exactly one mission is active.\n\n";
 export const TABLE_HEADER = `| ${MISSION_COLUMNS.join(" | ")} |\n|${MISSION_COLUMNS.map(() => "---").join("|")}|\n`;
 
+/** The targets of the missions still to be judged (planned or active, or the repository's own brief), each with where it is written (NS-945). */
+export async function liveTargets(root: string, config: HaystackConfig): Promise<{ where: string; requirement: string }[]> {
+  const m = missionsOf(config);
+  if (!m) return [];
+  const briefs = m.brief ? [m.brief] : (await readMissionRegister(root, m)).rows.filter((r) => r.state === "planned" || r.state === "active").map((r) => briefOf(m, r));
+  const out: { where: string; requirement: string }[] = [];
+  for (const path of briefs) {
+    if (!path || !existsSync(join(root, path))) continue; // lintMissions says so
+    try {
+      for (const requirement of parseBrief(await Bun.file(join(root, path)).text()).targets) out.push({ where: path, requirement });
+    } catch {
+      // A brief that cannot be read says so wherever the mission is asked about.
+    }
+  }
+  return out;
+}
+
 /** Lint for the mission register: errors when it cannot be trusted, a warning when nothing is active. Nothing when missions are not configured. */
 export async function lintMissions(root: string, config: HaystackConfig): Promise<LintIssue[]> {
   const m = missionsOf(config);

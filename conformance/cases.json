@@ -2774,6 +2774,27 @@
    ]
   },
   {
+   "judge": "a gate's rule names a capability that is not there",
+   "given": {
+    ".haystack": {
+     "add": "\n[gate.verify]\nrequires = [\"register: no open P1 in baskte\"]\n"
+    }
+   },
+   "outcome": "unknown",
+   "verdicts": [
+    {
+     "rule": "register: no open P1 in baskte",
+     "outcome": "unknown",
+     "explanation": [
+      "\"register: no open P1 in baskte\": no capability baskte in the register or the feature map (did you mean basket?)"
+     ],
+     "causes": [
+      "config"
+     ]
+    }
+   ]
+  },
+  {
    "judge": "a gate asks only what holds",
    "given": {
     "src/core/basket.ts": {

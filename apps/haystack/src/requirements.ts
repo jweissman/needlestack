@@ -2,7 +2,8 @@
 // checks, so `hs lint` can resolve every gate's requirements before any run without reaching into gate.ts.
 
 import type { Gate, HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { distance } from "./register.ts";
+import { allCapabilities, type Atlas, type AtlasNode } from "./atlas.ts";
+import { DEFAULT_KINDS, DEFECT_KINDS, distance, type Item } from "./register.ts";
 
 /** `verify` is a gate; this is what it means when [gate.verify] is not defined. */
 export const DEFAULT_VERIFY: Gate = { description: "The register and atlas lint clean, every pin holds, every ratchet holds, no import crosses a boundary", requires: ["lint", "pins", "ratchets", "boundaries"] };
@@ -14,6 +15,44 @@ export function gates(config: HaystackConfig): Record<string, Gate> {
 
 /** `no open P0|P1|<kind> [in <capability>]`: the register rule a gate may require. A mission's targets may also say `no open in scope` (NS-756). */
 export const REGISTER_RULE = /^no open (\S+)(?: in (\S+))?$/i;
+
+/** The same rule over what a mission took on: `no open in scope`, `no open P1 in scope`. */
+export const SCOPE_RULE = /^no open (?:(\S+) )?in scope$/i;
+
+/** The names a register rule may use. `capabilities` is left out where the register or the map was not wholly read: then nothing is known to be absent. */
+export interface RegisterNames { priorities: string[]; kinds: string[]; capabilities?: string[]; /** Headings of the feature map, which are no capability. */ headings?: string[] }
+
+/** What the configuration, the register's items (open or not) and the feature map name (NS-945). A capability `a/b` names `a` too. */
+export function registerNames(config: HaystackConfig, items: Pick<Item, "kind" | "pri" | "capability">[], atlas?: Atlas): RegisterNames {
+  const named = [...items.map((i) => i.capability ?? ""), ...(atlas ? allCapabilities(atlas).keys() : []), ...Object.entries(config.atlas?.aliases ?? {}).flat()];
+  const headings: string[] = [];
+  const walk = (n: AtlasNode) => (headings.push(n.path, ...(n.key ? [n.key] : [])), n.children.forEach(walk));
+  atlas?.roots.forEach(walk);
+  const unique = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+  return {
+    priorities: unique(["P0", "P1", "P2", "P3", ...items.map((i) => i.pri.toUpperCase()).filter((p) => /^P\d$/.test(p))]),
+    kinds: unique([...(config.register?.kinds ?? []), ...DEFAULT_KINDS, ...DEFECT_KINDS, ...items.map((i) => i.kind)]),
+    capabilities: unique(named.flatMap((c) => c.split("/").map((_, k, parts) => parts.slice(0, k + 1).join("/")))),
+    headings,
+  };
+}
+
+/** NS-945: the name in a register rule that nothing has, with the nearest there is: a rule over it would count nothing and hold. */
+export function registerRuleProblem(rule: string, names: RegisterNames): string | undefined {
+  const m = rule.trim().match(REGISTER_RULE);
+  if (!m) return undefined;
+  const [, what, capability] = m as unknown as [string, string, string | undefined];
+  const meant = (name: string, among: string[]) => {
+    const near = nearest(name, among);
+    return near ? ` (did you mean ${near}?)` : "";
+  };
+  const priority = /^P\d+$/i.test(what);
+  if (priority ? !names.priorities.includes(what.toUpperCase()) : !names.kinds.includes(what))
+    return priority ? `no priority ${what} (${names.priorities.join(", ")})` : `no kind ${what}${meant(what, names.kinds)}`;
+  if (!capability || !names.capabilities || names.capabilities.includes(capability)) return undefined;
+  if (names.headings?.includes(capability)) return `${capability} is a heading of the feature map, not a capability, and no item names it`;
+  return `no capability ${capability} in the register or the feature map${meant(capability, names.capabilities)}`;
+}
 
 /** The shapes of the requirements a higher layer owns (`cold >= 0.8`, `health >= 70`), registered by gate.ts's rule(). */
 const shapes: RegExp[] = [];
@@ -35,6 +74,10 @@ export interface Declared {
   support: string[];
   /** Declared providers: `PROVIDER/NAME` ratchets resolve when the provider runs (NS-333). */
   provider?: string[];
+  /** The names register rules may use; without them only a rule's shape is judged. */
+  register?: RegisterNames;
+  /** Set for a mission's targets, where `in scope` is the mission's scope. */
+  mission?: boolean;
 }
 
 const KINDS = ["pin", "ratchet", "boundary", "measure", "repo"] as const;
@@ -68,11 +111,16 @@ export function requirementProblem(req: string, have: Declared): string | undefi
       return have.measure.includes(m[1]!) ? undefined : (() => { const near = nearest(m[1]!, have.measure); return `no measure named ${m[1]}${near ? ` (did you mean measure:${near}?)` : ""}`; })();
     }
     case "register":
-      try {
-        return REGISTER_RULE.test(arg.trim()) || /^no open in scope$/i.test(arg.trim()) ? undefined : `unknown register rule "${arg}" (no open P0|P1|<kind> [in <capability>], or no open in scope)`;
-      } catch (e) {
-        return (e as Error).message;
+    {
+      const scope = SCOPE_RULE.exec(arg);
+      // A capability that is itself called scope is that capability, outside a mission.
+      if (scope && (have.mission || !scope[1] || !have.register?.capabilities?.includes("scope"))) {
+        if (!have.mission && have.register) return `"register: ${arg}" judges a mission's scope: name it among a mission's targets`;
+        return have.register && scope[1] ? registerRuleProblem(`no open ${scope[1]}`, have.register) : undefined;
       }
+      if (!REGISTER_RULE.test(arg)) return `unknown register rule "${arg}" (no open P0|P1|<kind> [in <capability>], or no open in scope)`;
+      return have.register && registerRuleProblem(arg, have.register);
+    }
   }
   if (shapes.some((m) => m.test(req))) return undefined;
   const near = nearest(req, ["lint", "pins", "ratchets", "boundaries"]);
@@ -80,8 +128,20 @@ export function requirementProblem(req: string, have: Declared): string | undefi
 }
 
 /** Every gate's requirements that do not resolve against what is declared (hs lint). `atlasPins` are the atlas's pin ids. */
-export function gateProblems(config: HaystackConfig, atlasPins: string[]): { gate: string; requirement: string; problem: string }[] {
-  const have: Declared = {
+export function gateProblems(config: HaystackConfig, atlasPins: string[], register?: RegisterNames): { gate: string; requirement: string; problem: string }[] {
+  const have = declared(config, atlasPins, register);
+  return Object.entries(gates(config)).flatMap(([gate, g]) =>
+    (g.requires ?? []).flatMap((requirement) => {
+      const problem = requirementProblem(requirement, have);
+      return problem ? [{ gate, requirement, problem }] : [];
+    }),
+  );
+}
+
+/** What a requirement may name here. */
+export function declared(config: HaystackConfig, atlasPins: string[], register?: RegisterNames): Declared {
+  return {
+    ...(register ? { register } : {}),
     pin: [...Object.keys(config.pin ?? {}), ...atlasPins, ...Object.keys(config.provider ?? {}).map((n) => `provider:${n}`)],
     ratchet: Object.keys(config.ratchet ?? {}),
     measure: Object.keys(config.measure ?? {}),
@@ -89,11 +149,5 @@ export function gateProblems(config: HaystackConfig, atlasPins: string[]): { gat
     support: Object.keys(config.support ?? {}),
     provider: Object.keys(config.provider ?? {}),
   };
-  return Object.entries(gates(config)).flatMap(([gate, g]) =>
-    (g.requires ?? []).flatMap((requirement) => {
-      const problem = requirementProblem(requirement, have);
-      return problem ? [{ gate, requirement, problem }] : [];
-    }),
-  );
 }
 
