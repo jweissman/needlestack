@@ -344,3 +344,14 @@ test("the inner loop is reached: check runs the map's specs under run_capability
     await rm(here, { recursive: true, force: true });
   }
 }, 30_000);
+
+test("a short answer fits its budget however large and deep, and says what was cut and how to get it", async () => {
+  const { fit } = await import("./mcp.ts");
+  const tree = (depth: number): unknown => ({ label: "a heading of the map ".repeat(8), children: depth ? Array.from({ length: 12 }, () => tree(depth - 1)) : [] });
+  const short = fit({ totals: { items: 887 }, nodes: [tree(4)] });
+  expect(short.length).toBeLessThanOrEqual(9000);
+  expect(JSON.parse(short)).toMatchObject({ totals: { items: 887 }, cut: expect.stringContaining("full: true gives all") });
+  expect(short).toContain("more (full: true lists them all)");
+  expect(fit(Array.from({ length: 500 }, () => ({ what: "x".repeat(2000), more: Array(50).fill("y".repeat(300)) }))).length).toBeLessThanOrEqual(9000);
+  expect(fit({ status: "passed" })).toBe('{"status":"passed"}');
+});

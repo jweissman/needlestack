@@ -49,6 +49,9 @@ const LEFT_OUT = new Set(["guru", "ideas", "profile", "kernel"]);
 /** Tools whose command folded into another (NS-839): an agent that knows the name still finds it. */
 const STILL = new Set(["recon", "handoffs"]);
 
+// Every tool answers in a short form sized for a model (NS-164); full: true asks for everything.
+export const FULL = { full: { type: "boolean", description: "the whole answer, not the short one" } };
+
 export interface RegistryTool {
   name: string;
   description: string;
@@ -76,7 +79,7 @@ function schemaOf(c: Command) {
   };
   for (const f of booleans) properties[f] = { type: "boolean", description: `--${f}` };
   for (const f of strings) properties[f] = { type: ["string", "number"], description: `--${f} VALUE` };
-  return { type: "object", properties: { ...properties, full: { type: "boolean", description: "the whole answer, which can be large; by default lists are cut to 10 and long text clipped" } }, required: [], additionalProperties: false };
+  return { type: "object", properties: { ...properties, ...FULL }, required: [], additionalProperties: false };
 }
 
 /** What `hs pins` and `hs ratchets` say, of their receipt: how many hold, and which do not and why. */

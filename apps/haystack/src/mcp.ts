@@ -18,7 +18,7 @@ import { sprintLift } from "./sprint.ts";
 import { asReported } from "./effective.ts";
 import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
-import { answerOf, registryTools } from "./mcp-registry.ts";
+import { answerOf, FULL, registryTools } from "./mcp-registry.ts";
 import { sealed } from "./observation.ts";
 import { relaying, type Message, type Restart } from "./mcp-relay.ts";
 import type { Registry } from "./commands/registry.ts";
@@ -56,18 +56,21 @@ interface Tool {
 }
 
 const str = (description: string) => ({ type: "string", description });
-// Every tool answers in a short form sized for a model (NS-164); full: true asks for everything.
-const FULL = { full: { type: "boolean", description: "the whole answer, which can be large; by default lists are cut to 10 and long text clipped" } };
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties: { ...properties, ...FULL }, required, additionalProperties: false });
 
 /**
  * The short form (NS-164): lists cut to their first `items`, with a line saying how many more and how to get them;
  * long strings clipped; a verify receipt's per-pin observations replaced by its tally.
  */
-export function shorten(value: unknown, items = 10, chars = 400, depth = 0): unknown {
+export function shorten(value: unknown, items = 10, chars = 400, depth = 0, deepest = 99): unknown {
   if (typeof value === "string") return value.length > chars ? `${value.slice(0, chars - 1)}…` : value;
+  if (depth >= deepest && value && typeof value === "object") {
+    // What it is called, where it has a name: that is what a narrower question takes.
+    const { id, name } = value as { id?: unknown; name?: unknown };
+    return typeof (id ?? name) === "string" ? (id ?? name) : `… ${Object.keys(value).length} ${Array.isArray(value) ? "entries" : "fields"}`;
+  }
   if (Array.isArray(value)) {
-    const head = value.slice(0, items).map((v) => shorten(v, items, chars, depth + 1));
+    const head = value.slice(0, items).map((v) => shorten(v, items, chars, depth + 1, deepest));
     return value.length > items ? [...head, `… and ${value.length - items} more (full: true lists them all)`] : head;
   }
   if (value && typeof value === "object") {
@@ -77,12 +80,29 @@ export function shorten(value: unknown, items = 10, chars = 400, depth = 0): unk
       const { observations, ...rest } = o;
       const by: Record<string, number> = {};
       for (const ob of observations as { execution?: string }[]) by[ob.execution ?? "?"] = (by[ob.execution ?? "?"] ?? 0) + 1;
-      return { ...(shorten(rest, items, chars, depth + 1) as object), observations: `${observations.length} (${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(", ")}); full: true lists them` };
+      return { ...(shorten(rest, items, chars, depth, deepest) as object), observations: `${observations.length} (${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(", ")}); full: true lists them` };
     }
     // What the caller asked for by name is never cut: grep's matches are every matching line.
-    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === "output_matches" ? v : shorten(v, items, chars, depth + 1)]));
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === "output_matches" ? v : shorten(v, items, chars, depth + 1, deepest)]));
   }
   return value;
+}
+
+/** What a short answer may cost: some 2,000 tokens. */
+const BUDGET = 9000;
+/** Ever harder cuts, as [entries of a list, characters of a text, levels]: the first that fits the budget is the answer. */
+const CUTS = [[10, 400, 99], [10, 200, 99], [6, 160, 99], [4, 120, 6], [3, 100, 5], [2, 80, 4], [1, 60, 3]] as const;
+
+/** The short answer as text, within the budget; one cut further than usual says so, and how to get the rest. */
+export function fit(value: unknown): string {
+  let text = "";
+  for (const [i, [items, chars, deepest]] of CUTS.entries()) {
+    const short = shorten(value, items, chars, 0, deepest);
+    const cut = i ? `cut to fit: at most ${items} of each list and ${chars} characters of each text${deepest < 99 ? `, ${deepest} levels deep` : ""}; full: true gives all ${JSON.stringify(value).length} characters, or ask something narrower` : undefined;
+    text = JSON.stringify(!cut ? short : Array.isArray(short) ? [...short, cut] : { cut, ...(short as object) });
+    if (text.length <= BUDGET) break;
+  }
+  return text;
 }
 
 const runId = () => `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -313,7 +333,7 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
       try {
         const { full, ...args } = (params?.arguments ?? {}) as { full?: boolean };
         const result = await tool.call(args, full);
-        return reply(id, { content: [{ type: "text", text: JSON.stringify(full ? result : shorten(result)) }] });
+        return reply(id, { content: [{ type: "text", text: full ? JSON.stringify(result) : fit(result) }] });
       } catch (e) {
         return reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });
       }
