@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { byCapability, fitting, type Claim, type Did } from "./check.ts";
+import { byCapability, checkFrame, fitting, never, type Checked, type Claim, type Did } from "./check.ts";
 import { endOf } from "./pins.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -149,6 +149,17 @@ test("a budget that leaves a promise out is no pass, and says so; a word that na
   expect(some.code).toBe(0);
   for (const words of [["check", "nosuch"], ["check", "--within", "soon"]]) expect(hs(...words)).toMatchObject({ code: 2, out: "" });
 }, 60_000);
+
+test("specs that must run whatever changed are counted by reason, and said where they are most of them (NS-880)", () => {
+  const known = (n: number, why: string, ms: number, open = true) => Array.from({ length: n }, () => ({ why, last: { ms }, ...(open ? { open: true as const } : {}) }));
+  const n = never([...known(3, "opens a database file", 10), ...known(1, "starts another process (sh -c)", 900), ...known(1, "starts a program that starts another process (sh -c)", 100), ...known(4, "changed: a.ts", 5000, false)]);
+  expect(n).toEqual({ specs: 5, of: 9, reasons: [{ why: "starts another process (sh -c)", specs: 2, ms: 1000 }, { why: "opens a database file", specs: 3, ms: 30 }] });
+  const page = (never: Checked["never"]) => JSON.stringify(checkFrame({ about: "x", gadgets: [], parts: [], seconds: 1, never, specs: { run: 9, failed: [], proved: 0, left: [], elsewhere: 0 } }, "hs check"));
+  expect(page(n)).toContain("5 of 9 specs run every time, whatever changed, since hs cannot see all they use. The dearest reason, in 2: starts another process (sh -c). hs proofs lists them");
+  expect(page({ ...n, of: 11 })).not.toContain("every time"); // under half
+  expect(page({ ...n, specs: 3, of: 3 })).not.toContain("every time"); // a few
+  expect(page(undefined)).not.toContain("every time");
+});
 
 test("a file a spec was seen to read is a change it must run for, though it also started a program that cannot be followed (NS-877)", () => {
   // The spec imports nothing: it starts a script by a path it makes, and that script reads page.txt.

@@ -69,8 +69,24 @@ export interface Checked {
   gadgets: { name: string; ok: boolean; says: string[] }[];
   parts: Part[];
   specs: { run: number; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
+  /** Those of the specs asked about that must run every time. */
+  never?: Never;
   /** What the specs took, not what they waited for. */
   seconds: number;
+}
+
+export interface Never { specs: number; of: number; reasons: { why: string; specs: number; ms: number }[] }
+
+/** The specs whose last run can never be taken again, by reason, those that took longest first (NS-880). What a program it started did, it did. Pure. */
+export function never(known: readonly { open?: true; why?: string; last?: { ms: number } }[]): Never {
+  const by = new Map<string, { why: string; specs: number; ms: number }>();
+  for (const k of known) if (k.open) {
+    const why = k.why!.replace(/^(starts a program that )+/, "");
+    const r = by.get(why) ?? { why, specs: 0, ms: 0 };
+    by.set(why, { why, specs: r.specs + 1, ms: r.ms + (k.last?.ms ?? 0) });
+  }
+  const reasons = [...by.values()].sort((a, b) => b.ms - a.ms || b.specs - a.specs || a.why.localeCompare(b.why));
+  return { specs: reasons.reduce((n, r) => n + r.specs, 0), of: known.length, reasons };
 }
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -103,6 +119,8 @@ export function checkFrame(c: Checked, again: string): Frame {
     ...(c.specs.reported?.misread?.length ? [{ name: "names", mark: "?", value: `${many(c.specs.reported.misread.length, "test")} hs reads in a spec, and the suite had none of that name: a pin on one proves nothing`, lines: [...c.specs.reported.misread.slice(0, SHOWN), ...(c.specs.reported.misread.length > SHOWN ? [`and ${c.specs.reported.misread.length - SHOWN} more: --json has them all`] : [])] } as Aspect] : []),
     ...(skipped.length ? [{ name: "skipped", mark: "?", value: `${many(skipped.length, "promise")} not proved: its test skipped itself here`, lines: skipped.slice(0, SHOWN).flatMap((x) => [x.claim, `  ${x.file} › ${x.test}`]) } as Aspect] : []),
     ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid) - skipped.length} promises were not looked at: ${again} runs them all` } as Aspect] : []),
+    // Most of them, or it is not worth a line: nobody opened hs proofs for the weeks that it was all of ours (NS-879).
+    ...(c.never && c.never.specs * 2 >= c.never.of && c.never.specs > 3 ? [{ name: "reuse", value: `${c.never.specs} of ${c.never.of} specs run every time, whatever changed, since hs cannot see all they use. The dearest reason, in ${c.never.reasons[0]!.specs}: ${c.never.reasons[0]!.why}. hs proofs lists them` } as Aspect] : []),
     ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run: not a spec of bun's` } as Aspect] : []),
   ];
   return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) ? "?" : "✓", about: c.about, ...(c.rests && !claims ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };

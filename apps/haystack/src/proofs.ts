@@ -52,6 +52,8 @@ export interface Known {
   spec: string;
   state: "proved" | "failed" | "must run";
   why?: string;
+  /** Its last run used what hs cannot follow, so it must run whatever changed: `why` says what (NS-880). */
+  open?: true;
   /** The last recorded run, whatever has changed since. */
   last?: { at: string; revision: string; ended: "passed" | "failed"; ms: number };
 }
@@ -455,7 +457,7 @@ function judge(world: World, store: Store, changes: Changes, moves: (inputs: Mar
   if (!existsSync(world.at(spec))) return { spec, state: "must run", why: "there is no such file" };
   if (!k) return { spec, state: "must run", why: "no recorded run" };
   const last = { at: k.at, revision: k.revision, ended: k.ended, ms: k.ms };
-  if (k.open) return { spec, state: "must run", why: k.open, last };
+  if (k.open) return { spec, state: "must run", why: k.open, open: true, last };
   const changed = moves(k.inputs).map((i) => ({ i, input: store.inputs[i]! }));
   const plain = changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path));
   const reached = (i: number, path: string) => {

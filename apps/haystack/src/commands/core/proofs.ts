@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
-const SHOWN = 15;
+const SHOWN = 6;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
   const { endOf } = await import("../../pins.ts");
@@ -66,6 +66,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
 
   const words = named(call.o.words.slice(1));
   const all = words.length ? [] : await pins();
+  const { never } = await import("../../check.ts");
   const { specs: list, tests } = await lookup(ctx.root, words.length ? words : undefined, specsOf(all));
   const by = new Map(list.map((s) => [s.spec, s]));
   // A pin is proved when every test it names passed in a spec that is proved.
@@ -84,8 +85,15 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   for (const k of count("failed")) console.log(`  ✗ ${k.spec}${day(k)}`);
   const whole = words.length > 0;
   for (const k of whole ? list.filter((k) => k.state === "proved") : []) console.log(`  ✓ ${k.spec}${day(k)}`);
-  for (const k of whole ? must : must.slice(0, SHOWN)) console.log(`  · ${k.spec}: ${k.why}${day(k)}`);
-  if (!whole && must.length > SHOWN) console.log(`  … ${must.length - SHOWN} more (--json for all)`);
+  const always = never(must);
+  if (!whole && always.specs) {
+    console.log(`  ${always.specs} of them run every time, whatever changed, since hs cannot see all they use:`);
+    for (const r of always.reasons.slice(0, SHOWN)) console.log(`    ${String(r.specs).padStart(3)} ${(r.ms / 1000).toFixed(0).padStart(5)} s  ${r.why}`);
+    if (always.reasons.length > SHOWN) console.log(`    … ${always.reasons.length - SHOWN} more reasons`);
+  }
+  const rest = whole ? must : must.filter((k) => !k.open);
+  for (const k of whole ? rest : rest.slice(0, SHOWN)) console.log(`  · ${k.spec}: ${k.why}${day(k)}`);
+  if (!whole && must.length > SHOWN) console.log(`  … --json has all ${must.length} by name`);
   console.log(said.runs ? `  so far ${said.runs} runs would have skipped ${said.skipped} specs, ${said.wrong.length} of them wrongly${said.wrong.length ? `: ${said.wrong.slice(-3).map((w) => w.spec).join(", ")}` : ""}` : "  nothing is recorded yet: hs proofs run SPEC... or hs proofs run all");
   return 0;
 }

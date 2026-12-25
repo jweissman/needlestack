@@ -113,7 +113,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const ran = !run.length ? undefined : long && !slots.slotsOff()
     ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, root), slots: slots.slotCount(ctx.config.machine), task: "check", root }, go)
     : await go();
-  const { tests } = await proofs.lookup(root, there);
+  const { specs: now, tests } = await proofs.lookup(root, there);
   const failed = new Set(ran?.failed);
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const)]);
   const ended = (s: string, t: string) => endOf(reported?.passed.get(s) ?? tests(s), t);
@@ -123,7 +123,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets: gadgets.map(({ butForPins: _, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
-    parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
+    never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
     specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;

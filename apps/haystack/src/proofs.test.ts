@@ -119,6 +119,7 @@ test("a spec that passed is proved while everything it read is as it was, and ea
     put(file, text);
     const now = state(spec);
     expect([spec, now.state]).toEqual([spec, "must run"]);
+    expect([spec, now.open]).toEqual([spec, undefined]); // a change is no reason that stays
     if (!/listed|globbed|asks|two\.txt/.test(`${spec} ${file}`)) expect(now.why).toBe(`changed: ${file}`);
     // Only what every spec reads (the preload's data) unproves the others.
     if (file !== "data/boot.txt") for (const other of Object.keys(SPECS).filter((s) => s !== spec)) expect([file, other, state(other).state]).toEqual([file, other, "proved"]);
@@ -182,7 +183,7 @@ test("a member that came, went or has another value concerns the specs that ran 
 }, 30_000);
 
 test("a spec whose inputs cannot all be seen always runs, and says why", () => {
-  for (const [s, [, why]] of Object.entries(OPEN)) expect(state(s)).toMatchObject({ state: "must run", why: expect.stringContaining(why) });
+  for (const [s, [, why]] of Object.entries(OPEN)) expect(state(s)).toMatchObject({ state: "must run", open: true, why: expect.stringContaining(why) });
   expect(state("never.test.ts")).toMatchObject({ state: "must run", why: "there is no such file" });
   put("unrun.test.ts", SPECS["json.test.ts"]!);
   expect(state("unrun.test.ts")).toMatchObject({ state: "must run", why: "no recorded run" });
@@ -261,6 +262,10 @@ test("hs proofs counts the pins those specs prove, runs only spec files under th
   put(".haystack", '[register]\nsources = ["register.md"]\n\n[atlas]\nsource = "atlas.md"\n');
   const hs = (...a: string[]) => Bun.spawnSync([process.execPath, new URL("../../../bin/hs", import.meta.url).pathname, "--root", root, "proofs", ...a], { cwd: root, env: { ...process.env }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   expect(JSON.parse(hs("--json").stdout.toString()).pins).toEqual({ claims: 2, proved: 1 });
+  // What can never be reused is counted by reason, those that take longest first (NS-880).
+  const page = hs().stdout.toString();
+  expect(page).toMatch(/of them run every time, whatever changed, since hs cannot see all they use:\n +\d+ +\d+ s  \w/);
+  expect(page).toMatch(/\n +\d+ +0 s  starts another process \(true\)\n|more reasons\n/);
   expect(hs("run", "all").exitCode).toBe(0);
   for (const bad of ["../x.test.ts", "data/named.txt", "gone.test.ts"]) expect(hs("run", bad).exitCode).toBe(2);
   const { context } = await import("./commands/kit.ts");
