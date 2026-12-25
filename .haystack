@@ -236,7 +236,9 @@ requires = [
   # To 39,500 in S-38 (38,704): the specs nearest an edit (NS-825) and a failed provider named everywhere (NS-827), after the unused code went.
   # To 40,500 in S-39 (40,183): ten of the longest functions taken apart (NS-869) cost some 600 lines of headers and types and removed no work; the
   # suite's report (NS-841) and the reader of a spec's tests (NS-870) are the rest. long_functions holds what those lines bought.
-  "measure:source_lines <= 40500",
+  # To 42,000 in S-41 (41,353): what makes a proof outlive a commit, a release and an undone edit (NS-885 to 887), hs mcp mended where it was first
+  # used (NS-894 to 899), and the everyday verbs, bug, feature and decide (NS-905 to 907). NS-891 is to take four rules of what must run out again.
+  "measure:source_lines <= 42000",
   # NS-597: no everyday read more than three times its baseline (ratchets/read_times.json): 3.67 was read under ordinary load, so 2 would fail releases on noise; a real regression is larger. Here and not in land: land runs under other lanes' load.
   "measure:read_times <= 3",
   # NS-664: 1 with bytecode; without it 2.2 on a Mac, 4.7 on Linux. 111 modules when set. It was 2.5 × an empty program, a Mac's number (1.67 there):
