@@ -242,7 +242,7 @@ export const EVERYDAY: Record<string, string[]> = {
   "say it": ["note", "bug", "feature", "decide"],
   "know it": ["next", "context", "check"],
   "do it": ["lane", "land", "sprint"],
-  "look around": ["register", "atlas", "readiness"],
+  "look around": ["show", "set", "register", "atlas", "readiness"],
   "set up": ["init", "verify"],
 };
 

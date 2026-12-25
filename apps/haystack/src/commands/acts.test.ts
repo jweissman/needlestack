@@ -173,6 +173,7 @@ const RUNS: Record<string, Run[]> = {
   release: [r("release status"), r("release --apply"), r("release --gate")],
   repo: [r("repo test"), r("repo push --apply", { before: commit })],
   run: [r("run repo:test")],
+  set: [r("set A-1 --state closed --reason done --apply")],
   shadow: [r("shadow --run"), r("shadow report --apply")],
   site: [r("site --out out")],
   sprint: [r("sprint plan --apply"), r("sprint add A-2 --reason now --apply", { before: planned }), r("sprint retro --apply", { before: released }), r("sprint cycle --apply --no-retro --no-release --reason now", { before: planned })],

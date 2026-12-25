@@ -18,6 +18,8 @@ where things stand, and what to do about it
 the work: items, the notes they come from, and the views of them
 
 - [`hs register`](#hs-register): the register: list, show one, add or set (dry run unless --apply)
+- [`hs show`](#hs-show): look at an item (hs register show); alone, the one made last
+- [`hs set`](#hs-set): change an item (hs register set); a dry run unless --apply
 - [`hs lint`](#hs-lint): can every downstream tool read the register and atlas?
 - [`hs bug`](#hs-bug): say what is wrong, and it is an item in the register
 - [`hs feature`](#hs-feature): say what it should do, and it is an item in the register
@@ -276,12 +278,52 @@ hs register — the register: list, show one, add or set (dry run unless --apply
             hs register --by capability
   ids       --ids prints the ids alone, one a line (hs register, hs register similar, hs register add); a command that takes ids reads them from stdin as -
   see also  hs atlas, hs lint, hs sprint, hs note
-  near      hs bug, hs feature, hs notes
+  near      hs show, hs set, hs bug, hs feature, hs notes
   undo      add ↔ none: items are closed with a reason, never deleted (hs register set ID --state done)
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  it was read, planned or written
             1  no such item, or a merge conflict
             2  not a use of the command, or hs failed (a message on stderr)
+```
+
+### hs show
+
+```
+hs show — look at an item (hs register show); alone, the one made last
+
+  hs show [ID ...] [--why] [--json]        the items, as hs register show prints them
+                                           (no ID: the item made last, and how that was told)
+
+  family    register: the work: items, the notes they come from, and the views of them
+  mode      show: reads only
+  needs     kernel items, item
+
+  examples  hs show NS-326
+            hs show
+  see also  hs set, hs register, hs context
+  near      hs lint, hs bug, hs feature, hs note, hs notes
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs set
+
+```
+hs set — change an item (hs register set); a dry run unless --apply
+
+  hs set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--apply] [--json]
+                                           as hs register set: a dry run unless --apply
+
+  family    register: the work: items, the notes they come from, and the views of them
+  mode      plan: reads; writes only with --apply
+  needs     kernel items, item
+  does      write files
+
+  examples  hs set NS-326 --state closed --reason "delivered"
+            hs set NS-326 --pri P1 --apply
+  see also  hs show, hs register
+  near      hs lint, hs bug, hs feature, hs note, hs notes
+  undo      none: set it back with hs set; an item is closed with a reason, never deleted
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
 ### hs lint
@@ -299,7 +341,7 @@ hs lint — can every downstream tool read the register and atlas?
   examples  hs lint
             hs lint --strict --json
   see also  hs register, hs atlas, hs verify
-  near      hs bug, hs feature, hs note, hs notes
+  near      hs show, hs set, hs bug, hs feature, hs note, hs notes
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  no error (under --strict, no warning either)
             1  an error, or under --strict a warning
@@ -808,7 +850,7 @@ hs bug — say what is wrong, and it is an item in the register
 
   examples  hs bug "the lamp flickers when the door shuts"
   see also  hs feature, hs note, hs register
-  near      hs lint, hs notes
+  near      hs show, hs set, hs lint, hs notes
   aliases   defect
   undo      hs register set: a reason closes it; an item is never deleted
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -829,7 +871,7 @@ hs feature — say what it should do, and it is an item in the register
 
   examples  hs feature "the lamp can be dimmed"
   see also  hs bug, hs note, hs register
-  near      hs lint, hs notes
+  near      hs show, hs set, hs lint, hs notes
   undo      hs register set: a reason closes it; an item is never deleted
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -848,7 +890,7 @@ hs note — write anything down, in your own words; hs notes triage turns the on
 
   examples  hs note -m "lint is slow on a large register"
   see also  hs notes, hs register
-  near      hs lint, hs bug, hs feature
+  near      hs show, hs set, hs lint, hs bug, hs feature
   undo      hs notes triage: takes it off the intake, onto an item or none
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -899,7 +941,7 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
   examples  hs notes
             hs notes --all --json
   see also  hs note, hs register, hs tidy
-  near      hs lint, hs bug, hs feature
+  near      hs show, hs set, hs lint, hs bug, hs feature
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

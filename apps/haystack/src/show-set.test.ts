@@ -1,0 +1,58 @@
+// hs show and hs set (NS-937): hs register show and set, at the front, and the item made last.
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const CLI = new URL("./cli.ts", import.meta.url).pathname;
+const made: string[] = [];
+let root: string;
+const HEAD = "# R\n\n| ID | What | Kind | State | Pri | Capability |\n| --- | --- | --- | --- | --- | --- |\n";
+const row = (id: string, what: string) => `| ${id} | ${what} | defect | open | P2 | lamp |`;
+const register = (...rows: string[]) => writeFileSync(join(root, "r.md"), `${HEAD}${rows.join("\n")}\n`);
+const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=a@b", "-c", "user.name=a", ...a], { cwd: root });
+const commit = () => (git("add", "-A"), git("commit", "-qm", "c"));
+const hs = (...a: string[]) => {
+  const p = Bun.spawnSync([process.execPath, CLI, ...a], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", HAYSTACK_OFFLINE: "1" } });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+beforeEach(() => {
+  made.push((root = mkdtempSync(join(tmpdir(), "hs-show-"))));
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n');
+});
+afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+test("hs show and hs set answer as hs register show and set do, with the same exits and the same dry run", () => {
+  register(row("A-1", "one"), row("A-2", "two"));
+  commit();
+  expect(hs("show", "A-1", "A-2")).toEqual(hs("register", "show", "A-1", "A-2"));
+  expect(hs("show", "A-9")).toMatchObject({ code: 1, err: expect.stringContaining("no item A-9") });
+  expect(hs("set", "A-1", "--pri", "P1")).toEqual(hs("register", "set", "A-1", "--pri", "P1"));
+  expect(readFileSync(join(root, "r.md"), "utf8")).toContain(row("A-1", "one"));
+  expect(hs("set", "A-1", "--pri", "P1", "--apply").code).toBe(0);
+  expect(readFileSync(join(root, "r.md"), "utf8")).toContain("| A-1 | one | defect | open | P1 |");
+  expect(hs("set")).toMatchObject({ code: 2, err: expect.stringContaining("that is not a use of set") });
+  expect(hs("show", "--bogus")).toMatchObject({ code: 2, err: expect.stringContaining("does not take --bogus") });
+}, 60_000);
+
+test("hs show alone shows the item made last, and says which rule told it", () => {
+  register(row("A-7", "old"));
+  expect(hs("show")).toMatchObject({ code: 0, err: expect.stringContaining("A-7, the highest number") });
+  commit();
+  register(row("A-7", "old"), row("A-3", "came later"));
+  expect(hs("show")).toMatchObject({ code: 0, out: expect.stringMatching(/^A-3 /), err: expect.stringContaining("A-3, the newest row not yet committed") });
+  commit();
+  expect(hs("show").err).toContain("A-3, added by the newest commit that added a row");
+  // An edit of an older row is not a new one.
+  register(row("A-7", "old, said again"), row("A-3", "came later"));
+  expect(hs("show").err).toContain("A-3, added by");
+  expect(JSON.parse(hs("show", "--json").out)).toMatchObject({ id: "A-3" });
+}, 60_000);
+
+test("where no item was ever made hs show says so and gives what hs stats shows", () => {
+  register();
+  const none = hs("show");
+  expect(none).toMatchObject({ code: 0, err: expect.stringContaining("the register has no item yet") });
+  expect(none.out).toStartWith("STATS");
+}, 60_000);
