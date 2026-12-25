@@ -62,7 +62,8 @@ try {
   if (first.proved.length < 20) throw new Error(`hs calls ${first.proved.length} specs proved here: run hs proofs run SPEC ... first`);
   let now = first;
   const began = performance.now();
-  // One of each in turn. A break that everything runs would leave nothing to check, so it is put back.
+  // One of each in turn. A break that everything runs would leave nothing to check, so it is put back. How many one break makes due is no reason: the specs
+  // that start hs are due after any edit of its source, half of all that can be proved since more of them can be (NS-881), and then nothing at all was broken.
   for (let i = 0; spoiled.size < count && i < Math.min(values.length, methods.length) * 2 && performance.now() - began < 60_000; i++) {
     const b = (i % 2 ? methods : values)[i >> 1]!;
     if (spoiled.has(b.file)) continue;
@@ -70,7 +71,7 @@ try {
     spoiled.add(b.file);
     writeFileSync(join(clone, b.file), text.slice(0, b.at) + b.text + text.slice(b.end));
     const then = look();
-    if (then.due.size - now.due.size > first.proved.length / 2 || then.proved.length < first.proved.length / 3) {
+    if (then.proved.length < first.proved.length / 3) {
       writeFileSync(join(clone, b.file), text);
       spoiled.delete(b.file);
       continue;
