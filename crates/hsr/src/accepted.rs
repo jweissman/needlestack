@@ -134,8 +134,11 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
             }
         } else {
             let command = format!("{}#{short}", provider["command"].as_str()?);
-            let key = format!("provider:{name}@{}", inputs_key(root, &command, &inputs)?);
-            if saved["input"].as_str() != Some(&key) {
+            let files = inputs_key(root, &command, &inputs)?;
+            // Globs that match no file say nothing of what the result depends on: measure.ts keeps none under them (NS-926).
+            if files.starts_with("0:")
+                || saved["input"].as_str() != Some(&format!("provider:{name}@{files}"))
+            {
                 return None;
             }
         }
@@ -532,6 +535,20 @@ mod tests {
         assert!(
             read(&dir, &config).is_none(),
             "a memo of another version is no memo"
+        );
+        // Globs that match no file (NS-926): a result kept under them, as hs 0.5.2 did, is never fresh.
+        memoize("one");
+        let command = format!("bun provide.ts#{short}");
+        let none = inputs_key(&dir, &command, &["spce/**"]).unwrap();
+        assert!(none.starts_with("0:"));
+        let mut mistyped = saved.clone();
+        mistyped["input"] = json!(format!("provider:specs@{none}"));
+        publish("gen-a", &mistyped);
+        let mut config = config.clone();
+        config["provider"]["specs"]["inputs"] = json!(["spce/**"]);
+        assert!(
+            read(&dir, &config).is_none(),
+            "inputs that match no file: handed over"
         );
         fs::remove_dir_all(dir).unwrap();
     }

@@ -243,11 +243,16 @@ export const ttlMs = (ttl: string): number | undefined => {
 const keyText = (command: Command, rule: CacheRule) =>
   rule.cache_env?.length ? `${commandText(command)}\0env ${JSON.stringify([...rule.cache_env].sort().map((k) => [k, process.env[k] ?? null]))}` : commandText(command);
 
+/** Globs that match no file (a folder renamed, a pattern mistyped) say nothing of what a result depends on, so none is kept under them (NS-926). */
+const sawNothing = (key: string) => key.startsWith("0:");
+
 /** The key of a check's kept result; undefined when it declares nothing its result depends on. */
 export async function ruleKey(root: string, id: string, command: Command, rule: Rule): Promise<string | undefined> {
   if (!rule.inputs?.length && !rule.cache_ttl) return undefined;
   const text = keyText(command, rule);
-  return `${id}@${rule.inputs?.length ? await inputsKey(root, text, rule.inputs) : new Bun.CryptoHasher("sha256").update(text).digest("hex")}`;
+  if (!rule.inputs?.length) return `${id}@${new Bun.CryptoHasher("sha256").update(text).digest("hex")}`;
+  const key = await inputsKey(root, text, rule.inputs);
+  return sawNothing(key) ? undefined : `${id}@${key}`;
 }
 
 /** Whether a result of that time may still be used under its rule. */
@@ -260,13 +265,10 @@ export function whyReused(at: string, rule: Rule): string {
   return [same ? `${same} ${rule.inputs?.length || rule.cache_env!.length > 1 ? "are" : "is"} unchanged` : "", rule.cache_ttl ? `it ran at ${at.slice(0, 19)}Z and is kept for ${rule.cache_ttl}` : ""].filter(Boolean).join("; ");
 }
 
-/** Globs that match no file (a directory renamed, a pattern mistyped) say nothing of what the result depends on: nothing kept under them stands in for a run. */
-const sawNothing = (key: string) => /(^|@)0:/.test(key);
-
 /** The cached result for this command under its rule, if one is kept; never computes one (a read's observation, NS-605). */
 export async function recordedResult<T>(opts: CacheOptions, id: string, command: Command, rule: Rule): Promise<T | undefined> {
   const key = await ruleKey(opts.root, id, command, rule);
-  const entry = key && !sawNothing(key) ? loadCache(opts.root)[key] : undefined;
+  const entry = key ? loadCache(opts.root)[key] : undefined;
   return entry && youngEnough(entry.at, rule) ? (entry.result as T) : undefined;
 }
 
@@ -286,7 +288,7 @@ export async function cached<T>(
 ): Promise<{ result: T; cached: boolean; key?: string; why?: string }> {
   const key = await ruleKey(opts.root, id, command, rule);
   if (!key) return { result: await compute(), cached: false };
-  const kept = sawNothing(key) ? undefined : loadCache(opts.root)[key];
+  const kept = loadCache(opts.root)[key];
   if (!opts.fresh && kept && !neverRan(kept.result) && youngEnough(kept.at, rule)) return { result: kept.result as T, cached: true, key, why: whyReused(kept.at, rule) };
   const result = await compute();
   if (opts.peek || neverRan(result)) return { result, cached: false, key };

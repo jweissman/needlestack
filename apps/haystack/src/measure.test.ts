@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, readdirSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cached, fileHashes, inputsKey, passFor, recordedResult, series, sparkline, ttlMs, type Reading } from "./measure.ts";
+import { providerKey } from "./providers.ts";
 
 test("inputs key follows file contents and the command, not timestamps", async () => {
   const root = mkdtempSync(join(tmpdir(), "measure-"));
@@ -281,6 +282,10 @@ test("inputs that match no file (a mistyped or renamed path) keep nothing: the c
     const check = () => cached({ root, revision: "r1" }, "ratchet:r", "count", { inputs: ["scr/**"] }, async () => ++runs);
     expect([(await check()).result, (await check()).result]).toEqual([1, 2]);
     expect(await recordedResult({ root, revision: "r1" }, "ratchet:r", "count", { inputs: ["scr/**"] })).toBeUndefined();
+    // A provider's result is kept under the same key: none, so its command runs again too.
+    expect(await providerKey(root, "p", { command: "count", inputs: ["scr/**"] }, "r1")).toBeUndefined();
+    await Bun.write(join(root, "scr/a.txt"), "a");
+    expect([(await check()).result, (await check()).result]).toEqual([3, 3]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
