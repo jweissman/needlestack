@@ -34,10 +34,22 @@ const SAYS_UNREAD = new Set(["next", "doctor", "attention"]);
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
 
-let mayMiss = false;
+let [answers, mayMiss] = [false, false];
+/** What was said of something missing, so that a file of the register that is gone is said once, by the command or else below. */
+let heard = "";
+for (const way of ["log", "error"] as const) {
+  const say = console[way];
+  console[way] = (...words: unknown[]) => {
+    heard += words.filter((w) => typeof w === "string" && /PARTIAL|missing|unreadable/.test(w)).join("\n");
+    say(...words);
+  };
+}
 /** NS-797: an answer about a register that was not read says so, whichever command gave it, and also a refusal: "no item X" may be only that (NS-827). */
 const sayUnread = () => {
+  if (!answers) return;
   if (mayMiss) for (const u of unreadProviders()) console.error(`hs: the register was not read, so what is above leaves it out: ${u}; hs verify runs the provider`);
+  // A count of a register that is not all there is wrong and looks right (NS-950).
+  for (const u of unreadSources()) if (!heard.includes(u.split(" is ")[0]!)) console.error(`hs: the register is not all here, so what is above leaves some of it out: ${u}`);
 };
 
 /** One line for a word that is no command (NS-326): the nearest command or commands, if any, and where the list is. */
@@ -222,7 +234,8 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
-      mayMiss = (["show", "plan"].includes(command.mode) || (command.mode === "write" && !!command.reads?.includes("items")) || (command.name === "assess" && (call.json || call.o.flags.has("ids")))) && !SAYS_UNREAD.has(command.name);
+      answers = (["show", "plan"].includes(command.mode) || (command.mode === "write" && !!command.reads?.includes("items")) || (command.name === "assess" && (call.json || call.o.flags.has("ids"))));
+      mayMiss = answers && !SAYS_UNREAD.has(command.name);
     }
     if (code !== undefined) sayUnread();
     if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));

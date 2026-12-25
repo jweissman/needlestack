@@ -59,7 +59,14 @@ describe("one answer", () => {
 
   test("a register that is not all there is said beside the answer", () => {
     for (const { partial, root } of roots) {
-      for (const words of [["decide"], ["next"], ["news"], ["attention"], ["stats"], ["tidy"]]) expect([words[0], hs(root, ...words).all.includes("docs/more.md")]).toEqual([words[0], partial]);
+      const asked = ["decide", "next", "news", "attention", "stats", "stats register", "tidy", "register", "defects", "defects list", "features", "punchlist", "punchlist --ids", "kanban", "burnzone", "readiness", "readiness --short", "atlas", "sprint"];
+      // By the command, or for it where it does not (NS-950), and not by both; in its JSON among the gaps.
+      for (const words of asked) {
+        const said = hs(root, ...words.split(" ")).all.split("\n").filter((l) => /docs\/more\.md/.test(l) && /missing|unread/.test(l));
+        expect([words, said.length > 0]).toEqual([words, partial]);
+        if (said.some((l) => l.startsWith("hs: the register is not all here, so"))) expect([words, said.length]).toEqual([words, 1]);
+      }
+      for (const words of ["punchlist", "kanban", "burnzone", "readiness", "defects"]) expect([words, hs(root, words, "--json").json().hs.gaps?.length ?? 0]).toEqual([words, partial ? 1 : 0]);
     }
-  });
+  }, 60_000);
 });
