@@ -16,6 +16,7 @@ async function trendRun(call: Call): Promise<Report> {
     return { data, page, of: { name: "trend", aspects: Object.fromEntries(page.aspects.filter((a) => a.name !== "more").map((a) => [a.name, "here"])) } };
   }
   const s = series(readings(ctx.root, { name: action }).filter((r) => r.kind !== "pin"), 30);
+  if (!s.length && !ctx.config.ratchet?.[action] && !ctx.config.measure?.[action]) throw new Error(`no ratchet or measure ${action}; hs trend --all lists them`);
   if (!s.length) return { data: [], page: `no readings for ${action} yet — run hs measure` };
   const values = s.map((x) => x.value);
   const head = `${action}  ${sparkline(values)}  min ${Math.min(...values)} · max ${Math.max(...values)} · now ${values.at(-1)}`;

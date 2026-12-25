@@ -503,6 +503,10 @@ export const measureId = (name: string, m: { observed?: string }) => `measure:${
 export async function takeMeasures(ctx: RunContext, only?: string): Promise<MeasureResult[]> {
   const out: MeasureResult[] = [];
   for (const [name, measure] of named(ctx.config.measure, only)) {
+    if (!measure.command) {
+      out.push({ name, unit: measure.unit, description: measure.description, error: `no command in .haystack [measure.${name}]: command = "…" prints its number` });
+      continue;
+    }
     const history = series(readings(ctx.root, { kind: "measure", name })).filter((s) => s.revision !== ctx.revision);
     // A read uses the cached or recorded reading that applies to this revision; with none it says so, and names `hs measure NAME`.
     if (observing(ctx)) {

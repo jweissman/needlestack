@@ -26,7 +26,7 @@ test("a command that reads the register starts no git process: nothing asks for 
   // register show reads the last recorded runs of the pins that would prove the item (NS-377); git's directory is read from .git (NS-521): no process.
   expect(gitCalls("register", "show", "S-7")).toEqual([]);
   // Local evidence lives in git's directory: found once, not once per reading.
-  expect(gitCalls("trend", "tests")).toEqual([]);
+  expect(gitCalls("trend")).toEqual([]);
 });
 
 test("a second hs stats with nothing changed starts no git process and says the same (NS-521)", () => {

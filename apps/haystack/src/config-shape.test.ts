@@ -49,3 +49,14 @@ test("the same tables written rightly are judged as before", () => {
   const hs = repo('[pin.p]\ncommand = ["true"]\n[boundary.a]\nmodules = { core = ["src/**"] }\nallow = { core = [] }\nignore = ["x"]\n[gate.g]\nrequires = ["lint"]\n');
   for (const cmd of [["verify"], ["lint"], ["gate", "g"]]) expect(hs(...cmd).code).toBe(0);
 });
+
+test("a measure without a command is said to have none, and a name that is nothing is no answer", () => {
+  const hs = repo('[measure.m]\nunit = "x"\n');
+  const all = hs("measure");
+  expect(all.out).toContain("no command in .haystack [measure.m]");
+  expect(all.out).not.toMatch(ENGINE);
+  expect(hs("trend", "zzqx")).toMatchObject({ code: 2, out: expect.stringContaining("no ratchet or measure zzqx") });
+  expect(hs("trend", "m")).toMatchObject({ code: 0, out: expect.stringContaining("no readings for m yet") });
+  expect(hs("proofs", "zzqx")).toMatchObject({ code: 2, out: expect.stringContaining("no file zzqx here") });
+  expect(hs("proofs", "src/a.ts").code).toBe(0);
+}, 60_000);

@@ -65,6 +65,8 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   }
 
   const words = named(call.o.words.slice(1));
+  const absent = words.filter((w) => !existsSync(join(ctx.root, w)));
+  if (absent.length) return console.error(`hs proofs: no file ${absent.slice(0, 3).join(", ")} here; hs proofs alone lists the specs`), 2;
   const all = words.length ? [] : await pins();
   const { never } = await import("../../check.ts");
   const { specs: list, tests } = await lookup(ctx.root, words.length ? words : undefined, specsOf(all));
