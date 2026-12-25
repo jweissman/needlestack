@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { show } from "../../frame.ts";
 import { readRegister } from "../../register.ts";
-import { one } from "../kit.ts";
+import { counted, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function guruRun(call: Call): Promise<number | undefined> {
@@ -12,7 +12,7 @@ async function guruRun(call: Call): Promise<number | undefined> {
   if (o.words.length > 1 && !o.flags.has("sketch") && !all) return console.error("hs guru: a question is asked with --sketch (a frontier model answers it)"), 2;
   const { criticalPaths, guruFrame, renderPaths, sketch } = await import("../../guru.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
-  const paths = criticalPaths(facts.items, Number(one(o, "limit") ?? 5));
+  const paths = criticalPaths(facts.items, counted(o, "limit") ?? 5);
   if (json && !o.flags.has("sketch")) return console.log(JSON.stringify(paths, null, 2)), 0;
   if (all) return console.log(renderPaths(paths)), 0;
   if (!o.flags.has("sketch")) return show(guruFrame(paths, basename(ctx.root)), command);

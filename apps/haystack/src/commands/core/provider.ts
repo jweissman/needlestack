@@ -1,4 +1,4 @@
-import { one } from "../kit.ts";
+import { counted, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function providerRun(call: Call): Promise<number | undefined> {
@@ -24,7 +24,7 @@ async function providerRun(call: Call): Promise<number | undefined> {
   const config = (await call.context().catch(() => undefined))?.config;
   const adopt = o.flags.has("no-worktree") ? undefined : config?.adopt;
   const done = (await import("../../announce.ts")).announce(root, "provider check", `provider check runs the provider's command several times${o.flags.has("no-worktree") ? "" : " and in a throwaway git worktree"}`);
-  const r = await checkProvider(root, command, { adopt: adopt && { link: adopt.link, setup: adopt.setup }, timeout: one(o, "timeout") ? Number(one(o, "timeout")) : undefined, worktree: !o.flags.has("no-worktree"), name, register: config?.register }).finally(done);
+  const r = await checkProvider(root, command, { adopt: adopt && { link: adopt.link, setup: adopt.setup }, timeout: counted(o, "timeout"), worktree: !o.flags.has("no-worktree"), name, register: config?.register }).finally(done);
   console.log(json ? JSON.stringify(r, null, 2) : renderCheck(r));
   return r.outcome === "holds" ? 0 : 1;
 }

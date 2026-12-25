@@ -1,6 +1,6 @@
 import { stateIn } from "../../effective.ts";
 import { readRegister } from "../../register.ts";
-import { one, READS_SCHEMA } from "../kit.ts";
+import { READS_SCHEMA, counted, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function atlasRun(call: Call): Promise<number | undefined> {
@@ -30,7 +30,7 @@ async function atlasRun(call: Call): Promise<number | undefined> {
   }
   // The whole map, as it was before it was one screen: asked for by --all, or by a flag that says what of it to print.
   const whole = o.flags.has("all") || o.flags.has("items") || o.flags.has("open") || one(o, "depth") !== undefined;
-  const opts = { items: o.flags.has("items"), open: o.flags.has("open"), depth: one(o, "depth") ? Number(one(o, "depth")) : undefined, state: stateIn(facts.items) };
+  const opts = { items: o.flags.has("items"), open: o.flags.has("open"), depth: counted(o, "depth"), state: stateIn(facts.items) };
   if (whole && !found && word === undefined) return console.log(renderAtlas(view, opts)), 0;
   // One part of the map, the same way: its headings and capabilities, without the line about the whole.
   if (whole && found && "node" in found) return console.log(renderAtlas({ ...view, stale: undefined, nodes: [found.node], unmapped: [] }, opts).split("\n").slice(2).join("\n")), 0;

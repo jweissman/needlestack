@@ -77,3 +77,11 @@ test("--root after the command names the repository, as before it, and is not pa
   expect(readFileSync(join(dir, "register.md"), "utf8")).not.toContain("P9");
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("a number flag that is no number is refused by name, and does not answer as NaN", () => {
+  const cli = join(process.cwd(), "apps/haystack/src/cli.ts");
+  for (const [args, flag] of [[["stats", "--days", "abc"], "days"], [["upkeep", "--days", "0"], "days"], [["atlas", "--depth", "two"], "depth"], [["provider", "check", "--command", "true", "--timeout", "abc"], "timeout"], [["repo", "hotspots", "--days", "soon"], "days"], [["shadow", "report", "--days", "-3"], "days"]] as const) {
+    const r = run(cli, ...args);
+    expect([args[0], r.exitCode, r.stderr.toString()]).toEqual([args[0], 2, expect.stringContaining(`--${flag} wants a number above 0`)]);
+  }
+}, 30_000);

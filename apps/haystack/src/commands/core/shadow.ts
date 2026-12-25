@@ -1,4 +1,4 @@
-import { one, patchFile } from "../kit.ts";
+import { counted, patchFile } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function shadowRun(call: Call): Promise<number | undefined> {
@@ -9,15 +9,15 @@ async function shadowRun(call: Call): Promise<number | undefined> {
   if (action === "report" && o.flags.has("gate-readiness")) {
     // NS-356: whether the adoption evidence is enough to promote hs verify; a disposition, not a score.
     const { parityRuns } = await import("../../adopt.ts");
-    const days = one(o, "days") ? Number(one(o, "days")) : 14;
+    const days = counted(o, "days") ?? 14;
     const trunk = Bun.spawnSync(["git", "rev-list", "--first-parent", `--since=${days} days ago`, "HEAD"], { cwd: ctx.root, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim().split("\n").filter(Boolean);
-    const r = sh.gateReadiness(sh.shadowObservations(ctx.root), parityRuns(ctx.root), { days, need: one(o, "need") ? Number(one(o, "need")) : (ctx.config.adopt?.revisions ?? 5), trunk, explained: ctx.config.adopt?.explained });
+    const r = sh.gateReadiness(sh.shadowObservations(ctx.root), parityRuns(ctx.root), { days, need: counted(o, "need") ?? ctx.config.adopt?.revisions ?? 5, trunk, explained: ctx.config.adopt?.explained });
     const rs = sh.responsibilitiesOf(r, ctx.config);
     console.log(json ? JSON.stringify({ ...r, responsibilities: rs }, null, 2) : sh.renderReadiness(r, rs));
     return r.blockers.length ? 1 : 0;
   }
   if (action === "report") {
-    const r = sh.shadowReport(sh.shadowObservations(ctx.root), new Date(), one(o, "days") ? Number(one(o, "days")) : 7);
+    const r = sh.shadowReport(sh.shadowObservations(ctx.root), new Date(), counted(o, "days") ?? 7);
     if (o.flags.has("apply")) {
       if (!r.observations) return console.log(sh.renderShadow(r)), 1;
       const { discover, propose } = await import("../../init.ts");

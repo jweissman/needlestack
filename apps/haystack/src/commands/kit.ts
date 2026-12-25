@@ -56,6 +56,15 @@ export function options(args: string[], booleans: Iterable<string> = []): Option
 
 export const one = (o: Options, key: string) => o.values.get(key)?.at(-1);
 
+/** --key N, a number above zero; undefined when it is not given. Anything else is refused: read as NaN it answered "Invalid Date", or passed for no limit. */
+export function counted(o: Options, key: string): number | undefined {
+  const said = one(o, key);
+  if (said === undefined && !o.flags.has(key)) return undefined;
+  const n = Number(said);
+  if (!said?.trim() || !(n > 0 && Number.isFinite(n))) throw new Error(`--${key} wants a number above 0${said === undefined ? "" : `, not "${said}"`}`);
+  return n;
+}
+
 /** --grep PATTERN (--match is its synonym, applied at dispatch): a case-insensitive regular expression over a row's id and words (NS-327). */
 export function grepOf(o: Options): RegExp | undefined {
   const p = one(o, "grep");

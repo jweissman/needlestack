@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { memoScope, snapshotScope, statusLines, statusZ } from "../../gitmemo.ts";
 import { readRegister } from "../../register.ts";
 import { show, type Aspect, type Frame } from "../../frame.ts";
-import { one, runCapability } from "../kit.ts";
+import { counted, one, runCapability } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 const REPO_SCHEMA = 1;
@@ -186,7 +186,7 @@ async function repoWords(call: Call): Promise<number | undefined> {
   }
   if (ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, o, o.words.slice(2));
   if (action === "hotspots") {
-    const days = Number(one(o, "days") ?? 30);
+    const days = counted(o, "days") ?? 30;
     const { askedAll, report } = await import("../../asking.ts");
     const hot = (await askedAll(ctx, [report(ctx, "hot-files", { days })]))?.[0];
     console.log(hot ? (await import("../../fact-reports.ts")).table(hot, 20).join("\n") : "no history here");

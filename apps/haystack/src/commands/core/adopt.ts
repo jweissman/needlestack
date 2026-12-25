@@ -1,4 +1,4 @@
-import { one } from "../kit.ts";
+import { counted, one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function adoptRun(call: Call): Promise<number | undefined> {
@@ -55,7 +55,7 @@ async function adoptRun(call: Call): Promise<number | undefined> {
   if (action === "promote") {
     // NS-357: refused until readiness holds; never touches a census.
     const sh = await import("../../shadow.ts");
-    const days = one(o, "days") ? Number(one(o, "days")) : 14;
+    const days = counted(o, "days") ?? 14;
     const trunk = Bun.spawnSync(["git", "rev-list", "--first-parent", `--since=${days} days ago`, "HEAD"], { cwd: ctx.root, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim().split("\n").filter(Boolean);
     const r = sh.gateReadiness(sh.shadowObservations(ctx.root), A.parityRuns(ctx.root), { days, need: ctx.config.adopt?.revisions ?? 5, trunk, explained: ctx.config.adopt?.explained });
     const p = A.planPromotion(ctx.root, r, { keepOracle: o.flags.has("keep-oracle") });

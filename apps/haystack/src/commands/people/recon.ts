@@ -1,13 +1,13 @@
 import { basename } from "node:path";
 import { listed, show } from "../../frame.ts";
-import { one } from "../kit.ts";
+import { counted } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 async function reconRun(call: Call): Promise<number | undefined> {
   const { o, json, action } = call;
   const ctx = await call.context();
   const { recon } = await import("../../recon.ts");
-  const r = await recon(ctx, one(o, "days") ? Number(one(o, "days")) : undefined);
+  const r = await recon(ctx, counted(o, "days"));
   if (json) console.log(JSON.stringify(r, null, 2));
   else {
     // A long list shows its first few; its word, or --all, the rest (NS-749).
