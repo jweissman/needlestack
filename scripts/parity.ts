@@ -43,7 +43,7 @@ export const REQUESTS: { op: string; args?: Record<string, unknown> }[] = [
   { op: "nope" },
 ];
 
-async function run(command: string, root: string, requests: typeof REQUESTS, extra: Record<string, string> = {}): Promise<unknown[]> {
+async function run(command: string, root: string, requests: typeof REQUESTS, extra: Record<string, string | undefined> = {}): Promise<unknown[]> {
   const argv = [...command.split(/\s+/).filter(Boolean)];
   // "hs" means this repository's hs, so the harness needs nothing installed.
   if (argv[0] === "hs") argv.splice(0, 1, process.execPath, join(import.meta.dir, "../apps/haystack/src/cli.ts"));
@@ -493,12 +493,14 @@ export async function porcelain(native: string): Promise<{ name: string; command
       if (command[1] === "show" && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
       out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
     }
-    // NS-621: the kernel's verify judges lint too, so a lint shape gets the same verify answer: handed over where lint hands over.
-    if (name.startsWith("lint ")) {
+    // NS-903: the kernel's verify judges lint and pins too. The front door hands every `kernel` call over, so hsr is asked by
+    // itself (no HS_FALLBACK), on the shapes whose lint the front door answers: elsewhere hsr alone lacks the rules.
+    const answersLint = async () => (await go([native, "--root", root, "lint", "--json"], root, { HS_FALLBACK: "/usr/bin/false" })).out !== "";
+    if (name.startsWith("lint ") && (await answersLint())) {
       const t = performance.now();
       const request = [{ op: "verify", args: { tasks: false } }];
       const a = await run("hs kernel", root, request);
-      const b = await run(`${native} kernel`, root, request, { HS_FALLBACK: join(REPO, "bin/hs") });
+      const b = await run(`${native} kernel`, root, request, { HS_FALLBACK: undefined });
       out.push({ name, command: "kernel verify", ms: [0, performance.now() - t] as [number, number], diffs: differences(comparable(a[0]), comparable(b[0])) });
     }
     return out;

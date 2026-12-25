@@ -242,14 +242,6 @@ impl Kernel<'_> {
                     ratchets.retain(|_, ratchet| !ratchet["from"].is_string());
                 }
             }
-            if crate::front::active()
-                && crate::lint::needs_typescript(self.root, &snapshot.config, &snapshot.register, &snapshot.atlas)
-            {
-                return Err(Refused {
-                    code: HANDOVER,
-                    message: String::new(),
-                });
-            }
             let checks = snapshot.verify(self.root);
             let result = verification(&snapshot, &checks, args, reused);
             let current = Inputs::read(self.root).map_err(Refused::failed)?;

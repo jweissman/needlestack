@@ -274,7 +274,11 @@ fn check_pin<'a>(
                 detail.push(format!("{file}: {test} is absent or disabled"));
             }
             Err(error) => {
-                if status == "holds" {
+                // A spec that is not there, or in a language nothing reads, proves no claim of the repository's own: the
+                // pin fails, as the TypeScript hs says. A provider's pin only could not be checked.
+                if provided.is_none() && (language(file).is_none() || !root.join(file).is_file()) {
+                    status = "fails";
+                } else if status == "holds" {
                     status = "unknown";
                 }
                 detail.push(error.clone());
@@ -645,6 +649,24 @@ fn held(root: &Path, name: &str, check: &Value, source: &str) -> Result<Vec<Valu
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_pin_whose_spec_is_not_there_fails_and_a_providers_is_unknown() {
+        let root = std::env::temp_dir();
+        let verdict = |provided| {
+            super::check_pin(
+                &root,
+                &super::Scanner::new(),
+                "pin:x",
+                [("no-such-dir/none.test.ts", "adds")].into_iter(),
+                provided,
+                &mut Default::default(),
+            )["verdict"]
+                .clone()
+        };
+        assert_eq!(verdict(None), "fails");
+        assert_eq!(verdict(Some(true)), "unknown");
+    }
+
     use super::parse_pin;
 
     #[test]
