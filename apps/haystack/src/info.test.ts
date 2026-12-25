@@ -81,7 +81,7 @@ test("an unknown name is refused by name with the nearest, never answered with a
   expect(r.err).toContain("hs info lamp");
   expect(hs("info", "capability", "A-1").code).toBe(1);
   expect(hs("info", "land").err).toContain("land is a command: hs help land");
-  expect(hs("info").code).toBe(2);
+  expect(hs("info")).toMatchObject({ code: 0, out: expect.stringContaining("hs info NAME") });
   expect(hs("info", "A-1", "--bogus").code).toBe(2);
 }, 60_000);
 

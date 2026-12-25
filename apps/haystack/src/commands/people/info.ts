@@ -46,15 +46,27 @@ async function unknown(call: Call, name: string, kind: Kind | undefined, all: Re
   return 1;
 }
 
-async function infoRun(call: Call): Promise<Report | number | undefined> {
+/** Bare hs info: what there are entries for here, with a few of the names to type. */
+function overview(root: string, all: Record<Kind, string[]>): Report {
+  const few = (list: string[]) => (list.length ? `${list.length}: ${list.slice(0, 4).join(", ")}${list.length > 4 ? ", …" : ""}` : "none yet");
+  const rows: [string, string[]][] = [["item", all.item], ["epic", all.epic], ["capability", all.capability], ["word", ["pin", "gate", "ratchet", "lane", ...all.word.filter((w) => !["pin", "gate", "ratchet", "lane"].includes(w))]]];
+  const example = all.item[0] ?? "pin";
+  return {
+    data: { schema: 1, names: all },
+    page: { name: "INFO", about: `${basename(root)} · an entry on one name: hs info NAME`, aspects: rows.map(([name, list]) => ({ name, value: few(list) })), after: [`hs info ${example}`, "hs help ideas"] },
+    of: command,
+  };
+}
+
+async function infoRun(call: Call): Promise<Report | number> {
   const { KINDS, entries, known, names } = await import("./_entry.ts");
   let words = call.o.words.slice(1);
-  if (!words.length) return undefined;
+  const ctx = await call.context();
+  const k = await known(ctx);
+  if (!words.length) return overview(ctx.root, names(k));
   const kind = words.length > 1 && (KINDS as readonly string[]).includes(words[0]!) ? (words[0] as Kind) : undefined;
   if (kind) words = words.slice(1);
   const name = words.join(" ");
-  const ctx = await call.context();
-  const k = await known(ctx);
   const found = await entries(k, name, kind);
   if (!found.length) return unknown(call, name, kind, names(k));
   const whole = call.o.flags.has("all");
@@ -77,6 +89,7 @@ export const command: Command = {
   booleans: ["all"],
   usage: [
     "info [item|epic|initiative|capability|word] NAME [--all] [--json]   one screen on NAME, each line with its source (--all: the whole);",
+    "info [--json]                         what there are entries for here",
     "                                      a kind before NAME picks one meaning where it has two",
   ],
   reads: ["items", "atlas", "pins"],
