@@ -225,13 +225,16 @@ export class World {
 }
 
 let ran: string | undefined;
+/** Moved on when the recorder learns to see what it passed over (2: modes, links and mapped files, NS-913): a record made before cannot say it was looked at,
+ * so it proves nothing, and its spec runs once more. */
+const RECORDER = 2;
 /** What runs the specs, and the few settings of the environment that change what most programs do. */
 function runtime(): string {
   if (ran) return ran;
   const bun = Bun.which("bun");
   const st = bun ? statSync(realpathSync(bun)) : undefined;
   const env = ["TZ", "LANG", "LC_ALL", "NODE_ENV", "CI"].map((k) => `${k}=${process.env[k] ?? ""}`).join(" ");
-  return (ran = `${process.platform}-${process.arch} bun ${st?.size}:${st?.mtimeMs} ${env}`);
+  return (ran = `${process.platform}-${process.arch} bun ${st?.size}:${st?.mtimeMs} ${env} recorder ${RECORDER}`);
 }
 
 /** Read by bun itself before any spec, so the recorder cannot see them. */
@@ -515,7 +518,7 @@ function judge(world: World, store: Store, changes: Changes, moves: (inputs: Mar
   const last = { at: k.at, revision: k.revision, ended: k.ended, ms: k.ms };
   if (k.open) return { spec, state: "must run", why: k.open, open: true, last };
   const changed = moves(k.inputs).map((i) => ({ i, input: store.inputs[i]! }));
-  const plain = [...new Set(changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun or its environment" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path)))];
+  const plain = [...new Set(changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun, its environment or what hs records" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path)))];
   const reached = (i: number, path: string) => {
     const through = changes.through(i);
     const by = [...through.keys()].find((x) => k.inputs.has(x));

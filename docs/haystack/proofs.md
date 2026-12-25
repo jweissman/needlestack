@@ -115,7 +115,7 @@ that changed during the run. `hs proofs` gives the reason for each. A file that 
 - **The environment and the clock.** A spec that depends on a variable other than `TZ`, `LANG`, `LC_ALL`, `NODE_ENV` or `CI`, or on
   today's date, can be called proved when it would now fail. The predictions are there to catch these.
 - **A mode or a link asked of `Bun.file(…).stat()`, or of an open file.** `node:fs`'s `stat`, `lstat`, `access`, `readlink` and `realpath` are seen. A record made
-  before hs saw them knows none of it, until its spec runs again.
+  before hs saw them (v0.5.1 and earlier) is not trusted: each spec runs once more.
 - **Whether hs's own checkout has changes**, where a spec starts an hs that runs from its sources.
 - **Installed packages** are taken to be what the lockfile says. Editing `node_modules` by hand is seen only for files a spec loaded.
 - **A tool's cache.** What is under `node_modules/.cache` is not counted, since a tool may drop it at any time. The sources it was made
