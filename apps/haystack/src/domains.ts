@@ -9,7 +9,7 @@ import { checkBoundary, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { facetOf } from "./facets.ts";
 import { clause, listed, type Frame } from "./frame.ts";
 import type { Item } from "./register.ts";
-import { gitRaw } from "./git.ts";
+import { gitLater } from "./git.ts";
 
 export const RISK_FORMULA = "pressure = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10";
 /** score >= RISK_AT is `risk`; score >= WATCH_AT is `watch`; below, `ok`. */
@@ -123,9 +123,9 @@ async function filesByModule(root: string, b: BoundaryConfig): Promise<Map<strin
 }
 
 /** Commits in the last CHURN_DAYS touching each module's files: one `git log`. */
-export function churnByModule(root: string, b: BoundaryConfig, days = CHURN_DAYS): Map<string, number> {
+export async function churnByModule(root: string, b: BoundaryConfig, days = CHURN_DAYS): Promise<Map<string, number>> {
   const churn = new Map<string, number>(Object.keys(b.modules).map((m) => [m, 0]));
-  const log = gitRaw(root, "log", `--since=${days}.days`, "--name-only", "--no-renames", "--format=%x00");
+  const log = await gitLater(root, "log", `--since=${days}.days`, "--name-only", "--no-renames", "--format=%x00");
   if (log === undefined) return churn;
   for (const commit of log.split("\0")) {
     const mods = new Set(commit.split("\n").map((f) => f.trim()).filter(Boolean).map((f) => moduleOf(f, b.modules)).filter((m): m is string => !!m));
@@ -139,7 +139,10 @@ export function riskOf(d: Pick<Domain, "urgent" | "violations" | "churn" | "open
   return { risk, class: risk >= RISK_AT ? "risk" : risk >= WATCH_AT ? "watch" : "ok" };
 }
 
-export async function domainReport(root: string, name: string, chosen: DomainReport["chosen"], b: BoundaryConfig, items: Item[]): Promise<DomainReport> {
+/** `sized: false` leaves every domain's lines at 0: for one who shows only the ranking, since counting them opens every file. */
+export async function domainReport(root: string, name: string, chosen: DomainReport["chosen"], b: BoundaryConfig, items: Item[], { sized = true } = {}): Promise<DomainReport> {
+  // git's log takes longest, so it runs while the imports are judged.
+  const churning = churnByModule(root, b);
   const open = items.filter((i) => (i.state === "open" || i.state === "active") && i.kind !== "initiative");
   const { placed, unplaced } = place(open, b);
   const result = await checkBoundary(root, name, b);
@@ -154,7 +157,7 @@ export async function domainReport(root: string, name: string, chosen: DomainRep
     if (a && c) edgeViolations.set(`${a}>${c}`, (edgeViolations.get(`${a}>${c}`) ?? 0) + 1);
   }
   const files = await filesByModule(root, b);
-  const churn = churnByModule(root, b);
+  const churn = await churning;
   const domains: Domain[] = Object.entries(b.modules).map(([module, p]) => {
     const here = (placed.get(module) ?? []).map(({ item, by }) => ({ id: item.id, pri: item.pri, defect: facetOf(item) === "defects", by }));
     here.sort((x, y) => PRI(x.pri) - PRI(y.pri) || x.id.localeCompare(y.id, undefined, { numeric: true }));
@@ -167,7 +170,7 @@ export async function domainReport(root: string, name: string, chosen: DomainRep
       urgent: here.filter((i) => i.defect && PRI(i.pri) <= 1).length,
       violations: fromViolations.get(module) ?? 0,
       churn: churn.get(module) ?? 0,
-      lines: (files.get(module) ?? []).reduce((n, f) => n + readFileSync(join(root, f), "utf8").replace(/\n$/, "").split("\n").length, 0),
+      lines: (sized ? files.get(module) ?? [] : []).reduce((n, f) => n + readFileSync(join(root, f), "utf8").replace(/\n$/, "").split("\n").length, 0),
     };
     return { ...d, ...riskOf(d) };
   });

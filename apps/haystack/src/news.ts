@@ -80,7 +80,7 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   const D = await import("./domains.ts");
   const all = ctx.config.boundary ?? {};
   const pick = D.pickBoundary(all, undefined);
-  if (pick) news.riskiest = { line: D.riskiestLine(await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, items)) };
+  if (pick) news.riskiest = { line: D.riskiestLine(await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, items, { sized: false })) };
 
   const { currentSprint, readSprints } = await import("./sprint.ts");
   const { readings } = await import("./measure.ts");

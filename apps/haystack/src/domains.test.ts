@@ -94,3 +94,12 @@ test("the boundary is the named one, else the first with allow edges", () => {
   expect(pickBoundary({ a: { modules: {} } }, "a")).toEqual({ name: "a", chosen: "named" });
   expect(pickBoundary({ a: { modules: {} } }, "z")).toBeUndefined();
 });
+
+test("asked for the ranking alone, it opens no file to count its lines and ranks the same", async () => {
+  const sized = await fixture();
+  const items = sized.domains.flatMap((d) => d.open.map((o) => item(o.id, "Crash in packages/lib/index.ts when empty", { pri: o.pri })));
+  const [whole, ranked] = [await domainReport(root, "arch", "named", b, items), await domainReport(root, "arch", "named", b, items, { sized: false })];
+  expect(whole.domains.some((d) => d.lines > 0)).toBe(true);
+  expect(ranked.domains.map((d) => d.lines)).toEqual([0, 0, 0]);
+  expect(ranked.domains.map((d) => ({ ...d, lines: 0 }))).toEqual(whole.domains.map((d) => ({ ...d, lines: 0 })));
+});

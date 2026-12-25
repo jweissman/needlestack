@@ -51,7 +51,7 @@ async function portrait(call: Call) {
   const pick = D.pickBoundary(all, undefined);
   if (pick) {
     const facts = await readRegister(ctx.root, ctx.config.register);
-    const rep = await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, facts.items);
+    const rep = await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, facts.items, { sized: false });
     domains = rep.domains.map((d) => ({ module: d.module, risk: d.risk, class: d.class }));
   }
   const B = await import("../../boundaries.ts");
