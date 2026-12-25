@@ -2,6 +2,34 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.5.3 (2026-12-25)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.3/install.sh | sh`
+
+### Enhancements
+
+- NS-909: A note goes to one log for every lane, under git's own directory, unless the repository keeps a notes file
+- NS-934: A new command is used by a second agent, in throwaway repositories, before it lands; docs/operating.md says…
+
+### Fixes
+
+- NS-926: A check whose inputs match no file keeps its first answer for ever: with [ratchet.x] inputs = ["scr/**"] (a…
+- NS-935: The first hs repo in a full clone of Kyrie is silent for 40 s, and one that is interrupted keeps nothing, so…
+
+Commits since v0.5.2:
+
+- 7bd3356a Baselines after the first landing of S-42
+- 6c41b3e7 Land NS-935 NS-909 NS-934 NS-926: close their register items
+- fc51dfea The first read's line is said in a terminal alone, so a script's stderr stays empty on a slow day (part of NS-935)
+- cc5a69a8 NS-935: a first read of a long history counts the lines of code alone, and says that it is reading
+- 84cb8a36 NS-909: a note goes to a log under git's own directory, the same for every lane, unless the repository keeps a notes file
+- 00cc2f5e NS-934: a new command or refusal is tried by a second agent before it lands
+- a34e724f NS-926: a provider's inputs that match no file keep nothing either, in both halves
+- 765b0e96 A ratchet whose direction is mistyped fails by name, where a number that rose was called better (part of NS-927)
+- 61864ce5 Inputs that match no file keep no result: a mistyped or renamed path no longer passes on an old reading
+- 7821dc66 Close S-41 and open S-42: its plan, and NS-935, the first hs repo of a full clone
+- 2ac50bef The written notes of v0.5.2 in the changelog
+
 ## v0.5.2 (2026-12-25)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.2/install.sh | sh`

@@ -67,13 +67,13 @@ waits for work under way.
 Or pinned to a release, as CI should be:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.2/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.3/install.sh | sh
 ```
 
 Or from source with Bun, pinned to a tag or a commit, never a branch:
 
 ```sh
-bun install --global github:jweissman/needlestack#v0.5.2
+bun install --global github:jweissman/needlestack#v0.5.3
 hs --version
 ```
 
