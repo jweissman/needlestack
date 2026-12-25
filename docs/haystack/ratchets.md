@@ -65,6 +65,11 @@ timed out or was refused, or no cached output leaves the ratchet *unknown*, neve
 checks that the task exists and the pattern has exactly one capture group. List the task before `ratchets` in a
 fail-fast gate, so a red suite blocks the ratchet and does not hide behind it.
 
+**In a terminal, `hs verify` does not wait for a long task (NS-932).** It answers what it can, starts the task in the background and says when to
+ask again. Until the task is done the verdict is unknown and the exit is 1, never a pass; one that failed is quoted, and is not begun again
+for the same files. This holds for a task with `cache_inputs` that last took over five seconds, or was never timed. `--foreground` stays until it is
+done, as a script, a gate and CI always do; `--background` does not wait anywhere.
+
 **Numbers you already hold.** A repository often keeps its baselines already:
 `test/perf-baseline.json`, a census, a ratchet file of its own. Name the file
 and every number in it is a held value, named by its path:

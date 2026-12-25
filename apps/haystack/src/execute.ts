@@ -35,6 +35,8 @@ export interface RunContext {
   run?: boolean;
   /** true: a ratchet read from a support task starts no task (NS-836). One with no kept pass on these files is unknown, with its last reading and age. */
   still?: boolean;
+  /** Set by who will not wait: the long tasks that were not started, for them to run later (NS-932, putOff). */
+  wanted?: Set<string>;
   /** The observation policy (observation.ts): a read observes, a command documented to collect says so. Default: collect. */
   policy?: Policy;
   /** The support tasks this gate run has already run, by name (NS-450): a task runs once however many requirements read it. Set by runGate. */
@@ -550,13 +552,25 @@ export interface RatchetResult {
   failed?: { task: string; fails: string[] };
   /** Not measured: the task it is read from was not started (NS-836). The reading is the last one, of other files. */
   stale?: true;
+  /** It is being measured, or is about to be, by a run in the background (NS-932). */
+  later?: true;
 }
 
 /** Whether a support task has a pass that is kept, output and all, for the files as they are: what a ratchet can be read from without a run. */
-async function keptPass(ctx: RunContext, name: string): Promise<boolean> {
+async function keptPass(ctx: RunContext, name: string, needOutput = true): Promise<boolean> {
   const task = ctx.config.support![name]!;
   if (!task.cache_inputs?.length || ctx.fresh) return false;
-  return (await passFor(ctx.root, name, task.command, task.cache_inputs, toolVersion().version, task)).hit?.output !== undefined;
+  const { hit } = await passFor(ctx.root, name, task.command, task.cache_inputs, toolVersion().version, task);
+  return !!hit && !(needOutput && hit.output === undefined);
+}
+
+/** Whether a task is left for its caller to run later (NS-932): it may take long, and what it finds can be kept for the next who asks. */
+export async function putOff(ctx: RunContext, name: string, needOutput: boolean): Promise<boolean> {
+  if (!ctx.wanted || !ctx.config.support![name]!.cache_inputs?.length) return false;
+  const took = (await import("./later.ts")).lastTook(ctx.root, name);
+  if ((took !== undefined && took < 5000) || (await keptPass(ctx, name, needOutput))) return false;
+  ctx.wanted.add(name);
+  return true;
 }
 
 /** A ratchet that reads a support task's output (NS-450): the task runs once in this gate run, the pattern's last match is the reading. */
@@ -572,9 +586,9 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
   }
   if (!ratchet.pattern) return fail(`from = "${ratchet.from}" needs a pattern: a regular expression whose one capture group is the number`);
   const last = readings(ctx.root, { kind: "ratchet", name }).at(-1);
-  if (ctx.still && !(await keptPass(ctx, task))) {
+  if (ctx.wanted ? await putOff(ctx, task, true) : ctx.still && !(await keptPass(ctx, task))) {
     const was = last?.value === undefined ? "it was never read here" : `it was ${last.value} ${since(last.at)} at ${last.revision.slice(0, 9)}`;
-    return { ...base, ...(last?.value === undefined ? {} : { reading: last.value }), baseline: await readBaseline(ctx.root, ratchet), status: "error", stale: true, detail: `${was}, and repo:${task} has not passed on these files; --run runs it` };
+    return { ...base, ...(last?.value === undefined ? {} : { reading: last.value }), baseline: await readBaseline(ctx.root, ratchet), status: "error", stale: true, detail: `${was}, and repo:${task} has not passed on these files${ctx.wanted ? "" : "; --run runs it"}`, ...(ctx.wanted ? { later: true as const } : {}) };
   }
   // Before running a task to read a number, say so, with how long it took last time (NS-482): whoever waits sees the dive coming.
   if (process.stderr.isTTY && !tasks.tasks?.has(task)) {
@@ -976,7 +990,7 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
   });
   const fails = ratchets.filter((r) => ratchetOutcome(r) === "fails").map((r) => prefix + ratchetReason(r)!);
   const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => prefix + ratchetReason(r)!);
-  const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider ? "hs verify" : `hs ratchets ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
+  const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider || r.later ? "hs verify" : `hs ratchets ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
   // A held value with no command is the repository's own to gate, not an hs ratchet (NS-392): observed beside the verdict, never counted in it.
   return { observations, verdict: verdictOf(rule, observations.filter((o) => o.cause !== "unread"), fails, unknown, next) };
 }

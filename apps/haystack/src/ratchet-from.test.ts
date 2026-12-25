@@ -1,5 +1,6 @@
 // NS-450: a ratchet may read a support task's output instead of running its own command, and a gate runs that task once.
 import { expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -243,3 +244,64 @@ test("a pass that is kept for the files as they are answers without a run (NS-83
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test("hs verify does not keep a person waiting for a suite: it runs in the background, unknown until it is done, and one that failed says so and is not begun again (NS-932)", async () => {
+  const f = await fixture({ print: "while [ -e hold ]; do sleep 0.05; done; echo ' 7 pass'; [ ! -e bad ] || { echo '(fail) the lamp flickers'; exit 1; }" });
+  const until = async (done: () => boolean) => { for (let k = 0; k < 200 && !done(); k++) await Bun.sleep(50); };
+  const job = () => { try { return JSON.parse(readFileSync(join(f.root, ".git/haystack/later/test.json"), "utf8")); } catch { return {}; } };
+  try {
+    const at = join(f.root, ".haystack");
+    await Bun.write(at, (await Bun.file(at).text()).replace('permissions = ["repository:read"]', 'permissions = ["repository:read"]\ncache_inputs = ["src/**"]'));
+    await Bun.write(join(f.root, "src/a.ts"), "1\n");
+    await Bun.write(join(f.root, "hold"), "");
+    const first = hs(f.root, "verify", "--background");
+    expect(first.code).toBe(1);
+    expect(first.out).toStartWith("? verify");
+    expect(first.out).toContain("repo:test runs in the background now: how long it takes is not known here; ask again, with hs verify");
+    expect(first.out).not.toContain("--run");
+    expect(first.out).not.toContain("a check broke");
+    await until(() => existsSync(join(f.root, "runs")));
+    await Bun.write(join(f.root, "src/a.ts"), "2\n");
+    expect(hs(f.root, "verify", "--background").out).toMatch(/repo:test has run in the background for \d+s, on files that have changed since/);
+    await Bun.write(join(f.root, "src/a.ts"), "1\n");
+    expect(hs(f.root, "verify", "--background").out).toMatch(/repo:test has run in the background for \d+s: /);
+    expect(await f.runs()).toBe(1);
+
+    await rm(join(f.root, "hold"));
+    await until(() => job().ended);
+    expect(job()).toMatchObject({ code: 0 });
+    const done = hs(f.root, "verify", "--background");
+    expect([done.code, done.out.includes("background")]).toEqual([0, false]);
+    expect(await f.runs()).toBe(1);
+
+    // One that is known to be quick is not put off.
+    await Bun.write(join(f.root, "src/a.ts"), "3\n");
+    expect(job().took).toBeLessThan(5000);
+    expect(hs(f.root, "verify", "--background").code).toBe(0);
+    expect(await f.runs()).toBe(2);
+
+    // The same by the other way in: a gate.verify that requires the task itself.
+    await Bun.write(join(f.root, "src/a.ts"), "4\n");
+    await Bun.write(join(f.root, "bad"), "");
+    await Bun.write(at, `${await Bun.file(at).text()}\n[gate.verify]\nrequires = ["repo:test", "lint"]\n`);
+    await Bun.write(join(f.root, ".git/haystack/later/test.json"), JSON.stringify({ ...job(), took: 60_000 }));
+    const gated = hs(f.root, "verify", "--background");
+    expect(gated.out).toContain("repo:test runs in the background now: check back in about 1m00s, with hs verify");
+    expect([gated.code, gated.out[0]]).toEqual([1, "?"]);
+    await until(() => job().ended);
+    await Bun.write(join(f.root, ".git/haystack/later/test.json"), JSON.stringify({ ...job(), took: 60_000 }));
+    const bad = hs(f.root, "verify", "--background");
+    expect(bad.code).toBe(1);
+    expect(bad.out).toContain("(fail) the lamp flickers");
+    expect(bad.out).toMatch(/repo:test ended \d+s ago without a pass on these files/);
+    expect(await f.runs()).toBe(3);
+
+    // A script gets its answer: it waits, and nothing is left running.
+    await rm(join(f.root, "bad"));
+    expect(hs(f.root, "verify").code).toBe(0);
+    expect(await f.runs()).toBe(4);
+  } finally {
+    await rm(join(f.root, "hold"), { force: true });
+    await rm(f.root, { recursive: true, force: true });
+  }
+}, 20_000);

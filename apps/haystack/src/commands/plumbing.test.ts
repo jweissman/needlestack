@@ -127,5 +127,6 @@ test("hs's own porcelain does not read another hs command's prose: the files tha
   // land: git's merge driver (hs register merge, no stdout read). release: the gate's exit code decides; its last line is only quoted.
   // adopt and shadow: exit codes and --json.
   // mcp: the server started again once its code has changed (mcp.ts relaying): JSON-RPC passed through, no prose.
-  expect(starters).toEqual(["adopt.ts", "commands/core/release.ts", "commands/plumbing/mcp.ts", "land-batch.ts", "shadow.ts"]);
+  // later: hs verify's own long task, run in the background: its exit code, and what it printed is quoted when it did not pass.
+  expect(starters).toEqual(["adopt.ts", "commands/core/release.ts", "commands/plumbing/mcp.ts", "land-batch.ts", "later.ts", "shadow.ts"]);
 });

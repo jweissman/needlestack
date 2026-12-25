@@ -52,6 +52,7 @@ export const STORES: Store[] = [
   { path: "proofs.ndjson", class: "history", version: 1, what: "each hs proofs run: the specs a lookup would have skipped, and which of those failed" },
   { path: "facts.db", class: "projection", version: 1, what: "the warehouse: the logs, landings and register history as tables (hs facts), rebuilt when missing" },
   { path: "invocations.ndjson", class: "history", version: 1, what: "the shape of each command run here, who answered it and how long it took (hs facts report commands)" },
+  { path: "later", class: "personal", version: 1, what: "for each task that hs verify left running in the background: its process, its files' digest, how it ended, and what it printed (NS-932)" },
   { path: "running", class: "history", version: 1, what: "a file for each command running now; one whose process is gone never finished (hs facts report unfinished)" },
   { path: "invocations-earlier.ndjson", class: "history", version: 1, what: "the same, from before the log was last started again" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },

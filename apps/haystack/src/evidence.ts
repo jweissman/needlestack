@@ -246,6 +246,8 @@ interface RatchetShape {
   cached?: boolean;
   reused?: string;
   sources?: string[];
+  /** Left to run in the background (NS-932): nothing broke. */
+  later?: true;
 }
 
 export function ratchetObservation(r: RatchetShape, revision: string, at: string): Observation {
@@ -258,7 +260,7 @@ export function ratchetObservation(r: RatchetShape, revision: string, at: string
     at,
     execution: error ? "error" : r.cached ? "reused" : "ran",
     ...(r.cached && !error ? { reused: r.reused ?? "its declared inputs are unchanged" } : {}),
-    ...(error ? { error, cause: causeOf(error) } : {}),
+    ...(error ? { error, cause: r.later ? ("never run" as const) : causeOf(error) } : {}),
     // A held value with no command that reads it was seen, never read today: its cause says so (NS-392).
     ...(r.status === "observed" ? { cause: "unread" as const } : {}),
   };

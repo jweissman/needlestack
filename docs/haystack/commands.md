@@ -97,7 +97,9 @@ for programs and agents: the kernel, MCP, support tasks and capabilities by name
 ```
 hs verify — the cheap first gate: register, pins, ratchets, boundaries (CI runs it first, with --pure)
 
-  hs verify [--pure] [--json]
+  hs verify [--pure] [--json]               in a terminal, a test suite that a ratchet reads runs in the background: the rest is answered now, and it says when to ask again (until then: exit 1)
+  hs verify --foreground                          stays until everything is measured, as it does in a script, a gate and CI
+  hs verify --background                    does not wait, terminal or not
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails

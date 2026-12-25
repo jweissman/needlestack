@@ -3,7 +3,7 @@
 
 import { stateIn } from "./effective.ts";
 import { commandText } from "../../../packages/protocol/src/index.ts";
-import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, drifted, statusOf, verify, watchList, type Handler, type RunContext, type Verification } from "./execute.ts";
+import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, putOff, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, drifted, statusOf, verify, watchList, type Handler, type RunContext, type Verification } from "./execute.ts";
 import { envelope, judgeTrace, outcomeOf, type Cause, type Envelope, type Observation, type Outcome, type Trace } from "./evidence.ts";
 import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
@@ -201,6 +201,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     // NS-441: a task that declares cache_inputs reuses a passing result at the same digest, never under --fresh.
     // NS-450: one run per task per gate, whoever asks first (a ratchet that reads its output shares it).
     const task = ctx.config.support[arg]!;
+    if (await putOff(ctx, arg, false)) return { passed: false, notRun: true, detail: ["not known yet: it has not passed on these files"], outcome: "unknown", causes: ["never run"], next: ["hs verify"] };
     const t = await supportRun(ctx, arg, gateName);
     if (t.hit || !t.receipt) {
       const why = t.hit ? `cached (digest ${t.hit.digest}, at ${t.hit.revision})` : "";
@@ -311,7 +312,7 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
     const r = await requirement(ctx, req.trim(), name);
     ended?.(r);
     // A task that really ran leaves its time for the next gate's ordering; one answered from a cache says nothing about its cost.
-    if (req.trim().startsWith("repo:") && !r.observations?.some((o) => o.execution === "reused")) timed[`${TIMES}${req.trim()}`] = Math.round(performance.now() - began);
+    if (req.trim().startsWith("repo:") && !r.notRun && !r.observations?.some((o) => o.execution === "reused")) timed[`${TIMES}${req.trim()}`] = Math.round(performance.now() - began);
     const outcome = r.outcome ?? (r.passed ? "holds" : "fails");
     ran.set(i, { requirement: req, ...r, outcome });
     trace.ran.push({ position: i, outcome });
