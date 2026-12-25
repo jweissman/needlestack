@@ -159,3 +159,14 @@ test("--grep filters the lists, and --match is its synonym", () => {
   expect(hs(root, "register", "--grep", "pears", "--where", "pri = P1", "--json").out).toContain('"items": []');
   expect(hs(root, "pin", "--match", "zzz").code).toBe(0);
 });
+
+test("a search of the pins reads their claims, and one that finds nothing does not say that there are none", () => {
+  const root = repo(`\n[atlas]\nsource = "atlas.md"\n\n[ratchet.lines]\ncommand = "echo 1"\n`, { "atlas.md": "# Atlas\n\n## A\n\n- `lamp` The lamp\n  - pin: the lamp's glow is steady → lamp.test.ts › glows\n", "lamp.test.ts": 'test("glows", () => {});\n' });
+  expect(hs(root, "pins", "--grep", "lamp's glow").out).toContain("the-lamp-s-glow-is-steady");
+  for (const [list, all] of [["pins", "1 pins"], ["ratchets", "1 ratchets"]] as const) {
+    expect(hs(root, list, "--grep", "e").out).toContain(all);
+    const none = hs(root, list, "--grep", "zzz").out;
+    expect(none).toContain("matches zzz");
+    expect(none).not.toMatch(/no pins here|no ratchets declared/);
+  }
+});

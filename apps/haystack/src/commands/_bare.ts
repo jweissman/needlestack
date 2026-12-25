@@ -26,7 +26,7 @@ async function atlasOf(ctx: RunContext) {
 async function pinsHere(ctx: RunContext, grep?: RegExp) {
   const { checkAtlasPins } = await import("../pins.ts");
   const { atlas } = await atlasOf(ctx);
-  const atlasPins = (await checkAtlasPins(ctx.root, atlas, ctx.revision, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine)).filter((p) => !grep || grep.test(`${p.name} ${p.capability}`));
+  const atlasPins = (await checkAtlasPins(ctx.root, atlas, ctx.revision, (ctx.config as { pins?: { quarantine?: string } }).pins?.quarantine)).filter((p) => !grep || grep.test(`${p.name} ${p.claim ?? ""} ${p.capability}`));
   const own = Object.entries(ctx.config.pin ?? {}).filter(([n, p]) => !grep || grep.test(`${n} ${p.description ?? ""}`));
   return { atlasPins, own };
 }
@@ -40,6 +40,7 @@ export async function pinRows(ctx: RunContext, grep?: RegExp) {
 /** hs pin: the pins, as hs pins lists them, without running a proof. */
 export async function pinOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
   const { atlasPins, own } = await pinsHere(ctx, grep);
+  if (grep && !atlasPins.length && !own.length) return say([`no pin's name, claim or capability matches ${grep.source}: hs pins --grep takes a pattern, hs pins lists all`]);
   if (!atlasPins.length && !own.length) return say(["no pins here: a claim in the atlas names its proof (a test), or hs pins add NAME --command C declares one"]);
   const lines = [
     ...own.map(([n, p]) => `· ${n.padEnd(28)} ${p.description ?? "declared in .haystack"}`),
@@ -62,6 +63,7 @@ export async function ratchetRows(ctx: RunContext, grep?: RegExp) {
 /** hs ratchet: each ratchet with its last reading and baseline. */
 export async function ratchetOverview(ctx: RunContext, grep?: RegExp): Promise<void> {
   const list = await ratchetRows(ctx, grep);
+  if (grep && !list.length) return say([`no ratchet's name matches ${grep.source}: hs ratchets lists all`]);
   if (!list.length) return say(["no ratchets declared: hs ratchets add NAME --command C --compare nonincreasing sets one"]);
   const lines = list.map((r) => `${r.name.padEnd(20)} ${String(r.value ?? "unread").padStart(7)}  baseline ${r.baseline ?? "none"}  ${r.compare}`);
   say([`${list.length} ratchets`, ...capped(lines, "hs ratchets lists all"), "hs ratchets NAME shows one; hs ratchets runs them"]);
