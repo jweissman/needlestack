@@ -58,7 +58,8 @@ async function ciRun(call: Call): Promise<number | undefined> {
     items: ci.registerChanges([...ci.registerAt(root, ctx.config.register ?? {}, base), ...provided], items, ci.commitMessages(root, base)),
     ...(uncompared ? { uncompared } : {}),
     ...(silent ? { unread: `the provider ${silent.provider}: ${silent.fault}` } : {}),
-    unclaimed: change.unclaimed,
+    ...(change.unread ? { mapUnread: change.unread } : {}),
+    unclaimed: change.unread ? [] : change.unclaimed,
     reached: { promises: again, specs: change.must_run.length, says: KNOWN(change.known) },
   };
   const pulls = await import("../../pulls.ts");

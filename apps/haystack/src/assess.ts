@@ -126,7 +126,7 @@ export function laneAdvice(input: { specs: string[]; config: AssessConfig; secon
 /** The spec files a change would run: the proofs of affected promises not yet proved, as test files this repository can run. */
 export function specsOf(a: Assessment, promises: Promise_[]): string[] {
   const open = new Set(a.affected.filter((x) => x.state !== "proved" && !x.provider).map((x) => x.id));
-  return promises.filter((p) => open.has(p.id)).flatMap((p) => p.proofs.map((proof) => proof.file));
+  return promises.filter((p) => open.has(p.id)).flatMap((p) => p.proofs.map((proof) => proof.file)).filter((f) => !RUNS(f) || a.must_run.includes(f));
 }
 
 const TEST = /(\.|_)(test|spec)\.[a-z]+$|(^|\/)tests?\/|_test\.(go|py)$|(^|\/)test_[^/]+\.py$/;
@@ -185,6 +185,13 @@ export function assess(input: {
   const affected: Affected[] = [];
   const must_run = new Set<string>();
   const apart = new Map<string, string>();
+  // Of a promise's proofs, those that still stand as the files are need not run again (NS-940); all do where its provider says it does not hold.
+  const toRun = (p: Promise_, all = false) => {
+    for (const { file } of p.proofs) {
+      const kept = input.recorded?.get(file);
+      if (RUNS(file) && (all || !(kept?.whole && kept.state === "proved"))) must_run.add(file);
+    }
+  };
   for (const p of input.promises) {
     const hits = new Set<string>();
     for (const { file } of p.proofs) {
@@ -203,13 +210,13 @@ export function assess(input: {
       const state: State = whole.some((k) => k!.state === "failed") ? "failed" : whole.every((k) => k!.state === "proved") ? "proved" : "not run";
       const says = { proved: "its spec passed, and nothing it ran or read of that has changed", failed: "its spec failed on the files as they are", "not run": "its spec ran what changed" }[state];
       affected.push({ id: p.id, claim: p.claim, capability: p.capability, why, state, says, ...(p.provider ? { provider: p.provider.name } : {}), ...(state === "proved" ? {} : { next: RERUN(input.asked) }) });
-      if (state !== "proved") for (const proof of p.proofs) if (RUNS(proof.file)) must_run.add(proof.file);
+      if (state !== "proved") toRun(p);
       continue;
     }
     const blind = [...hits].map((f) => p.provider?.blind?.(f)).find((x) => x);
     const ended = blind && input.ended?.(p.proofs.map((x) => x.file));
     affected.push({ id: p.id, claim: p.claim, capability: p.capability, why, ...(ended ? { state: ended, says: ended === "proved" ? "its spec passed on the files as they are" : "its spec failed on the files as they are" } : blind ? { state: "not run" as const, says: blind.says } : stateOf(p, input)), ...(p.provider ? { provider: p.provider.name } : {}), ...(blind && !ended ? { next: blind.next } : {}) });
-    if (affected.at(-1)!.state !== "proved") for (const proof of p.proofs) if (RUNS(proof.file)) must_run.add(proof.file);
+    if (affected.at(-1)!.state !== "proved") toRun(p, denied);
   }
   const order: Record<State, number> = { failed: 0, "not run": 1, proved: 2 };
   affected.sort((a, b) => order[a.state] - order[b.state] || a.id.localeCompare(b.id));

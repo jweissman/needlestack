@@ -38,6 +38,8 @@ export interface CiReport {
   unclaimed?: string[];
   /** The promises to prove again and by how many specs, and what that rests on: hs assess's own answer (NS-834). */
   reached?: { promises: number; specs: number; says: string };
+  /** Providers of the feature map with nothing to read here: what the change reaches of their promises is not known. */
+  mapUnread?: string[];
 }
 
 const git = gitRaw;
@@ -146,10 +148,11 @@ export function renderComment(r: CiReport): string {
   const outcome = outcomeOf(e.verdicts);
   // Nothing judged is not something that held (NS-818).
   const mark = outcome === "fails" ? "✗" : outcome === "holds" && !r.unread ? "✓" : "?";
-  const out = [MARKER, r.unread ? `### ${mark} Haystack: the register was not read` : e.observations.length ? `### ${mark} Haystack` : r.reached?.promises ? `### Haystack: nothing judged here, ${r.reached.promises} promise${r.reached.promises === 1 ? "" : "s"} to prove again` : "### Haystack: nothing to judge", "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
+  const out = [MARKER, r.unread ? `### ${mark} Haystack: the register was not read` : e.observations.length ? `### ${mark} Haystack` : r.reached?.promises ? `### Haystack: nothing judged here, ${r.reached.promises} promise${r.reached.promises === 1 ? "" : "s"} to prove again` : r.mapUnread ? "### ? Haystack: the feature map was not read" : "### Haystack: nothing to judge", "", `${r.changed.length} files changed since \`${r.base.slice(0, 7)}\`.`, ""];
   out.push("**Touched pins**", "");
   if (r.unread) out.push(`Not known: ${r.unread}`, "");
-  if (!r.pins.length) out.push(...(r.unread ? [] : ["No pin's proving test changed.", ""]));
+  else if (r.mapUnread) out.push(`Not known, since the feature map was not read: ${r.mapUnread.join("; ")}`, "");
+  if (!r.pins.length) out.push(...(r.unread || r.mapUnread ? [] : ["No pin's proving test changed.", ""]));
   else {
     out.push("| | pin | claim |", "| --- | --- | --- |");
     out.push(...first(r.pins, (p) => `| ${p.holds ? "✓" : "✗"} | \`${p.name}\` | ${cell(p.claim)}${p.detail.length ? ` — ${cell(p.detail.join("; "))}` : ""} |`, (p) => !p.holds), "");
