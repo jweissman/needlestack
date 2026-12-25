@@ -20,6 +20,7 @@ import { readRegister, select } from "./register.ts";
 import { loadHandlers } from "./handlers.ts";
 import { registryTools } from "./mcp-registry.ts";
 import { sealed } from "./observation.ts";
+import { relaying, type Message, type Restart } from "./mcp-relay.ts";
 import type { Registry } from "./commands/registry.ts";
 
 /** The registry's read commands become tools only when the caller passes the registry (hs mcp passes Call.commands). */
@@ -29,7 +30,13 @@ export interface McpOptions {
   commands?: Registry;
   /** Makes the context a call is answered from (NS-707): a session outlives the commit and the .haystack it started with. */
   context?: () => Promise<RunContext>;
+  /** The .haystack this session is held to, where an earlier server of it started this one; else the one `ctx` read. */
+  held?: string;
+  /** How to start again once the running code has changed (mcp-relay.ts); without it a server answers for itself. */
+  restart?: Omit<Restart, "held">;
 }
+
+const digest = (text = "") => String(Bun.hash(text));
 
 // Capabilities and gate rules above core register themselves before anything is dispatched (NS-308).
 loadHandlers();
@@ -245,6 +252,7 @@ function tools(ctx: RunContext, grants: Grant[], commands?: Registry): Tool[] {
 /** One MCP client's session: answers JSON-RPC messages; notifications get null. */
 export function mcpSession(ctx: RunContext, opts: McpOptions) {
   const available = tools(ctx, opts.grants, opts.commands);
+  const held = opts.held ?? digest(ctx.configText);
   const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
   const fail = (id: unknown, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
@@ -256,7 +264,7 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
   const current = async (name: string): Promise<Tool | undefined> => {
     const now = await opts.context?.();
     if (!now) return available.find((t) => t.name === name);
-    const same = now.configText === ctx.configText;
+    const same = digest(now.configText) === held;
     const tool = tools(same ? now : sealed(now), opts.grants, opts.commands).find((t) => t.name === name);
     if (tool && !same && DOES.has(name)) return { ...tool, call: async () => { throw new Error(`.haystack changed since this server started, and what it may do was settled then: restart it to use ${name}`); } };
     return tool;
@@ -268,7 +276,7 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
     if (method === "initialize")
       return reply(id, {
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
-        capabilities: { tools: {} },
+        capabilities: { tools: { listChanged: true } },
         serverInfo: { name: "haystack", version: opts.version },
         instructions: `Haystack for this repository. Start with next for what to do, then context for the brief on an item, a path or some words; assess says what your change affects; run_capability runs checks. Grants: ${opts.grants.join(", ")}.`,
       });
@@ -290,10 +298,17 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
   };
 }
 
-export async function serveMcp(ctx: RunContext, opts: McpOptions, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write: (m: unknown) => unknown = (m) => process.stdout.write(`${JSON.stringify(m)}\n`)) {
-  const handle = mcpSession(ctx, opts);
+export async function serveMcp(ctx: RunContext, opts: McpOptions, input: ReadableStream<Uint8Array> = Bun.stdin.stream(), write?: (m: unknown) => unknown) {
+  // Bound now: a command run in this process has its stdout captured, and what the server says is not part of it.
+  const out = process.stdout.write.bind(process.stdout);
+  write ??= (m) => out(`${JSON.stringify(m)}\n`);
+  const session = mcpSession(ctx, opts);
+  // Asked again, these say the same and change nothing.
+  const rereadable = (m: Message) => !DOES.has(m.params?.name) && !["note", "attention"].includes(m.params?.name);
+  const relay = opts.restart && relaying(session, write, { ...opts.restart, held: opts.held ?? digest(ctx.configText) }, rereadable);
+  const handle = relay?.handle ?? session;
   const answer = async (line: string) => {
-    let msg: { id?: unknown; method?: string; params?: any };
+    let msg: Message;
     try {
       msg = JSON.parse(line);
     } catch {
@@ -303,4 +318,5 @@ export async function serveMcp(ctx: RunContext, opts: McpOptions, input: Readabl
     if (response) write(response);
   };
   for await (const line of inputLines(input)) await answer(line);
+  await relay?.close();
 }

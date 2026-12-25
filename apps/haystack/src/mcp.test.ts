@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
+import { inputLines } from "./input-lines.ts";
 import { serveMcp, type Grant } from "./mcp.ts";
 import { COMMANDS } from "./commands/index.ts";
 
@@ -242,3 +243,52 @@ test("a long session answers for the commit and the files as they are, and does 
     await rm(here, { recursive: true, force: true });
   }
 }, 20_000);
+
+test("a server whose own code changed answers from a fresh one, held to the grants and the .haystack it was started with; half edited, it says so (NS-312)", async () => {
+  const home = await mkdtemp(join(tmpdir(), "hs-mcp-code-"));
+  const here = join(home, "repo");
+  const source = new URL("../../..", import.meta.url).pathname;
+  for (const part of ["apps/haystack/src", "apps/haystack/REVISION", "packages", "package.json"]) await cp(join(source, part), join(home, "hs", part), { recursive: true, filter: (f) => !f.includes("node_modules") && !f.endsWith(".test.ts") });
+  const declared = '[register]\nsources = ["a.md"]\n';
+  await Bun.write(join(here, ".haystack"), declared);
+  await Bun.write(join(here, "a.md"), "| ID | What | Kind | State | Pri |\n| --- | --- | --- | --- | --- |\n| A-1 | one | defect | open | P1 |\n");
+  const p = Bun.spawn([process.execPath, join(home, "hs/apps/haystack/src/cli.ts"), "--root", here, "mcp", "--grant", "read"], { cwd: here, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  try {
+    const lines = inputLines(p.stdout);
+    const notified: string[] = [];
+    const ask = async (method: string, params: unknown = {}) => {
+      p.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })}\n`), p.stdin.flush();
+      for (;;) {
+        const m = JSON.parse((await lines.next()).value!);
+        if (m.id !== undefined) return m;
+        notified.push(m.method);
+      }
+    };
+    const tool = (name: string, args: Record<string, unknown> = {}) => ask("tools/call", { name, arguments: args });
+    expect((await ask("initialize")).result.capabilities.tools.listChanged).toBe(true);
+    expect(body(await tool("register_show", { id: "A-1" })).id).toBe("A-1");
+    expect(notified).toEqual([]);
+
+    // An agent writes itself a command and then touches hs, so that a server is started that reads it.
+    await Bun.write(join(here, ".haystack"), `${declared}\n[support.mine]\ncommand = "touch ran"\npermissions = ["repository:read"]\n`);
+    const file = join(home, "hs/apps/haystack/src/mcp.ts");
+    const code = await Bun.file(file).text();
+    await Bun.write(file, code.replace("no tool ${params?.name}", "there is no tool ${params?.name}"));
+    expect((await tool("run_capability", { name: "mine" })).result.content[0].text).toContain(".haystack changed since this server started");
+    expect(notified).toEqual(["notifications/tools/list_changed"]);
+    expect((await tool("register_set", { id: "A-1", state: "closed" })).result.content[0].text).toBe("there is no tool register_set"); // the new code, the old grants
+    expect(await Bun.file(join(here, "ran")).exists()).toBe(false);
+
+    await Bun.write(file, `${code}\nconst half = (;\n`);
+    const broken = await tool("register_show", { id: "A-1" });
+    expect(broken.result.isError).toBe(true);
+    expect(broken.result.content[0].text).toContain("the new server does not start");
+    expect((await ask("tools/list")).error.message).toContain("the next call tries again");
+    await Bun.write(file, code);
+    expect(body(await tool("register_show", { id: "A-1" })).id).toBe("A-1");
+  } finally {
+    p.kill();
+    await p.exited;
+    await rm(home, { recursive: true, force: true });
+  }
+}, 30_000);
