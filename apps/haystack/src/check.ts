@@ -72,6 +72,8 @@ export interface Checked {
   specs: { run: number; /** Of those, the ones no changed file accounts for, and what does for the most of them (NS-884). */ apart?: { specs: number; why: string }; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
   /** Those of the specs asked about that must run every time. */
   never?: Never;
+  /** NS-929: set where nothing was checked: what would give the check something to look at. */
+  nothing?: string[];
   /** What the specs took, not what they waited for. */
   seconds: number;
 }
@@ -113,6 +115,12 @@ export const broken = (c: Checked): boolean => c.gadgets.some((g) => !g.ok) || c
 /** Nothing failed, and something was not looked at: never a pass (exit 0 is kept for a budget that was asked for). */
 export const partial = (c: Checked): boolean => c.parts.some((p) => p.unsaid > 0);
 
+/** What would give hs check something to look at. About a change it is the specs alone, so only a pin does. Pure. */
+export const wouldCheck = (changed: boolean): string[] => [
+  "a pin in the feature map ([atlas] source): - pin: CLAIM → FILE › TEST NAME",
+  ...(changed ? [] : ['a check task of your own: [support.check] command = "…" in .haystack', "a number that may only get better: hs ratchets add NAME --command … --apply"]),
+];
+
 const SHOWN = 8;
 
 export function checkFrame(c: Checked, again: string): Frame {
@@ -128,6 +136,7 @@ export function checkFrame(c: Checked, again: string): Frame {
     return [`${s} failed in ${red.length > 1 ? `${red.length} tests` : "a test"} no promise names${red.length ? "" : `: hs proofs run ${s} shows it`}`, ...red.slice(0, SHOWN).flatMap((r) => [`  › ${r.test}`, ...(r.why ? [`    ${r.why}`] : [])]), ...(red.length > SHOWN ? [`  and ${red.length - SHOWN} more: hs proofs run ${s}`] : [])];
   };
   const aspects: Aspect[] = [
+    ...(c.nothing ? [{ name: "nothing", mark: "?", value: "was checked, so nothing passed. Any of these gives it something to check:", lines: c.nothing } as Aspect] : []),
     ...c.gadgets.map((g): Aspect => ({ name: g.name, mark: g.ok ? "✓" : "✗", value: g.says[0] ?? "", ...(g.says.length > 1 ? { lines: g.says.slice(1) } : {}) })),
     ...(claims ? [{ name: "promises", mark: bad.length ? "✗" : partial(c) ? "?" : "✓", value: [`${held} of ${claims} proved`, `in ${many(c.parts.length, "capability").replace("capabilitys", "capabilities")}`] } as Aspect] : []),
     ...bad.map((p): Aspect => ({ name: p.capability, mark: "✗", value: `${p.broke.length} of ${p.claims} do not hold`, lines: lines(p) })),
@@ -140,7 +149,7 @@ export function checkFrame(c: Checked, again: string): Frame {
     ...(c.never && c.never.specs * 2 >= c.never.of && c.never.specs > 3 ? [{ name: "reuse", value: `${c.never.specs} of ${c.never.of} specs run every time, whatever changed, since hs cannot see all they use. The dearest reason, in ${c.never.reasons[0]!.specs}: ${c.never.reasons[0]!.why}. hs proofs lists them` } as Aspect] : []),
     ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run: not a spec of bun's` } as Aspect] : []),
   ];
-  return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) ? "?" : "✓", about: c.about, ...(c.rests && !claims ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };
+  return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) || c.nothing ? "?" : "✓", about: c.about, ...(c.rests && !claims && !c.nothing ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };
 }
 
 /** The specs that are there, those that are not, and those hs has no runner for. */

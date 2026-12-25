@@ -6,7 +6,7 @@ import type { Checked, Claim, Did } from "../../check.ts";
 import type { TestEnd } from "../../pins.ts";
 
 /** What hs verify, or the repository's own check task, found: its word, what it judged (a gate of the repository's own can leave out a ratchet), and what broke. */
-async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number] & { butForPins?: string }> {
+async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number] & { butForPins?: string; bare?: boolean }> {
   const { execute, terminalWords } = await import("../../execute.ts");
   const { failureLines, failuresOf } = await import("../../anatomy.ts");
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -14,7 +14,7 @@ async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, c
   const verdicts = verdictsOf(r);
   const failures = failuresOf(verdicts.filter((v) => v.outcome !== "holds"));
   // Nothing is said of a kind of check that nothing here declares.
-  const has = (r.outputs ?? {}) as { pins?: unknown[]; ratchets?: unknown[] };
+  const has = (r.outputs ?? {}) as { pins?: unknown[]; ratchets?: { status?: string }[] };
   const none: Record<string, boolean> = { pins: !has.pins?.length, ratchets: !has.ratchets?.length, boundaries: !Object.keys(ctx.config.boundary ?? {}).length };
   const words = (vs: typeof verdicts) => [...new Set(vs.filter((v) => !none[v.rule]).map((v) => v.rule))].join(" · ");
   const judged = words(verdicts.filter((v) => v.outcome === "holds"));
@@ -22,7 +22,10 @@ async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, c
   const lines = failures.length ? failureLines(failures).map((l) => l.replace(/^ {2}/, "")) : [];
   /** What it would say if its pins held, where they are all that does not. */
   const butForPins = !ok && verdicts.every((v) => v.outcome === "holds" || v.rule === "pins") ? `holds: ${words(verdicts)}` : undefined;
-  return { name, ok, ...(butForPins ? { butForPins } : {}), says: ok ? [capability !== "verify" ? "the repository's own check passed" : judged ? `holds: ${judged}` : "passed, and judged nothing"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
+  // NS-929: the register read and nothing more. A number with nothing to hold it against is not a check of it.
+  const held: typeof none = { ...none, ratchets: !has.ratchets?.some((x) => x.status !== "observed" && x.status !== "unbaselined") };
+  const bare = capability === "verify" && verdicts.every((v) => v.rule === "register" || v.rule === "lint" || held[v.rule]);
+  return { name, ok, bare, ...(butForPins ? { butForPins } : {}), says: ok ? [capability !== "verify" ? "the repository's own check passed" : judged ? `holds: ${judged}` : "passed, and judged nothing"] : [`${failures.length || "something"} no longer ${failures.length === 1 ? "holds" : "hold"}: hs ${capability}`, ...lines] };
 }
 
 type Gadget = Awaited<ReturnType<typeof gadget>>;
@@ -134,13 +137,16 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
-    gadgets: gadgets.map(({ butForPins: _, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
+    gadgets: gadgets.map(({ butForPins: _, bare: __, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
     never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
     specs: { run: run.length, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
-  const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
-  tell({ verdict: C.broken(found) ? "fails" : C.partial(found) ? "unknown" : "holds" });
-  if (json) console.log(JSON.stringify({ schema: 1, holds: !C.broken(found) && !C.partial(found), ...found }, null, 2));
+  // NS-929: nothing was checked: no promise anywhere, and verify (where it ran) judged no more than the register. That is not a pass.
+  if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed);
+  const code = C.broken(found) || found.nothing || (C.partial(found) && !within) ? 1 : 0;
+  const unknown = C.partial(found) || !!found.nothing;
+  tell({ verdict: C.broken(found) ? "fails" : unknown ? "unknown" : "holds" });
+  if (json) console.log(JSON.stringify({ schema: 1, holds: !C.broken(found) && !unknown, ...found }, null, 2));
   else console.log((await import("../../frame.ts")).draw(C.checkFrame(found, `hs check${about ? ` ${about}` : changed ? " --changed" : ""}`), command));
   return code;
 }
