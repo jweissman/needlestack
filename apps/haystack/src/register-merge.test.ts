@@ -75,6 +75,16 @@ describe("hs register merge (NS-95)", () => {
     expect(m.text).toContain("| T-2 | second | defect | held |");
   });
 
+  test("a row one side deleted and the other changed is a marked conflict, whichever side deleted it", () => {
+    const deleted = edit(REGISTER, "| T-2 | second | defect | open | P2 |\n", "");
+    const changed = edit(REGISTER, "| T-2 | second |", "| T-2 | reworded |");
+    for (const [ours, theirs, sides] of [[deleted, changed, "<<<<<<< ours\n=======\n| T-2 | reworded | defect | open | P2 |\n>>>>>>> theirs"], [changed, deleted, "<<<<<<< ours\n| T-2 | reworded | defect | open | P2 |\n=======\n>>>>>>> theirs"]] as const) {
+      const m = mergeRegister(REGISTER, ours, theirs);
+      expect(m.conflicts).toEqual(["T-2"]);
+      expect(m.text).toContain(`| T-1 | first | defect | open | P1 |\n${sides}\n| T-3 |`);
+    }
+  });
+
   test("the same change on both sides is no conflict, and a deletion beside an untouched row is taken", () => {
     const same = edit(REGISTER, "| T-1 | first | defect | open |", "| T-1 | first | defect | closed |");
     expect(mergeRegister(REGISTER, same, same).conflicts).toEqual([]);

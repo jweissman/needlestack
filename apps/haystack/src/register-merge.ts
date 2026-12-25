@@ -94,12 +94,15 @@ export function mergeRegister(base: string, ours: string, theirs: string): Merge
     }
   }
 
-  // Start from OURS, row by row; then add THEIRS' new rows after the row that precedes them there.
+  const marked = ([ours, theirs]: [string | undefined, string | undefined]) => ["<<<<<<< ours", ...(ours === undefined ? [] : [ours]), "=======", ...(theirs === undefined ? [] : [theirs]), ">>>>>>> theirs"];
+
+  // Start from OURS, row by row; then add THEIRS' new rows after the row that precedes them there, and with them the
+  // rows OURS deleted and THEIRS changed: a conflict with no markers would be settled by the deletion, unseen.
   const out: string[][] = o.lines.map((line, i) => {
     const id = o.ids.get(i);
     if (id === undefined) return [line];
     const c = clash.get(id);
-    if (c) return ["<<<<<<< ours", ...(c[0] === undefined ? [] : [c[0]]), "=======", ...(c[1] === undefined ? [] : [c[1]]), ">>>>>>> theirs"];
+    if (c) return marked(c);
     const v = outcome.get(id);
     return v === undefined ? [] : [v];
   });
@@ -108,7 +111,8 @@ export function mergeRegister(base: string, ours: string, theirs: string): Merge
   const after = new Map<number, string[]>();
   const tail = (line: number, rows: string[]) => after.set(line, [...(after.get(line) ?? []), ...rows]);
   for (const [i, id] of t.ids) {
-    if (o.rows.has(id) || b.rows.has(id) || outcome.get(id) === undefined) continue;
+    const gone = o.rows.has(id) ? undefined : clash.get(id);
+    if (!gone && (o.rows.has(id) || b.rows.has(id) || outcome.get(id) === undefined)) continue;
     const here = t.tableOf.get(i)!;
     const prev = [...t.ids].filter(([j]) => j < i && j > here.start + 1 && j < here.end).map(([, x]) => x).at(-1);
     let line = prev === undefined ? undefined : (placed.get(prev) ?? at(prev));
@@ -120,7 +124,7 @@ export function mergeRegister(base: string, ours: string, theirs: string): Merge
     }
     // Rows OURS added right there come first: a row only THEIRS has goes after them.
     while (prev !== undefined && !placed.has(prev) && o.ids.has(line + 1) && !b.rows.has(o.ids.get(line + 1)!)) line++;
-    tail(line, [outcome.get(id)!]);
+    tail(line, gone ? marked(gone) : [outcome.get(id)!]);
     placed.set(id, line);
   }
   // Rows added after the same line keep THEIRS' order; a row placed after another new row follows it.
