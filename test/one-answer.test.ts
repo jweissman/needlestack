@@ -2,6 +2,7 @@
 // worked out by hand (one-answer/shop.ts). Commands that agree can all be wrong: on the day this was written three of them were, in the same way.
 
 import { expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { CASES, CLAIMS, COUNTED, NEVER, NINE, RED, Shop, type Case } from "./one-answer/shop.ts";
 
 /** The one that failed is in every answer; the rest are the case's. */
@@ -104,6 +105,48 @@ test("how many are open, and what belongs to a part of the map: each command tha
       expect([part, ready.open.map((i: { id: string }) => i.id).sort(), ready.held.length]).toEqual([part, of.open, of.all.length - of.open.length - 1]); // one of each is closed
       expect(context.parts.find((p: { part: string }) => p.part === "item").rows.map((r: { id: string }) => r.id).filter((id: string) => of.open.includes(id)).sort()).toEqual(of.open);
     }
+  } finally {
+    shop.close();
+  }
+}, 60_000);
+
+test("hs next says that a claim is broken while it is, and not once the file is put back (NS-951)", async () => {
+  const shop = await Shop.open();
+  try {
+    shop.write("src/scale.ts", "export const scale = 2;\n"); // so that nothing else is broken
+    shop.commit("Mend the scale");
+    shop.label('test("a label is flat"');
+    expect((await shop.hs("verify")).code).toBe(1);
+    expect((await shop.hs("next")).out).toContain("a claim no longer holds: shelf/a-label-is-plain");
+    shop.git("checkout", "--", "test/label.test.ts");
+    expect((await shop.hs("next")).out).not.toContain("no longer holds");
+    // What else that verify found still stands.
+    shop.label('test("a label is flat"');
+    shop.write("register.md", "| id | what | kind | state |\n|---|---|---|---|\n| S-1 | one | defect | open |\n| S-1 | two | defect | open |\n");
+    await shop.hs("verify");
+    shop.git("checkout", "--", "test/label.test.ts");
+    expect((await shop.hs("next")).out).toContain("duplicate id S-1");
+  } finally {
+    shop.close();
+  }
+}, 60_000);
+
+test("a folder that a spec asked git in may go, and a project inside a larger one has records of its own (NS-949)", async () => {
+  const shop = await Shop.open();
+  try {
+    shop.write("parts/a.txt", "a\n");
+    shop.write("test/late.test.ts", 'import { expect, test } from "bun:test";\nimport { join } from "node:path";\ntest("a late one is late", () => { expect(Bun.spawnSync(["git", "ls-files", "--", "a.txt"], { cwd: join(import.meta.dir, "../parts") }).exitCode).toBe(0); });\n');
+    shop.commit("Parts");
+    await shop.hs("proofs", "run", "test/late.test.ts");
+    const state = async (...at: string[]) => JSON.parse((await shop.hs(...at, "proofs", "test/late.test.ts", "--json")).out).specs[0].state;
+    expect(await state()).toBe("proved");
+    // Inside: the same path, and another file, that never ran.
+    for (const f of [".haystack", "register.md", "atlas.md", "test/late.test.ts"]) shop.write(`inner/${f}`, await Bun.file(`${shop.root}/${f}`).text());
+    expect(await state("--root", `${shop.root}/inner`)).toBe("must run");
+    expect((await shop.hs("--root", `${shop.root}/inner`, "assess")).err).not.toContain("ENOENT");
+    rmSync(`${shop.root}/parts`, { recursive: true });
+    expect(await state()).toBe("must run");
+    expect((await shop.hs("assess")).err).not.toContain("ENOENT");
   } finally {
     shop.close();
   }

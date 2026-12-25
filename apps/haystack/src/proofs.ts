@@ -68,7 +68,18 @@ export interface Known {
   last?: { at: string; revision: string; ended: "passed" | "failed"; ms: number };
 }
 
-const dirOf = (root: string): string | undefined => (isPure() || !commonDirOf(root) ? undefined : join(commonDirOf(root)!, "haystack"));
+/** Where this project is below the top of its checkout: "" for the top itself. */
+function below(root: string): string {
+  let top = root;
+  while (!existsSync(join(top, ".git"))) {
+    if (dirname(top) === top) return "";
+    top = dirname(top);
+  }
+  return relative(top, root);
+}
+
+/** The records of a project that is a folder of a larger one are its own: src/a.ts there is another file than src/a.ts at the top (NS-949). */
+const dirOf = (root: string): string | undefined => (isPure() || !commonDirOf(root) ? undefined : join(commonDirOf(root)!, "haystack", ...(below(root) ? ["within", below(root)] : [])));
 
 type Read = Omit<Kept, "inputs"> & { inputs: Marks | string | number[] };
 
@@ -146,7 +157,7 @@ export class World {
   was = (how: string, path: string) => this.seen.get(`${how}${path}`);
   private question(path: string): { argv: string[]; cwd: string } | undefined {
     const [cwd, args] = JSON.parse(path) as [string, string[]];
-    return /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|diff --quiet|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/.test(args.join(" ")) ? { argv: ["git", ...args], cwd: this.at(cwd) } : undefined;
+    return /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|diff --quiet|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/.test(args.join(" ")) && existsSync(this.at(cwd)) ? { argv: ["git", ...args], cwd: this.at(cwd) } : undefined; // a folder that is gone answers nothing
   }
   /** Looks at all of these, git answering its questions together meanwhile: one after another they were 5 waits on a real adopter (NS-782). */
   async all(inputs: Input[]): Promise<this> {
