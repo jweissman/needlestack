@@ -306,7 +306,7 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts", "missions.ts", "warehouse.ts"]);
   expect(uses(/\/current\.ts"/)).toEqual(["asking.ts"]);
   // A command that shows a fact asks there, when it runs; bare hs and hs stats ask nothing: a section or --json does.
-  expect(uses(/\/asking\.ts"/)).toEqual(["assess.ts", "commands/core/facts.ts", "commands/core/repo.ts", "commands/core/stats.ts", "commands/people/readiness.ts", "commands/plumbing/explain.ts", "commands/plumbing/state.ts", "commands/workflow/_sprint.ts", "context.ts", "news.ts", "readiness.ts", "trunk-changes.ts"]);
+  expect(uses(/\/asking\.ts"/)).toEqual(["assess.ts", "commands/core/_facet.ts", "commands/core/facts.ts", "commands/core/repo.ts", "commands/core/stats.ts", "commands/people/readiness.ts", "commands/plumbing/explain.ts", "commands/plumbing/state.ts", "commands/workflow/_sprint.ts", "context.ts", "news.ts", "readiness.ts", "trunk-changes.ts"]);
   expect(readFileSync(join(src, "commands/core/facts.ts"), "utf8")).not.toMatch(/^import .*(warehouse|fact-reports|current|asking)\.ts"/m);
   const db = (await warehouse(root))!;
   expect(tables(db)).toHaveLength(FACT_TABLES.length);
