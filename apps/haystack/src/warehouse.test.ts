@@ -256,6 +256,18 @@ test("NS-935: every changed file is named and the lines of code alone are counte
   expect(await rows("select subject from trunk_commit")).toEqual([{ subject: "not read again" }]);
 });
 
+test("NS-935: a first read says that it is reading, once, and only to someone who watches", () => {
+  writeFileSync(join(root, "lamp.ts"), "a\n");
+  git("add", "-A");
+  git("commit", "-qm", "lamp");
+  const said = (env: Record<string, string>) => Bun.spawnSync([process.execPath, HS, "--root", root, "facts", "trunk_commit"], { cwd: root, env: { ...process.env, ...env }, stdin: "ignore", stdout: "pipe", stderr: "pipe" }).stderr.toString();
+  const reading = "reading this repository's history for the first time";
+  expect(said({ HS_PHASES: "" })).not.toContain(reading);
+  rmSync(warehousePath(root)!);
+  expect(said({ HS_PHASES: "all" })).toContain(reading);
+  expect(said({ HS_PHASES: "all" })).not.toContain(reading);
+});
+
 test("deleted, damaged or written by another schema, it is rebuilt from its sources", async () => {
   writeFileSync(log("receipts.ndjson"), range(0, 3));
   const path = warehousePath(root)!;
