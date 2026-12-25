@@ -260,10 +260,13 @@ export function whyReused(at: string, rule: Rule): string {
   return [same ? `${same} ${rule.inputs?.length || rule.cache_env!.length > 1 ? "are" : "is"} unchanged` : "", rule.cache_ttl ? `it ran at ${at.slice(0, 19)}Z and is kept for ${rule.cache_ttl}` : ""].filter(Boolean).join("; ");
 }
 
+/** Globs that match no file (a directory renamed, a pattern mistyped) say nothing of what the result depends on: nothing kept under them stands in for a run. */
+const sawNothing = (key: string) => /(^|@)0:/.test(key);
+
 /** The cached result for this command under its rule, if one is kept; never computes one (a read's observation, NS-605). */
 export async function recordedResult<T>(opts: CacheOptions, id: string, command: Command, rule: Rule): Promise<T | undefined> {
   const key = await ruleKey(opts.root, id, command, rule);
-  const entry = key ? loadCache(opts.root)[key] : undefined;
+  const entry = key && !sawNothing(key) ? loadCache(opts.root)[key] : undefined;
   return entry && youngEnough(entry.at, rule) ? (entry.result as T) : undefined;
 }
 
@@ -283,7 +286,7 @@ export async function cached<T>(
 ): Promise<{ result: T; cached: boolean; key?: string; why?: string }> {
   const key = await ruleKey(opts.root, id, command, rule);
   if (!key) return { result: await compute(), cached: false };
-  const kept = loadCache(opts.root)[key];
+  const kept = sawNothing(key) ? undefined : loadCache(opts.root)[key];
   if (!opts.fresh && kept && !neverRan(kept.result) && youngEnough(kept.at, rule)) return { result: kept.result as T, cached: true, key, why: whyReused(kept.at, rule) };
   const result = await compute();
   if (opts.peek || neverRan(result)) return { result, cached: false, key };
@@ -322,7 +325,7 @@ export interface PassRecord {
 export async function passFor(root: string, name: string, command: Command, globs: string[], version: string, rule: CacheRule = {}): Promise<{ digest: string; hit?: PassRecord }> {
   const digest = await inputsKey(root, `${keyText(command, rule)}\0hs ${version}`, globs);
   const d = sharedDir(root);
-  const found = d ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
+  const found = d && !sawNothing(digest) ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
   const entry = found && youngEnough(found.at, rule) ? found : undefined;
   return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision, ...(entry.output === undefined ? {} : { output: entry.output }) } } : {}) };
 }

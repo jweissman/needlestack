@@ -272,3 +272,16 @@ test("a pass earned in a linked worktree is found in the checkout it came from: 
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("inputs that match no file (a mistyped or renamed path) keep nothing: the check runs every time", async () => {
+  const root = mkdtempSync(join(tmpdir(), "measure-nothing-"));
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  try {
+    let runs = 0;
+    const check = () => cached({ root, revision: "r1" }, "ratchet:r", "count", { inputs: ["scr/**"] }, async () => ++runs);
+    expect([(await check()).result, (await check()).result]).toEqual([1, 2]);
+    expect(await recordedResult({ root, revision: "r1" }, "ratchet:r", "count", { inputs: ["scr/**"] })).toBeUndefined();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
