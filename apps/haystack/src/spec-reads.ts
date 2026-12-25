@@ -269,6 +269,9 @@ const within = (cwd: string, path: string) => {
   for (; !temps.includes(at) && at !== "/"; at = nodePath.dirname(at)) if (get("node:fs").lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   return true;
 };
+/** Whether a program found in the PATH is the system's: it, or what it is a link to, is where only the system puts programs. Ubuntu 26.04 has links there to
+ * its coreutils in /usr/lib, and a folder in the PATH may be a link to /usr/bin. */
+const isSystems = (program: string | null): boolean => !!program && [program, real(program)].some((p) => /^(\/usr)?\/bin\/[^/]+$/.test(p));
 /**
  * The files one such program would read or make, all in the spec's own directory; undefined when it cannot be told. No other is taken, and no option that is
  * not named here: each more is a way to read what was not said.
@@ -276,7 +279,7 @@ const within = (cwd: string, path: string) => {
 const filesOf = ([name = "", ...args]: string[], cwd: string, env: Record<string, string | undefined>, shell: boolean): string[] | undefined => {
   if (!(shell && BUILTINS.test(name))) {
     const program = /^[a-z]+$/.test(name) ? Bun.which(name, { PATH: env.PATH ?? "", cwd }) : null;
-    if (!program || !/^(\/usr)?\/bin\//.test(real(program))) return undefined; // one of the spec's own by that name
+    if (!isSystems(program)) return undefined; // one of the spec's own by that name
   }
   const numbers = (a: string[]) => (a.every((n) => /^\d+(\.\d+)?$/.test(n)) ? [] : undefined);
   if (/^(echo|true|false)$/.test(name)) return [];
@@ -330,7 +333,7 @@ const isPlain = (cmd: string[], cwd: string, env: Record<string, string | undefi
   if (!mine(real(cwd)) || Object.keys(env).some((k) => BENT.test(k) && env[k] !== undefined)) return undefined;
   if (cmd[0] !== "sh") return filesOf(cmd, cwd, env, false) ? "plain" : undefined;
   const sh = Bun.which("sh", { PATH: env.PATH ?? "", cwd });
-  const line = cmd[1] === "-c" && sh && /^(\/usr)?\/bin\//.test(real(sh)) ? commandsOf(cmd[2] ?? "") : undefined;
+  const line = cmd[1] === "-c" && isSystems(sh) ? commandsOf(cmd[2] ?? "") : undefined;
   if (!line || !line.written.every((f) => f === "/dev/null" || within(cwd, f))) return undefined;
   let buns = 0;
   const files: string[] = [];
