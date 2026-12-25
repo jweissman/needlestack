@@ -108,6 +108,21 @@ export function fit(value: unknown): string {
   return text;
 }
 
+/**
+ * What is wrong with a tool's arguments by its own schema, or nothing. A name it does not take was passed over, so a misspelt filter
+ * answered with everything; a missing one was read as "undefined"; a number that is none, as NaN.
+ */
+function misasked(tool: Tool, args: Record<string, unknown>): string | undefined {
+  const { properties, required } = tool.inputSchema as { properties: Record<string, { type?: unknown }>; required?: string[] };
+  // A command's tool (it takes `args`) words its own refusals.
+  const unknown = "args" in properties ? [] : Object.keys(args).filter((k) => !(k in properties));
+  if (unknown.length) return `${tool.name} does not take ${unknown.join(", ")} here`;
+  const missing = (required ?? []).filter((k) => args[k] === undefined);
+  if (missing.length) return `${tool.name} needs ${missing.join(", ")}`;
+  const bad = Object.keys(args).find((k) => properties[k]?.type === "number" && !(Number(args[k]) > 0));
+  return bad && `${tool.name}: ${bad} wants a number above 0, not ${JSON.stringify(args[bad])}`;
+}
+
 const runId = () => `mcp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 /** The tools that read: every server has them. */
@@ -350,6 +365,8 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
         noteInvocation(ctx.root, { command: tool.noted?.(args) ?? tool.name, flags, answered: "mcp" }, performance.now() - from, code);
       };
       try {
+        const wrong = misasked(tool, args);
+        if (wrong) throw new Error(wrong);
         const result = await tool.call(args, full);
         note(0);
         return reply(id, { content: [{ type: "text", text: full ? JSON.stringify(result) : fit(result) }] });

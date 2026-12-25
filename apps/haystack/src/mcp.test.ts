@@ -392,3 +392,18 @@ test("calls over MCP are noted as commands are, marked as coming by MCP, with no
     await rm(here, { recursive: true, force: true });
   }
 });
+
+test("a tool refuses an argument its schema does not name, one it needs and was not given, and a number that is none", async () => {
+  const asked = await session([
+    call(1, "register_list", { stat: "open" }),
+    call(2, "register_show", { ids: ["W-1"] }),
+    call(3, "register_show", {}),
+    call(4, "stats", { days: "soon" }),
+  ]);
+  expect(asked.map((r) => [r.result.isError, r.result.content[0].text])).toEqual([
+    [true, "register_list does not take stat here"],
+    [true, "register_show does not take ids here"],
+    [true, "register_show needs id"],
+    [true, 'stats: days wants a number above 0, not "soon"'],
+  ]);
+});
