@@ -52,7 +52,7 @@ interface Tool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  call(args: Record<string, any>): Promise<unknown>;
+  call(args: Record<string, any>, full?: boolean): Promise<unknown>;
 }
 
 const str = (description: string) => ({ type: "string", description });
@@ -288,7 +288,7 @@ export function mcpSession(ctx: RunContext, opts: McpOptions) {
       if (!tool) return reply(id, { content: [{ type: "text", text: `no tool ${params?.name}` }], isError: true });
       try {
         const { full, ...args } = (params?.arguments ?? {}) as { full?: boolean };
-        const result = await tool.call(args);
+        const result = await tool.call(args, full);
         return reply(id, { content: [{ type: "text", text: JSON.stringify(full ? result : shorten(result)) }] });
       } catch (e) {
         return reply(id, { content: [{ type: "text", text: (e as Error).message }], isError: true });

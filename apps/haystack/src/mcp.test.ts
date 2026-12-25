@@ -35,6 +35,11 @@ permissions = ["repository:read"]
 description = "Ship it"
 command = "echo shipped"
 permissions = ["network:prod"]
+
+[ratchet.todo]
+command = "echo 2"
+compare = "nonincreasing"
+baseline = "ratchets/todo.json"
 `;
 
 let root: string;
@@ -44,6 +49,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "hs-mcp-"));
   await Bun.write(join(root, ".haystack"), HAYSTACK);
   await Bun.write(join(root, "docs/register.md"), REGISTER);
+  await Bun.write(join(root, "ratchets/todo.json"), '{ "value": 1 }');
   ctx = { fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
 });
 afterAll(() => rm(root, { recursive: true, force: true }));
@@ -292,3 +298,12 @@ test("a server whose own code changed answers from a fresh one, held to the gran
     await rm(home, { recursive: true, force: true });
   }
 }, 30_000);
+
+test("pins and ratchets answer with how many hold and which do not and why, not with their stream of events", async () => {
+  const [pins, ratchets, whole] = await session([call(1, "pins"), call(2, "ratchets"), call(3, "ratchets", { full: true })]);
+  expect(body(pins)).toMatchObject({ status: "passed", checked: 0, hold: 0, not_holding: [] });
+  // As a tool it only reads: a number never read here is unknown, and what would measure it is named.
+  expect(body(ratchets)).toMatchObject({ checked: 1, hold: 0, not_holding: [{ name: "todo", verdict: "unknown" }], next: "run_capability ratchets measures what could not be read here" });
+  expect(body(ratchets).not_holding[0].why).toContain("todo");
+  expect(body(whole).outputs.ratchets[0]).toMatchObject({ name: "todo" });
+});

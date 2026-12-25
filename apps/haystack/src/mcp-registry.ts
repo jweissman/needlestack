@@ -4,11 +4,14 @@
 // What is exposed is decided here and is closed: a tool never passes --apply, never reaches a flag that runs
 // checks, measures or models, and a command that can write is exposed only for the verbs that read.
 
+import { proofWords, pinsOfReceipt } from "./anatomy.ts";
 import { captured } from "./commands/ids.ts";
 import { answer } from "./report.ts";
 import { acceptedFlags, type Command, type Registry } from "./commands/registry.ts";
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options, type Options } from "./commands/kit.ts";
+import { pinReason, ratchetReason, type PinResult, type RatchetResult } from "./execute.ts";
+import type { Receipt } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
 import { CURRENT, FACT_TABLES } from "./fact-tables.ts";
 import { sealed } from "./observation.ts";
@@ -49,7 +52,7 @@ export interface RegistryTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  call(args: Record<string, any>): Promise<unknown>;
+  call(args: Record<string, any>, full?: boolean): Promise<unknown>;
 }
 
 /** The commands that become tools, in registry order. `taken` names tools that already exist and keep their own. */
@@ -73,6 +76,14 @@ function schemaOf(c: Command) {
   for (const f of booleans) properties[f] = { type: "boolean", description: `--${f}` };
   for (const f of strings) properties[f] = { type: ["string", "number"], description: `--${f} VALUE` };
   return { type: "object", properties: { ...properties, full: { type: "boolean", description: "the whole answer, which can be large; by default lists are cut to 10 and long text clipped" } }, required: [], additionalProperties: false };
+}
+
+/** What `hs pins` and `hs ratchets` say, of their receipt: how many hold, and which do not and why. */
+function checked(r: Receipt) {
+  const o = r.outputs as { pins?: PinResult[]; ratchets?: (RatchetResult & { verdict: string })[] };
+  const not = o.pins?.filter((p) => !p.holds).map((p) => ({ name: p.name, why: pinReason(p) })) ?? o.ratchets?.filter((x) => x.verdict !== "holds").map((x) => ({ name: x.name, verdict: x.verdict, why: ratchetReason(x) }));
+  const total = (o.pins ?? o.ratchets)?.length;
+  return not && { status: r.status, revision: r.revision, checked: total, hold: total! - not.length, not_holding: not, ...(r.status === "unknown" && { next: `run_capability ${r.capability.name} measures what could not be read here` }), ...(o.pins && { how: proofWords(pinsOfReceipt(r.outputs)) }) };
 }
 
 // A command prints with console.log; one at a time, so the capture never mixes two answers.
@@ -99,7 +110,7 @@ export function registryTools(ctx: RunContext, commands: Registry, taken: Set<st
     name: c.name,
     description: c.name in READS ? `${c.summary} (as a tool it only reads)` : c.summary,
     inputSchema: schemaOf(c),
-    call: async (a) => {
+    call: async (a, full) => {
       const argv = ((a.args ?? []) as unknown[]).map(String);
       const rule = READS[c.name];
       if (rule && !rule.verbs.includes(argv[0] ?? "") && !(c.name === "register" && argv[0] === undefined)) throw new Error(`${c.name} as a tool reads only: ${rule.verbs.filter(Boolean).join(", ") || "no words"} (what changes things is not reachable from here)`);
@@ -115,9 +126,14 @@ export function registryTools(ctx: RunContext, commands: Registry, taken: Set<st
       if (code === undefined || code >= 2) throw new Error(out || `hs ${c.name}: that is not a use of ${c.name}`);
       try {
         return JSON.parse(out);
-      } catch {
-        return { text: out };
+      } catch {}
+      // A check answers with the stream of its run; its last line is the receipt, which says it all.
+      const last = out.slice(out.lastIndexOf("\n") + 1);
+      if (last.includes('"type":"receipt"')) {
+        const receipt = JSON.parse(last) as Receipt;
+        return (!full && checked(receipt)) || receipt;
       }
+      return out.includes("\n") ? { lines: out.split("\n") } : { text: out };
     },
   }));
 }
