@@ -49,12 +49,13 @@ export const TOPICS: Record<string, string> = {
   defects: `defect — something that is wrong: what it does is not what it claims
 
   record    hs bug "what you ran, and what it printed"   (--pri P1 where it cannot wait)
-  list      hs register --kind defect --state open
+  list      hs defects list (open ones, one a line); hs defects count
   read by   hs readiness (an open P0 or P1 makes its capability urgent) and gates such as "register: no open defect in CAPABILITY"
   near      friction: it works, and it cost you time (--kind friction, where the register has that kind)`,
   features: `feature — something it should do
 
   record    hs feature "what it should do"
+  list      hs features list (open ones, one a line); hs features count
   proven    by a pin: a claim in the atlas bound to the test that proves it (hs help pin)
   read by   hs readiness: whether what a capability was asked for is delivered, and its pins hold`,
   capability: `capability — one thing the product can do, a line of the feature map (the atlas)

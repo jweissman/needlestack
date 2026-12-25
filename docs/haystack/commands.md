@@ -20,6 +20,8 @@ the work: items, the notes they come from, and the views of them
 - [`hs register`](#hs-register): the register: list, show one, add or set (dry run unless --apply)
 - [`hs show`](#hs-show): look at an item (hs register show); alone, the one made last
 - [`hs set`](#hs-set): change an item (hs register set); a dry run unless --apply
+- [`hs defects`](#hs-defects): the defects of the register: how many, and one a line
+- [`hs features`](#hs-features): the features of the register: how many, and one a line
 - [`hs lint`](#hs-lint): can every downstream tool read the register and atlas?
 - [`hs bug`](#hs-bug): say what is wrong, and it is an item in the register
 - [`hs feature`](#hs-feature): say what it should do, and it is an item in the register
@@ -278,7 +280,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
             hs register --by capability
   ids       --ids prints the ids alone, one a line (hs register, hs register similar, hs register add); a command that takes ids reads them from stdin as -
   see also  hs atlas, hs lint, hs sprint, hs note
-  near      hs show, hs set, hs bug, hs feature, hs notes
+  near      hs show, hs set, hs defects, hs features, hs bug, hs feature, hs notes
   undo      add ↔ none: items are closed with a reason, never deleted (hs register set ID --state done)
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  it was read, planned or written
@@ -301,7 +303,7 @@ hs show — look at an item (hs register show); alone, the one made last
   examples  hs show NS-326
             hs show
   see also  hs set, hs register, hs context
-  near      hs lint, hs bug, hs feature, hs note, hs notes
+  near      hs defects, hs features, hs lint, hs bug, hs feature, hs note, hs notes
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -321,8 +323,52 @@ hs set — change an item (hs register set); a dry run unless --apply
   examples  hs set NS-326 --state closed --reason "delivered"
             hs set NS-326 --pri P1 --apply
   see also  hs show, hs register
-  near      hs lint, hs bug, hs feature, hs note, hs notes
+  near      hs defects, hs features, hs lint, hs bug, hs feature, hs note, hs notes
   undo      none: set it back with hs set; an item is closed with a reason, never deleted
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs defects
+
+```
+hs defects — the defects of the register: how many, and one a line
+
+  hs defects [--json]                        how many are open and closed, by priority, and lately; then how to list them
+  hs defects list [--all] [--state S] [--pri P] [--capability C] [--ids] [--json]   the open ones, one a line: id, priority, state, capability, words
+  hs defects count [--json]                  the summary alone
+
+  family    register: the work: items, the notes they come from, and the views of them
+  mode      show: reads only
+  needs     kernel items · facts item_event, item_commit, item
+
+  examples  hs defects
+            hs defects list --pri P1
+            hs defects count
+  ids       --ids prints the ids alone, one a line (hs defects list); a command that takes ids reads them from stdin as -
+  see also  hs register, hs bug, hs features
+  near      hs show, hs set, hs lint, hs feature, hs note, hs notes
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs features
+
+```
+hs features — the features of the register: how many, and one a line
+
+  hs features [--json]                        how many are open and closed, by priority, and lately; then how to list them
+  hs features list [--all] [--state S] [--pri P] [--capability C] [--ids] [--json]   the open ones, one a line: id, priority, state, capability, words
+  hs features count [--json]                  the summary alone
+
+  family    register: the work: items, the notes they come from, and the views of them
+  mode      show: reads only
+  needs     kernel items · facts item_event, item_commit, item
+
+  examples  hs features
+            hs features list --pri P1
+            hs features count
+  ids       --ids prints the ids alone, one a line (hs features list); a command that takes ids reads them from stdin as -
+  see also  hs register, hs feature, hs defects
+  near      hs show, hs set, hs lint, hs bug, hs note, hs notes
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -341,7 +387,7 @@ hs lint — can every downstream tool read the register and atlas?
   examples  hs lint
             hs lint --strict --json
   see also  hs register, hs atlas, hs verify
-  near      hs show, hs set, hs bug, hs feature, hs note, hs notes
+  near      hs show, hs set, hs defects, hs features, hs bug, hs feature, hs note, hs notes
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  no error (under --strict, no warning either)
             1  an error, or under --strict a warning
@@ -850,7 +896,7 @@ hs bug — say what is wrong, and it is an item in the register
 
   examples  hs bug "the lamp flickers when the door shuts"
   see also  hs feature, hs note, hs register
-  near      hs show, hs set, hs lint, hs notes
+  near      hs show, hs set, hs defects, hs features, hs lint, hs notes
   aliases   defect
   undo      hs register set: a reason closes it; an item is never deleted
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -871,7 +917,7 @@ hs feature — say what it should do, and it is an item in the register
 
   examples  hs feature "the lamp can be dimmed"
   see also  hs bug, hs note, hs register
-  near      hs show, hs set, hs lint, hs notes
+  near      hs show, hs set, hs defects, hs features, hs lint, hs notes
   undo      hs register set: a reason closes it; an item is never deleted
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -890,7 +936,7 @@ hs note — write anything down, in your own words; hs notes triage turns the on
 
   examples  hs note -m "lint is slow on a large register"
   see also  hs notes, hs register
-  near      hs show, hs set, hs lint, hs bug, hs feature
+  near      hs show, hs set, hs defects, hs features, hs lint, hs bug, hs feature
   undo      hs notes triage: takes it off the intake, onto an item or none
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -914,7 +960,6 @@ hs plan — size a piece of work, find its register rows, propose the missing on
 
   examples  hs plan "landing queue that survives a crash"
             hs plan "faster stats" --verbose
-  words     
   see also  hs register, hs next, hs atlas, hs sprint
   near      hs release, hs mission, hs decide, hs decisions
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -941,7 +986,7 @@ hs notes — untriaged notes; notes triage marks the ones an item carries
   examples  hs notes
             hs notes --all --json
   see also  hs note, hs register, hs tidy
-  near      hs show, hs set, hs lint, hs bug, hs feature
+  near      hs show, hs set, hs defects, hs features, hs lint, hs bug, hs feature
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1143,7 +1188,6 @@ hs context — what is known of an item, a file or a few words, each line with i
   examples  hs context NS-366
             hs context apps/haystack/src/land.ts
             hs context landing refused config
-  words     
   see also  hs register, hs facts, hs assess
   near      hs next, hs stats, hs readiness
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
@@ -1326,7 +1370,6 @@ hs support — the repository's own tasks: support list, support explain NAME, s
   examples  hs support list
             hs support explain test
             hs support test --last
-  words     
   see also  hs run, hs capabilities, hs repo
   near      hs kernel, hs mcp, hs explain, hs state
   surface   plumbing: --json carries "schema": 1 at the top level

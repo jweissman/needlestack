@@ -313,7 +313,7 @@ export function manPage(c: Command, r: Registry, now?: string): string {
     ...(c.acts?.length ? [`  does      ${c.acts.join(", ")}`] : []),
     ...(c.examples?.length ? ["", ...c.examples.map((e, i) => `  ${(i ? "" : "examples").padEnd(10)}hs ${e}`)] : []),
     ...(c.ids ? [`  ids       --ids prints the ids alone, one a line${Object.keys(c.ids).some(Boolean) ? ` (${Object.keys(c.ids).map((w) => `hs ${c.name}${w && ` ${w}`}`).join(", ")})` : ""}; a command that takes ids reads them from stdin as -`] : []),
-    ...(c.aspects ? [`  words     ${Object.entries(c.aspects).map(([w, by]) => (by && by !== "here" ? `${w} (hs ${by})` : w)).join(", ")}`] : []),
+    ...(Object.keys(c.aspects ?? {}).length ? [`  words     ${Object.entries(c.aspects!).map(([w, by]) => (by && by !== "here" ? `${w} (hs ${by})` : w)).join(", ")}`] : []),
     ...(c.see?.length ? [`  see also  ${c.see.map((s) => `hs ${s}`).join(", ")}`] : []),
     ...(near.length ? [`  near      ${near.join(", ")}`] : []),
     ...(c.aliases?.length ? [`  aliases   ${c.aliases.join(", ")}`] : []),

@@ -326,7 +326,9 @@ test("NS-744: every idea hs names is explained by hs help WORD, WORD help and WO
   expect(named).toContain("boundary");
   for (const w of [...named, "defects", "features", "debt", "newcomers", "cold", ...Object.keys(TOPICS)]) expect([w, !!(COMMANDS.find(w) ?? topicOf(w))]).toEqual([w, true]);
   // A topic is never shadowed by a command, or nobody would read it.
-  for (const w of Object.keys(TOPICS)) expect([w, COMMANDS.find(w)?.name]).toEqual([w, undefined]);
+  // defects and features are nouns as well (NS-938): the command answers the bare word, and hs help WORD keeps the definition.
+  const nouns = ["defects", "features"];
+  for (const w of Object.keys(TOPICS).filter((w) => !nouns.includes(w))) expect([w, COMMANDS.find(w)?.name]).toEqual([w, undefined]);
   const hs = (...a: string[]) => {
     const r = Bun.spawnSync([process.execPath, join(COMMANDS_DIR, "../../../../bin/hs"), ...a], { stdout: "pipe", stderr: "pipe" });
     return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };

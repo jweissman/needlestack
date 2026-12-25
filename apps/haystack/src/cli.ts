@@ -19,7 +19,7 @@ import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestComma
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
 import { unreadProviders, unreadSources } from "./register.ts";
-import { IDEAS, START, topicOf } from "./commands/texts.ts";
+import { IDEAS, START, TOPICS, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart } from "./invocations.ts";
 import { linkScheme, linkStdout } from "./links.ts";
 import { type Envelope, enveloped, takeTold } from "./envelope.ts";
@@ -64,8 +64,9 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };
   if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
-  const idea = c ? undefined : topicOf(topic);
-  if (idea) return { text: idea, code: 0 };
+  // hs defects and hs features are commands, and their words are still explained: the definition, then the page (NS-938).
+  const idea = c && !TOPICS[c.name] ? undefined : topicOf(topic);
+  if (idea) return { text: c ? `${idea}\n\n${manPage(c, COMMANDS)}` : idea, code: 0 };
   // An unknown name exits 2, like an unknown flag (NS-474).
   return c ? { text: manPage(c, COMMANDS, nowOf(c)), code: 0 } : { text: unknownCommand(topic), code: 2 };
 }
