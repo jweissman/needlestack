@@ -240,7 +240,7 @@ export function valueless(c: Command, o: Options, none: Set<string>): string | u
  */
 export const EVERYDAY: Record<string, string[]> = {
   "say it": ["note", "bug", "feature", "decide"],
-  "know it": ["next", "context", "check"],
+  "know it": ["next", "context", "info", "check"],
   "do it": ["lane", "land", "sprint"],
   "look around": ["show", "set", "register", "atlas", "readiness"],
   "set up": ["init", "verify"],

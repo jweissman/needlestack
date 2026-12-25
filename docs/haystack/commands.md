@@ -11,6 +11,7 @@ where things stand, and what to do about it
 - [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 - [`hs stats`](#hs-stats): where things stand: open work, flow, plan, blockers, the last gates
 - [`hs context`](#hs-context): what is known of an item, a file or a few words, each line with its source: read it before you start
+- [`hs info`](#hs-info): an entry about an item, an epic, a capability or a word of ours: what it is, where it stands, and what to ask next
 - [`hs readiness`](#hs-readiness): how ready the project is: defects, features and debt open, and how much of the feature map is ready
 
 ## register
@@ -163,7 +164,7 @@ hs next — what to do next: at most four steps, each a different intent (fix, p
             hs next --json
   words     fix, plan, ship, decide, learn, pulls (hs ci --pulls)
   see also  hs stats, hs verify, hs register
-  near      hs context, hs readiness
+  near      hs context, hs info, hs readiness
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the steps were written (or none was needed)
             2  hs failed (a message on stderr)
@@ -210,7 +211,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
             hs stats --days 14
   words     register, mission (hs mission), work (hs register --state open), landing (hs landing), next (hs next), sprint, gates, proof, recent, all, news, attention, readiness, doctor
   see also  hs next, hs repo, hs register
-  near      hs context, hs readiness
+  near      hs context, hs info, hs readiness
   surface   plumbing: --json carries "schema": 2 at the top level
   exits     0  the report was written
             2  hs failed (a message on stderr)
@@ -1189,6 +1190,26 @@ hs context — what is known of an item, a file or a few words, each line with i
             hs context apps/haystack/src/land.ts
             hs context landing refused config
   see also  hs register, hs facts, hs assess
+  near      hs next, hs stats, hs info, hs readiness
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs info
+
+```
+hs info — an entry about an item, an epic, a capability or a word of ours: what it is, where it stands, and what to ask next
+
+  hs info [item|epic|initiative|capability|word] NAME [--all] [--json]   one screen on NAME, each line with its source (--all: the whole);
+                                           a kind before NAME picks one meaning where it has two
+
+  family    status: where things stand, and what to do about it
+  mode      show: reads only
+  needs     kernel items, atlas, pins · facts capability, held, item, journey, pin, ratchet
+
+  examples  hs info NS-326
+            hs info capability cli
+            hs info epic
+  see also  hs context, hs register, hs atlas
   near      hs next, hs stats, hs readiness
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -1213,7 +1234,7 @@ hs readiness — how ready the project is: defects, features and debt open, and 
   ids       --ids prints the ids alone, one a line (hs readiness, hs readiness capabilities, hs readiness ready, hs readiness untested, hs readiness partial, hs readiness failing, hs readiness urgent, hs readiness unstarted, hs readiness quiet, hs readiness retired, hs readiness defects, hs readiness features, hs readiness unplaced, hs readiness debt); a command that takes ids reads them from stdin as -
   words     defects, features, debt, capabilities, ready, untested, partial, failing, urgent, unstarted, quiet, retired, unplaced, newcomers, measures
   see also  hs atlas, hs stats, hs next
-  near      hs context
+  near      hs context, hs info
   aliases   health
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```

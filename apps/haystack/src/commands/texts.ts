@@ -14,6 +14,7 @@ export const START = `hs — the evidence for what your repository claims, from 
             hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
   any day   hs note "…"             write anything down
             hs show ID              look at an item; hs set ID --state done changes it (--apply writes)
+            hs info NAME            an entry on an item, an epic, a capability or a word of ours
             hs bug "…"              say what is wrong; hs feature "…" says what it should do (an item in the register)
             hs decide "…"           write a decision down, and why (--because "…"; --apply keeps it)
 
@@ -123,6 +124,10 @@ export const TOPICS: Record<string, string> = {
 
   see       hs ratchets --baselines
   moves     only the better way: hs ratchets --update; the other way takes a person (hs land --accept-config)`,
+  held: `held — set aside on purpose, with a reason; not counted as open work
+
+  set       hs set ID --state held --reason "why" --apply
+  see       hs register --state held`,
   census: `census — the ids there have been (items, capabilities, pins), so that one that goes missing is noticed
 
   kept in   ratchets/identities.json, or where .haystack says
