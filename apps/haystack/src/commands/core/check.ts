@@ -124,7 +124,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets: gadgets.map(({ butForPins: _, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
     never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", why),
-    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
+    specs: { run: run.length, failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   const code = C.broken(found) || (C.partial(found) && !within) ? 1 : 0;
   tell({ verdict: C.broken(found) ? "fails" : C.partial(found) ? "unknown" : "holds" });

@@ -1,10 +1,13 @@
 // The report a suite writes of its own run (NS-841). A support task with report = "junit" is given a file to write, in $HAYSTACK_REPORT, new for
 // each run, so what is in it is of this run. hs check takes a promised test the report names as passed, and runs every spec it cannot take so.
+// Where the task's pass is kept (cache_inputs), its report is too, and is taken when the pass is (NS-883).
 
-import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitRaw } from "./git.ts";
+import { writeAtomic } from "./lock.ts";
+import { fileHashes, KEPT_PASSES, type PassRecord, sharedDir } from "./measure.ts";
 import { declaredTestsIn, namesOf, specResults, type TestEnd } from "./pins.ts";
 
 export interface SuiteReport {
@@ -14,8 +17,10 @@ export interface SuiteReport {
   specs: Map<string, { tests: Record<string, TestEnd> }>;
   /** The names two tests of one spec share, each as "spec\0name". */
   twice: Set<string>;
-  /** The files as the run began. */
+  /** The files as the run began; for a kept report, as they were when it was taken. */
   files: Map<string, string>;
+  /** When the run was, where it is not of this command. */
+  at?: string;
 }
 
 /** Every file git does not ignore, with what tells that it was written again. */
@@ -25,6 +30,8 @@ function filesAt(root: string): Map<string, string> {
     return [f, at ? `${at.size} ${at.mtimeNs} ${at.ino}` : "gone"];
   }));
 }
+
+const movedIn = (was: Map<string, string>, now: Map<string, string>) => [...new Set([...was.keys(), ...now.keys()])].find((f) => was.get(f) !== now.get(f));
 
 /** What the file says, or why it says nothing. A report that was cut off, or one that hides why its run failed, is taken for none. */
 function read(path: string, failed: boolean): Pick<SuiteReport, "specs" | "twice" | "unread"> {
@@ -60,6 +67,43 @@ export async function withReport<R extends { exitCode: number; timedOut?: string
   }
 }
 
+/** A report as it is kept: each spec with its content's hash, since a task may not declare its specs among its inputs. */
+interface Kept { version: 1; specs: [spec: string, hash: string, tests: Record<string, TestEnd>][]; twice: string[] }
+const keptAt = (root: string): string | undefined => { const d = sharedDir(root); return d && join(d, "reports"); };
+const fileOf = (task: string, digest: string) => `${task}@${digest.replace(/\W/g, "-")}.json.zst`;
+
+/** Keeps the report of a run that passed beside its pass, which is found by the same digest. Not one whose files changed under it. */
+export async function keepReport(root: string, digest: string, r: SuiteReport): Promise<void> {
+  const dir = keptAt(root);
+  if (!dir || r.unread || movedIn(r.files, filesAt(root))) return;
+  try {
+    const hashes = fileHashes(root);
+    // A suite run from a folder names its files from there: those are not at the root.
+    const specs = [...r.specs].flatMap(([spec, { tests }]): Kept["specs"] => (r.files.has(spec) ? [[spec, hashes.of(spec, statSync(join(root, spec), { bigint: true })), tests]] : []));
+    mkdirSync(dir, { recursive: true });
+    await writeAtomic(join(dir, fileOf(r.task, digest)), Bun.zstdCompressSync(JSON.stringify({ version: 1, specs, twice: [...r.twice] } satisfies Kept)));
+    const mine = readdirSync(dir).filter((f) => f.startsWith(`${r.task}@`)).map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at);
+    for (const { f } of mine.slice(KEPT_PASSES)) rmSync(join(dir, f), { force: true });
+  } catch {
+    // what is not kept is run again
+  }
+}
+
+/** The report kept with a pass, for the specs that are as they were; undefined where none was. */
+export function keptReport(root: string, task: string, pass: PassRecord): SuiteReport | undefined {
+  const dir = keptAt(root);
+  try {
+    const k = JSON.parse(Bun.zstdDecompressSync(readFileSync(join(dir!, fileOf(task, pass.digest)))).toString("utf8")) as Kept;
+    if (k.version !== 1) return undefined;
+    const files = filesAt(root);
+    const hashes = fileHashes(root);
+    const same = k.specs.filter(([spec, hash]) => files.has(spec) && hashes.of(spec, statSync(join(root, spec), { bigint: true })) === hash);
+    return { task, at: pass.at, files, twice: new Set(k.twice), specs: new Map(same.map(([spec, , tests]) => [spec, { tests }])) };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Whether a report names each of these tests of a spec once, as passed, and no test of the spec as failed. */
 function proves({ specs, twice }: SuiteReport, spec: string, tests: string[]): boolean {
   const had = specs.get(spec)?.tests;
@@ -76,6 +120,8 @@ export interface Told {
   passed: Map<string, Record<string, TestEnd>>;
   /** The tasks whose reports say so. */
   by: string[];
+  /** When the earliest of those ran, where one is kept from an earlier run. */
+  at?: string;
   unread: string[];
   /** Tests hs reads in a spec that its whole run did not have, each as "spec › name" (NS-874): the spec is read wrongly, or the test is never declared. */
   misread: string[];
@@ -104,7 +150,7 @@ export function settle(root: string, reports: readonly SuiteReport[], claimed: R
   const now = filesAt(root);
   const good = reports.filter((r) => {
     if (r.unread) return out.unread.push(`repo:${r.task} ${r.unread}`), false;
-    const changed = [...new Set([...r.files.keys(), ...now.keys()])].find((f) => r.files.get(f) !== now.get(f));
+    const changed = movedIn(r.files, now);
     if (changed) out.unread.push(`${changed} changed since repo:${r.task} began, so its report is not of these files`);
     return !changed;
   });
@@ -116,6 +162,7 @@ export function settle(root: string, reports: readonly SuiteReport[], claimed: R
     if (!by) continue;
     out.passed.set(spec, by.specs.get(spec)!.tests);
     if (!out.by.includes(by.task)) out.by.push(by.task);
+    if (by.at && !(out.at && out.at < by.at)) out.at = by.at;
   }
   return out;
 }

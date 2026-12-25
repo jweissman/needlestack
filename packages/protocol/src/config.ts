@@ -94,7 +94,7 @@ export interface SupportTask extends CacheRule {
   heavy?: boolean;
   /** NS-656: for a task that runs a whole test suite: the support task that runs the files it is given ("$@"). A landing gives a failed file one run alone. */
   alone?: string;
-  /** NS-841: "junit": the task writes a JUnit report of the tests it runs to the file named in $HAYSTACK_REPORT, which hs check reads for the pinned specs. */
+  /** NS-841: "junit": the task writes a JUnit report of the tests it runs to the file named in $HAYSTACK_REPORT, which hs check reads for the pinned specs. Kept with a pass that cache_inputs keeps (NS-883). */
   report?: string;
   /** Seconds before the command's whole process group is killed (default 1200). Also on pins, measures and ratchets. */
   timeout?: number;

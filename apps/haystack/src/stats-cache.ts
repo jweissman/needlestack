@@ -18,7 +18,7 @@ export const TTL_MS = 30_000;
 const FILE = "stats-cache.json";
 const SCHEMA = 4;
 /** Local state that changes with every run and is not something the report reads. */
-const SKIP = new Set([FILE, INVOCATIONS, EARLIER, RUNNING, "facts.db", "facts.db-journal", "mirror", "receipts-archive.ndjson", "proofs.json.gz", "proofs.json.zst", "looks.json", "source-reads.json", "behind.txt", "proofs.ndjson", "cache.json", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
+const SKIP = new Set([FILE, INVOCATIONS, EARLIER, RUNNING, "facts.db", "facts.db-journal", "mirror", "receipts-archive.ndjson", "proofs.json.gz", "proofs.json.zst", "looks.json", "source-reads.json", "behind.txt", "proofs.ndjson", "cache.json", "reports", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
 
 function stamp(path: string): string {
   try {

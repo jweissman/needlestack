@@ -16,6 +16,8 @@ import { record } from "./ledger.ts";
 import { lostAt } from "./lost.ts";
 import { toolVersion } from "./version.ts";
 import { censusGone, censusNext, notePins, noteRatchets } from "./anatomy.ts";
+import { since } from "./style.ts";
+export { since };
 export { toolVersion } from "./version.ts";
 import { collector, entering, notObserved, observing, type Policy } from "./observation.ts";
 import { cached, keepPass, passFor, readings, recordedResult, recordReading, series, sourceTime, type PassRecord, keepMeasureTime } from "./measure.ts";
@@ -96,6 +98,8 @@ export async function supportRun(ctx: RunContext, name: string, gateName: string
         revision: ctx.revision, runner: ctx.runner, started_at: at, finished_at: at, exit_code: 0,
         outputs: { cached: { at: pass.hit.at, revision: pass.hit.revision }, inputs_digest: pass.digest }, origin: "requested", tool: toolVersion(),
       });
+      const report = ctx.reports && task.report !== undefined ? (await import("./spec-report.ts")).keptReport(ctx.root, name, pass.hit) : undefined;
+      if (report) ctx.reports!.push(report);
       return { hit: pass.hit, output: pass.hit.output, globs };
     }
     const lines: string[] = [];
@@ -622,12 +626,6 @@ export function judge(compare: string, reading: number, baseline: number | undef
 
 /** A nonincreasing ratchet at zero can tighten no further: it now asserts absence. */
 export const isExistence = (compare: string, baseline: number | undefined) => baseline === 0 && compare.includes("nonincreasing");
-
-/** How long ago an ISO time was, in words a person reads at a glance. */
-export const since = (at: string, now = Date.now()) => {
-  const s = Math.max(0, Math.round((now - Date.parse(at)) / 1000));
-  return s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : s < 129600 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
-};
 
 /**
  * A ratchet judged without running anything (run: false, NS-482): a command that only reads (hs stats, hs news, a
@@ -1264,17 +1262,23 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           req.args ?? [],
         );
         // NS-841: HAYSTACK_REPORT is emptied where nothing is to be written, so a task never writes into the report of a run around it.
-        const reported = task?.report !== undefined && ctx.reports ? await import("./spec-report.ts") : undefined;
-        const runIt = (slot?: string) => reported ? reported.withReport(ctx.root, capability.name.slice(5), task!.report!, ctx.reports!, (report) => told(report, slot)) : told({ HAYSTACK_REPORT: "" }, slot);
+        // NS-883: it is written for a pass that will be kept, too, whoever asked for the run.
+        const reported = task?.report !== undefined && (ctx.reports || inputs_digest) ? await import("./spec-report.ts") : undefined;
+        const reports: NonNullable<RunContext["reports"]> = [];
+        const runIt = (slot?: string) => reported ? reported.withReport(ctx.root, capability.name.slice(5), task!.report!, reports, (report) => told(report, slot)) : told({ HAYSTACK_REPORT: "" }, slot);
         // NS-542: a heavy task takes a machine slot first (not in CI, not under --pure), and gives it back whatever happens.
         const slots = await import("./slots.ts");
         const r = task?.heavy && !slots.slotsOff()
           ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: capability.name.slice(5), root: ctx.root, signal }, runIt)
           : await runIt();
         if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
+        ctx.reports?.push(...reports);
         // NS-710: a pass is kept whoever asked for the run, so a suite run in a lane answers its landing's gate. Not one given words or
         // inputs of its own: it may have run a part.
-        if (inputs_digest && r.exitCode === 0 && !r.timedOut && !req.args?.length && !Object.keys(req.inputs ?? {}).length) keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said));
+        if (inputs_digest && r.exitCode === 0 && !r.timedOut && !req.args?.length && !Object.keys(req.inputs ?? {}).length) {
+          keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said));
+          for (const report of reports) await reported!.keepReport(ctx.root, inputs_digest, report);
+        }
         return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
       }
     }

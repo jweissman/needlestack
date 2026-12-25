@@ -94,6 +94,38 @@ test("a task that writes no report, or a changed file, is said, and the specs ar
   loads();
 }, 120_000);
 
+test("the report is kept with a pass that is kept, and taken when it is: a suite that passed on these files is not run a second time as specs (NS-883)", () => {
+  const keeping = (inputs: string) => config(JUNIT).replace("shell = true\n", `shell = true\ncache_inputs = [${inputs}]\n`);
+  write(root, ".haystack", keeping('"**", "!.git/**"'));
+  loads();
+  expect(hs("run", "repo:test").code).toBe(0); // asked for by nobody that reads a report
+  expect(loads()).toEqual(["bell", "lamp"]);
+  const after = hs("check");
+  expect(after.out).toMatch(/^✓ CHECK[\s\S]*3 of 3 proved[\s\S]*specs +0 run in 0 s · 2 not run: repo:test, which passed on these same files \d+s ago, names their tests as passed/);
+  expect(loads()).toEqual([]);
+  expect(JSON.parse(hs("check", "--json").out).specs.reported).toMatchObject({ specs: 2, by: ["test"], at: expect.stringMatching(/^20/) });
+  expect(hs("check", "--all").out).toMatch(/specs +2 run/);
+  loads();
+  // A spec that changed is run, though the task does not count specs among its inputs and its pass stands.
+  write(root, ".haystack", keeping('"r.md"'));
+  expect(hs("run", "repo:test").code).toBe(0);
+  write(root, "lamp.test.ts", spec("lamp", `${passes("it lights")}// changed\n`));
+  loads();
+  expect(hs("check").out).toMatch(/3 of 3 proved[\s\S]*specs +1 run in [\d.]+ s · 1 not run: repo:test, which passed/);
+  expect(loads()).toEqual(["lamp"]);
+  // Without the kept file, as before it was kept; and none is kept of a run whose files changed under it.
+  const kept = join(root, ".git/haystack/reports");
+  rmSync(kept, { recursive: true });
+  expect(hs("check").out).toMatch(/specs +2 run/);
+  write(root, ".haystack", keeping('"a.md"').replace(JUNIT, `${JUNIT} && echo x >> scratch.txt`));
+  expect(hs("run", "repo:test").code).toBe(0);
+  expect(existsSync(kept)).toBe(false);
+  rmSync(join(root, "scratch.txt"));
+  write(root, "lamp.test.ts", spec("lamp", passes("it lights")));
+  write(root, ".haystack", config(JUNIT));
+  loads();
+}, 120_000);
+
 const XML = (body: string) => `<testsuites><testsuite name="a.test.ts" file="a.test.ts">${body}</testsuite></testsuites>\n`;
 const CASE = (name: string, end = "") => `<testcase name="${name}">${end}</testcase>`;
 

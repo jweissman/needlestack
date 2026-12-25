@@ -304,7 +304,7 @@ export async function cached<T>(
  * or refused result is not. The store is the cache file of the git common directory, so a lane, the integration copy a
  * landing is gated in and the main checkout share it (content-addressed, so sharing cannot make a result stale).
  */
-function sharedDir(root: string): string | undefined {
+export function sharedDir(root: string): string | undefined {
   if (!dir(root)) return undefined; // --pure: no local state
   const d = commonDirOf(root);
   return d ? join(d, "haystack") : undefined;
@@ -328,7 +328,7 @@ export async function passFor(root: string, name: string, command: Command, glob
 }
 
 /** How many trees a task's pass is kept for: a few lanes and trunk are worked on in turn, and each one's gate would else forget the others' (NS-701). */
-const KEPT_PASSES = 8;
+export const KEPT_PASSES = 8;
 
 export function keepPass(root: string, name: string, digest: string, revision: string, output?: string) {
   const d = sharedDir(root);

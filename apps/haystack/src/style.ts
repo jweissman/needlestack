@@ -110,3 +110,9 @@ export function sparkline(values: number[]): string {
   const hi = Math.max(...values);
   return values.map((v) => (hi === lo ? BARS[3] : BARS[Math.round(((v - lo) / (hi - lo)) * (BARS.length - 1))])).join("");
 }
+
+/** How long ago an ISO time was, in words a person reads at a glance. */
+export const since = (at: string, now = Date.now()) => {
+  const s = Math.max(0, Math.round((now - Date.parse(at)) / 1000));
+  return s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : s < 129600 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`;
+};
