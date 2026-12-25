@@ -21,6 +21,8 @@ export interface News {
   decision?: { line: string; count: number; ids: string[]; first?: { id: string; what: string } };
   /** Urgent work on hold: it waits for an event or a date, not for a ruling. */
   held?: { count: number; first: { id: string; what: string } };
+  /** Notes left here from other clones that nobody has triaged, the newest first. */
+  messages?: { line: string; count: number; latest: { from: string; at: string; text: string } };
   trunk?: { line: string; status: string };
   /** Register files that could not be read: what is said of items is of the rest. */
   partial?: { source: string; why: string; restore: string }[];
@@ -112,10 +114,18 @@ export async function gatherNews(ctx: RunContext, o: { since?: Date; label?: str
   if (qs.length || held.length)
     news.decision = { count: qs.length, ids: qs.map((q) => q.where), ...(first ? { first } : {}), line: [qs.length ? `needs a ruling: ${qs.length}; first ${first!.id} ${cut(first!.what)} (hs decide)` : "", held.length ? `held P0/P1: ${held.length}; first ${held[0]!.id} ${cut(held[0]!.what)}` : ""].filter(Boolean).join(" · ") };
 
+  const { readNotes } = await import("./notes.ts");
+  const { senderOf } = await import("./neighbours.ts");
+  const left = (await readNotes(ctx.root, ctx.config.register)).filter((n) => !n.triaged && senderOf(n)).sort((a, b) => b.at.localeCompare(a.at));
+  if (left[0]) {
+    const latest = { from: senderOf(left[0])!, at: left[0].at, text: left[0].text };
+    news.messages = { count: left.length, latest, line: `messages: ${left.length}; latest from ${latest.from}: ${cut(latest.text)} (hs notes)` };
+  }
+
   const trunk = ctx.config.landing?.trunk_status;
   if (typeof trunk === "string" && trunk.trim()) news.trunk = { status: trunk, line: `trunk: ${trunk}` };
 
-  news.lines = [news.mission, news.riskiest, news.initiatives, news.landed, news.moved, news.decision, news.trunk].filter((s): s is { line: string } => !!s).map((s) => s.line).slice(0, NEWS_MAX);
+  news.lines = [news.mission, news.riskiest, news.initiatives, news.landed, news.moved, news.decision, news.messages, news.trunk].filter((s): s is { line: string } => !!s).map((s) => s.line).slice(0, NEWS_MAX);
   return news;
 }
 
@@ -135,6 +145,7 @@ export function newsFrame(n: News, about: string): Frame {
   if (n.moved) add("landed", movedParts(n.moved));
   if (n.decision?.first) add("ruling", `${n.decision.count} wait${n.decision.count === 1 ? "s" : ""}; first ${n.decision.first.id} ${clause(n.decision.first.what, 80)}`);
   if (n.held) add("held", `${n.held.count} urgent; first ${n.held.first.id} ${clause(n.held.first.what, 80)}`);
+  if (n.messages) add("messages", [`${n.messages.count} left by other clones`, `latest from ${n.messages.latest.from}: ${clause(n.messages.latest.text, 80)}`]);
   if (n.riskiest && !/\(ok\)/.test(n.riskiest.line)) add("domains", n.riskiest.line);
   if (n.initiatives) add("initiatives", n.initiatives.line.replace(/^initiatives:? /, ""));
   if (n.trunk) add("trunk", n.trunk.status);

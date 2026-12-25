@@ -49,6 +49,8 @@ const READ: &[(&str, Shape)] = &[
     // repository: profile; cold: cold trials). Lint judges none
     // of them, and hsr answered repositories that have them before this list existed, with parity holding.
     ("machine", Whole),
+    // neighbour: where hs note --to leaves a note; only that command reads it.
+    ("neighbour", Whole),
     // lanes: where a lane is made and what it leaves out; only `hs lane add` reads it.
     ("lanes", Whole),
     ("repository", Whole),

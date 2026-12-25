@@ -930,6 +930,7 @@ hs feature — say what it should do, and it is an item in the register
 hs note — write anything down, in your own words; hs notes triage turns the ones that matter into items
 
   hs note [-m] TEXT [--as NAME]              write it down; nothing else to fill in
+  hs note --to NEIGHBOUR [-m] TEXT           leave it in another clone on this machine, [neighbour.NAME] path in .haystack: shown there, never run
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      write: changes files at once, without a dry run
@@ -937,6 +938,7 @@ hs note — write anything down, in your own words; hs notes triage turns the on
   does      write files
 
   examples  hs note -m "lint is slow on a large register"
+            hs note --to lamp "your export dropped a column"
   see also  hs notes, hs register
   near      hs show, hs set, hs defects, hs features, hs lint, hs bug, hs feature
   undo      hs notes triage: takes it off the intake, onto an item or none

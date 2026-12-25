@@ -410,6 +410,8 @@ export interface HaystackConfig {
   /** The old name for [measure.NAME]; read into `measure` on load. */
   metric?: Record<string, Measure>;
   gate?: Record<string, Gate>;
+  /** Other clones on this machine that a note can be left in, `[neighbour.NAME] path = "../name"`: from the main checkout, or in full (NS-910). */
+  neighbour?: Record<string, { path: string }>;
   /** Where new lanes live (NS-452). */
   lanes?: {
     /** A folder, relative to the repository root or absolute, `~` expanded. Default: <repo>.lanes next to the repository. */

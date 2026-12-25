@@ -10,7 +10,13 @@ async function noteRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   const { addNote } = await import("../../notes.ts");
   const text = one(o, "m") ?? o.words.slice(1).filter((w) => w !== "-m").join(" ");
-  const { path, note } = await addNote(ctx.root, ctx.config.register ?? {}, text, one(o, "as") ?? userInfo().username);
+  const [to, author] = [one(o, "to"), one(o, "as") ?? userInfo().username];
+  if (to !== undefined) {
+    const left = await (await import("../../neighbours.ts")).leaveNote(ctx.root, ctx.config, to, text, author);
+    console.log(json ? JSON.stringify(left.note) : `left with ${to}, in ${left.path}:${left.note.line}${left.tracked ? " (a file that clone commits)" : ""}: hs notes and hs news show it there; nothing in it is run`);
+    return 0;
+  }
+  const { path, note } = await addNote(ctx.root, ctx.config.register ?? {}, text, author);
   console.log(json ? JSON.stringify(note) : `noted in ${path}:${note.line} — triage will turn it into an item`);
   // NS-431: by shared words alone, from this machine's register: a note is raw, and nothing of it is sent to a model until someone triages it.
   const { similar, LOOKALIKE } = await import("../../tidy.ts");
@@ -27,9 +33,9 @@ export const command: Command = {
   summary: "write anything down, in your own words; hs notes triage turns the ones that matter into items",
   undo: { "": "notes triage: takes it off the intake, onto an item or none" },
   flags: ["m"],
-  usage: ["note [-m] TEXT [--as NAME]              write it down; nothing else to fill in"],
+  usage: ["note [-m] TEXT [--as NAME]              write it down; nothing else to fill in", "note --to NEIGHBOUR [-m] TEXT           leave it in another clone on this machine, [neighbour.NAME] path in .haystack: shown there, never run"],
   acts: ["write files"],
-  examples: ["note -m \"lint is slow on a large register\""],
+  examples: ["note -m \"lint is slow on a large register\"", "note --to lamp \"your export dropped a column\""],
   see: ["notes", "register"],
   run: noteRun,
 };

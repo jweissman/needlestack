@@ -221,6 +221,11 @@
    "fresh": true
   }
  },
+ "neighbour": {
+  "*": {
+   "path": true
+  }
+ },
  "lanes": {
   "root": true,
   "without": true

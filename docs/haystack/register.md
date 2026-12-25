@@ -177,3 +177,8 @@ Without the driver, git calls the second case a conflict too, since the rows are
 **Notes** are the step before an item: `hs note -m "…"` writes raw friction to
 a log beside the receipts, `.git/haystack/notes.md`, and a person triages it. It is no change to commit, every lane of the clone writes to the same log, and it is lost with the clone:
 what others should see becomes an item (`hs notes triage --new`) or a decision. A repository that has a `docs/notes.md`, or names a file in `[register] intake`, keeps its notes there.
+
+**A note with an address (NS-910).** `hs note --to lamp "your export dropped a column"` leaves the note in another clone on this machine, signed
+`joe at this-repository`. `.haystack` says where the clone is: `[neighbour.lamp] path = "../lamp"`, read from the main checkout. It shows there under `hs notes`
+and as a line of `hs news` until someone triages it. It is for a person to read: nothing in it is run, and nothing leaves the machine. Where that clone
+commits its notes file, the note is an uncommitted change there, and the command says so.
