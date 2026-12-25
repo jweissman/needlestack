@@ -132,7 +132,7 @@ const SCREEN = { lines: 16, words: 160 };
 /** Reports over that, until they are cut. The list only gets shorter. */
 const TOO_LONG: string[] = [];
 /** Not reports: a text a person asked for by name (ideas), and servers and streams for programs. */
-const NOT_A_PAGE = ["ideas", "facts", "kernel", "mcp", "site"];
+const NOT_A_PAGE = ["ideas", "facts", "db", "kernel", "mcp", "site"];
 
 /** Every command that only reads and answers with a page; hs repo, which also runs the repository's tasks, reads when asked bare. */
 const READING = [...COMMANDS.all.filter((c) => c.mode === "show" && !NOT_A_PAGE.includes(c.name)).map((c) => c.name), "repo"];

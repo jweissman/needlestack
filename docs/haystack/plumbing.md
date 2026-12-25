@@ -74,6 +74,7 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 | `atlas` | one document (`nodes`) | 1 |
 | `lint` | one document (`errors`, `warnings`) | 1 |
 | `capabilities` | one document (`capabilities`) | 1 |
+| `db` | one document (`db`: `tables`; `db schema`: `tables` with `columns`; `db query`: `columns`, `rows`; `db path`: `path`) | 1 |
 | `support` | one document (bare, the `tasks`; `support NAME --last`, the receipt) | 1 |
 | `profile` | one document (`profile`, null where none is set) | 1 |
 

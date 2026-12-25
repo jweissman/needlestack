@@ -302,7 +302,7 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   expect(uses(/\/proof-texts\.ts"/)).toEqual(["proofs.ts"]);
   expect(uses(/\/proofs\.ts"/)).toEqual(["commands/core/check.ts", "commands/core/proofs.ts", "commands/index.gen.ts", "current.ts"]);
   // missions.ts puts one question to tables it makes in memory from git's history (NS-756): it never opens the warehouse on disk.
-  expect(uses(/warehouse\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "current.ts", "missions.ts"]);
+  expect(uses(/warehouse\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/plumbing/db.ts", "current.ts", "missions.ts"]);
   expect(uses(/\/fact-reports\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/core/repo.ts", "missions.ts", "warehouse.ts"]);
   expect(uses(/\/current\.ts"/)).toEqual(["asking.ts"]);
   // A command that shows a fact asks there, when it runs; bare hs and hs stats ask nothing: a section or --json does.

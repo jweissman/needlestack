@@ -96,6 +96,7 @@ for programs and agents: the kernel, MCP, support tasks and capabilities by name
 - [`hs run`](#hs-run): run a capability by name (also: hs NAME)
 - [`hs support`](#hs-support): the repository's own tasks: support list, support explain NAME, support NAME --last, support slots
 - [`hs state`](#hs-state): what hs keeps in <git-dir>/haystack, by class
+- [`hs db`](#hs-db): the database under hs facts, raw: its tables, their columns, one read-only SELECT, and where the file is
 
 ### hs verify
 
@@ -1200,6 +1201,7 @@ hs context — what is known of an item, a file or a few words, each line with i
 hs info — an entry about an item, an epic, a capability or a word of ours: what it is, where it stands, and what to ask next
 
   hs info [item|epic|initiative|capability|word] NAME [--all] [--json]   one screen on NAME, each line with its source (--all: the whole);
+  hs info [--json]                         what there are entries for here
                                            a kind before NAME picks one meaning where it has two
 
   family    status: where things stand, and what to do about it
@@ -1275,7 +1277,7 @@ hs kernel — the plumbing contract: NDJSON queries over stdio against a warm sn
   examples  hs kernel summary
             hs kernel items '{"state":"open"}'
   see also  hs mcp, hs capabilities
-  near      hs explain, hs run, hs support, hs state
+  near      hs explain, hs run, hs support, hs state, hs db
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1294,7 +1296,7 @@ hs mcp — an MCP server over stdio: read, order and run the project
   examples  hs mcp
             hs mcp --grant read
   see also  hs kernel, hs capabilities
-  near      hs explain, hs run, hs support, hs state
+  near      hs explain, hs run, hs support, hs state, hs db
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -1316,7 +1318,7 @@ hs capabilities — the tasks hs can run here by name: its own, and the reposito
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   words     built-in, repository, all
   see also  hs explain, hs run, hs support
-  near      hs kernel, hs mcp, hs state
+  near      hs kernel, hs mcp, hs state, hs db
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the list was written
             2  not a use of the command, or hs failed (a message on stderr)
@@ -1340,7 +1342,7 @@ hs explain — what a word of a report means, or what a task runs and where it i
             hs explain repo:test --json
   words     all
   see also  hs capabilities, hs run, hs support
-  near      hs kernel, hs mcp, hs state
+  near      hs kernel, hs mcp, hs state, hs db
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the word or the task was explained
             1  nothing by that name
@@ -1362,7 +1364,7 @@ hs run — run a capability by name (also: hs NAME)
   examples  hs run verify
             hs run repo:test --json
   see also  hs capabilities, hs support, hs explain
-  near      hs kernel, hs mcp, hs state
+  near      hs kernel, hs mcp, hs state, hs db
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -1392,7 +1394,7 @@ hs support — the repository's own tasks: support list, support explain NAME, s
             hs support explain test
             hs support test --last
   see also  hs run, hs capabilities, hs repo
-  near      hs kernel, hs mcp, hs explain, hs state
+  near      hs kernel, hs mcp, hs explain, hs state, hs db
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the last receipt is shown, or the task has not run here yet (receipt null)
             2  no support task by that name, or not a use of the command (a message on stderr)
@@ -1414,9 +1416,34 @@ hs state — what hs keeps in <git-dir>/haystack, by class
             hs state --json
   words     authority, evidence, cache, history, personal, projection, other
   see also  hs stats, hs support
-  near      hs kernel, hs mcp, hs capabilities, hs explain, hs run
+  near      hs kernel, hs mcp, hs capabilities, hs explain, hs run, hs db
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the inventory was written
             2  hs failed (a message on stderr)
+```
+
+### hs db
+
+```
+hs db — the database under hs facts, raw: its tables, their columns, one read-only SELECT, and where the file is
+
+  hs db [--json]                            every table and how many rows the file holds (facts.db is brought up to date first)
+  hs db schema [TABLE] [--json]             the columns, of every table or one
+  hs db query SQL [PARAM=VALUE ...] [--json]   one SELECT, read-only, as hs facts query asks it
+  hs db path [--json]                       the SQLite file (safe to delete: it is rebuilt from its sources)
+
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
+  mode      show: reads only
+  needs     kernel config
+
+  examples  hs db
+            hs db schema item_event
+            hs db query "select count(*) from receipt"
+  see also  hs facts, hs state
+  near      hs kernel, hs mcp, hs capabilities, hs explain, hs run, hs support
+  surface   plumbing: --json carries "schema": 1 at the top level
+  exits     0  the answer was written
+            1  not a git repository, so there is no database
+            2  no such table, a query that is not one SELECT, or not a use of the command
 ```
 

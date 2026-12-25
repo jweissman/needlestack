@@ -13,7 +13,8 @@ async function opened(ctx: Context) {
   return db;
 }
 
-async function question(call: Call, how: "report" | "query", words: string[]): Promise<number | undefined> {
+/** A named report or one SELECT, asked and printed. hs db query is the second of these under its own name (`said`, for a refusal). */
+export async function question(call: Call, how: "report" | "query", words: string[], said = "hs facts"): Promise<number | undefined> {
   const q = await import("../../fact-reports.ts");
   const ctx = await call.context();
   const all = q.reportsOf(ctx.config.report);
@@ -38,7 +39,7 @@ async function question(call: Call, how: "report" | "query", words: string[]): P
     return await answer(call, ctx, report?.sql ?? first, params, report && first);
   } catch (e) {
     if (!(e instanceof q.QuestionError)) throw e;
-    console.error(`hs facts ${how}: ${e.message}`);
+    console.error(`${said} ${how}: ${e.message}`);
     return 2;
   }
 }
