@@ -958,6 +958,8 @@
     "NS-952",
     "NS-953",
     "NS-954",
+    "NS-955",
+    "NS-956",
     "NS-96",
     "NS-97",
     "NS-98",
@@ -1347,6 +1349,7 @@
     "runner/the-step-given-for-a-provider-s-pin-that-does-not-hold-can-be-followed-it-opens-the-pin-and-running-it-says-what-proves-it",
     "runner/what-a-listing-or-a-pattern-found-stands-until-a-folder-it-was-found-in-moves-and-is-then-found-again",
     "runner/what-a-tsconfig-json-extends-is-an-input-of-the-specs-under-it",
+    "runner/whether-a-claim-is-proved-has-one-answer-pins-verify-proofs-and-assess-are-held-to-one-worked-out-by-hand-for-the-named-test-and-on-the-files-as-they-are",
     "security/haystack-refuses-undeclared-inputs"
   ]
 }
