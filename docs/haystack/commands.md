@@ -1287,14 +1287,18 @@ hs kernel — the plumbing contract: NDJSON queries over stdio against a warm sn
 hs mcp — an MCP server over stdio: read, order and run the project
 
   hs mcp [--grant read,register,landing,note]    MCP server over stdio: read, order and run the project
+  hs mcp setup [--client claude|cursor|vscode|codex|claude-desktop] [--grant LIST] [--apply]
+                     the file that connects a client to it (.mcp.json unless --client says), shown; --apply writes it
+  hs mcp check [--client NAME] [--within SECONDS]    start the server as that file says and call one tool
 
   family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
   mode      serve: answers requests until stopped
   needs     kernel items, atlas, verify
   does      write files, run what .haystack declares
 
-  examples  hs mcp
-            hs mcp --grant read
+  examples  hs mcp setup
+            hs mcp setup --apply
+            hs mcp check
   see also  hs kernel, hs capabilities
   near      hs explain, hs run, hs support, hs state, hs db
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed

@@ -48,6 +48,7 @@ Start here. Each of these is useful without the others.
 
 | Page | In one line |
 | --- | --- |
+| [hs for your agent](mcp.md) | `hs mcp setup` connects a coding agent; what each grant lets it do |
 | [the plumbing contract](plumbing.md) | what scripts may rely on: `--json` with a schema number, and declared exit codes |
 | [kernel](kernel.md) | the small core that both hs and the native hsr answer from |
 | [domains](domains.md) | the code's parts and how they depend on each other, as a map |

@@ -48,6 +48,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 | [News](haystack/news.md) | `hs news`: eight lines of what matters, and the mission line that heads other reports |
 | [Item-ID leases](haystack/leases.md) | Ranges of register ids for lanes, so parallel branches never allocate the same id |
 | [Providers](haystack/providers.md) and [the provider gate](haystack/provider-gate.md) | Pin providers, and how a snapshot is accepted |
+| [MCP](haystack/mcp.md) | Connecting an agent: `hs mcp setup`, `hs mcp check`, the grants and the tools |
 | [The kernel](haystack/kernel.md) | The native kernel contract (hsr) |
 | [The questions](haystack/questions.md) | The twenty questions a maintainer asks, each one hs line; the utilities stream closes the gaps |
 | [Cold tests](haystack/cold.md) | Outside regimes |
