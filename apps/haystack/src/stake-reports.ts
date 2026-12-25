@@ -14,9 +14,13 @@ union select r.spec, c.path from changed c cross join reads r on c.path glob r.p
  * Those, and each spec whose whole record no longer holds for something that is no changed file (NS-884): what git says, the environment, a file that came with
  * a merge, a run that failed on these files. It has no path; `why` says what it was. Left out, it would be taken for proved.
  */
-const DUE = `${HIT}), due as (select spec, path, null why from hit union all
+export const DUE = `${HIT}), due as (select spec, path, null why from hit union all
 select file, null, case when state = 'failed' then 'its last run, on these files, failed' else substr(why, 10) || ' changed' end
 from spec where record = 'whole' and (state = 'failed' or why glob 'changed: *') and file not in (select spec from hit)`;
+
+/** What is recorded of each spec, and which of these changes it is due for ($changed: each path, and how), or what else: hs assess, given a base of its own. */
+export const RECORDED = `with changed as materialized (select key path, value how from json_each($changed)), ${DUE}), first as (select spec, min(path) path, min(why) apart from due group by spec)
+select s.file, s.state, s.record, s.why, f.path because, f.apart from spec s left join first f on f.spec = s.file`;
 
 /** A spec by its name, as the test runners find them. */
 const SPEC = (path: string) => `(${path} glob '*[._]test.[a-z]*' or ${path} glob '*[._]spec.[a-z]*' or ${path} glob '*_test.py' or '/' || ${path} glob '*/test_*.py')`;
@@ -32,7 +36,7 @@ left join spec s on s.file = h.spec left join pin p on p.spec = h.spec group by 
   reached: {
     description: "each spec your changes since the trunk reach: those recorded as reading a changed file, changed specs themselves, and those whose record fails to hold for another reason (why); and whether it must run",
     returns: { spec: "text", state: ["proved", "failed", "must run"], because: "text?", files: "number", why: "text?" },
-    sql: `with ${DUE} union all select path, path, null from changed where how <> 'D' and (path glob '*[._]test.[a-z]*' or path glob '*[._]spec.[a-z]*'))
+    sql: `with ${DUE} union all select path, path, null from changed where how <> 'D' and ${SPEC("path")})
 select h.spec, coalesce(s.state, 'must run') state, min(h.path) because, count(distinct h.path) files, case when min(h.path) is null then min(h.why) end why from due h left join spec s on s.file = h.spec
 where h.spec not in (select path from changed where how = 'D') group by h.spec order by files desc, h.spec`,
   },

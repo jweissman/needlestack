@@ -41,8 +41,8 @@ test("a change is assessed: what it may affect, what proves it, what ran here, a
 
 test("a spec whose whole record no longer holds is due though no changed file accounts for it, and what does is said (NS-884)", () => {
   const recorded = new Map([
-    ["test/parse.test.ts", { whole: true, state: "must run" as const, why: "changed: what git ls-files says" }],
-    ["test/config.test.ts", { whole: true, state: "failed" as const }],
+    ["test/parse.test.ts", { whole: true, state: "must run" as const, why: "changed: what git ls-files says", apart: "what git ls-files says changed" }],
+    ["test/config.test.ts", { whole: true, state: "failed" as const, apart: "its last run, on these files, failed" }],
     ["test/render.test.ts", { whole: true, state: "proved" as const }],
   ]);
   const a = assess({ base: "r1", revision: "r2", changed: [], promises, graph, lastRun, recorded });

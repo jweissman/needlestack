@@ -51,15 +51,30 @@ export function mergeBase(root: string, ref: string): string {
   return sha;
 }
 
-/** Files changed since BASE, committed or not. Since HEAD, the status says it all; since another, it says which files are new. */
-export function changedFiles(root: string, base: string): string[] {
+/** Files changed since BASE, committed or not, each with how: A new, D gone, M changed, R the name it had before. Since HEAD, the status says it all; since another, it says which files are new. */
+export function changesSince(root: string, base: string): Map<string, string> {
   const status = statusLines(statusZ(root) ?? "");
-  const files = (only: string) => status.filter((l) => l.startsWith(only)).map((l) => l.slice(3));
-  if (base === "HEAD" || base === headShaFromFiles(root)) return [...new Set(files(""))].sort();
-  const tracked = memoized(root, `changed\0${base}`, () => git(root, ...CHANGED(base)) ?? null) ?? "";
-  return [...new Set([...tracked.split("\0").filter(Boolean), ...files("??")])].sort();
+  const how = new Map<string, string>();
+  const here = base === "HEAD" || base === headShaFromFiles(root);
+  if (!here) {
+    const said = (memoized(root, `changed\0${base}`, () => git(root, ...CHANGED(base)) ?? null) ?? "").split("\0").filter(Boolean);
+    for (let i = 0; i + 1 < said.length; i += 2) {
+      const moved = /^[RC]/.test(said[i]!);
+      if (said[i]!.startsWith("R")) how.set(said[i + 1]!, "R");
+      if (moved) i++;
+      how.set(said[i + 1]!, moved ? "A" : said[i]![0]!);
+    }
+  }
+  for (const l of status) {
+    const code = l.slice(0, 2);
+    if (here || code === "??") how.set(l.slice(3), code.includes("D") ? "D" : /[?ARC]/.test(code) ? "A" : "M");
+  }
+  return how;
 }
-const CHANGED = (base: string) => ["diff", "--name-only", "-z", base];
+
+/** Those files, by name; one that was moved by its new name alone. */
+export const changedFiles = (root: string, base: string): string[] => [...changesSince(root, base)].flatMap(([path, how]) => (how === "R" ? [] : [path])).sort();
+const CHANGED = (base: string) => ["diff", "--name-status", "-z", base];
 
 /** What a report on a change asks git, asked at once (NS-814): how things stand, where the branch left REF, and what changed since. */
 export async function askOfChange(root: string, ref: string): Promise<void> {

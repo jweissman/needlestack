@@ -7,6 +7,7 @@ const SHOWN = 6;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
   const { lookup, notEarned, predictions, run } = await import("../../proofs.ts");
+  const { isSpec, never } = await import("../../check.ts");
   const ctx = await call.context();
   const { allPins, atlasPins, endings, endOf, passedNow, recordPinRuns } = await import("../../pins.ts");
   const { readRegister } = await import("../../register.ts");
@@ -21,7 +22,6 @@ async function proofsRun(call: Call): Promise<number | undefined> {
     const named = atlasPins(await atlas()).flatMap(({ pin }) => pin.proofs).filter((p) => ran.includes(p.file));
     recordPinRuns(ctx.root, ctx.revision, before, named.flatMap((proof) => (endOf(tests(proof.file), proof.test) ? [{ proof, ended: endOf(tests(proof.file), proof.test)! }] : [])));
   };
-  const isSpec = (f: string) => /\.(m?[jt]sx?|cjs|mts|cts)$/.test(f);
   const specsOf = (ps: Awaited<ReturnType<typeof pins>>) => [...new Set(ps.flatMap((p) => p.proofs.map((x) => x.file)).filter(isSpec))];
   // A path as typed from the root, ./ or not.
   const named = (words: string[]) => words.map((w) => w.replace(/^\.\//, ""));
@@ -78,7 +78,6 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   const absent = words.filter((w) => !existsSync(join(ctx.root, w)));
   if (absent.length) return console.error(`hs proofs: no file ${absent.slice(0, 3).join(", ")} here; hs proofs alone lists the specs`), 2;
   const all = words.length ? [] : await pins();
-  const { never } = await import("../../check.ts");
   const found = await lookup(ctx.root, words.length ? words : undefined, specsOf(all));
   const list = found.specs;
   // As hs pins has it: every test it names passed, on the files as they are.

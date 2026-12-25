@@ -34,8 +34,8 @@ export interface Run {
   at: string;
 }
 
-/** What is recorded of one spec (hs proofs): whether the record holds all it read, how it stands on the files as they are and why, and which changed file it read, if any. */
-export interface Recorded { whole: boolean; state: "proved" | "failed" | "must run"; why?: string; because?: string }
+/** What is recorded of one spec (hs proofs): whether the record holds all it read, how it stands on the files as they are and why, which changed file it read, if any, and what else it is due for where no changed file accounts for it. */
+export interface Recorded { whole: boolean; state: "proved" | "failed" | "must run"; why?: string; because?: string; apart?: string }
 
 export type State = "proved" | "failed" | "not run";
 
@@ -151,9 +151,8 @@ function ledTo(file: string, kept: Recorded | undefined, reachedBy: ReadonlyMap<
   // A record that does not say everything is still sure of what it does say: a page read by an hs the spec started is no import of it (NS-877).
   if (!kept?.whole) return { hits: [...[file, ...reachedBy.keys()].filter((f) => reachedBy.get(f)?.has(file)), ...read] };
   const hits = reachedBy.has(file) ? [file] : read;
-  // Not proved, and by no changed file: left out, it would be taken for one that is (NS-884).
-  if (hits.length || kept.state === "proved") return { hits };
-  return { hits, apart: kept.state === "failed" ? "its last run, on these files, failed" : (kept.why ?? "changed: what it read").replace(/^changed: (.*)$/, "$1 changed") };
+  // Left out, it would be taken for proved (NS-884).
+  return { hits, ...(hits.length || !kept.apart ? {} : { apart: kept.apart }) };
 }
 
 /**
@@ -351,7 +350,7 @@ export function renderAssessment(a: Assessment): string {
 /** Reads the repository and answers: changes since BASE, the atlas and providers, imports, and recorded runs. */
 export async function gather(ctx: import("./execute.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> {
   const { existsSync } = await import("node:fs");
-  const { askOfChange, baseRef, changedFiles, mergeBase } = await import("./ci.ts");
+  const { askOfChange, baseRef, changedFiles, changesSince, mergeBase } = await import("./ci.ts");
   // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.
   const { noBase, trunkTip } = await import("./git-trunk.ts");
   const ref = opts.base || process.env.HAYSTACK_CI_BASE ? baseRef(opts.base) : trunkTip(ctx.root, ctx.config.land?.trunk);
@@ -364,6 +363,7 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   const no = opts.base || process.env.HAYSTACK_CI_BASE ? undefined : noBase(ctx.root, ref);
   if (no) throw new Error(`${no}, or --base REF; --base HEAD asks of what is not committed`);
   const base = gitText(ctx.root, "rev-parse", "--verify", "--quiet", "HEAD") ? mergeBase(ctx.root, ref) : "HEAD";
+  const changes = changesSince(ctx.root, base);
   const changed = changedFiles(ctx.root, base);
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
   const { atlas, providers } = await readAtlas(ctx.root, ctx.config, items);
@@ -373,11 +373,9 @@ export async function gather(ctx: import("./execute.ts").RunContext, opts: { bas
   for (const { from, to } of await leadsOf(ctx.root)) void (graph.get(from)?.push(to) ?? graph.set(from, [to]));
   const promises = promisesOf(atlas, providers, await blindnessOf(ctx, providers, opts.base));
   const { asked } = await import("./asking.ts");
-  // The changed files first, each looked up in what was read (stake-reports.ts says why the order is held). A list of names is touched by what came or went.
-  const told = await asked(ctx, `with c as materialized (select value path from json_each($changed)), hit as (select r.spec, c.path from c cross join reads r on r.path = c.path where r.how = 'file'
-union select r.spec, d.path from changed d cross join reads r on d.path glob r.path where r.how = 'list' and d.how <> 'M'), first as (select spec, min(path) path from hit group by spec)
-select s.file, s.state, s.record, s.why, f.path because from spec s left join first f on f.spec = s.file`, { changed: JSON.stringify(changed) });
-  const recorded = new Map((told?.rows ?? []).map((r) => [String(r.file), { whole: r.record === "whole", state: r.state as Recorded["state"], ...(r.why ? { why: String(r.why) } : {}), ...(r.because ? { because: String(r.because) } : {}) }]));
+  const { RECORDED } = await import("./stake-reports.ts");
+  const told = await asked(ctx, RECORDED, { changed: JSON.stringify(Object.fromEntries(changes)) });
+  const recorded = new Map((told?.rows ?? []).map((r) => [String(r.file), { whole: r.record === "whole", state: r.state as Recorded["state"], ...(r.why ? { why: String(r.why) } : {}), ...(r.because ? { because: String(r.because) } : {}), ...(r.apart ? { apart: String(r.apart) } : {}) }]));
   const answer = async () => {
     const ending = await endings(ctx.root, ctx.revision, promises.flatMap((p) => p.proofs));
     const lastRun = (p: { file: string; test: string }): Run | undefined => {

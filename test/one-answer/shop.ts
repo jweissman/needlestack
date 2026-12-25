@@ -52,6 +52,7 @@ const FILES: Record<string, string> = {
 `,
   ".haystack": '[register]\nsources = ["register.md"]\n\n[atlas]\nsource = "atlas.md"\n',
 };
+const LISTS = spec(["a rate is a number"], 'import { readdirSync } from "node:fs";\n', 'expect(readdirSync("data").length).toBeGreaterThan(0);');
 const NEVER_RUN = "test/late.test.ts";
 
 export interface Case {
@@ -91,6 +92,12 @@ export const CASES: Case[] = [
     change: (s) => (s.git("checkout", "-qb", "work"), s.write("src/price.ts", "export const price = 42;\n"), s.commit("Part one"), s.git("branch", "part-one"), s.write("src/label.ts", 'export const label = "fig";\n'), s.commit("Part two")),
     due: ["test/label.test.ts"], apart: ["test/basket.test.ts", "test/price.test.ts"],
     unproved: CLAIMS.filter((c) => c !== "a rate is a number"),
+  },
+  {
+    // The new file is in the trunk's answer to "what is new", and came before this base: the spec that lists the folder is due, but not for this change.
+    name: "a base after a file that was added to a folder a spec lists", base: "part-one",
+    change: async (s) => (s.write("test/rates.test.ts", LISTS), await s.hs("proofs", "run", "test/rates.test.ts"), s.git("checkout", "-qb", "work"), s.write("data/more.json", "{}\n"), s.commit("Part one"), s.git("branch", "part-one"), s.write("docs/guide.md", "# Guide, more\n"), s.commit("Part two")),
+    due: [], apart: ["test/rates.test.ts"], unproved: ["a rate is a number"],
   },
   {
     name: "a claim's test renamed", change: (s) => s.label(`test("a label is flat"`), due: ["test/label.test.ts"],
