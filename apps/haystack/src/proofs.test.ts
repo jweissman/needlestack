@@ -11,6 +11,9 @@ const put = (path: string, text: string) => {
   writeFileSync(join(root, path), text);
 };
 const T = 'import { expect, test } from "bun:test";\n';
+/** A spec that works in a directory of its own, with a file in it, and a link that leads back into the repository. */
+const inOwn = (code: string) =>
+  `${T}import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; test("a", () => { const d = mkdtempSync(tmpdir() + "/own-"); writeFileSync(d + "/x", "x"); symlinkSync(import.meta.dir + "/data", d + "/link"); const run = (cmd: string[], env?: object) => Bun.spawnSync(cmd, { cwd: d, stdin: "ignore", env: { ...process.env, ...env } }); const sh = (line: string) => run(["sh", "-c", line]); ${code} });`;
 const SPECS: Record<string, string> = {
   "module.test.ts": `${T}import { v } from "./src/lib"; test("a", () => expect(v).toBe(1));`,
   "dynamic.test.ts": `${T}test("a", async () => { const n = "dyn"; expect((await import(\`./src/\${n}.ts\`)).d).toBe(1); });`,
@@ -37,9 +40,41 @@ const SPECS: Record<string, string> = {
   "changed.test.ts": `${T}test("a", () => { Bun.spawnSync(["git", "diff", "--quiet", "--no-ext-diff", "HEAD"]); });`,
   "own.test.ts": `${T}import { mkdtempSync } from "node:fs"; import { Database } from "bun:sqlite"; test("a", () => { const d = mkdtempSync("${tmpdir()}/own-"); const git = (...a: string[]) => expect([a, Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d }).exitCode]).toEqual([a, 0]); git("init", "-q"); git("commit", "-qm", "a", "--allow-empty"); git("for-each-ref"); git("worktree", "add", "-q", d + "/w"); git("clone", "-q", d, d + "/c"); git("-c", "core.hooksPath=/dev/null", "count-objects"); new Database(d + "/x.db").close(); });`,
   "copies.test.ts": `${T}import { cpSync, mkdtempSync } from "node:fs"; test("a", () => { cpSync("copied", mkdtempSync("${tmpdir()}/own-"), { recursive: true }); });`,
+  // Programs of the system's and shell lines of them, in a directory of the spec's own, read what it made there.
+  "tools.test.ts": inOwn(`mkdirSync(d + "/src"); writeFileSync(d + "/src/a", "x"); const said = (line: string) => { const r = sh(line); return [r.exitCode, r.stdout.toString().trim()]; };
+    for (const c of [["echo", "1"], ["true"], ["cat", "x"], ["test", "-f", "x"], ["touch", "made"], ["mkdir", "-p", "deps"]]) expect(run(c).exitCode).toBe(0);
+    expect(said("echo run >> runs; echo ' 7 pass' >&2; cat runs; exit 3")).toEqual([3, "run"]);
+    expect(said("grep -rho x src | wc -l")).toEqual([0, "1"]);
+    expect(said("mkdir deps2 && echo \\"a b\\" > deps2/m.txt; seq 1 3 | head -c 1 2>/dev/null")).toEqual([0, "1"]);
+    expect(said("false || test -d src && ls src | cmp -s - x")[0]).toBe(1);
+    for (const c of [["git", "init", "-q"], ["git", "remote", "add", "origin", "https://127.0.0.1:1/x.git"], ["git", "remote", "-v"], ["sh", "-c", "git add src && git -c user.name=t -c user.email=t@t commit -qm one"]]) expect(run(c).exitCode).toBe(0);`),
+  // A bun in such a line is followed, like one started alone.
+  "piped.test.ts": inOwn(`expect(sh("bun '" + import.meta.dir + "/tools/piped.ts' | cat - x").stdout.toString()).toBe("xx");`),
   "boot.test.ts": `${T}test("a", () => expect((globalThis as any).booted).toBe("x"));`,
 };
+/** Shell lines that must stay refused, each one step past one that is followed. */
+const LINES = [
+  "cat $HOME/.none", "echo `true`", 'echo "$(cat x)"', "cat x*", "cat ~/.none", "cat < x", "cat ../x", "cat /etc/hosts", "cat link/named.txt", "grep -r x .", "grep -f x x", "cp x y",
+  "echo x > /tmp/../etc/none", "echo x > link/none", "echo x & cat x", "(true)", "A=1 true", "true\ncat x", "test ! -f x", "eval true", "sed p x", "bun -e 1; bun -e 1", "bun -e 1 | cat made", "echo x > bunfig.toml && bun -e 1", "git status",
+  "git init -q && git add -A && cat x",
+];
+/** Programs, with what the recorder says of each. */
+const PROGRAMS: [code: string, why: string][] = [
+  ['run(["cat", "link/named.txt"]);', "(cat link/named.txt)"],
+  ['run(["cat", import.meta.dir + "/data/named.txt"]);', "(cat)"],
+  ['mkdirSync(d + "/bin"); writeFileSync(d + "/bin/echo", "#!/bin/sh\\ncat link/named.txt", { mode: 0o755 }); run(["echo", "hi"], { PATH: d + "/bin:" + process.env.PATH });', "(echo hi)"],
+  ['run(["grep", "x", "x"], { GREP_OPTIONS: "-s" });', "(grep x)"],
+  ['run(["sh", "-c", "true"], { "BASH_FUNC_true%%": "() { cat link/named.txt; }" });', "(sh -c)"],
+  ['sh("false && bun -e 1");', "left no record of what it read"],
+  ['run(["git", "init", "-q"]); run(["git", "remote", "add", "-f", "o", "/usr/none"]);', "(git remote)"],
+  ['run(["git", "init", "-q"]); run(["git", "remote", "add", "-ft", "main", "o", "/usr/none"]);', "(git remote)"],
+  ['run(["git", "init", "-q"]); run(["git", "remote", "add", "o", "file:///usr/none"]);', "(git remote)"],
+  ['run(["git", "init", "-q"]); run(["git", "remote", "show", "o"]);', "(git remote)"],
+  ['run(["git", "init", "-q"]); run(["git", "remote", "-v", "update"]);', "(git remote)"],
+];
 const OPEN: Record<string, [string, string]> = {
+  ...Object.fromEntries(LINES.map((line, i): [string, [string, string]] => [`line-${i}.test.ts`, [inOwn(`sh(${JSON.stringify(line)});`), "starts another process (sh -c)"]])),
+  ...Object.fromEntries(PROGRAMS.map(([code, why], i): [string, [string, string]] => [`program-${i}.test.ts`, [inOwn(code), why]])),
   "spawns.test.ts": [`${T}import { spawnSync } from "node:child_process"; test("a", () => { spawnSync("true"); });`, "starts another process (true)"],
   "shells.test.ts": [`${T}import { $ } from "bun"; test("a", async () => { await $\`true\`; });`, "starts another process"],
   "fetches.test.ts": [`${T}test("a", async () => { await fetch("http://127.0.0.1:1/").catch(() => {}); });`, "uses the network"],
@@ -72,11 +107,12 @@ beforeAll(async () => {
   put("src/lib.ts", 'export { v } from "./deep";');
   put("src/deep.ts", "export const v = 1;");
   put("src/dyn.ts", "export const d = 1;");
-  for (const f of ["named", "required", "promised", "bunfile", "boot", "kid", "last", "run"]) put(`data/${f}.txt`, "x");
+  for (const f of ["named", "required", "promised", "bunfile", "boot", "kid", "last", "run", "piped"]) put(`data/${f}.txt`, "x");
   put("data/j.json", '{"a":1}');
   put("listed/one", "");
   put("asked/one", "");
   put("listed-settings/bunfig.toml", "");
+  put("tools/piped.ts", 'process.stdout.write(await Bun.file(import.meta.dir + "/../data/piped.txt").text());');
   put("tools/kid.ts", 'import { readFileSync } from "fs"; import { more } from "./more.ts"; console.log(process.argv[2], readFileSync("data/kid.txt", "utf8"), (globalThis as any).booted === "x" ? "booted" : "", process.execArgv.length, process.env.BUN_OPTIONS ?? process.env.HAYSTACK_READS_OF ?? "none"); more();');
   put("tools/more.ts", 'export const more = () => { if (Bun.spawnSync([process.execPath, "run", "./tools/last.ts"]).exitCode) throw new Error("last"); };');
   put("tools/last.ts", 'await Bun.file("data/last.txt").text();');
@@ -111,6 +147,7 @@ test("a spec that passed is proved while everything it read is as it was, and ea
     ["absent.test.ts", "data/not-yet.txt", "y"], ["listed.test.ts", "listed/two", ""], ["globbed.test.ts", "globbed/two.md", ""],
     ["asks.test.ts", "asked/two", ""], ["starts.test.ts", "data/kid.txt", "y"], ["starts.test.ts", "tools/more.ts", "export const more = () => {};"], ["starts.test.ts", "data/last.txt", "y"], ["starts.test.ts", "tools/last.ts", ""],
     ["file.test.ts", "data/run.txt", "y"], ["file.test.ts", "bins/run", "#!/usr/bin/env bun\n"], ...["plain", "brings", "four", "unmet"].map((f): [string, string, string] => ["plain.test.ts", `tools/${f}.ts`, "process.exit(5);"]), ...["later", "said", "word"].map((f): [string, string, string] => ["later.test.ts", `tools/${f}.ts`, "//"]),
+    ["piped.test.ts", "data/piped.txt", "y"], ["piped.test.ts", "tools/piped.ts", "process.stdout.write('x');"],
     ["copies.test.ts", "copied/deep/one.txt", "y"], ["copies.test.ts", "copied/two.txt", ""],
     ["code.test.ts", "tools/quits.ts", ""], ["code.test.ts", "tools/never.ts", "//"], ["code.test.ts", "tools/.env", "A=1"],
   ];
