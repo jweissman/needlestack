@@ -226,6 +226,14 @@ export function unknownFlag(c: Command, o: Options): string | undefined {
   return `hs: ${c.name} does not take --${bad}${near ? ` (did you mean --${near}?)` : ""}`;
 }
 
+/** The refusal for a flag given without the value it takes, which was dropped without a word; `none` are the flags that take none. */
+export function valueless(c: Command, o: Options, none: Set<string>): string | undefined {
+  // One that means something alone for this command is shown so in its usage: [--json|--count].
+  const alone = (k: string) => c.usage.some((l) => new RegExp(`--${k}(?=[\\]|]|\\s{2}|$)`).test(l));
+  const bad = [...o.flags].find((k) => !none.has(k) && !alone(k));
+  return bad && `hs: --${bad} needs a value; hs help ${c.name} shows which`;
+}
+
 /**
  * The commands a day is made of, by what a person wants to do: what they would say first, the instruments after
  * (docs/design/2026-12-24-five-verbs.md). A name the registry lacks is skipped.

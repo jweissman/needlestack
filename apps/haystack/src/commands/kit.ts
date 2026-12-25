@@ -29,6 +29,11 @@ export function options(args: string[], booleans: Iterable<string> = []): Option
   const words: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
+    // What follows a bare -- is words, though it begins with dashes, as elsewhere: hs bug -- "--new does nothing".
+    if (a === "--") {
+      words.push(...args.slice(i + 1));
+      break;
+    }
     if (!a.startsWith("--")) {
       words.push(a);
       continue;
@@ -38,7 +43,7 @@ export function options(args: string[], booleans: Iterable<string> = []): Option
     // where the shell (e.g., zsh) has combined a flag and its value into one
     // word, such as "--needs X" becoming "--needs X".
     if (!/^[a-z][a-z0-9-]*$/.test(key)) {
-      throw new Error(`mangled option "--${key}": write options as --name value (a shell may have joined them into one word)`);
+      throw new Error(`mangled option "--${key}": write options as --name value (a shell may have joined them into one word), or put -- before words that begin with dashes`);
     }
     const push = (v: string) => values.set(key, [...(values.get(key) ?? []), v]);
     if (inline !== undefined) push(inline);

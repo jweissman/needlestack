@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { options } from "./commands/kit.ts";
+import { COMMANDS } from "./commands/index.ts";
+import { GLOBAL_BOOLEAN, options } from "./commands/kit.ts";
+import { booleanFlags, valueless } from "./commands/registry.ts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +14,18 @@ test("hs refuses an option a shell joined into one word, instead of ignoring it 
     expect(r.exitCode).toBe(2);
     expect(r.stderr.toString()).toContain('mangled option "--needs X"');
   }
+});
+
+test("a flag that lost its value is refused by every command, one that means something alone is not, and what follows -- is words (NS-912)", () => {
+  const none = new Set([...GLOBAL_BOOLEAN, ...booleanFlags(COMMANDS)]);
+  const refused = (line: string) => valueless(COMMANDS.find(line.split(" ")[0]!)!, options(line.split(" "), none), none);
+  expect(refused("register --grep")).toBe("hs: --grep needs a value; hs help register shows which");
+  expect(refused("register --pri --json")).toContain("--pri needs a value");
+  expect(refused("register --pri P1 --json")).toBeUndefined();
+  expect(refused("handoffs --count")).toBeUndefined();
+  expect(options(["bug", "--pri", "P1", "--", "--new", "does nothing"], none)).toMatchObject({ words: ["bug", "--new", "does nothing"], flags: new Set() });
+  // Each flag the usage of a command gives a value is refused without one, but where another command has made it one that takes none.
+  for (const c of COMMANDS.all) for (const [, flag] of c.usage.join("\n").matchAll(/\[--([a-z][a-z0-9-]*) [A-Z]+\]/g)) if (!none.has(flag!)) expect([c.name, flag, valueless(c, options([c.name, `--${flag}`], none), none)]).toEqual([c.name, flag, expect.stringContaining(`--${flag} needs a value`)]);
 });
 
 test("hs help NAME for an unknown name exits 2 after its message; a known one exits 0 (NS-474)", () => {

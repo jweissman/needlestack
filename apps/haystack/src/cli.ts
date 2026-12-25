@@ -14,8 +14,8 @@ import type { RunContext } from "./execute.ts";
 import type { Call, Command } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
-import { context, options, runCapability } from "./commands/kit.ts";
-import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag } from "./commands/registry.ts";
+import { context, options, runCapability, GLOBAL_BOOLEAN } from "./commands/kit.ts";
+import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag, valueless } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
 import { unreadProviders, unreadSources } from "./register.ts";
@@ -194,7 +194,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   if (next) return main(["--root", root, ...next], false);
   if (command) {
     // A flag the command does not take is refused before it runs (NS-467). Support tasks and capabilities pass their words through, below.
-    const refused = unknownFlag(command, call.o);
+    const refused = unknownFlag(command, call.o) ?? valueless(command, call.o, new Set([...GLOBAL_BOOLEAN, ...booleanFlags(COMMANDS)]));
     if (refused) {
       console.error(refused);
       return 2;
