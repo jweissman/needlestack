@@ -30,12 +30,16 @@ test("a command leaves its name, verb and flags, how long it took and its exit c
   hs(["register", "--grep", "secret words", "--state", "open"]);
   hs(["register", "show", "T-9"]);
   hs(["register", "similar", "secret words", "--json"]);
+  hs(["readiness", "debt"]);
+  hs(["context", "debt"]);
   hs(["stats"], { HAYSTACK_TELEMETRY: "off" });
   hs(["stats", "--pure"]);
   expect(lines().map(({ at, ms, ...l }) => l)).toEqual([
     { command: "register", flags: "grep state", answered: "typescript", code: 0 },
     { command: "register show", flags: "", answered: "typescript", code: 1 },
     { command: "register similar", flags: "json", answered: "typescript", code: 0 },
+    { command: "readiness debt", flags: "", answered: "typescript", code: 0 }, // a word of its report is hs's own
+    { command: "context", flags: "", answered: "typescript", code: 0 }, // the same word there is what somebody typed
   ]);
   expect(lines()[0].ms).toBeGreaterThan(0);
   expect(readFileSync(log(), "utf8")).not.toMatch(/secret|T-9/);

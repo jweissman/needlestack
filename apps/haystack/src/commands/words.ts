@@ -3,7 +3,7 @@
 
 import { nearest } from "../requirements.ts";
 import type { Options } from "./kit.ts";
-import { takesWord, type Command } from "./registry.ts";
+import type { Command } from "./registry.ts";
 
 /** One place in a synopsis: the words it may be, or any word where it is a NAME. `rest`: it takes all that follow (free text, or ...). */
 interface Slot {
@@ -94,9 +94,11 @@ export function unknownWord(c: Command, words: string[]): string | undefined {
   return `hs: ${said} does not take "${bad}"${near ? ` (did you mean ${near}?)` : ""}\n  ${known.length ? `it takes: ${known.join(" · ")}` : "it takes no more words"}${asked}\n  hs help ${c.name} is its page`;
 }
 
-/** What a run is noted as (invocations.ts): the command, the verb its usage teaches and the names of its flags, never what was typed (NS-401). */
+/** The words of its own that a command takes right after its name: its verbs, and those of its report (`repo hotspots`). */
+export const ownWords = (c: Command): string[] => [...new Set(waysOf(c).flatMap((w) => w[0]?.words ?? []))];
+
+/** What a run is noted as (invocations.ts): the command, the word of its own that was asked and the names of its flags, never what was typed (NS-401). */
 export function shapeOf(c: Command, o: Options): { command: string; flags: string } {
   const verb = o.words[1];
-  const taught = verb && /^[a-z][a-z-]*$/.test(verb) && takesWord(c, verb);
-  return { command: taught ? `${c.name} ${verb}` : c.name, flags: [...new Set([...o.flags, ...o.values.keys()])].filter((f) => f !== "root").sort().join(" ") };
+  return { command: verb && ownWords(c).includes(verb) ? `${c.name} ${verb}` : c.name, flags: [...new Set([...o.flags, ...o.values.keys()])].filter((f) => f !== "root").sort().join(" ") };
 }

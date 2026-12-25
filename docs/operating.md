@@ -19,6 +19,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
    Then time hs on their clone: `bun scripts/adopter-times.ts CLONE` runs every read command there and names the slow and the failing ones;
    with `--since TAG` (the last sprint's release) it also shows what each report says there that it did not say then. Read those lines: a wrong one is a defect.
    Read a few answers too: a command can be quick, exit 0 and say nothing of use (NS-729).
+   Then take one feature that nobody here uses, from `bun scripts/unused.ts`, and do some of the sprint's real work with it; file what it gets wrong.
+   Its tests pass, or it would not be there: use is what finds the rest. An hour of driving the project over MCP found six faults (NS-894 to NS-899).
 2. **Unplanned work** enters with `hs sprint add ID --reason "why" --apply` (scope is strict: only sprint items land
    and close).
 3. **Lanes.** Each item, or a few small related ones, gets a lane: `hs lane add NAME --item NS-n`, which creates a
