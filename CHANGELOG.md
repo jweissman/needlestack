@@ -6,6 +6,55 @@ Each release, newest first. `release.yml` writes these; a tag is never moved, so
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.2/install.sh | sh`
 
+A patch: nothing a script reads was renamed or taken away. Two answers were wrong in 0.5.1 and every release before it, and they come first.
+
+**Upgrade if you use `hs check --changed` to decide whether to push.** It could say that no promise is reached by your change, and exit 0, while a promised spec was red. It happened where a spec depends on something that is not an import of a changed file: a new file in a folder the spec lists, a proof in a folder like `src/__tests__` whose name is not a test's, or a spec whose last run had failed. It now leaves a spec out only where a recorded run proves it, and says why it runs the others.
+
+**And if your trunk is called `master`, or you run it in CI.** Where hs found no `main`, `hs check --changed`, `hs assess` and `hs repo at-stake` compared with `HEAD`: they saw what you had not committed and nothing that you had, and exited 0. So did a mistyped `--base`. Now a `master` is measured from as `main` is, here or on origin. A checkout with neither, or without the history that joins it to your commits, as a pull request's is by default, gets exit 2 and what to do: fetch the whole history (`fetch-depth: 0`), or name the base.
+
+**What else you may notice after 0.5.1:**
+
+- **Every recorded spec runs once more after the upgrade.** `hs proofs` could call a spec proved after a change to a file that `tsconfig.json` extends, to a file's mode, to where a link leads, or to a file read through `Bun.mmap`. It sees these now, and does not trust the records made before.
+- `hs check --changed` can run more specs than before, above all just after a merge: a spec that nothing proves is run, whatever you changed. They are counted apart, with the reason.
+- `hs check --within SECONDS` keeps to its time on a busy machine. It used to wait for the machine's heavy slot first. Now it runs beside whoever holds the slot, on half the workers, and says so.
+- In `hs repo at-stake --json` each spec has a `why`, and `because` can be null: such a spec must run for something other than your files.
+- **A flag that lost its value is refused**, by every command: `hs register --pri --json` used to drop `--pri` without a word. A script that passes an empty variable (`--pri $PRI`) now gets exit 2 and the reason.
+- **A number that is no number is refused**: `hs stats --days abc` used to answer "Invalid Date", and `hs provider check --timeout abc` timed every provider out.
+- **`--root` after the command is obeyed.** `hs note "…" --root ../other` used to write into the repository it was run in. `--root` before the command always worked.
+- **`hs site --out` writes over nothing of yours.** `--out .` used to replace the repository's own `index.html`. The repository's root, a folder above it, and a folder that holds a page hs did not build are refused.
+- `hs init --apply` run a second time no longer takes the `"haystack": "hs verify"` script it wrote for a control plane of your own.
+- `hs measure` with no name no longer starts the test suite to read a number from it. `hs measure --run` does.
+
+**Said in a sentence, new:**
+
+- `hs bug "the lamp flickers"` and `hs feature "a dimmer"` file an item at once, at P2. Where an open item already says nearly the same, that item is shown and nothing is filed; `--new` files it anyway. The likeliest capabilities are named for you to choose from. `hs defect` is `hs bug`; the page that explained the word is `hs help defects`.
+- `hs decide "Lamps are brass" --because "tin rusts in the hall" --apply` writes a decision record of its own; `--settles A-1` closes that item with the record as its reason. `hs decide` alone still lists what waits for a ruling.
+- Words that begin with dashes go after `--`: `hs bug -- "--new does nothing"`.
+- `hs help` begins with these and `hs note`, then what to ask, what to do, and where to look.
+
+**Faster:**
+
+- A proof outlives more: an edit that you undo, the same spec run in another worktree, a commit, and a release that changes only the version in `package.json`.
+- `hs check` straight after your suite passed on the same files runs nothing again, where the suite leaves a junit report.
+- `hs repo at-stake`, `hs repo` and `hs news` take about half the time on a large repository.
+
+**`hs mcp`, used for real for the first time and mended where it failed:**
+
+- A `check` tool: give it `changed`, or `about` with an item, a capability or a part of the map. It runs what `run_capability` may run, and nothing more.
+- `repo` as a tool takes its reading words: `at-stake`, `hotspots`, `domains`, `boundaries`, `nightly`, `tasks`.
+- `pins` and `ratchets` answer with how many hold, and which do not and why. They used to answer with a cut piece of the event stream.
+- A short answer keeps to about 9,000 characters, says what it left out and how to get it. `full: true` still gives everything.
+- A server whose hs was updated starts itself afresh, with the grants and the `.haystack` it was started with. Before, it failed with "Export named … not found" until you restarted it.
+- A call that runs something reports progress to a client that asks for it.
+
+**Read alike:** a register or map with a fault in it (an id twice, an unknown state) gives the same answer whether or not you installed the native reader. A feature map with Windows line endings is read; hs used to say that it had no headings.
+
+**On one machine:** a landing that waits for the heavy slot goes before a lane's own test run, which says whom it waits for, and keeps the slot until its gate ends. A register or a file with front matter that has Windows line endings keeps them when hs rewrites a row.
+
+**Smaller things:** `hs register merge` marks a row that one side deleted and the other changed as a conflict, where it dropped the change. Over MCP, an argument that a tool does not take is refused by name. `hs pins --grep` finds a pin by the words of its claim, and says so when nothing matches. `hs facts` keeps every time in UTC, so a query that compares times finds what it should; the first `hs facts` after the upgrade puts the old rows right. `hs facts report commands` counts the calls over MCP, and names the part of a report that was asked for (`repo hotspots`, no longer only `repo`).
+
+The items below are named by the fault or the wish each one began with.
+
 ### Enhancements
 
 - NS-859: The landing gate runs our suite as CI does (CI and GITHUB_ACTIONS set, no CLAUDECODE), or a second short run…
