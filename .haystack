@@ -245,7 +245,8 @@ requires = [
   # NS-664: 1 with bytecode; without it 2.2 on a Mac, 4.7 on Linux. 111 modules when set. It was 2.5 × an empty program, a Mac's number (1.67 there):
   # Linux reads 4.8 with nothing slower, which refused v0.3.11. Against each platform's own baseline, 1.5 is the same limit a Mac had.
   "measure:startup <= 1.5",
-  "measure:startup_modules <= 125",
+  # 51 since a command's file is loaded only when it runs (NS-955); it was 132. No faster for it: the count holds that a new command costs a start nothing.
+  "measure:startup_modules <= 60",
   "repo:test",
   "repo:check",
 ]

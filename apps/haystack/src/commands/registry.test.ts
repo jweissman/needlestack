@@ -64,11 +64,13 @@ test("the registry is the directory: every file under commands/<group>/ is regis
   const files = commandFiles(COMMANDS_DIR);
   expect(files.length).toBeGreaterThan(50);
   // index.gen.ts is what the directory says; if this fails, run `bun scripts/gen-commands.ts`.
-  expect(await Bun.file(join(COMMANDS_DIR, "index.gen.ts")).text(), "stale: run `bun run gen:commands`").toBe(render(files));
+  expect(await Bun.file(join(COMMANDS_DIR, "index.gen.ts")).text(), "stale: run `bun run gen:commands`").toBe(await render(files, COMMANDS_DIR));
   for (const f of files) {
     const { command } = await import(join(COMMANDS_DIR, f));
     expect(f).toBe(`${command.group}/${command.name}.ts`);
-    expect(COMMANDS.all).toContain(command);
+    const { run, ...says } = command;
+    expect(COMMANDS.find(command.name)).toMatchObject(says);
+    expect(run).toBeFunction();
   }
   expect(COMMANDS.all.length).toBe(files.length);
 });
@@ -82,14 +84,18 @@ test("one new file is all a command takes: it is generated into the index, and a
     writeFileSync(join(dir, "core", "hello.test.ts"), "");
     const files = commandFiles(dir);
     expect(files).toEqual(["core/hello.ts"]);
-    const gen = render(files);
-    expect(gen).toContain('import { command as core_hello } from "./core/hello.ts";');
+    const gen = await render(files, dir);
+    expect(gen).toContain('run: async (call) => (await import("./core/hello.ts")).command.run(call)');
+    // What is said of a command is data: code in it would be lost, so it is refused by name.
+    writeFileSync(join(dir, "core", "odd.ts"), `export const command = { name: "odd", usage: [() => "odd"], run: async () => 0 };\n`);
+    expect(render(["core/odd.ts"], dir)).rejects.toThrow("core/odd.ts: 0 is not plain data");
     writeFileSync(join(dir, "index.gen.ts"), gen.replace(/^import type .*\n/m, ""));
     const { ALL } = await import(join(dir, "index.gen.ts"));
     const both = registry(ordered([...COMMANDS.all, ...ALL]));
     expect(both.find("hello")).toBeDefined();
     expect(helpAll(both)).toContain("  hello [--json]   says hello");
     expect(manPage(both.find("hello")!, both)).toStartWith("hs hello — ");
+    expect(await both.find("hello")!.run({} as never)).toBe(0);
     // Unordered commands follow their group's ordered ones, by name.
     const core = both.all.filter((c) => c.group === "core");
     expect(core.at(-1)!.name).toBe("hello");
