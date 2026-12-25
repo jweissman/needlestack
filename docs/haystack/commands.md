@@ -1333,7 +1333,7 @@ hs capabilities — the tasks hs can run here by name: its own, and the reposito
 ```
 hs explain — what a word of a report means, or what a task runs and where it is defined
 
-  hs explain WORD [--json]                 a state (urgent), a term (pin), a command or a capability of the feature map: what it means, and where to look
+  hs explain WORD ... [--json]             a word of a report (proved, must run), a state (urgent), a term (pin), a command or a capability of the feature map: what it means, and where to look
   hs explain TASK [--json]                 what a task runs, which definition of it wins, and why (verify, repo:test)
   hs explain all                           every task
 

@@ -10,6 +10,7 @@ import { gitRaw } from "../../git.ts";
 import { GLOSS } from "../../gloss.ts";
 import { allCapabilities, loadAtlas, placer, type Atlas } from "../../atlas.ts";
 import { readRegister, type Item } from "../../register.ts";
+import { SAID_WORDS, saidWord } from "../../said-words.ts";
 import { ideaOf, IDEAS, TOPICS, topicOf } from "../texts.ts";
 
 export const KINDS = ["item", "epic", "initiative", "capability", "word"] as const;
@@ -46,7 +47,7 @@ export async function known(ctx: RunContext): Promise<Known> {
 const DEFECT = /^(defect|feature)$/;
 const word = (w: string) => (DEFECT.test(w) ? `${w}s` : w);
 /** The words of ours that have an entry. */
-export const wordsOfOurs = () => [...new Set([...Object.keys(GLOSS), ...Object.keys(TOPICS), ...[...IDEAS.matchAll(/^ {2}([a-z]+) {2,}\S/gm)].map((m) => m[1]!), "defect", "feature"])];
+export const wordsOfOurs = () => [...new Set([...Object.keys(GLOSS), ...Object.keys(TOPICS), ...[...IDEAS.matchAll(/^ {2}([a-z]+) {2,}\S/gm)].map((m) => m[1]!), "defect", "feature", ...Object.keys(SAID_WORDS)])];
 
 /** Every name there is an entry for, by kind. */
 export function names({ ctx, items, atlas }: Known): Record<Kind, string[]> {
@@ -285,6 +286,8 @@ function wordSaid(w: string): Line & { page?: string } {
   if (page) return { text: page.split("\n")[0]!.replace(/^[^—]*— /, ""), source: `hs help ${w}`, page: `help ${w}` };
   const idea = ideaOf(w);
   if (idea) return { text: idea, source: "hs help ideas", page: "help ideas" };
+  const said = GLOSS[w] ? undefined : saidWord(w);
+  if (said) return { text: said[0], source: `hs explain ${w}`, page: said[1].slice(3) };
   return { text: GLOSS[w]!, source: `hs help ${w}`, page: `help ${w}` };
 }
 

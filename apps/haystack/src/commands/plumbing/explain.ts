@@ -1,7 +1,7 @@
 import { EXPLAIN_SCHEMA, explain, runsAs } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
-type Word = { kind: "state" | "term" | "command" | "capability"; says: string; see: string };
+type Word = { kind: "state" | "term" | "word" | "command" | "capability"; says: string; see: string };
 
 /** What a word that is no task means: a state of hs readiness, a term of hs help, a command, or a capability of the feature map (NS-863). */
 async function wordOf(ctx: Awaited<ReturnType<Call["context"]>>, word: string, commands: Call["commands"]): Promise<Word | undefined> {
@@ -12,6 +12,8 @@ async function wordOf(ctx: Awaited<ReturnType<Call["context"]>>, word: string, c
   const [topic, idea] = [topicOf(word), ideaOf(word)];
   if (topic) return { kind: "term", says: topic.replace(/^[^\n]*? — /, ""), see: `hs help ${word}` };
   if (idea) return { kind: "term", says: idea, see: `hs help ${word}` };
+  const said = (await import("../../said-words.ts")).saidWord(word);
+  if (said) return { kind: "word", says: said[0], see: said[1] };
   const command = commands.find(word);
   if (command) return { kind: "command", says: command.summary, see: `hs help ${command.name}` };
   const { observed } = await import("../../observation.ts");
@@ -21,7 +23,8 @@ async function wordOf(ctx: Awaited<ReturnType<Call["context"]>>, word: string, c
 }
 
 async function explainRun(call: Call): Promise<number | undefined> {
-  const { json, action } = call;
+  const { json } = call;
+  const action = call.o.words.slice(1).join(" ") || undefined; // must run is one word of a report
   const ctx = await call.context();
   if (action && action !== "all") {
     if (runsAs(ctx, action)) {
@@ -34,8 +37,9 @@ async function explainRun(call: Call): Promise<number | undefined> {
       const { nearest } = await import("../../requirements.ts");
       const { catalog } = await import("../../capabilities.ts");
       const { TOPICS } = await import("../texts.ts");
+      const { SAID_WORDS } = await import("../../said-words.ts");
       const { STATES } = await import("../../readiness.ts");
-      const near = nearest(action, [...catalog(ctx.config).map((c) => c.name), ...Object.keys(TOPICS), ...STATES]);
+      const near = nearest(action, [...catalog(ctx.config).map((c) => c.name), ...Object.keys(TOPICS), ...STATES, ...Object.keys(SAID_WORDS)]);
       return console.error(`hs: hs explain knows no "${action}"${near ? ` (did you mean ${near}?)` : ""}: it is no task, no word of a report, no command and no capability of the feature map\n  hs explain all lists the tasks; hs help ideas the words`), 1;
     }
     if (json) return console.log(JSON.stringify({ schema: EXPLAIN_SCHEMA, name: action, ...word }, null, 2)), 0;
@@ -52,7 +56,7 @@ export const command: Command = {
   order: 50,
   mode: "show",
   summary: "what a word of a report means, or what a task runs and where it is defined",
-  usage: ["explain WORD [--json]                 a state (urgent), a term (pin), a command or a capability of the feature map: what it means, and where to look", "explain TASK [--json]                 what a task runs, which definition of it wins, and why (verify, repo:test)", "explain all                           every task"],
+  usage: ["explain WORD ... [--json]             a word of a report (proved, must run), a state (urgent), a term (pin), a command or a capability of the feature map: what it means, and where to look", "explain TASK [--json]                 what a task runs, which definition of it wins, and why (verify, repo:test)", "explain all                           every task"],
   aspects: { all: "here" },
   plumbing: { schema: EXPLAIN_SCHEMA, json: "object", exits: { 0: "the word or the task was explained", 1: "nothing by that name", 2: "not a use of the command, or hs failed (a message on stderr)" }, probe: ["explain", "verify"] },
   reads: ["config"],

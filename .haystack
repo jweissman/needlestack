@@ -390,6 +390,7 @@ modules = { core = [
   "apps/haystack/src/landing-batches.ts",
   "apps/haystack/src/update.ts",
 ], experience = [
+  "apps/haystack/src/said-words.ts",
   "apps/haystack/src/announce.ts",
   "apps/haystack/src/lists.ts",
   "apps/haystack/src/release.ts",
