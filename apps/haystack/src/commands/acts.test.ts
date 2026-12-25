@@ -126,6 +126,8 @@ const change = (repo: string) => put(repo, "src/lamp.ts", "export const on = fal
 const lane = (repo: string) => commit(first("lane", "add", "one", "--json")(repo).replace(/^[^{]*/, "").match(/"path": "([^"]+)"/)![1]!);
 const queued = (repo: string) => (lane(repo), first("landing", "enqueue", "lane/one", "--apply")(repo));
 const planned = first("sprint", "plan", "--apply");
+/** A running sprint with a landing in it, and a release that holds the landing: how that release's run ended is asked of GitHub. */
+const released = (repo: string) => (planned(repo), git(repo, "commit", "-q", "--allow-empty", "-m", "Land A-1: close its register item"), git(repo, "tag", "v0.1.0"));
 const provided = (repo: string) => {
   put(repo, ".haystack", `${CONFIG}[provider.p]\ncommand = "provider-fixture"\n[adopt]\noracle = "true"\n`);
   git(repo, "commit", "-qam", "A-1: a provider");
@@ -172,7 +174,7 @@ const RUNS: Record<string, Run[]> = {
   run: [r("run repo:test")],
   shadow: [r("shadow --run"), r("shadow report --apply")],
   site: [r("site --out out")],
-  sprint: [r("sprint plan --apply"), r("sprint add A-2 --reason now --apply", { before: planned }), r("sprint retro --apply", { before: planned }), r("sprint cycle --apply --no-retro --no-release --reason now", { before: planned })],
+  sprint: [r("sprint plan --apply"), r("sprint add A-2 --reason now --apply", { before: planned }), r("sprint retro --apply", { before: released }), r("sprint cycle --apply --no-retro --no-release --reason now", { before: planned })],
   support: [r("support test")],
   update: [r("update --check")],
   validate: [r("validate all")],

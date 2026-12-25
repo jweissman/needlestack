@@ -13,8 +13,8 @@ export const START = `hs — the evidence for what your repository claims, from 
             hs readiness            what of the feature map is ready, capability by capability
             hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
   any day   hs note "…"             write anything down
-            hs bug "…"              say what is wrong; hs feature "…" says what it should do (an item each, with --apply)
-            hs decide "…"           write a decision down, and why (--because "…")
+            hs bug "…"              say what is wrong; hs feature "…" says what it should do (an item in the register)
+            hs decide "…"           write a decision down, and why (--because "…"; --apply keeps it)
 
   hs help ideas explains register, pin, ratchet, boundary, measure, gate and task.
   hs help lists the porcelain, then every command by group; hs help COMMAND is its page.

@@ -970,7 +970,7 @@ hs sprint — the running sprint; sprint plan, sprint add, sprint retro and spri
   family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
   mode      plan: reads; writes only with --apply
   needs     kernel items, sprint, notes · facts item, item_commit, item_event
-  does      write files, run what .haystack declares
+  does      write files, run what .haystack declares, ask GitHub
 
   examples  hs sprint
             hs sprint plan --size 6

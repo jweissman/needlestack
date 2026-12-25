@@ -1,7 +1,7 @@
 # Five verbs: note, bug, feature, decide, make
 
-**Status:** proposed, 2026-12-24, from the owner's message of that evening. The first four can be built as described. `make` waits for a
-ruling, because it amends [retire needle](../decisions/2026-12-17-retire-needle.md), point 3.
+**Status:** proposed, 2026-12-24, from the owner's messages of that evening. The first four can be built as described. `make` belongs to a second
+tool, needle, and waits for a yes to the shape given below.
 
 ## The want
 
@@ -19,7 +19,7 @@ record a decision nobody had asked about. We write those files by hand.
 | `hs note "…"` | I noticed this | the notes log |
 | `hs bug "…"`, `hs feature "…"` | this needs doing | the register |
 | `hs decide "…"` | we settled this | a new record in `docs/decisions/` |
-| `hs make NS-n`, `hs make "…"` | go and do it | the item, its lane and its receipts |
+| `needle make NS-n`, `needle make "…"` | go and do it | the item, its lane and its receipts |
 | `hs note --to NAME "…"` | tell another haystack | that repository's notes log |
 
 Each takes a sentence. Each says in one line what it did, where it is, and how to take it back. A note, a bug and a feature are written at once, since they
@@ -56,40 +56,54 @@ The owner's two wishes pull apart: a note should not clutter the repository, and
 where that is. There it shows under `hs notes` and as a line of `hs news`. This works between clones on one machine and uses no network. It is a message
 for a person to read: nothing in it is ever run, and it starts no work.
 
-## make, and what hs would have to become
+## make is needle's
+
+hs works on local files and git. Whatever starts agents, or waits on a network other than git's, is a second tool. The owner proposed this on
+24 December, and proposed its name: needle. It is the line [retire needle](../decisions/2026-12-17-retire-needle.md), point 3, already draws, so nothing
+there has to be amended.
 
 What the owner describes: small models investigate, a stronger one builds, and hs lands what several of them bring. We did that by hand on 24 December,
-with several agents, each in a lane of its own, and fifteen items. Most of the steps have a command already:
+with several agents, each in a lane of its own, and fifteen items. The steps divide cleanly:
 
-| Step | Today | Missing |
-| --- | --- | --- |
-| written down | `hs register add` | the short form above |
-| investigated | an agent, asked by hand | who may be asked, and where the finding is kept |
-| briefed | `hs context NS-n` | the findings in it |
-| built | `hs lane add --item NS-n`, then an agent by hand | starting it, a time limit, and what it cost |
-| ready | the agent says so in words | `hs landing enqueue`, which exists and which no agent here has used |
-| landed | `hs land A B C`, by hand | `hs landing run --watch`, which exists and was last used on 17 December |
+| Step | Whose | Today | Missing |
+| --- | --- | --- | --- |
+| written down | hs | `hs bug`, `hs feature` | |
+| investigated | needle | an agent, asked by hand | who may be asked; the finding goes back as a note on the item |
+| briefed | hs | `hs context NS-n` | the findings in it |
+| given a lane | hs | `hs lane add --item NS-n` | |
+| built | needle | an agent, started by hand | starting it, a time limit, what it cost |
+| handed in | needle asks hs | the agent says so in words | `hs landing enqueue`, which exists and which no agent here has used |
+| landed | hs | `hs land A B C`, by hand | `hs landing run --watch`, which exists and was last used on 17 December |
+
+So `needle make NS-n`, or `needle make "…"`, which files the item first. needle reads hs by its `--json` and acts by its named commands, as any other
+program may. It keeps its own record of what it started. A worker's commit passes the same gate as anyone's.
 
 By hand, most of the coordinating time went to three things: moving lanes onto a new base, giving commits their IDs, and waiting for the machine's one
-heavy slot. Those are hs's to do, whoever does the building.
+heavy slot. Those are hs's to do, whoever does the building, and they are worth doing first.
 
-**Proposed**, in two parts:
+It is a new and small program. `needle-final` is a place to start reading and nothing to restore.
 
-1. `hs make NS-n` without any model: it makes the lane, writes the brief, and prints how to start. This needs no ruling.
-2. `[worker.NAME]` in `.haystack` names a command, its role (`investigate` or `build`), a time limit and how many may run at once. `hs make` starts those and
-   nothing else, each in a lane of its own. hs keeps the steps and the receipts. It holds no prompt loop, no model and no memory of its own.
+## The network
 
-The second part amends the decision that orchestrating agents lives outside hs. The reason for that decision was size, and it still holds against
-bringing needle back. It holds less against starting a declared command, which hs does already for every task in `.haystack`. A worker's commit passes the
-same gate as anyone's, and none gets a path to run commands that are not named.
+No command that is used all day waits on a server now: `hs next` and `hs ci` show what was last recorded, and how long ago. hs asks GitHub in six files,
+each time because a word said so. `apps/haystack/src/network.test.ts` holds that list, and it may only get shorter.
+
+| Asks | For | Goes to needle |
+| --- | --- | --- |
+| `hs ci --pulls --refresh`, `hs register issues --refresh`, `hs facts refresh github` | pull requests, issues and CI runs, written down with the time | yes, first: hs goes on reading the same files, and needle writes them |
+| `hs release`, `hs sprint retro`, `hs sprint cycle` | whether CI and the release's run passed | yes, once those runs are among the recorded facts |
+| `hs update` | a newer hs | no: a program should be able to replace itself, and it runs only when asked |
+
+This buys certainty more than speed. No everyday command waits today, so moving the asking out saves them nothing; it makes sure that none ever will.
 
 ## Order
 
 1. S-42: `bug`, `feature`, `note` in the log, `decide "…"`; and our own lanes landed through the landing queue. This turns NS-893 round: the queue was
    to be retired as unused, and it is the landing half of `make`.
-2. Next: `note --to`, and `make` without models.
-3. After a ruling: workers.
+2. Next: `note --to`; and needle's first command, which asks GitHub and writes down what hs reads.
+3. Then `needle make`, for one item and one worker before several.
 
 ## Open
 
-- May hs start workers that `.haystack` names (part 2 of `make`)? This amends [retire needle](../decisions/2026-12-17-retire-needle.md), point 3.
+- Is needle to be the second tool, as above, with `hs update` the one exception?
+- Which commands may needle start, and with what limit on time and cost? Nothing is started until `.haystack` names it.
