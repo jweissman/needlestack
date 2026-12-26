@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofs: what is already known to pass · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="proofs-what-is-already-known-to-pass">Proofs: what is already known to pass</h1>
+<p><code>hs proofs run</code> runs spec files and records everything each one read. <code>hs proofs</code> then says, without running anything, which
+specs and pins are proved at the files as they are now, and why each other one must run
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-21-a-warehouse-of-facts.md">decision</a>, point 6).</p>
+<pre><code class="language-sh">hs proofs run test/tokenizer.test.ts     # run it, record what it read
+hs proofs run all                        # every spec a pin names
+hs proofs                                # looked up: proved, failed, or must run and why
+hs proofs test/tokenizer.test.ts         # the same for the ones you name
+</code></pre>
+<p>A spec is <strong>proved</strong> when its last run passed and everything it read is unchanged: the functions it ran, the files it read,
+the mode of a file it asked about and where a link leads, the directories it listed, the files it looked for that were not there, which file each import could mean, the lockfile, the bun and package settings, and bun
+itself. Lanes of one clone share the record, so a spec proved in a lane is proved on the trunk that took the same files.</p>
+<p>Beside its last run each spec keeps, for each worktree, its newest pass on a commit as it stands and its newest on
+edited files, four in all. So an edit undone is proved again at once, and a neighbour's run does not cost you yours. If the spec failed on the files as they are, that
+is the answer whatever passed before; and one that fails though hs had it as proved loses its earlier passes.</p>
+<p>A module it loaded is compared function by function (<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-22-due-by-function.md">decision</a>). A change to a function
+the spec never ran leaves it proved, and so does a comment, a type, or a new method nobody names yet. The reason names the
+function: <code>changed: src/shop.ts (static buy)</code>.</p>
+<p>A method, a function, or a constant or static field whose value runs nothing (text, numbers, lists, sets) is told by its name when it is
+added, removed or given another value: the specs that ran a function which names it are due, wherever that function is, and so is a
+spec that names it itself. The reason says who does: <code>changed: src/shop.ts (limit, which src/till.ts names)</code>. Anything else outside
+a function concerns each spec that loaded the module, and so does a name that is used while modules load.</p>
+<p><code>hs proofs run</code> runs every spec it is given, and says which a lookup would have skipped and whether any of those failed.
+<code>hs proofs</code> ends with the count so far.</p>
+<p><code>hs proofs due</code> runs only the specs that are not proved, and says how many it left out. It is for a person's inner loop: use
+<code>hs proofs run</code>, or the suite, for a landing. It refuses in CI, and until this clone has ten full runs that would have
+skipped something with none wrong in the last 30 days. One wrong lookup stops it again for 30 days.</p>
+<p>If your quick suite already runs its files in shared processes (<code>bun test --no-isolate</code>), add <code>--shared</code>, and <code>--workers N</code> for how
+many. It is faster, and each spec adds what it was seen to use to the record it has. A spec with no record is run isolated first.
+Recording has a cost, so after a change that every spec is due for, one run takes longer than the plain suite would (on Kyrie,
+90 s against 54 s). The runs after it are short again.</p>
+<h2 id="hs-check-is-every-promise-true">hs check: is every promise true?</h2>
+<p><code>hs verify</code> asks whether the test a pin names is there. <code>hs check</code> runs it. It runs what verify judges, then the repository's own <code>[support.check]</code> task if there is
+one, then every spec the pins name, side by side, each isolated and recorded as <code>hs proofs run</code> does. It says by capability which promises do not hold, with the test and its error.</p>
+<ul>
+<li><code>hs check landing</code> or <code>hs check NS-12</code> runs the specs of one capability or item, and nothing else.</li>
+<li><code>--within 60</code> runs the specs that failed last time, then the cheapest, that fit in a minute by their kept times. What was left out is counted and the report is
+marked <code>?</code>, never <code>✓</code>. It exits 0, since that budget was asked for; anything not looked at without a budget exits 1.</li>
+<li>Its runs count towards the ten that let hs skip a spec whose inputs have not changed (below). From then on it skips them, except in CI and with <code>--all</code>.</li>
+<li><code>hs check --changed</code> runs what your change can reach and leaves verify out. It is the one for between edits; <code>--within 60</code> goes with it.
+It leaves a spec out only where that spec is proved. One whose record fails to hold for something that is no changed file is run too, and the report says how
+many and why: a new <code>.env</code>, what <code>git ls-files</code> says, a file that was built again, what came with a merge, a run that failed. So the first one after a merge is longer.
+<code>hs assess</code> gives the same answer without running anything, and <code>hs ci</code> repeats it on a pull request. A spec with a whole record is judged by what
+it read when it last ran, so an edit to a function it never called does not reach it. One without is judged by its imports, which reach far more; the
+last line says how many were judged each way. On Kyrie an edit to one method in <code>items.ts</code> reaches 226 specs, and 204 of those are still proved.</li>
+<li>What changed is counted from the trunk: <code>[land] trunk</code>, else <code>main</code>, else <code>master</code>, here or on origin; <code>--base REF</code> names another. Where this clone has none of
+them, or not the history that joins it to your commits, <code>check --changed</code>, <code>assess</code> and <code>repo at-stake</code> refuse with exit 2: compared with <code>HEAD</code> they would pass over
+everything that is committed. A pull request's checkout is such a clone unless it is fetched whole (<code>actions/checkout</code> with <code>fetch-depth: 0</code>).</li>
+<li>How each promised test ended is kept, so <code>hs pins</code>, <code>hs verify</code> and <code>hs readiness</code> say it afterwards, for as long as the files stay as they were.</li>
+<li>A run expected to take more than half a minute waits for the machine's heavy slot, as a suite does. One with <code>--within</code> never waits: it runs beside whoever has the
+slot, on half the workers, and says so.</li>
+</ul>
+<h3 id="a-suite-that-already-ran-them-ns-841">A suite that already ran them (NS-841)</h3>
+<p>Where a ratchet reads your suite's output, <code>hs check</code> runs that suite for verify, and the pinned specs are in it. To run them once, let the suite say what
+each test did. Declare it on the task, and have the command write a JUnit report to the file hs names in <code>$HAYSTACK_REPORT</code>:</p>
+<pre><code class="language-toml">[support.test]
+command = 'bun test ${HAYSTACK_REPORT:+--reporter=junit --reporter-outfile=&quot;$HAYSTACK_REPORT&quot;}'
+shell = true
+report = &quot;junit&quot;
+permissions = [&quot;repository:read&quot;]
+</code></pre>
+<p><code>hs check</code> then does not run a spec again when the report of this run names every promised test in it, once each, as passed, and no test in it as failed.
+A promised test that is skipped, missing, failed or one of two with the same name has its spec run on its own, as before. The file is new for each run and
+removed after it, and nothing is kept: a task answered from its cached pass did not run, so it proves nothing. A report is not taken, and <code>hs check</code> says
+why, when the task wrote none or a partial one, when it failed and names no failed test, or when a file git does not ignore was written since it began.</p>
+<ul>
+<li>The report must name files from the repository's root. A suite that changes folder first names them from there: a spec whose path also ends another
+file's (<code>a.test.ts</code> beside <code>pkg/a.test.ts</code>) is never taken from a report, but do not declare <code>report</code> on such a task.</li>
+<li>What passed in the suite is taken as it is: a test that passes only beside its neighbours is not found out. <code>--all</code> runs every spec on its own.</li>
+<li>A spec taken from a report is not recorded as <code>hs proofs run</code> records it, so <code>hs check --changed</code> knows no more of it than before.</li>
+<li>A test hs reads in a spec that its run did not have is said on a line of its own, <code>names</code>: a pin on it proves nothing. Either hs read the spec wrongly,
+or the test is declared only at times. A spec with a failed test is left out, since it may have stopped early.</li>
+<li>Only the whole <code>hs check</code> runs the suite. <code>hs check NAME</code> and <code>--changed</code> run their specs as above.</li>
+</ul>
+<h2 id="programs-a-spec-starts">Programs a spec starts</h2>
+<p>Some are followed, and what they read counts as the spec's (NS-683):</p>
+<ul>
+<li><strong>bun on one script</strong>, or on code given with <code>-e</code>, or a file that starts with <code>#!/usr/bin/env bun</code>; and what that program starts in
+turn. The program sees the arguments and environment it would have had. Its modules, and all that they import, are compared whole, not function by function.
+An hs that a spec starts is told which revision it is, so asking for that is no reason to run the spec again after a commit.</li>
+<li><strong>git asked about the repository</strong> with <code>ls-files</code>, <code>cat-file</code>, <code>rev-parse</code>, <code>rev-list</code> or <code>merge-base</code>: the question is asked again at each
+lookup, and the spec is due when the answer changed. A spec that asks for <code>HEAD</code> is due after every commit.</li>
+<li><strong>git in a temporary directory</strong>, for the everyday local commands, in a repository without hooks. <code>git remote add</code> and <code>set-url</code> are among them;
+what talks to the remote is not.</li>
+<li><strong>A few system programs in the spec's own temporary directory</strong> (NS-881): <code>echo</code>, <code>true</code>, <code>false</code>, <code>exit</code>, <code>sleep</code>, <code>seq</code>, <code>head -c N</code> of a pipe, <code>cat</code>,
+<code>test -d|-e|-f</code>, <code>touch</code> and <code>mkdir -p</code>. Every path must stay in that directory, with no <code>..</code> and no link on the way.</li>
+<li><strong>A plain <code>sh -c</code> line there</strong> that only joins those, with at most one bun. An expansion, a pattern, a substitution or input from a file, and the spec
+runs every time.</li>
+</ul>
+<p>A <code>tsconfig.json</code> or <code>jsconfig.json</code> beside the code or above it counts, and so does each file it <code>extends</code>. <code>package.json</code> counts by what bun reads of it (NS-886). Its <code>version</code>, <code>scripts</code> and the fields that only describe the package do not count, unless
+the spec, or a program it starts, reads the file itself.</p>
+<h2 id="what-always-runs">What always runs</h2>
+<p>A spec that starts any other process (a shell with more than such a line, <code>bun test</code>, a package's script, bun in a directory with a <code>bunfig.toml</code> of its own), or
+a program that was killed before it could say what it read. A spec that uses the network, opens a database file, starts a worker, or reads a file
+that changed during the run. <code>hs proofs</code> gives the reason for each. A file that a spec writes again with the same contents has not changed.</p>
+<h2 id="what-it-cannot-see">What it cannot see</h2>
+<ul>
+<li><strong>The environment and the clock.</strong> A spec that depends on a variable other than <code>TZ</code>, <code>LANG</code>, <code>LC_ALL</code>, <code>NODE_ENV</code> or <code>CI</code>, or on
+today's date, can be called proved when it would now fail. The predictions are there to catch these.</li>
+<li><strong>A mode or a link asked of <code>Bun.file(…).stat()</code>, or of an open file.</strong> <code>node:fs</code>'s <code>stat</code>, <code>lstat</code>, <code>access</code>, <code>readlink</code> and <code>realpath</code> are seen. A record made
+before hs saw them (v0.5.1 and earlier) is not trusted: each spec runs once more.</li>
+<li><strong>Whether hs's own checkout has changes</strong>, where a spec starts an hs that runs from its sources.</li>
+<li><strong>Installed packages</strong> are taken to be what the lockfile says. Editing <code>node_modules</code> by hand is seen only for files a spec loaded.</li>
+<li><strong>A tool's cache.</strong> What is under <code>node_modules/.cache</code> is not counted, since a tool may drop it at any time. The sources it was made
+from are, when the spec reads them.</li>
+<li><strong>Work another spec already did.</strong> In a <code>--shared</code> run a value kept by one spec can answer for the next, which then is not seen to
+run the function behind it. The isolated record it started from still counts.</li>
+<li><strong>Runs outside <code>hs proofs run</code>.</strong> Only bun's tests are recorded, each file isolated, because in a shared worker one spec's
+cached read hides the next one's. A repository that shares workers day to day can still look its specs up here.</li>
+</ul>
+<h2 id="what-a-lookup-costs">What a lookup costs</h2>
+<p>A lookup asks the disk about each thing a record names once, however many specs read it. A file whose size, time and inode are as they
+were is not read. What a listing or a pattern found is kept with the change times of the folders it was found in, and stands until one
+of them moves (NS-782): a name that comes, goes or becomes something else moves its folder, and nothing can set that time back. What moved in the
+last two seconds, a tree with links in it, and the checkout's own root are listed each time. What a spec asked of git is asked together.
+On the largest adopter's copy 68 patterns and 800 listings are looked at in 26 ms, where they took 390 ms on the same busy machine.</p>
+<p>A record marks the things it names with a bit each, in the order the store lists them (NS-786), so what moved is found with an AND and not by
+going through two million numbers. Records of the form before (<code>proofs.json.gz</code>) are read as they are; the next run writes <code>proofs.json.zst</code> in its place.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

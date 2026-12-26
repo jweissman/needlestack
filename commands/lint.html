@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs lint · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs lint</h1><p>can every downstream tool read the register and atlas?</p><pre><code>hs lint — can every downstream tool read the register and atlas?
+
+  hs lint [--strict] [--json]              can every downstream tool read the register and atlas?
+
+  family    register: the work: items, the notes they come from, and the views of them
+  mode      check: reads, runs checks, and exits 1 when one fails
+  needs     kernel items, atlas
+  tables    finding: hs facts TABLE gives the same; this command reads them itself
+
+  examples  hs lint
+            hs lint --strict --json
+  see also  hs register, hs atlas, hs verify
+  near      hs show, hs set, hs defects, hs features, hs bug, hs feature, hs note, hs notes
+  surface   plumbing: --json carries &quot;schema&quot;: 1 at the top level
+  exits     0  no error (under --strict, no warning either)
+            1  an error, or under --strict a warning
+            2  not a use of the command, or hs failed (a message on stderr)</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs facts · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs facts</h1><p>the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now</p><pre><code>hs facts — the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now
+
+  hs facts [--json]                        what happened here, by table: rows, and the days they cover
+                                           (facts.db is brought up to date from hs's logs and git first; it runs no check)
+  hs facts TABLE [--where S] [--by F[,F]] [--fields F[,F]] [--order [-]F] [--limit N] [--ids] [--json]   one table, asked as the register is:
+                                           hs facts test_file --where &quot;failed &gt; 0 and at &gt;= -7d&quot; --by file (docs/haystack/facts.md)
+  hs facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;
+                                           what your changes put at stake, one capability whole, pins that keep failing in CI;
+                                           one item from first to last (item id=X-1), items whose proof is red (broken-items), what items cost and moved
+                                           ([report.NAME] in .haystack adds one: sql, description, params)
+  hs facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter
+  hs facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),
+                                           their jobs, failed steps and JUnit results, the open pull requests and issues (GITHUB_TOKEN or GH_TOKEN)
+  hs facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it; in a partial clone: fetch the versions it leaves out
+                                           (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next
+
+  family    repo: the code and its history, looked at
+  mode      write: changes files at once, without a dry run
+  needs     facts receipt, reading, landing, item_event, trunk_commit, ci_run
+  does      ask GitHub
+
+  examples  hs facts item --where &quot;state = open&quot; --by epic
+            hs facts report item id=NS-674
+            hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
+  ids       --ids prints the ids alone, one a line (hs facts report, hs facts TABLE); a command that takes ids reads them from stdin as -
+  see also  hs stats, hs measure, hs landing, hs ci
+  near      hs repo, hs site, hs domains, hs upkeep
+  undo      none: it is a copy; delete facts.db and the next hs facts rebuilds it
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

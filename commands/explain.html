@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs explain · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs explain</h1><p>what a word of a report means, or what a task runs and where it is defined</p><pre><code>hs explain — what a word of a report means, or what a task runs and where it is defined
+
+  hs explain WORD ... [--json]             a word of a report (proved, must run), a state (urgent), a term (pin), a command or a capability of the feature map: what it means, and where to look
+  hs explain TASK [--json]                 what a task runs, which definition of it wins, and why (verify, repo:test)
+  hs explain all                           every task
+
+  family    programs: for programs and agents: the kernel, MCP, support tasks and capabilities by name
+  mode      show: reads only
+  needs     kernel config
+
+  examples  hs explain urgent
+            hs explain verify
+            hs explain repo:test --json
+  words     all
+  see also  hs capabilities, hs run, hs support
+  near      hs kernel, hs mcp, hs state, hs db
+  surface   plumbing: --json carries &quot;schema&quot;: 1 at the top level
+  exits     0  the word or the task was explained
+            1  nothing by that name
+            2  not a use of the command, or hs failed (a message on stderr)</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

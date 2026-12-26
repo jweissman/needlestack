@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The brief before work · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="the-brief-before-work">The brief before work</h1>
+<p><code>hs context</code> says what is known about a thing before you change it (NS-366). It takes one of three subjects:</p>
+<pre><code class="language-sh">hs context NS-366                      # an item: what it needs, its proofs, the files it will likely touch, earlier attempts
+hs context apps/haystack/src/land.ts   # a committed file or folder: who imports it, its specs, what it was changed for
+hs context landing refused config      # words: the items, pins, documents and files that hold them
+hs context                             # the item this lane is for, or that its commits lead with
+</code></pre>
+<p>Each line ends with its source: a register line, a file or a commit. The last line names the <a href="facts.html">question of the facts</a> that was asked, so you
+can ask it again or change it. <code>--top N</code> shows more of each part and <code>--json</code> keeps the ids whole. It reads what is here and runs no check, model or network call.</p>
+<h2 id="how-far-to-trust-it">How far to trust it</h2>
+<ul>
+<li>
+<p><strong><code>names</code> is not a guess.</strong> It holds the files the item's own words name, by path or by a name at most three files have, each with the test named for it. They come before
+the capability's specs, and are left out of <code>likely</code>.</p>
+</li>
+<li>
+<p><strong><code>likely</code> is a guess.</strong> It ranks the files changed for the ten worked items whose words are most like yours, then those whose names hold your words. It was measured on the
+150 items last worked on in two repositories, using only the history before each, by whether its first eight files held one the work did change:</p>
+<table>
+<thead>
+<tr><th>Repository</th><th>Items that got a right file</th><th>Share of all changed files named</th></tr>
+</thead>
+<tbody>
+<tr><td>needlestack: 715 items of a sentence or two, 900 files</td><td>84%</td><td>40%</td></tr>
+<tr><td>a game: 4,214 items of a few words, 16,000 files</td><td>40%</td><td>19%</td></tr>
+</tbody>
+</table>
+<p>The weights were chosen on the first. The more an item says, the better the guess. A file that does not exist yet is never named.</p>
+</li>
+<li>
+<p><strong>A path's specs</strong> are those named for it (<code>land.test.ts</code> for <code>land.ts</code>), those that <a href="proofs.html"><code>hs proofs run</code></a> recorded reading it, and those that changed with it. A spec
+that only reaches it through other files may be missing. The gate decides what passes, not this list.</p>
+</li>
+<li>
+<p><strong>A commit is an item's own</strong> when its subject starts with the item's id, or names it and at most one other. A subject that lists ten items is a summary, and
+counts for none under <code>touched</code>, <code>likely</code> and <code>changed for</code>.</p>
+</li>
+</ul>
+<h2 id="as-an-agents-tool">As an agent's tool</h2>
+<p><code>hs mcp</code> offers <code>context</code> and <code>assess</code> (what this change affects and what proves it) beside the other reading tools. The server is one warm process, so a second question costs no start: on this repository
+(714 items, 2026-12-22) <code>register_show</code> answers in 3 ms, <code>atlas</code> in 7, a brief in about 180 (the first question of a session takes some 100 more). Each answer is read from the files as they are when it is
+asked, so an edit between two questions shows in the second. What writes is behind a grant of its own, given when a
+person starts the server:</p>
+<table>
+<thead>
+<tr><th><code>--grant</code></th><th>Adds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>read</code></td><td>every tool that only reads (the default)</td></tr>
+<tr><td><code>register</code></td><td><code>register_add</code>, <code>register_set</code>: edit the register's files here, and commit nothing</td></tr>
+<tr><td><code>landing</code></td><td><code>landing_enqueue</code>: put branches in the landing queue. It cannot approve a change to the gates' configuration</td></tr>
+<tr><td><code>note</code></td><td><code>note</code>: write down a raw complaint for triage</td></tr>
+</tbody>
+</table>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs repo · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs repo</h1><p>the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push</p><pre><code>hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push
+
+  hs repo [--days N] [--json]         the code in a few lines: size, tests to source, largest, hotspots, domains, boundaries, trunk
+  hs repo tasks | domains | boundaries | hotspots | areas | authorship
+                                           the repo: support tasks listed, or one section in full
+  hs repo nightly [WORKFLOW.yml] [--runs N] [--seconds N] [--json]   spec files red and slow in each of the last 3 scheduled runs: confirmed, or cannot tell and why;
+                                           with what they prove now, and what those runs could not show (hs facts refresh github WORKFLOW.yml first)
+  hs repo at-stake [--json | --ids]        what your changes since the trunk reach: the specs recorded as reading them, what those prove, and what no record
+                                           can say (--ids: the specs that must run, for hs proofs run -)
+  hs repo at-stake --within SECONDS [--json | --ids]   what to run first: the specs nearest your changes by import, cheapest first, while their kept
+                                           times ([assess] timings) fit; --ids gives the names to your own test command
+  hs repo TASK [ARGS]                      run a declared repo: support task (hs repo test is hs run repo:test)
+  hs repo push [--apply]                   push trunk to its upstream (git push, nothing else); a dry run unless --apply
+
+  family    repo: the code and its history, looked at
+  mode      run: runs a named capability and leaves a receipt
+  needs     kernel config, items · facts file, file_change, item, item_commit, pin, spec, reads, changed, leads, spec_time, ci_run, test_file
+  tables    trunk_commit, import: hs facts TABLE gives the same; this command reads them itself
+  does      run what .haystack declares, move branches
+
+  examples  hs repo nightly
+            hs repo at-stake
+            hs repo at-stake --within 60
+  ids       --ids prints the ids alone, one a line (hs repo at-stake); a command that takes ids reads them from stdin as -
+  words     tasks, code, largest, hotspots, riskiest (hs facts report code-risk), domains (hs domains), boundaries (hs boundaries), areas, authorship, trunk, nightly, at-stake, push
+  see also  hs domains, hs boundaries
+  near      hs site, hs facts, hs upkeep
+  surface   plumbing: --json carries &quot;schema&quot;: 1 at the top level
+  exits     0  the portrait, list or dry run was written, or the push succeeded
+            1  push refused (dirty worktree, not on trunk, no upstream) or failed, or nightly or at-stake asked where hs keeps no history
+            2  no such section or task, or a value it does not take (a message on stderr)</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

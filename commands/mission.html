@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs mission · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs mission</h1><p>the active mission: goal, targets, scope, status and ETA; list, show, new, advance</p><pre><code>hs mission — the active mission: goal, targets, scope, status and ETA; list, show, new, advance
+
+  hs mission [--short | --json]            the active mission: goal, scope, targets, slice, asks and ETA
+  hs mission path [--json]                 each target that does not hold, and what is open for it: first those with nothing open
+  hs mission list [--json]                 the mission register
+  hs mission show ID [--json]              one mission as it stands
+  hs mission new N [--phase P] [--name adjective-animal (minted when left out)] [--goal TEXT] [--apply]
+                                           a planned mission: its register row and a brief skeleton (dry run without --apply)
+  hs mission advance [--revision] [--force --reason R] [--apply]
+                                           the next phase (or revision) once `hs gate mission` holds; --force records why it did not
+                                           it runs that gate, dry run too (the checks its targets name: minutes where one is a test suite)
+
+  family    sprint: work chosen and finished: the plan, sprints, missions, rulings, releases
+  mode      plan: reads; writes only with --apply
+  needs     kernel mission
+  does      write files, run what .haystack declares
+
+  examples  hs mission
+            hs mission path
+            hs mission list
+  ids       --ids prints the ids alone, one a line (hs mission list); a command that takes ids reads them from stdin as -
+  words     path, goal, brief, forced, targets, scope, slice, asks, epics (hs register epics), initiatives (hs sprint initiatives), velocity (hs stats register), eta, status, list
+  see also  hs gate, hs sprint, hs register
+  near      hs release, hs plan, hs decide, hs decisions
+  undo      new ↔ none: a mission ends when hs mission advance opens the next
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

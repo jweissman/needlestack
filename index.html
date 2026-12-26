@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>haystack</title><link rel="stylesheet" href="site.css"></head>
+<body><header><nav><a class="home" href="index.html">haystack</a><a href="docs/adopt.html">Adopt</a><a href="docs/haystack/README.html">Ideas</a><a href="commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="haystack-hs">haystack (<code>hs</code>)</h1>
+<p><strong>A to-do list that lives in your repository, and knows whether the work was really done.</strong></p>
+<p>Write down what is wrong and what you want in one sentence each. <code>hs</code> keeps the list as a Markdown table beside your
+code, tells you what to do next and why, and ties each promise you make to the test that proves it. When a later change
+breaks one, it says which. You, your team and your agents all ask the same list.</p>
+<p><a href="#install">Install</a> · <a href="#five-minutes">Five minutes</a> · <a href="https://jweissman.github.io/needlestack/">Every command</a>, with the recording of what follows</p>
+<h2 id="from-a-complaint-to-a-kept-promise">From a complaint to a kept promise</h2><figure class="demo">
+<video controls playsinline preload="metadata" aria-label="Terminal recording: a bug is filed, fixed, proved and closed"><source src="scene.mp4" type="video/mp4"></video>
+<figcaption>Silent terminal recording, on the example shop. A bug is written down, listed, fixed, proved and closed; later a renamed test breaks the promise, and hs verify names it.</figcaption>
+</figure>
+<p>This is <a href="https://github.com/jweissman/needlestack/blob/main/examples/orchard"><code>examples/orchard</code></a>, a small fruit shop. Something is wrong, so write it down:</p>
+<pre><code class="language-console">$ hs bug 'The till sells half an apple' --capability basket --pri P1
+✓ OR-11 filed: P1 defect in docs/register.md
+$ hs defects list
+OR-5  P1  open   store   Loading &quot;apple:x&quot; makes a basket with NaN apples
+OR-6  P2  open   receipt Receipt columns drift when a count has four digits
+OR-11 P1  open   basket  The till sells half an apple
+</code></pre>
+<p>Fix it with a test, and add one line to the feature list that ties the promise to that test (a <em>pin</em>):</p>
+<pre><code class="language-markdown">- pin: only whole fruit is sold → test/basket.test.ts › half a fruit is refused
+</code></pre>
+<p>Check that every promise about baskets is true, then close the item with the reason:</p>
+<pre><code class="language-console">$ hs check basket
+✓ CHECK  orchard · basket
+  promises ✓ 3 of 3 proved · in 1 capability
+  specs    1 run in 0.1 s
+$ hs set OR-11 --state closed --reason 'whole fruit only, and a test says so' --apply
+set OR-11 state open → closed: whole fruit only, and a test says so
+</code></pre>
+<p>Months later a tidy-up renames that test. The tests still pass; the promise has lost its proof, and <code>hs verify</code> says so:</p>
+<pre><code class="language-console">$ hs verify
+✗ verify: 1 thing no longer holds
+
+  ✗ only whole fruit is sold  (pin basket/only-whole-fruit-is-sold)
+      its test is gone: test/basket.test.ts › half a fruit is refused
+</code></pre>
+<p><code>hs verify</code> is quick because it checks that each named test is there; <code>hs check</code> runs the tests.</p>
+<h2 id="every-day">Every day</h2>
+<pre><code class="language-sh">hs                    # where things stand, in a few lines
+hs bug &quot;…&quot;            # something is wrong: file it
+hs feature &quot;…&quot;        # something is wanted: file it
+hs note -m &quot;…&quot;        # a grumble, for somebody to sort out later
+hs decide &quot;…&quot; --because &quot;…&quot; --apply      # a ruling and its reason, kept in a log
+hs next               # up to four next steps, each with its reason
+
+hs defects list       # what is broken, one a line; hs features list is what is wanted
+hs show ID            # one item: where it stands and what proves it
+hs set ID --pri P1 --apply       # change it, or close it with a reason
+hs info NAME          # all that is known of an item, a part of the product or a word hs uses
+hs context PATH       # what to know before you change a file
+
+hs verify             # is each promise's test still there, and has any number got worse? Run it on every push
+hs check              # is every promise true? Runs the tests that prove them; --within 60 for a minute's worth
+hs atlas              # the feature list, and where the work is on it
+hs sprint             # what was planned for these weeks, and how far it is
+hs help               # every command, by group
+</code></pre>
+<p>A command that changes more than one line of the list shows what it would do, and does it with <code>--apply</code>.</p>
+<h2 id="install">Install</h2>
+<p>Install the standalone release on Linux or macOS. It requires Git.
+The <a href="docs/release.html">release guide</a> covers Windows x64 downloads.</p>
+<pre><code class="language-sh">curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/install.sh | sh
+</code></pre>
+<p>Later, <code>hs update</code> (or <code>hs --update</code>) replaces it with the newest release. It checks what it downloads, ends running <code>hs mcp</code> servers, and
+waits for work under way.</p>
+<p>Or pinned to a release, as CI should be:</p>
+<pre><code class="language-sh">curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.4/install.sh | sh
+</code></pre>
+<p>Or from source with Bun, pinned to a tag or a commit, never a branch:</p>
+<pre><code class="language-sh">bun install --global github:jweissman/needlestack#v0.5.4
+hs --version
+</code></pre>
+<p><a href="docs/release.html">docs/release.md</a> covers pinning and upgrades.</p>
+<h2 id="five-minutes">Five minutes</h2>
+<pre><code class="language-sh">cd your-repo
+hs                    # where things stand; works before any configuration
+hs init               # what hs found: your register, your scripts, your CI. Writes nothing.
+hs init --apply       # keep the proposed .haystack (with a landing gate), add a &quot;haystack&quot; script and CI; your own scripts are left alone
+hs verify             # run it on every push
+</code></pre>
+<p>Connect an existing planning source through a provider, use your checks in a Haystack gate, or display an external
+landing queue through an adapter. <a href="docs/adopt.html#what-you-get-on-day-one-with-nothing-replaced">What you get on day one</a>
+shows it on a 3,466-row register; <a href="docs/adopt.html#1-install-then-look-before-configuring-anything">Adopting hs</a> walks through it.</p>
+<h2 id="the-ideas">The ideas</h2>
+<table>
+<thead>
+<tr><th>Idea</th><th>What it is</th><th>Looks like</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>register</strong></td><td>one list of what is wrong and what is wanted, in your own words</td><td>a Markdown table: <code>| OR-5 | loading &quot;apple:x&quot; gives NaN | defect | open | P1 |</code></td></tr>
+<tr><td><strong>pin</strong></td><td>a claim about the product, tied to the test that proves it</td><td><code>- pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off</code></td></tr>
+<tr><td><strong>ratchet</strong></td><td>a number that may only move one way from today</td><td><code>[ratchet.todos] command = &quot;grep -rho TODO src | wc -l&quot;</code></td></tr>
+<tr><td><strong>boundary</strong></td><td>which parts of the code may import which</td><td><code>[boundary.layers] allow = { ui = [&quot;core&quot;], core = [] }</code></td></tr>
+<tr><td><strong>gate</strong></td><td>a named rule over all of these, the same on a laptop and in CI</td><td><code>[gate.land] requires = [&quot;pins&quot;, &quot;ratchets&quot;, &quot;repo:test&quot;]</code></td></tr>
+<tr><td><strong>support task</strong></td><td>your own commands, by name, run the same way by everyone</td><td><code>[support.test] command = &quot;bun test&quot;</code></td></tr>
+</tbody>
+</table>
+<p>Each idea has its own page in <a href="docs/haystack/README.html">docs/haystack/</a>, and <code>hs help ideas</code> explains them in the
+terminal. <a href="https://github.com/jweissman/needlestack/blob/main/examples/orchard"><code>examples/orchard</code></a> is a small shop that uses all of them.</p>
+<h2 id="one-step-at-a-time">One step at a time</h2>
+<p>Every step is worth having without the next.</p>
+<table>
+<thead>
+<tr><th>Step</th><th>Do</th><th>You get</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td><code>hs</code></td><td>your register read in its own words, and recent flow from git</td></tr>
+<tr><td>1</td><td><code>hs init --apply</code></td><td>a <code>.haystack</code>, and <code>hs verify</code> in your checks</td></tr>
+<tr><td>2</td><td><code>hs verify</code> on every push</td><td>a register that can't rot, and pins that always name a real test</td></tr>
+<tr><td>3</td><td>one <code>[ratchet.*]</code></td><td>one number that can only get better</td></tr>
+<tr><td>4</td><td>a feature list with a few pins</td><td>a feature list that checks itself</td></tr>
+<tr><td>5</td><td>a <code>[boundary.*]</code></td><td>the architecture you intend, held</td></tr>
+</tbody>
+</table>
+<h2 id="your-agent-on-the-same-list">Your agent, on the same list</h2>
+<pre><code class="language-sh">hs mcp setup          # shows the file that connects an agent to this repository; --apply writes it
+hs mcp check          # starts the server as that file says, and tells you whether it answers
+</code></pre>
+<p>The agent then asks what is next, reads the brief on an item and checks its own work with the same commands you do. It
+only reads until you grant more: <a href="docs/haystack/mcp.html">hs for your agent</a>.</p>
+<h2 id="landing-many-branches">Landing many branches</h2>
+<p>When several branches are ready at once, <code>hs</code> stacks them, gates the batch once, and splits a batch that fails until it
+finds the branch that broke it. The good ones land; the bad one stays in the queue with its failing test named. Four
+branches on a copy of Kyrie, a large public repository, one of which broke its arithmetic rules
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/adopt/kyrie-landing-replay.md">the whole replay</a>):</p>
+<pre><code class="language-console">$ hs landing enqueue quotient-spec,rules-arith,readme-landing,arith-comment --batch --apply
+$ hs landing run --apply
+[+ 27s] gate land: fails in 16.2s
+[+ 29s] bisect: gating 2 of 4 lanes (quotient-spec, rules-arith)
+[+ 59s] Q-b1d5b1  PARTLY landed: quotient-spec, readme-landing, arith-comment landed; LEFT OUT rules-arith
+        (fails gate land: repo:rules: (fail) arithmetic &gt; takes a product before a sum); trunk green
+</code></pre>
+<p>The gate is yours: <code>[gate.land]</code> names your own checks, run the same way on a laptop and in CI.
+<a href="docs/adopt.html#try-landing-with-your-existing-check">Start with landing</a> needs nothing else here, and
+<a href="docs/adopt.html#if-you-already-have-a-landing-script">If you already have a landing script</a> says what stays yours.
+<code>hs lane add ID</code> makes a working copy for one item, and <code>hs release</code> says whether the next release is ready.</p>
+<h2 id="this-repository">This repository</h2>
+<p>needlestack builds <code>hs</code> with <code>hs</code>. The backlog is <a href="https://github.com/jweissman/needlestack/blob/main/docs/register.md">docs/register.md</a>, the feature list is
+<a href="https://github.com/jweissman/needlestack/blob/main/docs/atlas.md">docs/atlas.md</a>, and the current mission is in <a href="https://github.com/jweissman/needlestack/blob/main/docs/missions.md">docs/missions.md</a>. To work on it,
+start with <a href="https://github.com/jweissman/needlestack/blob/main/CLAUDE.md">CLAUDE.md</a>.</p>
+<p><code>needle</code> (agents on register items) and <code>pals</code>, the small companions, were retired on 2026-12-17
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-17-retire-needle.md">needle</a>, <a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-17-retire-pals.md">pals</a>); the
+<code>needle-final</code> and <code>pals-final</code> tags hold them.</p>
+<h2 id="licence">Licence</h2>
+<p>MIT. See <a href="https://github.com/jweissman/needlestack/blob/main/LICENSE">LICENSE</a>.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

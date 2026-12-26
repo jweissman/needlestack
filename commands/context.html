@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs context · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs context</h1><p>what is known of an item, a file or a few words, each line with its source: read it before you start</p><pre><code>hs context — what is known of an item, a file or a few words, each line with its source: read it before you start
+
+  hs context [ITEM|PATH|WORDS...] [--top N] [--json]   the brief before work: what an item needs and what proves it, the files it will
+                                           likely touch, earlier attempts, what names it; each line with its source
+                                           (alone: the item this lane is for, or its commits lead with)
+
+  family    status: where things stand, and what to do about it
+  mode      show: reads only
+  needs     kernel items, atlas, pins · facts item, item_commit, pin, proves, file, file_change, import, reads, landing, landing_change, lane, doc, term
+
+  examples  hs context NS-366
+            hs context apps/haystack/src/land.ts
+            hs context landing refused config
+  see also  hs register, hs facts, hs assess
+  near      hs next, hs stats, hs info, hs readiness
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

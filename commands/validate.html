@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs validate · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs validate</h1><p>run the proofs the pins about an item, capability or aspect claim, and record them</p><pre><code>hs validate — run the proofs the pins about an item, capability or aspect claim, and record them
+
+  hs validate ITEM|CAPABILITY|ASPECT|all [--json]
+                                           run the proofs those pins claim (dynamic truth) and record the results,
+                                           which the next hs verify reads; a quarantined spec's proofs do not hold
+
+  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
+  mode      check: reads, runs checks, and exits 1 when one fails
+  needs     kernel pins
+  tables    spec: hs facts TABLE gives the same; this command reads them itself
+  does      run what .haystack declares
+
+  examples  hs validate NS-326
+            hs validate all --json
+  see also  hs pins, hs check, hs verify
+  near      hs assess, hs atlas, hs proofs, hs ratchets, hs measure, hs gate, hs boundaries
+  exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

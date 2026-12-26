@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hs lane · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/adopt.html">Adopt</a><a href="../docs/haystack/README.html">Ideas</a><a href="../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1>hs lane</h1><p>working copies for work in flight: list, add, onto, adopt, remove, prune</p><pre><code>hs lane — working copies for work in flight: list, add, onto, adopt, remove, prune
+
+  hs lane list [--all] [--grep PATTERN] [--json]            every lane: item and its state, ahead/behind trunk, and &quot;done&quot; for the ones lane remove can take
+  hs lane add ID [--from REF] [--item I] [--path P] [--without PATH]... [--full] [--json]   (--json: {id, kind, branch, path}, for scripts)
+                                           branch lane/ID + a working copy: a clone under [land] clone_under_mb, else a worktree.
+                                           before asking to land, run hs land --dry-run in the lane: the landing gate's exact checks
+  hs lane ids [list] [--json]              the register ids set aside for each lane, and how many are used
+  hs lane ids --lane L [--count N] [--prefix P] [--apply]   set aside N ids (default 50), so that no other lane gives one out
+  hs lane onto REF [LANE] [--apply] [--json]   move a lane's own commits, and the lanes stacked on it, to a new base; one that does not apply is put back, and named
+  hs lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane
+  hs lane prune                           remove integration worktrees left by landings that are no longer running
+  hs lane remove ID [--delete-branch] [--force] [--discard]
+                                           remove the working copy (an adopted one is only released); keeps the branch.
+                                           --force: even with uncommitted changes. --delete-branch is refused while the branch holds work no landing took; --discard deletes it anyway
+
+  family    landing: work in flight: lanes, their leases, landing them on trunk, CI
+  mode      write: changes files at once, without a dry run
+  needs     nothing of the repository
+  does      make worktrees
+
+  examples  hs lane list
+            hs lane list --json
+  ids       --ids prints the ids alone, one a line (hs lane, hs lane list); a command that takes ids reads them from stdin as -
+  see also  hs land, hs landing, hs register
+  near      hs ci
+  undo      add ↔ hs lane remove: removes the working copy, keeps the branch
+            adopt ↔ hs lane remove: an adopted worktree is only released
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed</code></pre><p><a href="index.html">All commands</a></p></main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

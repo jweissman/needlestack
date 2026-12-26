@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The warehouse: what happened here, and what is so now · haystack</title><link rel="stylesheet" href="../../site.css"></head>
+<body><header><nav><a class="home" href="../../index.html">haystack</a><a href="../../docs/adopt.html">Adopt</a><a href="../../docs/haystack/README.html">Ideas</a><a href="../../commands/index.html">Commands</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="the-warehouse-what-happened-here-and-what-is-so-now">The warehouse: what happened here, and what is so now</h1>
+<p><code>hs facts</code> keeps this clone's history in one SQLite file, so it can be counted and joined. The logs, git and the mirror
+of GitHub are the source; the file is a copy, brought up to date each time you ask and safe to delete
+(<a href="https://github.com/jweissman/needlestack/blob/main/docs/decisions/2026-12-21-a-warehouse-of-facts.md">decision</a>). Everyday commands (<code>hs</code>, <code>next</code>, <code>register</code>, <code>stats</code>)
+never open it. The register's history is the trunk's, from its first commit (the newest 2,000 that changed it, where there are more).</p>
+<p>The trunk is <code>[land] trunk</code>, else <code>main</code>. While your local copy of it only lags behind its upstream, <code>origin/main</code> is read instead: a
+lane cut from there has changed what you changed, not all that your <code>main</code> has yet to take in. <code>hs lane</code> counts from the same place.</p>
+<pre><code class="language-sh">hs facts                                            # the tables, their columns, and the days they cover
+hs facts refresh github nightly.yml --event schedule --runs 14
+hs facts report                                     # the named questions
+hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
+hs facts query 'select name, count(*) n from ci_job where conclusion = $c group by name' c=failure
+</code></pre>
+<h2 id="red-and-slow-three-nights-running">Red and slow, three nights running</h2>
+<pre><code class="language-sh">hs facts refresh github nightly.yml --event schedule
+hs repo nightly                              # confirmed, or cannot tell and why, with what each file proves now
+hs facts report slow-reds workflow=nightly.yml runs=3 seconds=5     # the same rows alone
+</code></pre>
+<p><code>unfinished</code> lists the commands of hs that never finished here: they hung, or someone stopped or killed them.</p>
+<p><code>item-ages</code> and <code>weekly-flow</code> are what <code>hs stats register</code> shows: each open item's day, or the latest day it can have been opened on (<code>how</code>: filed,
+named by a commit, or numbered below one that was), and each week's openings and closings, null for a week the register's history does not reach.
+<code>trunk-since</code> is what <code>hs news</code> shows where hs landed nothing: the commits on the trunk since a moment, the items they name, and those closed.</p>
+<p><code>failing-specs</code> counts how often a file failed. <code>slow-reds</code> asks something stricter: red, <strong>and</strong> its own time over the limit, in <strong>each</strong> of the
+last three scheduled runs. The runs are chosen before their results are looked at, each by its latest attempt, on one branch. One green or quick night
+rules a file out. A night with no results, or a time that is not known, makes it <code>cannot tell</code>, and the answer says which night and why.</p>
+<h2 id="ask-any-table">Ask any table</h2>
+<pre><code class="language-sh">hs facts item --where &quot;state = open&quot; --by epic                       # the flags of hs register, over any table
+hs facts test_file --where &quot;failed &gt; 0 and at &gt;= -7d&quot; --by file      # spec files that failed in CI this week, by how often
+hs facts receipt --where &quot;status = failed&quot; --fields at,capability --limit 5
+hs facts item --where &quot;component = landing and pri &lt;= P1&quot; --ids | hs register show -
+</code></pre>
+<ul>
+<li><code>--where</code> takes a selector, as <code>hs register --where</code> does, and it means the same: <code>=</code>, <code>!=</code>, <code>~</code> (contains), <code>&lt;</code> to <code>&gt;=</code>, <code>in (…)</code>, <code>and</code>,
+<code>or</code>, <code>not</code>. Letter case never matters, and the last part of a path is enough (<code>file = lamp.test.ts</code>).</li>
+<li>A time (<code>at</code>, or a name ending in <code>_at</code>) compares with a date (<code>2026-12-01</code>) or an age (<code>-7d</code>, <code>-12h</code>, <code>-2w</code>).</li>
+<li><code>--by F,F</code> counts by one field or more; <code>--fields F,F</code> picks columns; <code>--order F</code> sorts, and <code>--order -F</code> turns it round; <code>--limit N</code> cuts.</li>
+<li>Rows of tests, CI jobs and landings also carry when they happened, and tests and jobs their workflow, branch and commit.</li>
+</ul>
+<p>For more than one table, write SQL: <code>hs facts query</code>. A question asked twice deserves a name: <code>[report.NAME]</code>, below.</p>
+<h2 id="where-the-code-breaks-and-what-a-gate-costs">Where the code breaks, and what a gate costs</h2>
+<pre><code class="language-sh">hs facts report hot-files          # code by the defects fixed in it, and how often it changes
+hs facts report code-risk          # the same by component, with pins and tests for its size
+hs facts report changes-together   # code files that keep changing in the same commits
+hs facts report defect-life        # days from filed to closed, by component, and what is open past the median
+hs facts report found-by           # how defects were found, by component, and at least what share got past our own checks
+hs facts report stale-capabilities # capabilities whose code moved on while their pinned specs did not
+hs facts report pins-kept-up       # capabilities whose items close faster than their pins grow, from the feature map at every commit
+hs facts report gate-cost          # time per gate and check, and failures that passed again with the same inputs
+hs facts report ratchets-moved     # the kept numbers this branch moves, tighter or looser
+</code></pre>
+<p>How a defect was found is a tag on its row: <code>hs register add --kind defect --found cold-trial …</code> writes <code>#found-cold-trial</code>, one of <code>gate</code>, <code>ci</code>,
+<code>agent</code> (our own checks), <code>review</code>, <code>cold-trial</code>, <code>owner</code>, <code>issue</code>, <code>adopter</code> (past them). <code>said</code> counts those and <code>#review</code>; <code>from_words</code> counts older
+rows whose text says it exactly (&quot;issue #12&quot;, &quot;cold trial&quot;, &quot;(owner, …)&quot;). Any other row is <code>not_said</code>. Older rows
+say where a defect came from only when it came from outside, so the share is a floor (<code>past_checks_at_least_pct</code>, of all defects), not an estimate.</p>
+<p>A defect counts as fixed by a commit whose subject starts with its id. Components are the modules of <code>[boundary.components]</code>, or of the
+first boundary with edges; with <code>files = []</code> a boundary only names parts and judges no import.</p>
+<h2 id="what-happened-to-an-item">What happened to an item</h2>
+<pre><code class="language-sh">hs facts report item id=NS-674             # filed, committed, landed, closed, its proofs' red runs in CI, and how it stands
+hs facts report broken-items               # items whose proof is red in CI now: since when, at which commit, what landed since it was green
+hs facts report item-times                 # items by the CI time of the specs that prove them, now and before
+hs facts report numbers-moved item=NS-674  # the kept numbers its commits moved
+</code></pre>
+<ul>
+<li>
+<p><strong>Changes of state</strong> (<code>item_event</code>) come from the register's history in git. Where the register comes through a
+<a href="providers.html">provider</a>, ask for them: <code>hs facts refresh register</code> runs the provider at the newest 50 trunk commits that touched its
+inputs (<code>--commits N</code> for more), in throwaway worktrees made as <code>[adopt] link</code> and <code>setup</code> say, and keeps what changed from
+one to the next. A commit is asked about once. A change is dated by the first commit read that shows it.</p>
+</li>
+<li>
+<p><strong>Commits</strong> (<code>item_commit</code>) are those on the trunk whose subject names an item, written like <code>NS-674</code>.</p>
+</li>
+<li>
+<p><strong>Files changed</strong> (<code>file_change</code>) are every file each trunk commit touched. <code>added</code> and <code>removed</code> are known for code and tests; for documents,
+data and pictures they are empty, since counting those lines is nearly all the time a first read takes.</p>
+</li>
+<li>
+<p><strong>Numbers</strong> (<code>number_event</code>) are every move of a number in a JSON file committed here: the files your ratchets keep, and any you name:</p>
+<p>A partial clone (<code>git clone --filter=blob:none</code>) leaves old versions of files out. No read fetches them: an answer that needs the
+register's history says how many versions are not here. <code>hs facts refresh register</code> fetches them, all at once, and gives up after two
+minutes if the remote does not answer.</p>
+<pre><code class="language-toml">[facts]
+numbers = [&quot;test/timings.json&quot;]
+</code></pre>
+</li>
+<li>
+<p><strong>Pins</strong> (<code>pin_event</code>) are every change in how many pins a capability has in the authored feature map, from its first commit:
+<code>hs facts pin_event --where &quot;capability = cli&quot; --order at</code> is one capability's series.</p>
+</li>
+<li>
+<p><strong>Proofs</strong> (<code>proves</code>) join an item to its specs: its own pin, or a pin whose claim, spec or test names it.</p>
+</li>
+</ul>
+<p>Only commits that are here are read. A partial clone (<code>--filter=blob:none</code>) knows the numbers of the versions it holds, and hs fetches no others.</p>
+<h2 id="what-github-said">What GitHub said</h2>
+<p>Only <code>hs facts refresh github</code> calls the network itself. It needs <code>GITHUB_TOKEN</code> or <code>GH_TOKEN</code>, and it records completed runs that
+are not here yet: their jobs, the steps that failed, and the JUnit reports in artifacts named like <code>junit…</code>, <code>test-results…</code>
+or <code>test-report…</code>. GitHub deletes artifacts after some days, so what was recorded is kept under <code>&lt;git dir&gt;/haystack/mirror</code>.</p>
+<p><code>test_file.ms</code> is a file's time, and <code>timed</code> says how it is known: <code>suite</code> is the file's own, measured whole; <code>cases</code> is the sum of its cases, where
+the report gives the file none; empty is not known (also for reports kept before 2026-12-23, unless the time can only be the file's own). A time not
+given is empty, never 0. GitHub keeps reports by run, not by attempt: <code>earlier</code> is 1 for one made before the attempt it is listed with began.</p>
+<p>Each refresh is a row of <code>ci_poll</code>: when, what it asked for, how many runs it was shown and added, and whether it got them all. So &quot;last refreshed&quot; is
+when hs last looked, also when nothing was new.</p>
+<p>An answer about CI ends with what it cannot see: runs that kept no test results, and runs that failed though every
+published test passed. To see into those, have the failing job upload its report.</p>
+<h2 id="what-is-so-now">What is so now</h2>
+<p>A question can also name the current state of this checkout, and join it to the history:</p>
+<table>
+<thead>
+<tr><th>Table</th><th>One row for each</th></tr>
+</thead>
+<tbody>
+<tr><td><code>item</code></td><td>register item, with its state (held where its initiative is), capability, components, stream, facet and epics; <code>names</code> holds the other items its text names</td></tr>
+<tr><td><code>capability</code></td><td>capability of the atlas, with its section</td></tr>
+<tr><td><code>pin</code></td><td>proof of a pin: the claim, what it asks, its spec and its test</td></tr>
+<tr><td><code>proves</code></td><td>item and spec that proves it, with the pin and test between them</td></tr>
+<tr><td><code>ratchet</code></td><td>ratchet, as last read; asking measures nothing</td></tr>
+<tr><td><code>spec</code></td><td>spec that a pin names or <code>hs proofs</code> has recorded: proved, failed or must run, and why</td></tr>
+<tr><td><code>reads</code></td><td>thing a recorded spec read: a <code>file</code>, or a <code>list</code> of names, whose path is then a GLOB pattern. On a large repository it is millions of pairs: name first what you ask about, and <code>cross join</code> this (<code>from changed c cross join reads r on r.path = c.path</code>)</td></tr>
+<tr><td><code>changed</code></td><td>file that differs from the trunk, committed or not</td></tr>
+<tr><td><code>file</code></td><td>committed file: code, test, doc or data, its component and its lines</td></tr>
+<tr><td><code>import</code></td><td>import your boundaries read, with the modules at both ends</td></tr>
+<tr><td><code>moved</code></td><td>kept number that differs from the trunk's</td></tr>
+<tr><td><code>note</code>, <code>lane</code>, <code>decision</code></td><td>note, lane and decision record</td></tr>
+<tr><td><code>finding</code></td><td>thing <code>hs lint</code> says now</td></tr>
+<tr><td><code>question</code></td><td>question that needs a person's ruling, as <code>hs decide</code> lists them (without <code>--all</code>)</td></tr>
+<tr><td><code>doc</code></td><td>document, with the items it names and its text: those <code>[facts] docs = [&quot;guide/**&quot;]</code> names, else <code>docs/design</code> and <code>docs/decisions</code>, else (where there is neither) every Markdown file but the register</td></tr>
+<tr><td><code>lease</code></td><td>range of ids a lane holds, and how many it has used</td></tr>
+<tr><td><code>sprint_item</code></td><td>item a sprint planned, with its stream</td></tr>
+<tr><td><code>term</code></td><td>word that an item, pin, document or file can be found by, with how many of its kind have it (<code>things</code>) and how many have any word (<code>kind_things</code>), and how much its own words weigh together (<code>norm</code>)</td></tr>
+<tr><td><code>held</code></td><td>number checked in as a baseline or census, with whether a ratchet or boundary checks its file</td></tr>
+<tr><td><code>journey</code></td><td>cold journey declared, and where its last runs stand</td></tr>
+<tr><td><code>store</code></td><td>file hs declares under <code>&lt;git-dir&gt;/haystack</code>, with its kind and size, and each file there that no store declares (<code>class</code> = <code>other</code>); what <code>hs state</code> shows</td></tr>
+</tbody>
+</table>
+<p>Whoever joins a relation needs more than its name. For those that hs's own <a href="#reports-that-feed-one-another">plans</a> read, <code>hs facts --json</code> gives, under <code>relations</code>,
+what one row is, its key, whose record it is, and how it says that it is incomplete. A table above is of this checkout; any other is
+history, the same from every worktree of the clone.</p>
+<pre><code class="language-sh">hs facts report at-stake                            # the specs that read what you changed, and the pins they prove
+hs facts report capability id=tokenizer             # its unclosed items, its pins, and what is known of each proof
+hs facts report failing-pins workflow=nightly.yml   # pins whose spec keeps failing, with their capability's unclosed items
+hs facts query &quot;select id, what from item where pri = 'P1' and state = 'open'&quot;
+</code></pre>
+<p>These tables are read from the register, the atlas, the ratchets and the records of <a href="proofs.html"><code>hs proofs</code></a> each time a question names
+one, and are gone when it is answered. Nothing is kept, so nothing is out of date, and one lane never sees another's.
+A <a href="providers.html">provider</a> whose inputs changed runs first, as it does for <code>hs pins</code>; an agent's tool may not start one, so it
+answers from the last accepted result and says at which revision that was. Where nothing was ever accepted, it answers from the
+provider's last run and calls it provisional.</p>
+<p><code>hs repo at-stake</code> asks it for a person: what is changed, the specs that must run (an edit that leaves the code the same reaches none), what they
+prove, and which changed files no recorded spec reads. <code>hs repo at-stake --ids | hs proofs run -</code> runs them.</p>
+<p>Where few specs have a record, <code>hs repo at-stake --within 60</code> says what to run first instead: the specs nearest your changes by import, the
+cheapest first among the equally near, while their kept times fit in 60 seconds. A changed spec is always one of them. What is left is counted, and
+is the gate's and CI's: this list proves nothing about it. <code>--ids</code> prints the names for your own test command:</p>
+<pre><code class="language-sh">bun test $(hs repo at-stake --within 60 --ids | sed 's|^|./|')
+</code></pre>
+<p>&quot;By import&quot; takes in a file whose path a spec writes in quotes, and a program: a spec that names <code>target/release/NAME</code> is reached by an edit to
+the crate here that builds <code>NAME</code>, or to a crate here that it needs. <code>hs assess</code> and <code>hs check --changed</code> follow the same links.</p>
+<p>The times come from the file <code>[assess] timings</code> names: the one <code>bun test --timings=test/timings.json --update-timings</code> keeps, or a JSON map of spec to
+seconds. A spec with no time is taken for a slow one, and one that <code>[assess.lanes]</code> sends to another lane is left out and counted.</p>
+<p>The order is plain because nothing cleverer did better. Over 300 commits of Kyrie, each asked with its code files alone, 90 seconds of the nearest
+specs held 45% of the specs changed in the same commit, and at least one of them in 75% of commits. Putting first the specs that had changed
+together with those files before gave 37% and 66%; using that only among the equally near gave 43% and 74%. The imports were today's and the measure
+favours no order over another in a way we know of, but a spec that changed along is not the same as one that would have failed.</p>
+<h3 id="reports-that-feed-one-another">Reports that feed one another</h3>
+<p><code>hs repo nightly</code> and <code>hs repo at-stake</code> are each a plan: named reports in order, where one takes a column of another's rows. Both end in
+<code>proves-now</code>, the pins that some spec files prove here. What a report could not show stays with it: under <code>coverage</code> in <code>--json</code>, each line has
+its <code>scope</code> (<code>history</code> or <code>checkout</code>), what it is <code>of</code>, whether something is <code>missing</code>, and what it <code>says</code>. A source that cannot be read is
+named there; a source with nothing in it is not. A <code>[report.NAME]</code> of your own with the name of one of these takes its place in the plan, if it returns
+the same columns.</p>
+<p><code>reads</code> knows only what <code>hs proofs run</code> and <code>hs check</code> have recorded, so <code>at-stake</code> says how many pinned specs it cannot speak for. <code>hs assess</code> and
+<code>hs check --changed</code> judge those by their imports, so they name more specs than <code>at-stake</code> does until every one has a record. It is a
+guide to what to run first, not a reason to skip a gate.</p>
+<h2 id="what-is-run-here">What is run here</h2>
+<p>Each <code>hs</code> command adds one line to <code>&lt;git dir&gt;/haystack/invocations.ndjson</code>: its name, its verb, the names of its flags, whether the native
+front door or TypeScript answered, how long it took and its exit code. It never holds an id, a search or anything else that was typed, and it never
+leaves this clone. <code>hs facts report commands</code> adds the lines up, so what is made native next is chosen by where the time goes.
+<code>HAYSTACK_TELEMETRY=off</code> and <code>--pure</code> write none.</p>
+<p>The log is what people and agents ran. What a repository's own tasks and tests run in it is left out: a gate's <code>bun bin/hs register --json</code> or
+a test that starts <code>hs</code> on this checkout. <code>hs</code> marks each command it starts from <code>.haystack</code>, and each spec it runs, with <code>HAYSTACK_TASK_OF</code>, the
+git directory they belong to (this repository's <code>test/setup.ts</code> sets it too, for <code>bun test</code> run by hand), and <code>hs</code> run with it notes nothing in that
+repository. So an <code>hs</code> that a task runs there is not counted even if a person asked for the task; the command that started the task is.</p>
+<h2 id="your-own-questions">Your own questions</h2>
+<pre><code class="language-toml">[report.slow-landings]
+description = &quot;landings whose gate took over $minutes minutes&quot;
+sql = &quot;select key, at, round(gate_ms / 60000, 1) minutes from landing where gate_ms &gt; $minutes * 60000 order by at desc&quot;
+params = { minutes = 6 }
+</code></pre>
+<p>A question is one <code>SELECT</code>, asked read-only, and every <code>$name</code> in it needs a value. Agents, through MCP, can run named
+reports but not write a query or refresh the mirror.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/7495613">7495613</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>
