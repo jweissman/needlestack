@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gateProgress, showGateProgress } from "./gate.ts";
+import { gateProgress, showGateProgress } from "./gate-times.ts";
 
 const saved = process.env.HAYSTACK_PROGRESS;
 afterEach(() => {

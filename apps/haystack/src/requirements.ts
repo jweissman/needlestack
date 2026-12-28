@@ -173,6 +173,22 @@ export interface Declared {
 
 const KINDS = ["pin", "ratchet", "boundary", "measure", "repo"] as const;
 
+const OPS: Record<string, (a: number, b: number) => boolean> = {
+  "<=": (a, b) => a <= b,
+  ">=": (a, b) => a >= b,
+  "==": (a, b) => a === b,
+  "<": (a, b) => a < b,
+  ">": (a, b) => a > b,
+};
+
+/** The words after `measure:`, read; undefined where they are no bound. */
+export function parseBound(arg: string): { name: string; op: string; bound: number; within: (value: number) => boolean } | undefined {
+  const m = arg.trim().match(/^(\S+)\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return undefined;
+  const [name, op, bound] = [m[1]!, m[2]!, Number(m[3])];
+  return { name, op, bound, within: (value) => OPS[op]!(value, bound) };
+}
+
 /**
  * Why a requirement cannot be judged, in words, or undefined when it resolves (NS-393): a name nothing has, with the
  * nearest valid one, or a requirement hs cannot read. This is cause `config`, not `product`: the gate is wrong, not the software.
@@ -207,9 +223,9 @@ export function requirementProblem(req: string, have: Declared): string | undefi
     case "repo":
       return have.support.includes(arg) ? undefined : suggest("repo", have.support, "support task");
     case "measure": {
-      const m = arg.match(/^(\S+)\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/);
-      if (!m) return `cannot read "${req}" (measure:NAME OP N, OP one of <, <=, >, >=, ==)`;
-      return have.measure.includes(m[1]!) ? undefined : (() => { const near = nearest(m[1]!, have.measure); return `no measure named ${m[1]}${near ? ` (did you mean measure:${near}?)` : ""}`; })();
+      const b = parseBound(arg);
+      if (!b) return `cannot read "${req}" (measure:NAME OP N, OP one of <, <=, >, >=, ==)`;
+      return have.measure.includes(b.name) ? undefined : (() => { const near = nearest(b.name, have.measure); return `no measure named ${b.name}${near ? ` (did you mean measure:${near}?)` : ""}`; })();
     }
     case "register":
       return resolveRegisterRule(arg, have.register, !!have.mission).problem;
@@ -218,6 +234,9 @@ export function requirementProblem(req: string, have: Declared): string | undefi
   const near = nearest(req, ["lint", "pins", "ratchets", "boundaries"]);
   return `unknown requirement "${req}"${near ? ` (did you mean ${near}?)` : ""}`;
 }
+
+/** Why nothing answers to a requirement, given the names there are of its kind. */
+export const nothingNamed = (req: string, names: Partial<Declared>): string => requirementProblem(req, { pin: [], ratchet: [], measure: [], boundary: [], support: [], ...names }) ?? `unknown requirement "${req}"`;
 
 /** Every gate's requirements that do not resolve against what is declared (hs lint). `atlasPins` are the atlas's pin ids. */
 export function gateProblems(config: HaystackConfig, atlasPins: string[], register?: RegisterNames): { gate: string; requirement: string; problem: string; cause: "config" | "unread" }[] {

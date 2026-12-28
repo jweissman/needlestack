@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { registerRule } from "./gate.ts";
+import { registerRule } from "./gate-register.ts";
 import { loadHandlers } from "./handlers.ts";
 import type { Item } from "./register.ts";
 
@@ -117,7 +117,7 @@ requires = ["ratchet: *_none"]
 });
 
 test("priority rules count work items, never initiatives", async () => {
-  const { registerRule } = await import("./gate.ts");
+  const { registerRule } = await import("./gate-register.ts");
   const base = { what: "x", state: "open", needs: [], section: "", source: "r.md", line: 1 };
   const items = [
     { ...base, id: "I-0", kind: "initiative", pri: "P0" },
@@ -500,7 +500,8 @@ test("NS-497: lint:strict fails a gate on a lint warning that plain lint lets pa
     const boundary = { layers: { modules: { core: "core/**" }, allow: { core: [] } } };
     const config = (requires: string[]) => ({ register: { sources: ["register.md"] }, boundary, gate: { verify: { requires: ["lint"] }, release: { requires } } }) as never;
     const ctx = (requires: string[]) => ({ root, runner: "test", revision: "abc1234", config: config(requires) });
-    const { runGate, requirementProblem } = await import("./gate.ts");
+    const { runGate } = await import("./gate.ts");
+  const { requirementProblem } = await import("./requirements.ts");
     expect((await runGate(ctx(["lint"]), "release")).passed).toBe(true);
     const strict = await runGate(ctx(["lint:strict"]), "release");
     expect(strict.passed).toBe(false);

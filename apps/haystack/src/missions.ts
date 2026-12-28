@@ -247,7 +247,7 @@ async function targetsOf(ctx: RunContext, row: MissionRow, brief: Brief): Promis
     .sort((a, b) => b.created.localeCompare(a.created))
     .flatMap((e) => e.verdicts);
   return judged.map((r): TargetView => {
-    const outcome = r.outcome ?? (r.passed ? "holds" : "fails");
+    const { outcome } = r;
     if (outcome !== "unknown") return { requirement: r.requirement, outcome, detail: r.detail };
     const t = r.requirement.trim();
     const v = recorded.find((x) => x.rule.trim() === t && x.outcome !== "unknown");

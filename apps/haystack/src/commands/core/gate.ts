@@ -17,7 +17,7 @@ async function gateRun(call: Call): Promise<number | undefined> {
   // NS-693: this judges the lane as it is; what a landing refuses is told only by stacking it on trunk.
   if (name === "land" && !json && (await (await import("../../lanes.ts")).laneHere(call.root).catch(() => undefined))) console.error("hs: this gates the lane alone; hs land --dry-run gates it stacked on trunk and says what a landing would refuse (a clash, an item outside the sprint)");
   if (name) return runCapability(ctx, "gate", { ...o, values: new Map([...o.values, ["input", [`name=${name}`]]]) });
-  const { gates } = await import("../../gate.ts");
+  const { gates } = await import("../../requirements.ts");
   const all = gates(ctx.config);
   if (o.flags.has("json")) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...all }, null, 2));
   else for (const [n, g] of Object.entries(all)) console.log(`${n.padEnd(12)} ${g.requires.join(", ")}${g.description ? ` · ${g.description}` : ""}`);

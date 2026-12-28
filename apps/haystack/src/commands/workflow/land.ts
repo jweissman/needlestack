@@ -4,7 +4,7 @@ import type { Call, Command } from "../registry.ts";
 
 async function landRun(call: Call): Promise<number | undefined> {
   // The land gate says what it runs as it runs it, on stderr (NS-518).
-  (await import("../../gate.ts")).showGateProgress();
+  (await import("../../gate-times.ts")).showGateProgress();
   const { o, json } = call;
   let { root, action } = call;
   const noGate = o.flags.has("no-gate");
