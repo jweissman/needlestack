@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { known, run } from "./proofs.ts";
@@ -146,4 +146,19 @@ test("once a file that is not code has changed, the code that changed is named a
   expect(why()).toEqual({ ...all, counts: "changed: src/shop.ts (static count)" });
   put("made.txt", "b\n");
   expect(why()).toEqual({ ...all, counts: "changed: src/shop.ts (static count)", sells: "changed: made.txt and 1 more" });
+});
+
+test("a file's place is told from its folder's, resolved once: the same answer for a link, a linked folder and a moved one (NS-970)", async () => {
+  put("real/a.txt", "a");
+  put("other/a.txt", "a");
+  symlinkSync("real", join(root, "led"));
+  symlinkSync("../real/a.txt", join(root, "other/link.txt"));
+  put("stats.test.ts", `${T}import { statSync } from "node:fs";\ntest("a", () => expect(["real/a.txt", "led/a.txt", "other/link.txt", "."].map((p) => statSync(p).mode > 0)).not.toContain(false));\n`);
+  await Bun.sleep(5);
+  await run(root, ["stats.test.ts"], "r1");
+  const says = () => known(root, ["stats.test.ts"]).specs[0]!;
+  expect(says().state).toBe("proved");
+  rmSync(join(root, "led"));
+  symlinkSync("other", join(root, "led")); // the same words, reached in another place
+  expect(says()).toMatchObject({ state: "must run", why: "changed: led/a.txt" });
 });

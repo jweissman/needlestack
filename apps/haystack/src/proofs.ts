@@ -8,7 +8,7 @@
 import { dayOf } from "./calendar.ts";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, type Stats, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { commonDirOf } from "./gitmemo.ts";
 import { taskOf } from "./invocations.ts";
@@ -128,14 +128,16 @@ const resolved = (text: string): string => {
 };
 
 /** What a path is beside what it holds: a file or a folder, its mode, and for a link where it points and leads. Paths in the repository are said from its root, as each lane has its own. */
-function shape(at: string, root: string): string {
+function shape(at: string, root: string, folder: (at: string) => string): string {
   const of = (st: Stats) => `${st.isDirectory() ? "d" : st.isFile() ? "f" : st.isSymbolicLink() ? "l" : "?"}${(st.mode & 0o7777).toString(8)}`;
   const here = (p: string) => (p === root ? "." : p.startsWith(`${root}/`) ? p.slice(root.length + 1) : p);
   const own = lstatSync(at);
+  // A path that is no link itself is where its folder is: thousands of them lie in a few hundred folders (NS-970).
+  const real = own.isSymbolicLink() ? realpathSync(at) : at === dirname(at) ? at : join(folder(dirname(at)), basename(at));
   // The root's own mode is each checkout's: git does not keep it, and lanes share the record.
-  if (!own.isSymbolicLink() && realpathSync(at) === root) return "d .";
+  if (!own.isSymbolicLink() && real === root) return "d .";
   const link = own.isSymbolicLink() ? ` ${here(readlinkSync(at))} ${of(statSync(at))}` : "";
-  return `${of(own)}${link} ${here(realpathSync(at))}`;
+  return `${of(own)}${link} ${here(real)}`;
 }
 
 /** The world as a spec's inputs see it, each looked at once. */
@@ -192,7 +194,7 @@ export class World {
         return below ? this.looks.of(`g${path}`, join(this.at(cwd), ...from.slice(0, wild)), true, find) : find();
       }
       const at = this.at(path);
-      if (how === "t") return shape(at, realpathSync(this.root));
+      if (how === "t") return shape(at, this.folder(this.root), this.folder);
       if (how === "p") return sha(resolved(readFileSync(at, "utf8")));
       if (how === "s") return this.looks.of(`s${path}`, at, true, () => sha(rivals(at).join("\n")));
       if (how === "l" || how === "L") return this.looks.of(`${how}${path}`, at, how === "L", () => this.listed(how, path, at));
@@ -201,6 +203,13 @@ export class World {
       return ["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "") ? "absent" : "unreadable";
     }
   }
+  private reals = new Map<string, string>();
+  /** Where a folder really is, asked once of each. */
+  private folder = (at: string): string => {
+    let real = this.reals.get(at);
+    if (real === undefined) this.reals.set(at, (real = realpathSync(at)));
+    return real;
+  };
   private listed(how: string, path: string, at: string): string {
     const st = statSync(at, { bigint: true });
     if (!st.isDirectory()) return st.isFile() ? this.hashes.of(path, st) : "special";

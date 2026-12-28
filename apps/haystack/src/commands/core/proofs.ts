@@ -77,8 +77,9 @@ async function proofsRun(call: Call): Promise<number | undefined> {
   const list = found.specs;
   // As hs pins has it: every test it names passed, on the files as they are.
   const claims = all.filter((p) => p.proofs.length && p.proofs.every((x) => isSpec(x.file)));
-  const ending = await endings(ctx.root, ctx.revision, claims.flatMap((p) => p.proofs), found);
-  const proved = claims.filter((p) => p.proofs.every((x) => passedNow(ending(x))));
+  // With no claim to answer for, git is not asked for the revision (NS-970).
+  const ending = claims.length ? await endings(ctx.root, ctx.revision, claims.flatMap((p) => p.proofs), found) : undefined;
+  const proved = ending ? claims.filter((p) => p.proofs.every((x) => passedNow(ending(x)))) : [];
   const said = predictions(ctx.root);
   const count = (s: string) => list.filter((k) => k.state === s);
   if (call.json) {
