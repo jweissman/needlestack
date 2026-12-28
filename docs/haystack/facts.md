@@ -214,6 +214,21 @@ only the pins are known. `hs facts report behind-failures` answers for any test:
 The branches CI saw it fail on are named, the newest first. In a large repository's 130 red runs (December 2026), 48% of the failed tests had been red on
 another branch in the 24 hours before, and 34 runs held nothing else. Whose fault it is this does not say: a joined branch fails for the commit it took in.
 
+Where another branch is red on the same test and has some of the same commits that the trunk lacks, two more lines say so (NS-965):
+
+```
+      shared   red on batch-12 too (run 5193), which has 29 of the 37 commits here that the trunk lacks
+      passes   on batch-13 (run 5201), which has the same 29 and 1 commit not here:
+               0f3ab12cd The census counts a page once
+```
+
+Of several failed tests, those that no other branch shares come first, and the block ends with how many are shared, with which branches, and how many pass somewhere since.
+The branch named is the one with the most of them, from the CI runs of the day before. `passes` is a later run that has them all; the commits it has and you lack
+are where a mend would be, and it is not known to be among them. In the same 130 red runs 321 of 1,036 failed tests were shared like this; an earlier run with the
+same commits had passed for 4 of them, and 97 passed elsewhere already, with 2 commits more at the median. Commits are matched by when they were written and
+their subject, which a rebase keeps. A run whose commit was never fetched here cannot be compared, so `git fetch` first; hs does not.
+`hs facts report test-runs` gives the runs.
+
 ### A run of CI, as it goes
 
 `hs ci watch` follows the run of this commit and ends at its first failed job, with the tests that job's report names and what is behind each. In 40 red runs

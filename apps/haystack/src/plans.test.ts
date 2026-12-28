@@ -83,7 +83,7 @@ test("each report returns what it says it returns: its columns, in order, and in
   const ctx = await context(root);
   const files = JSON.stringify(["lamp.test.ts"]);
   const names = Object.keys(GOLD) as GoldName[];
-  const answers = (await askedAll(ctx, names.map((n) => report(ctx, n, n === "proves-now" ? { files } : n === "behind-failures" ? { tests: LIGHTS } : {}))))!;
+  const answers = (await askedAll(ctx, names.map((n) => report(ctx, n, n === "proves-now" ? { files } : n === "behind-failures" || n === "test-runs" ? { tests: LIGHTS } : {}))))!;
   names.forEach((name, i) => {
     const returns = GOLD[name].returns as Record<string, string | readonly string[]>;
     expect(answers[i]!.columns, name).toEqual(Object.keys(returns));

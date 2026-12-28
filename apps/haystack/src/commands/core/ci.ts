@@ -19,7 +19,7 @@ async function ciWatch(call: Call): Promise<Report | number> {
     which, every, all, sha: gitText(root, "rev-parse", "HEAD")?.trim() ?? "",
     say: async ({ failed, tests }, w) => {
       if (json) return;
-      const lines = failedLines(failed, (await knownOf(ctx, tests.map((t) => ({ ...t, revision: w.run.sha })), w.run.created_at)).lines);
+      const lines = failedLines(failed, (await knownOf(ctx, tests.map((t) => ({ ...t, revision: w.run.sha, branch: w.run.branch })), w.run.created_at)).lines);
       if (all) console.error(lines.join("\n")); // as it goes: the page comes at the end
       else page.push(...lines);
     },

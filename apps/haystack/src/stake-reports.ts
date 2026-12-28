@@ -55,6 +55,17 @@ select distinct 1 o, a.spec, a.test, 'claim' part, p.claim says, p.capability ab
   from asked a join pin p on p.spec = a.spec and ${IS_TEST(PLAIN("p.test"), "a.plain")}
 union all select 2, e.spec, e.test, 'before', e.place, '', '', e.times, e.at, coalesce(w.branches, '') from earlier e left join wheres w on w.spec = e.spec and w.test = e.test where e.n = 1) order by spec, test, o, about, says`,
   },
+  "test-runs": {
+    description: "how tests ($tests: a JSON list of {spec, test}) ended in each branch's CI runs, from $days before $before on, or before the newest run kept if that is older: the newest run of each branch that failed, before $before, and the newest that passed",
+    returns: { spec: "text", test: "text", branch: "text", sha: "text", run: "number", at: "text", status: ["failed", "passed"] },
+    params: { before: "9999-12-31", days: 1 },
+    sql: `with asked as materialized (select distinct value ->> 'spec' spec, value ->> 'test' test, ${PLAIN("value ->> 'test'")} plain from json_each($tests)),
+ran as (select a.spec, a.test, r.branch, r.sha, r.run, r.at, min(c.status) status from asked a join test_file f on f.file = a.spec join ci_run r on r.key = f.run
+  join test_case c on c.test_file = f.id and c.status in ('failed', 'passed') and ${PLAIN("c.name")} = a.plain
+  where coalesce(f.earlier, 0) = 0 and julianday(r.at) >= min(julianday($before), (select max(julianday(at)) from ci_run)) - $days group by a.spec, a.test, r.key),
+newest as (select *, row_number() over (partition by spec, test, branch, status order by julianday(at) desc, run desc) n from ran where status = 'passed' or julianday(at) < julianday($before))
+select spec, test, branch, sha, run, at, status from newest where n = 1 order by spec, test, status, julianday(at) desc, branch`,
+  },
   "at-stake": {
     description: "what your changes since the trunk reach: each spec recorded as reading a changed file, or whose record fails to hold for another reason (why), and the pins it proves",
     returns: { spec: "text", state: "text?", capability: "text?", claim: "text?", because: "text?", files: "number", why: "text?" },

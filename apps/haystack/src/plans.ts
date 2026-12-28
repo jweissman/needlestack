@@ -27,7 +27,7 @@ export const PLANS = {
     proves: { ask: "proves-now", take: { files: { from: "reached", column: "spec" } } },
   },
   /** What else is known of tests that failed. */
-  behind: { known: { ask: "behind-failures" } },
+  behind: { known: { ask: "behind-failures" }, runs: { ask: "test-runs" } },
   /** What to run first for my edits, in the time there is. */
   near: { changed: { ask: "changed-files" }, near: { ask: "near" } },
   /** What failed in CI lately, whatever my edits reach. */
