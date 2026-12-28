@@ -530,6 +530,15 @@ async function lintAssess(root: string, config: HaystackConfig): Promise<LintIss
   return out;
 }
 
+const KEPT = "test/timings.json";
+
+/** The times kept of the specs: from the file [assess] timings names; where it names none, from test/timings.json, if that is the file bun test --timings keeps (NS-962). */
+export async function keptTimes(root: string, named?: string): Promise<{ seconds: Map<string, number>; problem?: string }> {
+  if (named) return readTimings(root, named);
+  const kept = await Bun.file(`${root}/${KEPT}`).json().catch(() => undefined);
+  return typeof kept?.version === "number" && kept.files ? readTimings(root, KEPT) : { seconds: new Map() };
+}
+
 /** Reads a timings file: a JSON map of spec path to seconds, or the file bun test --timings keeps. A missing or malformed file is a problem to say, not a crash. */
 export async function readTimings(root: string, path: string): Promise<{ seconds: Map<string, number>; problem?: string }> {
   const seconds = new Map<string, number>();

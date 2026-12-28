@@ -1,8 +1,9 @@
 // hs repo at-stake --within SECONDS (NS-825): the specs nearest an edit, cheapest first, while their kept times fit.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { memoScope } from "./gitmemo.ts";
 import { leadsOf } from "./leads.ts";
@@ -92,6 +93,52 @@ test("a package, a data file and a changed spec lead to their specs; a changed s
   expect(chosen(10)).toEqual(["test/rooms.test.ts"]);
   edited("test/slow.test.ts");
   expect(chosen(10)).toEqual(["test/slow.test.ts"]);
+});
+
+test("half the time goes to what CI found red lately, by how often for its cost, though no import leads there; the rest to the nearest (NS-962)", () => {
+  edited("src/lamp.ts");
+  expect(hs("repo", "at-stake", "--within", "10").out).toContain("by nearness alone: no CI run kept here names a spec that failed");
+  const DAY = 86_400_000;
+  // [days ago, what failed]: rooms and gone twice, bell once and long ago, slow four times but it costs 40 s; the browser's spec is another lane's.
+  const runs: [number, string[]][] = [[0, ["rooms", "gone", "slow", "lamp-browser"]], [1, ["rooms", "gone", "slow"]], [2, ["slow", "hall"]], [30, ["slow", "bell"]]];
+  runs.forEach(([ago, red], i) => {
+    const at = new Date(Date.parse("2026-12-28T08:00:00Z") - ago * DAY).toISOString();
+    const tests = ["rooms", "gone", "slow", "bell", "hall", "lamp-browser", "other"].map((n) => ({ report: "j", file: `test/${n}.test.ts`, ms: 900, timed: "suite", cases: [{ name: "t", status: red.includes(n) ? "failed" : "passed", ms: 1 }] }));
+    mkdirSync(join(root, ".git/haystack/mirror/github/tests"), { recursive: true });
+    writeFileSync(join(root, `.git/haystack/mirror/github/tests/${i + 1}-1.json.gz`), gzipSync(JSON.stringify(tests)));
+    appendFileSync(join(root, ".git/haystack/mirror/github/runs.ndjson"), `${JSON.stringify({ id: i + 1, attempt: 1, workflow: "CI", path: ".github/workflows/ci.yml", event: "push", branch: "b", sha: `s${i}`, conclusion: "failure", created_at: at, started_at: at, completed_at: at, observed_at: at, reports: "kept", jobs: [] })}\n`);
+  });
+  // Two seconds for the reds: rooms (0.5 s, twice), then bell (0.7 s, once, long ago); hall's 2 s no longer fit, and it is due by its import anyway.
+  expect(chosen(4)).toEqual(["test/rooms.test.ts", "test/bell.test.ts", "test/quick.test.ts"]);
+  const said = hs("repo", "at-stake", "--within", "4").out;
+  expect(said).toContain("0.5 s  test/rooms.test.ts  red in 2 CI runs, last 2026-12-28");
+  expect(said).toContain("0.7 s  test/bell.test.ts  red in 1 CI run, last 2026-11-28");
+  expect(said).toContain("1.0 s  test/quick.test.ts  1 step away");
+  expect(said).not.toContain("by nearness alone");
+  // What is changed comes first, whatever CI said; a file that is gone and one given to another lane never do.
+  edited("test/other.test.ts");
+  expect(chosen(100)[0]).toBe("test/other.test.ts");
+  expect(chosen(100).filter((s) => /gone|browser/.test(s))).toEqual([]);
+  git("checkout", "-q", ".");
+  expect(hs("repo", "at-stake", "--within", "10").out).toContain("nothing is changed since the trunk");
+  // With no time kept of what is near, it is taken for as slow as the reds are, and never for free.
+  edited("src/lamp.ts");
+  put(".haystack", "");
+  expect(chosen(4).length).toBe(4); // 0.9 s each, as CI timed them all
+  put(".haystack", CONFIG);
+  rmSync(join(root, ".git/haystack/mirror"), { recursive: true });
+  rmSync(join(root, ".git/haystack/facts.db"), { force: true });
+});
+
+test("where no file of times is named, the one bun keeps at test/timings.json is read, and no other of that name", () => {
+  edited("src/lamp.ts");
+  put(".haystack", "");
+  put("test/timings.json", JSON.stringify({ version: 1, files: { "test/quick.test.ts": 1000 } }));
+  expect(hs("repo", "at-stake", "--within", "2").out).toContain("1.0 s  test/quick.test.ts");
+  put("test/timings.json", '{ "laps": [1, 2] }');
+  expect(hs("repo", "at-stake", "--within", "2").err).toContain("no time is kept");
+  put(".haystack", CONFIG);
+  rmSync(join(root, "test/timings.json"));
 });
 
 test("without a time it says how to keep them and chooses nothing, and what is not a number is refused", () => {

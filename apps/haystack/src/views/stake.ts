@@ -17,36 +17,51 @@ export async function stake(ask: AskPlan, assessed: { must_run: readonly string[
 
 export type Stake = NonNullable<Awaited<ReturnType<typeof stake>>>;
 
-export interface Near { spec: string; far: number; ms: number }
+/** `far` is null where no import leads there; `red`: in how many CI runs it failed, and the last of them, where that is why it was picked. */
+export interface Near { spec: string; far: number | null; ms: number; red?: { times: number; at: string } }
 
 /**
- * hs repo at-stake --within SECONDS (NS-825): the nearest specs whose kept times fit, cheapest first among the equally near. A changed spec is always
- * one of them; one proved as the files are now, or that [assess.lanes] sends elsewhere, never is. One with no time kept is taken for a slow one: as long as nine in ten of those that have a time.
- * On 300 commits of a large repository this found as many of the specs changed with the code as any cleverer order tried (docs/haystack/facts.md).
+ * hs repo at-stake --within SECONDS: what to run first, in the time there is. A changed spec is always one of them; one proved as the files are now, or
+ * that [assess.lanes] sends elsewhere, never is. Up to half the time goes to the specs CI found red lately, by how often for what they cost, whether or not
+ * the change is seen to reach them (NS-962); the rest to the nearest by import, cheapest first (NS-825). One with no time kept is taken for a slow one: as
+ * long as nine in ten of those that have a time. What each was measured to find is in docs/haystack/facts.md. `here` says whether a spec CI names is a file still.
  */
-export async function within(ask: AskPlan, seconds: number) {
+export async function within(ask: AskPlan, seconds: number, here: (spec: string) => boolean = () => true) {
   const got = await ask("near");
   if (!got) return undefined;
+  const past = got.changed.rows.length ? await ask("lately-red") : undefined;
   const due = got.near.rows.filter((r) => r.state !== "proved" && !r.lane);
-  const times = got.near.rows.flatMap((r) => (r.ms === null ? [] : [r.ms])).sort((a, b) => a - b);
-  const slow = times[Math.floor(times.length * 0.9)];
+  const timed = (rows: readonly { ms: number | null }[]) => rows.flatMap((r) => (r.ms === null ? [] : [r.ms])).sort((a, b) => a - b);
+  const near = timed(got.near.rows);
+  const times = near.length ? near : timed(past?.red.rows ?? []);
+  const slow = times[Math.floor(times.length * 0.9)] ?? 0;
+  const far = new Map(due.map((r) => [r.spec, r.far]));
+  const picked = new Map<string, Near>();
   let left = seconds * 1000;
-  const run: Near[] = [];
+  const take = (n: Near) => ((left -= n.ms), picked.set(n.spec, n));
+  for (const r of due) if (r.far === 0) take({ spec: r.spec, far: 0, ms: r.ms ?? slow });
+  let half = Math.min(left, seconds * 500);
+  const red = (past?.red.rows ?? []).filter((r) => r.state !== "proved" && !r.lane && !picked.has(r.spec) && here(r.spec)).map((r) => ({ ...r, ms: r.ms ?? slow }));
+  for (const r of red.sort((a, b) => b.weight / Math.max(b.ms, 20) - a.weight / Math.max(a.ms, 20)))
+    if (r.ms <= half) (half -= r.ms), take({ spec: r.spec, far: far.get(r.spec) ?? null, ms: r.ms, red: { times: r.times, at: r.at } });
   let further = 0;
-  for (const r of due.map((r) => ({ ...r, ms: r.ms ?? slow ?? 0 })).sort((a, b) => a.far - b.far || a.ms - b.ms)) {
-    if (r.far > 0 && r.ms > left) further++;
-    else (left -= r.ms), run.push({ spec: r.spec, far: r.far, ms: r.ms });
+  for (const r of due.map((r) => ({ ...r, ms: r.ms ?? slow })).sort((a, b) => a.far - b.far || a.ms - b.ms)) {
+    if (picked.has(r.spec)) continue;
+    if (r.ms > left) further++;
+    else take({ spec: r.spec, far: r.far, ms: r.ms });
   }
-  const coverage = said(got);
+  const run = [...picked.values()];
+  const coverage = said({ ...got, ...past });
   return {
-    within: seconds, changed: got.changed.rows, first: run, /** Their names: what --ids prints. */ must_run: run.map((r) => r.spec), seconds: Math.round(run.reduce((n, r) => n + r.ms, 0) / 100) / 10, further,
+    within: seconds, changed: got.changed.rows, /** How many specs CI found red, of the runs mirrored here. */ reds: past?.red.rows.length, first: run, /** Their names: what --ids prints. */ must_run: run.map((r) => r.spec), seconds: Math.round(run.reduce((n, r) => n + r.ms, 0) / 100) / 10, further,
     proved: got.near.rows.filter((r) => r.state === "proved").length, elsewhere: got.near.rows.filter((r) => r.state !== "proved" && r.lane).length, untimed: due.filter((r) => r.ms === null).length, timed: times.length, notes: coverage.map((c) => c.says), coverage,
   };
 }
 
 export type Within = NonNullable<Awaited<ReturnType<typeof within>>>;
 
-const FAR = (n: number) => (n === 0 ? "changed" : many(n, "step") + " away");
+const FAR = (n: number | null) => (n === null ? "" : n === 0 ? "changed" : many(n, "step") + " away");
+const WHY = (r: Near) => (r.red ? [`red in ${many(r.red.times, "CI run")}, last ${r.red.at.slice(0, 10)}`, FAR(r.far)].filter(Boolean).join(", ") : FAR(r.far));
 
 export function withinFrame(w: Within): Frame {
   const rest = [w.further ? `${w.further} further off, or longer than what is left: the gate's and CI's` : "", w.elsewhere ? `${w.elsewhere} that [assess.lanes] sends elsewhere` : "", w.proved ? `${w.proved} proved as the files are now` : ""].filter(Boolean);
@@ -55,11 +70,11 @@ export function withinFrame(w: Within): Frame {
     name: "at stake",
     about: w.changed.length ? `${many(w.changed.length, "file")} changed since the trunk` : "nothing is changed since the trunk",
     aspects: w.changed.length ? [
-      { name: "first", value: w.first.length ? [`${many(w.first.length, "spec")}, ${w.seconds} s by their kept times`, ...(w.untimed ? [`${w.untimed} reached with no time kept, taken for slow`] : [])] : "no spec is reached by an import", lines: listed(w.first, (r) => `${(r.ms / 1000).toFixed(1).padStart(5)} s  ${r.spec}  ${FAR(r.far)}`, `${command} --json`, { most: 8 }) },
+      { name: "first", value: w.first.length ? [`${many(w.first.length, "spec")}, ${w.seconds} s by their kept times`, ...(w.untimed ? [`${w.untimed} reached with no time kept, taken for slow`] : [])] : "no spec is reached by an import", lines: listed(w.first, (r) => `${(r.ms / 1000).toFixed(1).padStart(5)} s  ${r.spec}  ${WHY(r)}`, `${command} --json`, { most: 8 }) },
       ...(rest.length ? [{ name: "not", value: rest }] : []),
       ...(w.first.length ? [{ name: "run", value: `hs ${command} --ids gives their names to your test command` }] : []),
     ] : [],
-    after: w.coverage.filter((c) => c.missing && c.of !== "proofs").map((c) => `· ${c.says}`),
+    after: [...w.coverage.filter((c) => c.missing && c.of !== "proofs" && c.of !== "ci").map((c) => `· ${c.says}`), ...(w.reds === 0 ? ["· by nearness alone: no CI run kept here names a spec that failed (hs facts refresh github)"] : [])],
   };
 }
 

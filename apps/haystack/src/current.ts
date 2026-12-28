@@ -259,11 +259,11 @@ class Reading {
       const blind = (this.rows.changed ?? []).map(([path]) => path as string).filter(unfollowed);
       if (blind.length) this.say("imports", `${blind.length} changed file${blind.length === 1 ? " is" : "s are"} in a language whose imports hs does not read: ${blind.slice(0, 3).join(" ")}${blind.length > 3 ? " …" : ""}`);
     }
-    if (this.wanted.has("spec_time") && this.config.assess) {
-      const { readTimings } = await import("./lint.ts");
-      const { seconds, problem } = this.config.assess.timings ? await readTimings(this.root, this.config.assess.timings) : { seconds: new Map<string, number>(), problem: undefined };
+    if (this.wanted.has("spec_time")) {
+      const { keptTimes } = await import("./lint.ts");
+      const { seconds, problem } = await keptTimes(this.root, this.config.assess?.timings);
       if (problem) this.say("times", problem);
-      const lanes = Object.entries(this.config.assess.lanes ?? {}).map(([g, lane]) => ({ glob: new Bun.Glob(g), lane: String(lane).trim() }));
+      const lanes = Object.entries(this.config.assess?.lanes ?? {}).map(([g, lane]) => ({ glob: new Bun.Glob(g), lane: String(lane).trim() }));
       const laneOf = (file: string) => lanes.find((l) => l.glob.match(file))?.lane.replace(/^local$/, "") || null;
       for (const [file, s] of seconds) this.rows.spec_time.push([file, Math.round(s * 1000), laneOf(file)]);
       if (lanes.length) for (const [file] of indexZ(this.root)) if (!seconds.has(file) && laneOf(file)) this.rows.spec_time.push([file, null, laneOf(file)]);

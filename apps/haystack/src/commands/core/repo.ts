@@ -1,6 +1,7 @@
 // hs repo (NS-489): the code, as deep as the register. A portrait; repo: support tasks by name; push for trunk.
 
-import { basename } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import { memoScope, snapshotScope, statusLines, statusZ } from "../../gitmemo.ts";
 import { readRegister } from "../../register.ts";
 import { show, type Aspect, type Frame } from "../../frame.ts";
@@ -172,7 +173,7 @@ async function repoWords(call: Call): Promise<number | undefined> {
     if (time !== undefined) {
       const seconds = Number(time);
       if (!(seconds > 0)) return (console.error(`hs repo at-stake: --within takes a number of seconds, not "${time}"`), 2);
-      const w = await within((plan, params) => askPlan(ctx, plan, params), seconds);
+      const w = await within((plan, params) => askPlan(ctx, plan, params), seconds, (spec) => existsSync(join(ctx.root, spec)));
       if (!w) return (console.error("hs repo at-stake: not a git repository, so hs cannot tell what is changed"), 1);
       if (w.untimed && !w.timed) return (console.error('hs repo at-stake --within: no time is kept for any spec it reaches, so hs cannot say what fits. Name the file that keeps them:\n  [assess] timings = "test/timings.json"   as bun test --timings=test/timings.json --update-timings writes it, or a JSON map of spec to seconds'), 1);
       if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...w }, null, 2));

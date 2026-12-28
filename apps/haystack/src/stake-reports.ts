@@ -78,6 +78,15 @@ best as (select path, min(far) far from walk group by path)
 select b.path spec, b.far, coalesce(t.ms, s.ms) ms, coalesce(s.state, 'must run') state, t.lane from best b left join spec_time t on t.file = b.path left join spec s on s.file = b.path
 where ${SPEC("b.path")} and b.path not in (select path from changed where how = 'D') order by b.far, coalesce(t.ms, s.ms) is null, 3, b.path`,
   },
+  "lately-red": {
+    description: "each spec file that failed in a CI run mirrored here: in how many, the last of them, and its weight: each failure counts 1, and less by its age before the newest run ($days days: a half)",
+    returns: { spec: "text", times: "number", at: "text", weight: "number", ms: "number?", state: ["proved", "failed", "must run"], lane: "text?" },
+    params: { days: 1 },
+    sql: `with newest as materialized (select max(julianday(at)) t from ci_run),
+red as (select f.file, f.run, r.at, max(f.ms) ms from test_file f join ci_run r on r.key = f.run where f.failed > 0 group by f.file, f.run)
+select r.file spec, count(*) times, max(r.at) at, sum(1 / (1 + (n.t - julianday(r.at)) / $days)) weight, coalesce(t.ms, s.ms, max(r.ms)) ms, coalesce(s.state, 'must run') state, t.lane
+from red r cross join newest n left join spec_time t on t.file = r.file left join spec s on s.file = r.file group by r.file order by weight desc, spec`,
+  },
   "changed-files": {
     description: "each file changed since the trunk, and how many specs are recorded as reading it: none means that no record says what it reaches",
     returns: { path: "text", how: "text", specs: "number" },

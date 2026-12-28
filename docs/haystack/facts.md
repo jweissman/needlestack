@@ -170,8 +170,9 @@ provider's last run and calls it provisional.
 `hs repo at-stake` asks it for a person: what is changed, the specs that must run (an edit that leaves the code the same reaches none), what they
 prove, and which changed files no recorded spec reads. `hs repo at-stake --ids | hs proofs run -` runs them.
 
-Where few specs have a record, `hs repo at-stake --within 60` says what to run first instead: the specs nearest your changes by import, the
-cheapest first among the equally near, while their kept times fit in 60 seconds. A changed spec is always one of them. What is left is counted, and
+`hs repo at-stake --within 60` says what to run first in the time you have. A changed spec is always one of them. Up to half of the 60 seconds goes to the
+specs CI found red lately, those that failed most for what they cost first, whether or not your change is seen to reach them; the rest to the specs nearest
+your changes by import, cheapest first, while their kept times fit. What CI found is what `hs facts refresh github ci.yml` has mirrored here. What is left is counted, and
 is the gate's and CI's: this list proves nothing about it. `--ids` prints the names for your own test command:
 
 ```sh
@@ -181,8 +182,12 @@ bun test $(hs repo at-stake --within 60 --ids | sed 's|^|./|')
 "By import" takes in a file whose path a spec writes in quotes, and a program: a spec that names `target/release/NAME` is reached by an edit to
 the crate here that builds `NAME`, or to a crate here that it needs. `hs assess` and `hs check --changed` follow the same links.
 
-The times come from the file `[assess] timings` names: the one `bun test --timings=test/timings.json --update-timings` keeps, or a JSON map of spec to
-seconds. A spec with no time is taken for a slow one, and one that `[assess.lanes]` sends to another lane is left out and counted.
+On 91 red CI runs of a large repository (December 2026), each judged from the reds that ended before it began, the 60 seconds held a spec that failed in 57% of
+them, against 31% by nearness alone; the whole of a red in 5%. So it warns early, and CI is still what says a change is good. Those reds are what the
+builders' own checks had let through, so nearness did better than that before the push. How fast an old red fades made no difference to it.
+
+The times come from the file `[assess] timings` names, or from `test/timings.json` where bun keeps one there. It is
+what `bun test --timings=test/timings.json --update-timings` writes, or a JSON map of spec to seconds. A spec with no time is taken for a slow one, and one that `[assess.lanes]` sends to another lane is left out and counted.
 
 The order is plain because nothing cleverer did better. Over 300 commits of Kyrie, each asked with its code files alone, 90 seconds of the nearest
 specs held 45% of the specs changed in the same commit, and at least one of them in 75% of commits. Putting first the specs that had changed

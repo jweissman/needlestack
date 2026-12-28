@@ -30,6 +30,8 @@ export const PLANS = {
   behind: { known: { ask: "behind-failures" } },
   /** What to run first for my edits, in the time there is. */
   near: { changed: { ask: "changed-files" }, near: { ask: "near" } },
+  /** What failed in CI lately, whatever my edits reach. */
+  "lately-red": { red: { ask: "lately-red" } },
   /** How old the open work is, and its pace. */
   moved: { since: { ask: "trunk-since" } },
   flow: { ages: { ask: "item-ages" }, weeks: { ask: "weekly-flow" } },

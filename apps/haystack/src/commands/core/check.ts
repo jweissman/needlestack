@@ -143,7 +143,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const due = wanted.filter((s) => !reported?.passed.has(s));
   const { workers, take } = await room(ctx, within, say);
   const ms = new Map(known.flatMap((k) => (k.last?.ms ? [[k.spec, k.last.ms] as const] : [])));
-  if (ctx.config.assess?.timings) for (const [s, sec] of (await (await import("../../lint.ts")).readTimings(root, ctx.config.assess.timings)).seconds) if (!ms.has(s)) ms.set(s, sec * 1000);
+  for (const [s, sec] of (await (await import("../../lint.ts")).keptTimes(root, ctx.config.assess?.timings)).seconds) if (!ms.has(s)) ms.set(s, sec * 1000);
   const { run, left } = within ? C.fitting(due, ms, new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec)), Number(within), workers) : { run: due, left: [] };
   const expected = Math.max(run.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...run.map((s) => ms.get(s) ?? 0)) / 1000;
   const untimed = run.some((s) => !ms.has(s));
