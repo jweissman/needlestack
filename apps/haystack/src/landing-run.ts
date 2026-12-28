@@ -126,7 +126,7 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
     const tf = trunkFailure(l);
     if (tf) return lost({ failed: tf.why.slice(0, 900), next: tf.next });
     const gate = l.gate && !l.gate.passed ? `; gate ${l.gate.name}: ${[...l.gate.failures.filter((f) => f.includes("(fail)")), ...l.gate.failures.filter((f) => !f.includes("(fail)"))].slice(0, 2).join(" · ")}` : "";
-    const why = l.status === "nothing-to-land" ? whyNothing(l) : "";
+    const why = l.status === "nothing-to-land" ? whyNothing(l) : [...(l.refusals ?? []), ...(l.leaseRefusals ?? [])].join("; "); // NS-959: a refusal says which
     return lost({ failed: `hs land: ${l.status}${l.failure ? ` (${l.failure})` : ""}${gate}${why ? `: ${why}` : ""}`.slice(0, why ? 900 : 400) });
   } catch (e) {
     return { failed: `hs land: ${(e as Error).message}`.slice(0, 400) };

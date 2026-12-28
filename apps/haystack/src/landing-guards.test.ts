@@ -174,3 +174,15 @@ describe("the reverts guard (NS-559)", () => {
     r.cleanup();
   });
 });
+
+test("an entry refused before its gate says in the queue what refused it and what clears it (NS-959)", async () => {
+  const f = repo("", false);
+  await f.lane("x"); // its one commit is called "x"
+  const { report, said } = await f.run();
+  const why = /hs land: refused: x: commit [0-9a-f]+ is called "x", which says nothing of what it does[\s\S]*reword it/;
+  expect(f.state()).toEqual(["failed"]);
+  expect(said).toMatch(why);
+  expect(report.steps[0]!.why).toMatch(why);
+  expect(hs(f.root, "landing", "queue").out).toMatch(why);
+  f.cleanup();
+}, 30_000);
