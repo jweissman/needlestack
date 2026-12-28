@@ -54,6 +54,14 @@ test("a baseline yet to be made passes and is said; a command that failed gives 
   expect(broken("ratchets", "--update").out).toContain("n: no first baseline written");
 });
 
+test("a ratchet read from a task holds to the same rule: one that broke gives no first reading, one that says 0 or 1 does (NS-975)", () => {
+  const from = (exit: number) => repo(`[support.t]\ncommand = "echo n=5; exit ${exit}"\nshell = true\n[ratchet.n]\nfrom = "repo:t"\npattern = "n=([0-9]+)"\nbaseline = "ratchets/n.json"\n`);
+  const broken = from(7)("ratchets", "--update");
+  expect(broken.out).toContain("n: no first baseline written: repo:t exited 7 and there is no baseline yet");
+  // As a test runner that counts its failures.
+  expect(from(1)("ratchets", "--update").out).toContain("n: none → 5");
+});
+
 test("a source that is not there fails beside one that is, and when a register has nearly its name", () => {
   for (const [sources, says] of [
     ['"docs/register.md", "docs/nope.md"', "sources names docs/nope.md, which is not there"],

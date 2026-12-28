@@ -74,8 +74,10 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
     reading = reading < baseline ? Math.min(baseline, reading + r.flakes.length) : Math.max(baseline, reading - r.flakes.length);
   const kept = r.flakes ? undefined : (r.receipt?.outputs as { fails?: string[] } | undefined)?.fails?.filter((l) => /\(fail\)/.test(l));
   const failed = kept?.length ? { task: `repo:${task}`, fails: kept } : undefined;
-  recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: reading, cached: !!r.hit });
   const gone = lostBaseline(ctx.root, ratchet);
+  const unanswered = baseline === undefined && !gone ? noFirstReading(r.receipt?.exit_code, reading, `repo:${task}`) : undefined;
+  if (unanswered) return fail(unanswered);
+  recordReading(ctx.root, { kind: "ratchet", name, at: new Date().toISOString(), revision: ctx.revision, value: reading, cached: !!r.hit });
   if (gone) return { ...base, reading, status: "error", ...gone };
   return { ...base, ...against(base.compare, reading, baseline, !!r.hit), ...(failed ? { failed } : {}) };
 }
@@ -108,8 +110,8 @@ async function recordedRatchet(ctx: RunContext, name: string, ratchet: Ratchet, 
 }
 
 /** NS-927: with a baseline a count may exit as it likes. A first one is taken only from a command that answered: 0, or 1 as grep's "none". */
-const noFirstReading = (exit: number | undefined, reading: number): string | undefined =>
-  (exit ?? 0) > 1 ? `the command exited ${exit} and there is no baseline yet, so ${reading} is not taken as a first reading (0 and 1 are)` : undefined;
+const noFirstReading = (exit: number | undefined, reading: number, what = "the command"): string | undefined =>
+  (exit ?? 0) > 1 ? `${what} exited ${exit} and there is no baseline yet, so ${reading} is not taken as a first reading (0 and 1 are)` : undefined;
 
 /** NS-927: tsc and the linters exit above 1 when they count something, so it stays a reading; a command that broke does too, so it is said. */
 const exitNote = (name: string, exit: number | undefined, reading: number, baseline: number | undefined): { note?: string } =>
