@@ -5,7 +5,7 @@
 import { basename } from "node:path";
 import { catalog } from "../capabilities.ts";
 import { clause, listed, show, type Worded } from "../frame.ts";
-import type { RunContext } from "../execute.ts";
+import type { RunContext } from "../run-context.ts";
 import { readRegister } from "../register.ts";
 
 const SHOWN = 12;
@@ -52,7 +52,7 @@ export async function pinOverview(ctx: RunContext, grep?: RegExp): Promise<void>
 
 /** hs ratchet --json: each ratchet with its last reading, when that was, and its baseline. */
 export async function ratchetRows(ctx: RunContext, grep?: RegExp) {
-  const { readBaseline } = await import("../execute.ts");
+  const { readBaseline } = await import("../ratchets.ts");
   const { readings } = await import("../measure.ts");
   return Promise.all(Object.entries(ctx.config.ratchet ?? {}).filter(([n]) => !grep || grep.test(n)).map(async ([name, r]) => {
     const last = readings(ctx.root, { kind: "ratchet", name }).at(-1);

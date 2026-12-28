@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
-import { shell } from "./execute.ts";
+import { shell } from "./shell.ts";
 import { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup } from "./worktree.ts";
 // NS-557: these live in the core layer (worktree.ts) so landing can prepare its worktree; re-exported for their old importers.
 export { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup };

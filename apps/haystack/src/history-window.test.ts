@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { registerVersions, transitions } from "./history.ts";
 import { registerHistory } from "./register-history.ts";
 import { stats } from "./stats.ts";

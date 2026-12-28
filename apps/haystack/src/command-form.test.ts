@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { commandForm, commandWay } from "../../../packages/protocol/src/index.ts";
-import { shell } from "./execute.ts";
+import { shell } from "./shell.ts";
 
 test("commandForm (NS-299): arrays and plain strings are argv; shell syntax is shell", () => {
   expect(commandForm(["echo", "a b"])).toEqual({ form: "argv", argv: ["echo", "a b"], how: "array" });

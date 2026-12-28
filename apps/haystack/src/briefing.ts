@@ -161,12 +161,12 @@ function nextOf(s: BriefingSignals, live: Queue["items"]): NextAction {
 }
 
 /** Reads the signals from this clone: files, git refs and receipts only. */
-export async function gatherBriefing(ctx: import("./execute.ts").RunContext, input: { stopTheLine: { id: string; what: string }[]; work?: { id: string; what: string }; now: Date; /** NS-773: listed once by the caller. */ lanes: import("./lanes.ts").LaneView[] }): Promise<Briefing> {
+export async function gatherBriefing(ctx: import("./run-context.ts").RunContext, input: { stopTheLine: { id: string; what: string }[]; work?: { id: string; what: string }; now: Date; /** NS-773: listed once by the caller. */ lanes: import("./lanes.ts").LaneView[] }): Promise<Briefing> {
   const { root, config } = ctx;
   const { now } = input;
   const { read: readLedger } = await import("./ledger.ts");
   const { keptEvidence } = await import("./facts.ts");
-  const { revisionNow } = await import("./execute.ts");
+  const { revisionNow } = await import("./revision.ts");
   const { outcomeOf } = await import("./evidence.ts");
   const { trunkOf } = await import("./lanes.ts");
   const { lockHolder } = await import("./lock.ts");

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import { configChange, landGate } from "./land-loosening.ts";
 import { failureDigest, renderLanding } from "./landing-record.ts";

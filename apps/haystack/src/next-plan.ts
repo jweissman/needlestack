@@ -14,7 +14,8 @@
 // rule chose it. Nothing here writes the register.
 
 import { commandText, type Command, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { headOf, shell } from "./execute.ts";
+import { headOf } from "./head.ts";
+import { shell } from "./shell.ts";
 import { cached } from "./measure.ts";
 import type { Item } from "./register.ts";
 import { isDefect } from "./register.ts";

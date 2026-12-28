@@ -16,7 +16,9 @@ import { plan, type Candidate, type InitiativeView } from "./plan.ts";
 import { ownerless, readRegister, type Item } from "./register.ts";
 import { currentSprint, sprintLift } from "./sprint.ts";
 import { commitmentsOf, roleOf } from "./facets.ts";
-import { headOf, statusPorcelain, type RunContext } from "./execute.ts";
+import { headOf } from "./head.ts";
+import { statusPorcelain } from "./revision.ts";
+import type { RunContext } from "./run-context.ts";
 import { branchRows, gitDirOf, memoized } from "./gitmemo.ts";
 import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
 import { clause, draw, short, type Aspect, type Frame } from "./frame.ts";
@@ -302,7 +304,7 @@ async function ratchetsOf(ctx: RunContext, entries: LedgerEntry[]): Promise<Stat
   // Numeric ratchets providers supply (NS-333), from each provider's last accepted result (reading runs nothing).
   const { lastProvided } = await import("./providers.ts");
   await (await import("./providers.ts")).freshenProvided(ctx.root, ctx.config);
-  const { judge } = await import("./execute.ts");
+  const { judge } = await import("./ratchet-verdict.ts");
   for (const r of lastProvided(ctx.root, ctx.config)) {
     for (const x of r.ratchets ?? []) {
       const compare = x.direction === "lower" ? "nonincreasing" : "nondecreasing";
@@ -477,7 +479,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
     queue: queueOf(ctx.root),
     ...landingOf(ctx.root),
     ...(await (async () => {
-      const { censusNotice } = await import("./execute.ts");
+      const { censusNotice } = await import("./verify.ts");
       const census = await censusNotice(ctx);
       return census ? { census } : {};
     })()),

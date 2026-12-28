@@ -16,7 +16,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { allCapabilities, atlasView, type AtlasView } from "./atlas.ts";
 import { asReported, stateIn } from "./effective.ts";
 import { allPins } from "./pins.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { judgeVerify } from "./gate.ts";
 import { hydrate, type Facts } from "./facts.ts";
 import { readings as readingsOf, type CheckKind } from "./measure.ts";

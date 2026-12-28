@@ -7,7 +7,7 @@ import { dayOf, daysBetween } from "./calendar.ts";
 import { openWork } from "./effective.ts";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { commonDirOf, memoScope, snapshotScope } from "./gitmemo.ts";
 import { clause, listed, type Frame } from "./frame.ts";
 import { headline, readiness, STATES, summaryOf, type Readiness } from "./readiness.ts";

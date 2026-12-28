@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { lintFacts, tightenRatchets, type RunContext } from "./execute.ts";
+import { lintFacts } from "./run-facts.ts";
+import { tightenRatchets } from "./ratchet-tighten.ts";
+import type { RunContext } from "./run-context.ts";
 
 // NS-391: one census for Markdown identities: items, capabilities, pins.
 
@@ -95,7 +97,7 @@ test("the identity census: a vanished item, pin or capability fails by name; new
 });
 
 test("NS-404: new IDs are one notice in verify's watch list and in stats; offboarding removes the census file", async () => {
-  const { watchList, censusNotice } = await import("./execute.ts");
+  const { watchList, censusNotice } = await import("./verify.ts");
   const { haystackFiles } = await import("./upkeep.ts");
   expect(await censusNotice(ctx(false))).toBeUndefined();
   await tightenRatchets(ctx());

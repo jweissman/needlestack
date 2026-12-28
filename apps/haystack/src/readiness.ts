@@ -4,7 +4,7 @@
 
 import { askedAll, report, type Asked } from "./asking.ts";
 import { coldFacet, type Journey } from "./cold.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { ICONS, short, type Frame } from "./frame.ts";
 import { observed } from "./observation.ts";
 import { lastProvided } from "./providers.ts";
@@ -110,7 +110,8 @@ const utc = (at: string) => `${at.slice(0, 16).replace("T", " ")} UTC`;
 /** The measures to show: the last reading of each, held against its source as it is now. */
 async function shownMeasures(ctx: RunContext): Promise<Shown[]> {
   const { readings, recordedResult, sourceTime, ttlMs } = await import("./measure.ts");
-  const { measureId, since } = await import("./execute.ts");
+  const { measureId } = await import("./measures.ts");
+  const { since } = await import("./style.ts");
   return Promise.all(Object.entries(ctx.config.measure ?? {}).filter(([, m]) => m.show === true).map(async ([name, m]): Promise<Shown> => {
     const now = m.observed ? sourceTime(ctx.root, m.observed) : undefined;
     const source = now?.file ?? m.inputs?.join(" ");

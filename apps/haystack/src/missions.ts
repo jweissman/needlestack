@@ -6,7 +6,7 @@
 import { addDays, dayOf } from "./calendar.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { clause, listed, share, type Aspect, type Frame, type Mark } from "./frame.ts";
 import { runGate } from "./gate.ts";
 import { notObserved } from "./observation.ts";
@@ -238,7 +238,7 @@ async function targetsOf(ctx: RunContext, row: MissionRow, brief: Brief): Promis
   if (!brief.targets.length) return [];
   const judged = (await runGate({ ...withMissionGate(ctx, row.id, brief), run: false }, "mission", { keep: false })).requirements;
   const { keptEvidence } = await import("./facts.ts");
-  const { revisionNow } = await import("./execute.ts");
+  const { revisionNow } = await import("./revision.ts");
   const { worktreeDigest, inputsChanged } = await import("./worktree.ts");
   const revision = revisionNow(ctx.root);
   const recorded = ["verify", "gate:mission"]

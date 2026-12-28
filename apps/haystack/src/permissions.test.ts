@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { catalog } from "./capabilities.ts";
 import { lint } from "./lint.ts";
-import { execute, type RunContext } from "./execute.ts";
+import { execute } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { classifySupport, discover, propose, wrapperArms } from "./init.ts";
 import { serveMcp } from "./mcp.ts";
 

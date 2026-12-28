@@ -29,7 +29,7 @@ test("a held value with no command is observed beside the ratchets verdict, neve
     expect(none.passed).toBe(true);
     expect(none.evidence.verdicts[0]).toMatchObject({ outcome: "holds" });
     expect(none.evidence.observations[0]).toMatchObject({ id: "ratchet:perf/p95", cause: "unread" });
-    const { verify } = await import("./execute.ts");
+    const { verify } = await import("./verify.ts");
     const v = await verify(ctx(root, { register: { sources: ["register.md"] }, ratchet: { perf: { source: "perf.json" } } }, ["lint"]));
     expect(v.failures).toEqual([]);
     expect(v.notices.join("\n")).toContain("1 held value unread by hs");

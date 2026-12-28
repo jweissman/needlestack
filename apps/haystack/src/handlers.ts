@@ -65,7 +65,7 @@ export function loadHandlers(): void {
     handle(`register-${op}`, async ({ ctx, req, event, receipt }) => {
       const i = req.inputs ?? {};
       const { planChange } = await import("./adapters.ts");
-      const { shell } = await import("./execute.ts");
+      const { shell } = await import("./shell.ts");
       let plan;
       try {
         const wrong = op === "set" && closeProblem(ctx.root, ctx.config, await readRegister(ctx.root, ctx.config.register), { id: i.id ?? "", state: i.state }, { shown: i.shown, left: i.left });

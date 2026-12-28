@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { land } from "./land.ts";
 import { renderLanding } from "./landing-record.ts";
 import { stalledMachine } from "./land-judge.ts";

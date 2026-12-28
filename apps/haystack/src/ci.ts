@@ -3,11 +3,11 @@
 // register items the change adds, moves or names. Git is the only input.
 
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
-import type { RatchetResult } from "./execute.ts";
+import type { RatchetResult } from "./ratchet-verdict.ts";
 import { allPins, type AtlasPinResult } from "./pins.ts";
 import type { Atlas } from "./atlas.ts";
 import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, verdictWords, type Envelope } from "./evidence.ts";
-import { pinNext } from "./execute.ts";
+import { pinNext } from "./pin-verdict.ts";
 import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
 import { gitRaw } from "./git.ts";
 import { headShaFromFiles, indexJob, memoized, prefetch, statusJob, statusLines, statusZ } from "./gitmemo.ts";

@@ -100,7 +100,7 @@ async function planRun(asked: Asked): Promise<number> {
 async function stableNow(ctx: Asked["ctx"], apply: boolean): Promise<{ failures: string[]; known: boolean; receipt: string }> {
   if (apply) {
     const done = (await import("../../announce.ts")).announce(ctx.root, "sprint cycle", "sprint cycle --apply runs verify (the gate) before it closes the sprint");
-    const { failures } = await (await import("../../execute.ts")).verify(ctx);
+    const { failures } = await (await import("../../verify.ts")).verify(ctx);
     done();
     return { failures, known: true, receipt: "verify run now" };
   }
@@ -266,7 +266,7 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
   }
   // The actions: a dry run plans each through the register's own write path; --apply writes them.
   const { planChange } = await import("../../adapters.ts");
-  const { shell } = await import("../../execute.ts");
+  const { shell } = await import("../../shell.ts");
   const { seeRegister, commitChange } = await import("../../register-write.ts");
   const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
   const kinds = ctx.config.register?.kinds ?? (await import("../../register.ts")).DEFAULT_KINDS;
@@ -285,7 +285,8 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
   }
   let also: string | undefined;
   if (settings.support) {
-    const { execute, revisionNow } = await import("../../execute.ts");
+    const { execute } = await import("../../execute.ts");
+    const { revisionNow } = await import("../../revision.ts");
     const r = await execute({ root: ctx.root, config: ctx.config, runner: "local", revision: revisionNow(ctx.root) }, { run: `retro-${sprint.id}-${Date.now().toString(36)}`, capability: `repo:${settings.support}`, origin: "requested" }, () => {});
     const out = r.outputs as { tail?: string[]; reason?: string };
     also = r.status === "passed" ? (out.tail ?? []).join("\n") || "(no output)" : `support task ${settings.support} ${r.status}: ${out.reason ?? (out.tail ?? []).slice(-5).join(" ")}`;

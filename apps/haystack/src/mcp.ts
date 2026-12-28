@@ -11,7 +11,8 @@
 //   note      note: write raw intake to the notes file, as `hs note -m` does (NS-165); nothing else is reachable
 
 import { catalog, effectsUncovered, resolve } from "./capabilities.ts";
-import { execute, type RunContext } from "./execute.ts";
+import { execute } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { inputLines } from "./input-lines.ts";
 import { plan } from "./plan.ts";
 import { sprintLift } from "./sprint.ts";

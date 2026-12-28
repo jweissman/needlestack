@@ -3,7 +3,7 @@
 import type { Gate } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { DEFAULT_VERIFY, gates } from "./gate.ts";
 import { gitRaw, gitStrict } from "./git.ts";
 import type { ConfigChange } from "./landing-record.ts";

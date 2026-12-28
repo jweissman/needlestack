@@ -5,7 +5,7 @@ import type { State as Affected } from "./assess.ts";
 import type { Did } from "./check.ts";
 import type { EffState } from "./epics.ts";
 import type { Outcome } from "./evidence.ts";
-import type { RatchetStatus } from "./execute.ts";
+import type { RatchetStatus } from "./ratchet-verdict.ts";
 import type { Role } from "./facets.ts";
 import type { QueueState } from "./landing-queue.ts";
 import type { TrunkState } from "./landing-trunk.ts";

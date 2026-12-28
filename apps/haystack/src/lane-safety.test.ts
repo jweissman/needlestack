@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { land } from "./land.ts";
 import { enqueue, transition } from "./landing-queue.ts";
 import { lanesHome, listLanes, newLane, readLanes, removeLane } from "./lanes.ts";

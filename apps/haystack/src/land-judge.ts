@@ -3,7 +3,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import type { Excuses } from "./flakes.ts";
 import { crossedBounds, runGate, type GateResult } from "./gate.ts";
 import { gitText } from "./git.ts";

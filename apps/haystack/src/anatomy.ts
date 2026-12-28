@@ -4,7 +4,7 @@
 
 import { whyFailed } from "./flakes.ts";
 
-// The fields of execute.ts's PinResult and RatchetResult a failure line reads, declared here so anatomy imports nothing
+// The fields of PinResult (pin-verdict.ts) and RatchetResult (ratchet-verdict.ts) a failure line reads, declared here so anatomy imports nothing
 // from execute (which imports anatomy): no import knot (NS-502 assigned anatomy to core; the layer check counts type imports).
 type PinResult = { name: string; description?: string; detail: string[]; error?: string; proof?: "reference" | "runner" | "provider" };
 type RatchetResult = {

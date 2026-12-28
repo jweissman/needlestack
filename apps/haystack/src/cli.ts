@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { basename, join, resolve as resolvePath } from "node:path";
 import { findRoot, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import type { Call, Command } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
@@ -178,7 +178,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   }
   if (subject === "version" || o.flags.has("version")) {
     // The version a repository pins, and the revision it was built from (NS-273).
-    const { toolVersion } = await import("./execute.ts");
+    const { toolVersion } = await import("./version.ts");
     const t = toolVersion();
     console.log(`hs ${t.version} (${t.revision})`);
     return 0;

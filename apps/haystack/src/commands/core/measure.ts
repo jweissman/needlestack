@@ -17,7 +17,10 @@ async function measureRun(call: Call): Promise<number | undefined> {
   // As hs ratchets: every number at once is a look, and starts no suite to read one from (NS-882).
   ctx.still = !o.flags.has("run") && !o.flags.has("fresh") && !process.env.CI;
   if (json) return runCapability(ctx, "measure", o);
-  const { checkPins, measureRatchets, ratchetMark, ratchetOutcome, ratchetsOutcome, takeMeasures } = await import("../../execute.ts");
+  const { checkPins } = await import("../../pin-checks.ts");
+  const { measureRatchets } = await import("../../ratchets.ts");
+  const { ratchetMark, ratchetOutcome, ratchetsOutcome } = await import("../../ratchet-verdict.ts");
+  const { takeMeasures } = await import("../../measures.ts");
   const { readings, series, sparkline } = await import("../../measure.ts");
   const trend = (kind: "ratchet" | "measure", name: string) => {
     const s = series(readings(ctx.root, { kind, name }));

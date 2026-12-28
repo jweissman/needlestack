@@ -1,7 +1,7 @@
 import { MOVES } from "../moves.ts";
 import { counted } from "../kit.ts";
 import { observed } from "../../observation.ts";
-import type { RunContext } from "../../execute.ts";
+import type { RunContext } from "../../run-context.ts";
 import type { Call, Command } from "../registry.ts";
 
 // 2: `health`, the blended score, gave way to `readiness` (NS-764).

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { renderComment } from "./ci.ts";
 import { judgeTrace, outcomeOf, reasons, tally, when } from "./evidence.ts";
-import { verify, type RunContext } from "./execute.ts";
+import { verify } from "./verify.ts";
+import type { RunContext } from "./run-context.ts";
 import { runGate } from "./gate.ts";
 import { loadHandlers } from "./handlers.ts";
 import { read as readLedger } from "./ledger.ts";
@@ -119,7 +120,7 @@ test("a failing check says why in its own stderr, not a tail buried under stdout
   const c = { ...config({}), pin: { noisy: { command: "seq 1 30; echo 'diff: Operation timed out reading fixtures' >&2; exit 1" } } } as unknown as HaystackConfig;
   const v = await verify(ctx(c));
   expect(v.failures.some((f) => f.includes("noisy does not hold"))).toBe(true);
-  const { checkPins } = await import("./execute.ts");
+  const { checkPins } = await import("./pin-checks.ts");
   const [pin] = await checkPins(ctx(c), "noisy");
   expect(pin!.detail).toEqual(["diff: Operation timed out reading fixtures"]);
 });

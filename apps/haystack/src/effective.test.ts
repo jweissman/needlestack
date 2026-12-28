@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { stopTheLineOf } from "./attention.ts";
 import { effectiveOf } from "./effective.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { board } from "./kanban.ts";
 import { plan } from "./plan.ts";
 import { heldDefects, punchlist, renderPunchlist } from "./punchlist.ts";

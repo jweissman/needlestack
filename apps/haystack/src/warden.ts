@@ -11,7 +11,7 @@
 import { reportedAs } from "./effective.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { facetOf } from "./facets.ts";
 import { listLanes, type LaneView } from "./lanes.ts";
 import { plan } from "./plan.ts";

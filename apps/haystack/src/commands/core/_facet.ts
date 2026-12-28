@@ -4,7 +4,7 @@
 import { basename } from "node:path";
 import { asReported, openWork } from "../../effective.ts";
 import { facetOf, type Facet } from "../../facets.ts";
-import type { RunContext } from "../../execute.ts";
+import type { RunContext } from "../../run-context.ts";
 import { readRegister, stateOf, stateWords, type Item } from "../../register.ts";
 import type { Report } from "../../report.ts";
 import { colourOn, paint } from "../../style.ts";

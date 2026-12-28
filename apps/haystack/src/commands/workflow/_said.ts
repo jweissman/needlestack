@@ -60,7 +60,7 @@ export async function file(call: Call, kind: "defect" | "feature"): Promise<Repo
   }
   const { laneLease, unplaced } = await import("../core/_register.ts");
   const { commitChange, seeRegister } = await import("../../register-write.ts");
-  const { shell } = await import("../../execute.ts");
+  const { shell } = await import("../../shell.ts");
   const capability = one(o, "capability");
   const nowhere = await unplaced(ctx, capability, items);
   if (nowhere) return console.error(`hs ${subject}: not filed: ${nowhere}`), 2;

@@ -7,7 +7,7 @@
 
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { gitRaw } from "./git.ts";
 import { checkedOut, git, lines, nothingFound, ok, openBatch, prepare, RefusedEarly, remake, SetupFailed, stackAll, stage, type Batch, type Found, type LandOptions } from "./land-batch.ts";
 import { afterPassing, judgeBatch, loosens, noteOwnSource, refuseEarly } from "./land-judge.ts";

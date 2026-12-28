@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { land } from "./land.ts";
 import { newLane, removeLane } from "./lanes.ts";
 import { prepareWorktree } from "./worktree.ts";

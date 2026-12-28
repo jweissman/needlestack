@@ -3,7 +3,7 @@
 // question itself, so what it says can be opened and checked.
 
 import { asked, report, type Value } from "./asking.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { clause, draw, wrap, type Surface } from "./frame.ts";
 import { gitRaw } from "./git.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";

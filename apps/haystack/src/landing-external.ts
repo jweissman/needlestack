@@ -2,7 +2,7 @@
 // "An external queue"); hs reads it and says what needs a person. Read only: nothing here writes to that queue.
 
 import { commandText, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { shell } from "./execute.ts";
+import { shell } from "./shell.ts";
 
 export interface ExternalEntry { tag: string; sha: string; state: "queued" | "gating" | "landed" | "failed"; at?: string; worktree?: string; note?: string }
 export interface ExternalQueue {

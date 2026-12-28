@@ -8,7 +8,13 @@ import { withScripts } from "../support-scripts.ts";
 import { commandText, commandWay, findRoot, normalizeHaystackConfig, readHaystackConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
 import { exitOfStatus, type FailedTest } from "../evidence.ts";
-import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
+import { execute } from "../execute.ts";
+import { terminalWords } from "../capability-run.ts";
+import { pinNexts, pinReason, type PinResult } from "../pin-verdict.ts";
+import { ratchetReason, type RatchetResult } from "../ratchet-verdict.ts";
+import { revisionNow } from "../revision.ts";
+import { tightenRatchets } from "../ratchet-tighten.ts";
+import type { RunContext } from "../run-context.ts";
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
 import type { Item } from "../register.ts";
 import { isPure } from "../state.ts";
@@ -315,7 +321,11 @@ type CheckVerb = "define" | "remove" | "show" | "run" | "tighten";
 
 /** Per-name verbs on one pin, ratchet or measure. */
 export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure", name: string, o: Options, verb: CheckVerb): Promise<number> {
-  const { checkPins, isExistence, pinNext, takeMeasures, measureRatchets, readBaseline, ratchetMark, ratchetOutcome, withVerdict } = await import("../execute.ts");
+  const { checkPins } = await import("../pin-checks.ts");
+  const { isExistence, ratchetMark, ratchetOutcome, withVerdict } = await import("../ratchet-verdict.ts");
+  const { pinNext } = await import("../pin-verdict.ts");
+  const { takeMeasures } = await import("../measures.ts");
+  const { measureRatchets, readBaseline } = await import("../ratchets.ts");
   const json = o.flags.has("json");
   if (verb === "remove") {
     const { planCheckRemove } = await import("../checks.ts");

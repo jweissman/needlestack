@@ -1,7 +1,7 @@
 // The commits on the trunk and the files each changed, from the warehouse, which holds them already (NS-726): git is walked only where hs keeps nothing.
 
 import { asked } from "./asking.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { gitLater } from "./git.ts";
 import { trunkTip } from "./lanes.ts";
 

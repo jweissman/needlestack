@@ -1,10 +1,12 @@
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { collecting } from "./observation.ts";
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { drifted, measureRatchets, outcomeOf, shell } from "./execute.ts";
+import { drifted } from "./ratchet-verdict.ts";
+import { measureRatchets } from "./ratchets.ts";
+import { outcomeOf, shell } from "./shell.ts";
 
 const root = mkdtempSync(join(tmpdir(), "hs-shell-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -42,7 +44,7 @@ test("a ratchet that times out is an error, not a reading of what it printed so 
 
 test("Ctrl-C on haystack reaches the command it is running: nothing keeps going in the background", async () => {
   const marker = join(root, "still-running");
-  const script = `import { shell } from ${JSON.stringify(join(import.meta.dir, "execute.ts"))}; await shell(${JSON.stringify(`sleep 2 && touch ${marker}`)}, ${JSON.stringify(root)}, {});`;
+  const script = `import { shell } from ${JSON.stringify(join(import.meta.dir, "shell.ts"))}; await shell(${JSON.stringify(`sleep 2 && touch ${marker}`)}, ${JSON.stringify(root)}, {});`;
   const child = Bun.spawn([process.execPath, "-e", script], { stdout: "ignore", stderr: "ignore" });
   await Bun.sleep(500);
   child.kill("SIGINT");

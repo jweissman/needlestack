@@ -7,7 +7,8 @@ import type { TestEnd } from "../../pins.ts";
 
 /** What hs verify, or the repository's own check task, found: its word, what it judged (a gate of the repository's own can leave out a ratchet), and what broke. */
 async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number] & { butForPins?: string; bare?: boolean; failed: { spec: string; test: string }[] }> {
-  const { execute, terminalWords } = await import("../../execute.ts");
+  const { execute } = await import("../../execute.ts");
+  const { terminalWords } = await import("../../capability-run.ts");
   const { failureLines, failuresOf } = await import("../../anatomy.ts");
   const run = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const r = await execute(ctx, terminalWords({ run, capability, inputs: {}, args: [], origin: "direct" }), () => {});

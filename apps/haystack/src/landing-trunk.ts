@@ -1,8 +1,9 @@
 // What a run of the landing queue asks of the world outside it: trunk's status and CI, each from the support task the repository declares,
 // whether an entry is on trunk already, and the push to the one upstream (landing-run.ts decides what to do with the answers).
 
-import type { RunContext } from "./execute.ts";
-import { execute, queueWords, whyFailed } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
+import { execute } from "./execute.ts";
+import { queueWords, whyFailed } from "./capability-run.ts";
 import { gitOk, gitText } from "./git.ts";
 import { REMOTE_MS } from "./history.ts";
 import { landingHistory } from "./landing-history.ts";

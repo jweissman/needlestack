@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pinReason } from "./execute.ts";
+import { pinReason } from "./pin-verdict.ts";
 import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
 
 const BIN = join(import.meta.dir, "../../../bin/haystack");

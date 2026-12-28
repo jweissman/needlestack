@@ -3,7 +3,7 @@
 // The mission line also heads stats, attention, health and publish when missions are configured (missionHead).
 
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { clause, type Aspect, type Frame } from "./frame.ts";
 import { describe, judgeAll, type ReadingLike, type SprintLike } from "./initiatives.ts";
 import { missionParts } from "./missions.ts";

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { catalog, resolve } from "./capabilities.ts";
-import { invalidInputs, judge } from "./execute.ts";
+import { invalidInputs } from "./capability-run.ts";
+import { judge } from "./ratchet-verdict.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

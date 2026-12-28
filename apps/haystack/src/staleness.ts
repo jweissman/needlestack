@@ -4,7 +4,7 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { haystackDir } from "./ledger.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
-import { headOf } from "./execute.ts";
+import { headOf } from "./head.ts";
 import { youngEnough } from "./measure.ts";
 import { providerKey, providersOf, selectProviders, setFreshener, type ProviderConfig, type ProviderResult } from "./providers.ts";
 

@@ -8,7 +8,7 @@ async function lintRun(call: Call): Promise<number | undefined> {
   // A read: lint over a provider's register judges the last accepted result and never starts the provider (NS-605).
   const ctx = observed(await call.context());
   const { renderLint } = await import("../../lint.ts");
-  const { lintFacts } = await import("../../execute.ts");
+  const { lintFacts } = await import("../../run-facts.ts");
   const r = await lintFacts(ctx);
   const code = r.errors.length || (o.flags.has("strict") && r.warnings.length) ? 1 : 0;
   tell({ verdict: code ? "fails" : "holds" });

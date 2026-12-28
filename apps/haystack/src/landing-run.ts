@@ -20,8 +20,9 @@
 
 import { entering } from "./observation.ts";
 import { dirname } from "node:path";
-import type { RunContext } from "./execute.ts";
-import { execute, queueWords, whyFailed } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
+import { execute } from "./execute.ts";
+import { queueWords, whyFailed } from "./capability-run.ts";
 import { landPublishProblem } from "../../../packages/protocol/src/index.ts";
 import { resolve } from "./capabilities.ts";
 import { commonDir } from "./lanes.ts";

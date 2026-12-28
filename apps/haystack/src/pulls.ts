@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { since } from "./execute.ts";
+import { since } from "./style.ts";
 import { gitText } from "./git.ts";
 import { gitDirOf } from "./gitmemo.ts";
 

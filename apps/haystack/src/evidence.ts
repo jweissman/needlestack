@@ -7,7 +7,9 @@
 // "Unknown" is not "fails": a ratchet that could not be measured, or a provider that exited, says nothing about the
 // claim. A gate still stops on it (hs fails closed), but every report says which it was. Verify and gates build one
 // envelope; receipts, stats and the CI comment read it rather than rereading sources. Builders take plain shapes so
-// this module imports nothing.
+// this module imports nothing of hs's.
+
+import type { RunStatus } from "../../../packages/protocol/src/index.ts";
 
 export type Execution = "ran" | "reused" | "error";
 export type Outcome = "holds" | "fails" | "unknown";
@@ -307,4 +309,10 @@ export function providerObservation(p: ProviderShape, sources: string[], reused:
     ...(reused && !error ? { reused: `the revision is the same, and ${reused}` } : {}),
     ...(error ? { error, cause: causeOf(error) } : {}),
   };
+}
+
+/** The receipt status of an envelope's outcome, from the one outcome table (evidence.ts, NS-393). `floor`: a status to keep when the envelope holds but the run still failed. */
+export function statusOf(e: Envelope, floor?: RunStatus): RunStatus {
+  const status = outcomeRow(outcomeOf(e.verdicts), e.verdicts.flatMap((v) => v.causes ?? [])).status;
+  return status === "passed" && floor ? floor : status;
 }

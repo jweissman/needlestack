@@ -1,7 +1,7 @@
 // Recon: a cheap, deterministic portrait of the repository from git and the
 // tracked tree. No model involved; every number says what it counted.
 
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { gitRaw } from "./git.ts";
 import { kindOf, readSources } from "./source-reads.ts";
 import { trunkChanges } from "./trunk-changes.ts";

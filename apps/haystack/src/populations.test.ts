@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { verify } from "./execute.ts";
+import { verify } from "./verify.ts";
 import { punchlist, renderPunchlist } from "./punchlist.ts";
 import { defectsLabel, readRegister } from "./register.ts";
 

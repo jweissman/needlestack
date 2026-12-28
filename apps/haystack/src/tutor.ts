@@ -4,7 +4,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { readAtlas } from "./facts.ts";
 import type { Frame } from "./frame.ts";
 import { readRegister } from "./register.ts";

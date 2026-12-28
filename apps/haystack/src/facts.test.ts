@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { lintFacts, verify, type RunContext } from "./execute.ts";
+import { lintFacts } from "./run-facts.ts";
+import { verify } from "./verify.ts";
+import type { RunContext } from "./run-context.ts";
 import { runGate } from "./gate.ts";
 
 // NS-315 (Kyrie's N1): one facts snapshot per command. Kyrie's second trial needed requires = ["pins", "lint", …]
@@ -109,7 +111,7 @@ test("a summary that disagrees with the lists fails: a count catches truncation,
 });
 
 test("a census fails by name when an ID disappears; new IDs are a notice, and an update only adds", async () => {
-  const { tightenRatchets } = await import("./execute.ts");
+  const { tightenRatchets } = await import("./ratchet-tighten.ts");
   const withCensus = (): RunContext => {
     const c = context();
     (c.config.provider as Record<string, { census?: string }>).specs!.census = "census.json";
@@ -260,7 +262,7 @@ test("a malformed history field is a fault, not a guess", async () => {
 });
 
 test("identity is authored: a pin whose claim and proof move keeps its ID, and its census holds", async () => {
-  const { tightenRatchets } = await import("./execute.ts");
+  const { tightenRatchets } = await import("./ratchet-tighten.ts");
   const withCensus = (): RunContext => {
     const c = context();
     (c.config.provider as Record<string, { census?: string }>).specs!.census = "census.json";
@@ -292,7 +294,7 @@ test("hs pins alone does not accept a provider snapshot", async () => {
 
 test("only the verify gate's passing verdict accepts: a failed verify leaves the last accepted", async () => {
   const { acceptSnapshot } = await import("./facts.ts");
-  const { factsOf } = await import("./execute.ts");
+  const { factsOf } = await import("./run-facts.ts");
   const facts = await factsOf(context());
   expect(acceptSnapshot(root, facts, "pins", "holds")).toBeUndefined();
   expect(acceptSnapshot(root, facts, "lintFirst", "holds")).toBeUndefined();

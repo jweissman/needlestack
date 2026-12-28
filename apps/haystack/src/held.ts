@@ -11,7 +11,7 @@
 // Without a command each value is observed: its number and how fresh it is (the file's last commit). With one,
 // each value is judged in its own direction.
 
-/** The shape of a ratchet result (execute.ts's RatchetResult), kept here so this module imports nothing of hs's. */
+/** The shape of a ratchet result (ratchet-verdict.ts's RatchetResult), kept here so this module imports nothing of hs's. */
 export interface HeldResult {
   name: string;
   status: "held" | "improved" | "regressed" | "unbaselined" | "error" | "observed";

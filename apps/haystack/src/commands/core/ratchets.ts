@@ -1,6 +1,6 @@
 import { memoUntilRun } from "../../gitmemo.ts";
 import { collecting } from "../../observation.ts";
-import { tightenRatchets } from "../../execute.ts";
+import { tightenRatchets } from "../../ratchet-tighten.ts";
 import { RECEIPT_SCHEMA, runCapability } from "../kit.ts";
 import { RECEIPT_EXITS, type Call, type Command } from "../registry.ts";
 

@@ -64,7 +64,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
   for (const e of bad) {
     const pin = (e.digest.pins as { name: string; holds: boolean }[] | undefined)?.find((p) => !p.holds);
     if (pin) {
-      const { pinNext } = await import("../../execute.ts");
+      const { pinNext } = await import("../../pin-verdict.ts");
       // A receipt keeps a pin's name alone: one that is neither a capability's nor declared here is a provider's (NS-805).
       const next = pinNext({ name: pin.name, ...(/[/:]/.test(pin.name) || ctx.config.pin?.[pin.name] ? {} : { proof: "provider" as const }) });
       return { intent: "fix", command: next, why: `a claim no longer holds: ${cut(pin.name)}` };
@@ -77,14 +77,14 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
     const e = bad[0];
     const first = (e.digest.failures as string[] | undefined)?.[0] ?? (e.digest.reason ? String(e.digest.reason) : undefined);
     const at = String(e.revision).slice(0, 7) === String(ctx.revision).slice(0, 7) ? "at this revision" : `at ${String(e.revision).slice(0, 12)}`;
-    return { intent: "fix", command: `hs ${e.capability === "gate" ? "gate" : e.capability}`, why: `${e.capability} failed ${(await import("../../execute.ts")).since(e.finished_at)} ${at}${first ? `: ${cut(first)}` : ""}` };
+    return { intent: "fix", command: `hs ${e.capability === "gate" ? "gate" : e.capability}`, why: `${e.capability} failed ${(await import("../../style.ts")).since(e.finished_at)} ${at}${first ? `: ${cut(first)}` : ""}` };
   }
   // NS-690: trunk's last answer named a run that failed. Asking again after a look, or after the next landing, clears it.
   const task = ctx.config.land?.trunk_status;
   const trunk = task && newest.find((e) => e.capability === `repo:${task}`);
   if (trunk) {
     const { failedRuns } = await import("../../landing-trunk.ts");
-    const { since } = await import("../../execute.ts");
+    const { since } = await import("../../style.ts");
     const run = failedRuns((trunk as Entry).digest.result)[0];
     const red = trunk.status === "failed" && (trunk as Entry).digest.exit_code === 1;
     if (run || red) {
@@ -144,7 +144,7 @@ async function issuesOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import
   const seen = issuesSeen(ctx.root);
   const waits = unanswered(seen, items);
   if (!waits.length) return undefined;
-  const { since } = await import("../../execute.ts");
+  const { since } = await import("../../style.ts");
   return { intent: "plan", command: "hs register issues", why: `${waits.length} open GitHub issue${waits.length === 1 ? "" : "s"} no item answers (asked ${since(seen!.observed_at)}): #${waits[0]!.number} ${cut(waits[0]!.title)}` };
 }
 

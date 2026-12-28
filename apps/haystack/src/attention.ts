@@ -204,12 +204,12 @@ export function stopTheLineOf(items: Item[]): { id: string; what: string }[] {
 }
 
 /** Reads the signals from this clone: stats (checks, decisions), the register, working copies and providers. */
-export async function gatherAttention(ctx: import("./execute.ts").RunContext, now = new Date()): Promise<Attention> {
+export async function gatherAttention(ctx: import("./run-context.ts").RunContext, now = new Date()): Promise<Attention> {
   return (await gather(ctx, now)).feed;
 }
 
 /** What NAME has not been told yet (NS-381, changes.ts), from the same reading as the feed. */
-export async function gatherChanges(ctx: import("./execute.ts").RunContext, name: string, now = new Date()): Promise<import("./changes.ts").Change[]> {
+export async function gatherChanges(ctx: import("./run-context.ts").RunContext, name: string, now = new Date()): Promise<import("./changes.ts").Change[]> {
   const { feed, items, approvals, providers } = await gather(ctx, now);
   const { materialsOf, tell } = await import("./changes.ts");
   const { readQueue, waitingItems } = await import("./landing-queue.ts");
@@ -221,9 +221,9 @@ export async function gatherChanges(ctx: import("./execute.ts").RunContext, name
 }
 
 // NS-773: one look at the repository. git's answers are asked once and the slow ones together; asked one by one, they were 0.41 s of 0.67 s.
-const gather = (ctx: import("./execute.ts").RunContext, now: Date) => snapshotScope(() => memoScope(() => look(ctx, now)));
+const gather = (ctx: import("./run-context.ts").RunContext, now: Date) => snapshotScope(() => memoScope(() => look(ctx, now)));
 
-async function look(ctx: import("./execute.ts").RunContext, now: Date) {
+async function look(ctx: import("./run-context.ts").RunContext, now: Date) {
   const { stats, gitFacts } = await import("./stats.ts");
   const { programConstraints, limitsOf } = await import("./doctor.ts");
   const { listLanes, worktreesJob } = await import("./lanes.ts");

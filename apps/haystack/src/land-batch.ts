@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { madeBy, mergeRuleFault, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import type { Flake } from "./flakes.ts";
 import type { GateResult } from "./gate.ts";
 import { closesSay, leftProblem, noteText, trailers, type CloseNote } from "./close-note.ts";

@@ -6,7 +6,7 @@ import { asReported, effectiveOf, openWork } from "../../effective.ts";
 import { epicMembership, epicsOf, epicsReport, baseFields, type Epic } from "../../epics.ts";
 import { facetOf } from "../../facets.ts";
 import { readLanes } from "../../lanes.ts";
-import type { RunContext } from "../../execute.ts";
+import type { RunContext } from "../../run-context.ts";
 import { gitRaw } from "../../git.ts";
 import { GLOSS } from "../../gloss.ts";
 import { allCapabilities, loadAtlas, placer, type Atlas } from "../../atlas.ts";

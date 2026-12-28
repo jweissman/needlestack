@@ -12,9 +12,10 @@ import { answer } from "./report.ts";
 import { acceptedFlags, type Command, type Registry } from "./commands/registry.ts";
 import { booleanFlags } from "./commands/registry.ts";
 import { GLOBAL_BOOLEAN, options } from "./commands/kit.ts";
-import { pinReason, ratchetReason, type PinResult, type RatchetResult } from "./execute.ts";
+import { pinReason, type PinResult } from "./pin-verdict.ts";
+import { ratchetReason, type RatchetResult } from "./ratchet-verdict.ts";
 import type { Receipt } from "../../../packages/protocol/src/index.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { CURRENT, FACT_TABLES } from "./fact-tables.ts";
 import { sealed } from "./observation.ts";
 

@@ -259,7 +259,7 @@ function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file
 }
 
 /** Of each provider: what its last result cannot have seen of the edits no commit holds. A commit runs it again, whatever changed; an edit only if it says it reads the file. */
-async function blindnessOf(ctx: import("./execute.ts").RunContext, results: { provider: string; at: string; input?: string }[], base?: string): Promise<Map<string, Blind>> {
+async function blindnessOf(ctx: import("./run-context.ts").RunContext, results: { provider: string; at: string; input?: string }[], base?: string): Promise<Map<string, Blind>> {
   const out = new Map<string, Blind>();
   if (!ctx.revision.endsWith("+dirty")) return out;
   const { changedFiles } = await import("./ci.ts");
@@ -348,7 +348,7 @@ export function renderAssessment(a: Assessment): string {
 }
 
 /** Reads the repository and answers: changes since BASE, the atlas and providers, imports, and recorded runs. */
-export async function gather(ctx: import("./execute.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> {
+export async function gather(ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> {
   const { existsSync } = await import("node:fs");
   const { askOfChange, baseRef, changedFiles, changesSince, mergeBase } = await import("./ci.ts");
   // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.

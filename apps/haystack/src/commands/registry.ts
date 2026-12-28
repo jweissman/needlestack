@@ -4,7 +4,7 @@
 // what else it shows (hs facts TABLE gives the same), `acts` what it does besides showing, and `beyond` what it shows that no
 // plumbing gives yet: a gap, counted by the porcelain_gaps ratchet (docs/decisions/2026-12-22-questions-and-commands.md).
 
-import type { RunContext } from "../execute.ts";
+import type { RunContext } from "../run-context.ts";
 import type { Op } from "../kernel.ts";
 import type { Report } from "../report.ts";
 import { nearest } from "../requirements.ts";

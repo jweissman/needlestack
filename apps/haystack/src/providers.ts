@@ -377,7 +377,7 @@ export interface ProviderRun {
   root: string;
   revision: string;
   fresh?: boolean;
-  /** Runs the declared command (execute.ts's shell, with its timeout and process-group kill). */
+  /** Runs the declared command (shell.ts's, with its timeout and process-group kill). */
   run: (command: string, timeout?: number) => Promise<{ exitCode: number; stdout: string; tail: string[]; timedOut?: string; outcome?: string }>;
   /** HEAD alone, for the key: known before `git status` has answered (NS-694). The command waits for nothing. */
   head?: string;

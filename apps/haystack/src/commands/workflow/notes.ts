@@ -16,7 +16,7 @@ async function noteToItem(call: Call, items: Item[]): Promise<number> {
   if (found.length !== 1) throw new Error(found.length ? `${found.length} notes say "${match}": an item is made of one, so say more of it` : `no untriaged note says "${match}"`);
   const note = found[0]!;
   const change = { op: "add" as const, item: { id: "", what: `${one(o, "what") ?? note.text} (note, ${dayOf(note.at)})`, kind: one(o, "kind"), pri: one(o, "pri"), capability: one(o, "capability") } };
-  const { shell } = await import("../../execute.ts");
+  const { shell } = await import("../../shell.ts");
   const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
   if (!o.flags.has("apply")) {
     const { planChange } = await import("../../adapters.ts");

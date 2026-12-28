@@ -289,7 +289,7 @@ export function renderShadow(r: ShadowReport): string {
 }
 
 /** Observes once: reads what hs init would, lints it, and with run times the repository's own checks, those whose name and text say they only read. */
-export async function observe(ctx: import("./execute.ts").RunContext, opts: { run?: boolean; configured: boolean } = { configured: false }): Promise<ShadowObservation> {
+export async function observe(ctx: import("./run-context.ts").RunContext, opts: { run?: boolean; configured: boolean } = { configured: false }): Promise<ShadowObservation> {
   const { lint } = await import("./lint.ts");
   const { discover } = await import("./init.ts");
   const { execute } = await import("./execute.ts");
@@ -315,12 +315,12 @@ export async function observe(ctx: import("./execute.ts").RunContext, opts: { ru
 }
 
 /** NS-356: observe one revision for adoption: the provider check, hs verify (accepting on a pass) and the native gate. */
-export async function observeAdoption(ctx: import("./execute.ts").RunContext): Promise<AdoptionObservation> {
+export async function observeAdoption(ctx: import("./run-context.ts").RunContext): Promise<AdoptionObservation> {
   const { checkProvider } = await import("./providercheck.ts");
   const { selfArgv } = await import("./self.ts");
   const { acceptedSnapshot } = await import("./facts.ts");
   const { toolVersion } = await import("./version.ts");
-  const { factsOf } = await import("./execute.ts");
+  const { factsOf } = await import("./run-facts.ts");
   const name = ctx.config.adopt?.provider ?? Object.keys(ctx.config.provider ?? {}).find((n) => ctx.config.provider![n]!.command);
   const command = name ? ctx.config.provider?.[name]?.command : undefined;
   if (!command) throw new Error("hs shadow --adoption needs a provider: hs adopt provider plans one");

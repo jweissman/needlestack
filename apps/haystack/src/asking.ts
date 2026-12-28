@@ -4,7 +4,7 @@
 
 import { currentOf, type About } from "./current.ts";
 import { ABOUT } from "./context-reports.ts";
-import type { RunContext } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
 import type { Name } from "./fact-tables.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";

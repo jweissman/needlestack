@@ -5,7 +5,7 @@ import type { Change, ChangePlan } from "../../adapters.ts";
 import type { HaystackConfig } from "../../../../../packages/protocol/src/index.ts";
 import { closeProblem, noteText, type CloseNote } from "../../close-note.ts";
 import { asReported } from "../../effective.ts";
-import type { RunContext } from "../../execute.ts";
+import type { RunContext } from "../../run-context.ts";
 import { itemLine, readRegister, select, stateOf, stateWords, type Item } from "../../register.ts";
 import { need, one, partialWords, READS_SCHEMA, warnNearby, type Options } from "../kit.ts";
 
@@ -168,7 +168,7 @@ async function issues({ ctx, o, facts, json }: Asked): Promise<number> {
   const seen = o.flags.has("refresh") ? await lookAtIssues(ctx.root) : issuesSeen(ctx.root);
   const rows = withState(issueRows(facts.items), seen);
   const waits = unanswered(seen, facts.items);
-  const { since } = await import("../../execute.ts");
+  const { since } = await import("../../style.ts");
   console.log(json ? JSON.stringify({ schema: READS_SCHEMA, issues: rows, unanswered: waits, observed_at: seen?.observed_at ?? null }, null, 2) : renderIssues(rows, seen, waits, seen && since(seen.observed_at)));
   return 0;
 }
@@ -260,7 +260,7 @@ function printPlan(plan: ChangePlan): void {
 async function change(asked: Asked): Promise<number> {
   const { ctx, o, facts, json } = asked;
   const { planChange } = await import("../../adapters.ts");
-  const { shell } = await import("../../execute.ts");
+  const { shell } = await import("../../shell.ts");
   const changes: Change[] = o.words[1] === "add" ? [await addition(asked)] : (await chosen(asked)).map((id) => ({ op: "set" as const, id, fields: setFields(o, facts.items, id) }));
   const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
   // Every refusal comes before the first write.

@@ -22,8 +22,8 @@ const CANDIDATES: { file: string; fn: string; test: string }[] = [
   { file: "apps/haystack/src/register.ts", fn: "tables", test: "apps/haystack/src/register.test.ts" },
   { file: "apps/haystack/src/register.ts", fn: "setCell", test: "apps/haystack/src/register.test.ts" },
   { file: "apps/haystack/src/register.ts", fn: "insertRow", test: "apps/haystack/src/register.test.ts" },
-  { file: "apps/haystack/src/execute.ts", fn: "judge", test: "apps/haystack/src/checks.test.ts" },
-  { file: "apps/haystack/src/execute.ts", fn: "whyFailed", test: "apps/haystack/src/work.test.ts" },
+  { file: "apps/haystack/src/ratchet-verdict.ts", fn: "judge", test: "apps/haystack/src/checks.test.ts" },
+  { file: "apps/haystack/src/capability-run.ts", fn: "whyFailed", test: "apps/haystack/src/work.test.ts" },
   { file: "apps/haystack/src/plan.ts", fn: "plan", test: "apps/haystack/src/plan.test.ts" },
 ];
 

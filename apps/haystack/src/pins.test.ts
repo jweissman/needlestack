@@ -162,7 +162,7 @@ describe("a recorded run counts only at its revision (NS-394)", () => {
     const [works] = await checkAtlasPins(root, atlas, "new");
     expect(works!.proof).toBe("reference");
     expect(works!.stale).toContain("another revision");
-    const { pinsVerdict } = await import("./execute.ts");
+    const { pinsVerdict } = await import("./pin-verdict.ts");
     const v = pinsVerdict("pins:ran", [{ name: works!.name, holds: works!.holds, detail: works!.detail, proof: works!.proof, stale: works!.stale }], "new", "t", "", true);
     expect(v.verdict.outcome).toBe("unknown");
     expect(v.verdict.causes).toContain("stale");

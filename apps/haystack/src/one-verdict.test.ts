@@ -58,7 +58,7 @@ test("ratchets --json carries a verdict beside each old field; the receipt is un
 });
 
 test("a held value no command reads is marked observed, not passing", () => {
-  const { ratchetMark, ratchetOutcome } = require("./execute.ts");
+  const { ratchetMark, ratchetOutcome } = require("./ratchet-verdict.ts");
   expect(ratchetMark({ status: "observed" })).toBe("·");
   expect(ratchetOutcome({ status: "observed" })).toBe("holds");
   expect([ratchetMark({ status: "held" }), ratchetMark({ status: "regressed" }), ratchetMark({ status: "error" })]).toEqual(["✓", "✗", "?"]);

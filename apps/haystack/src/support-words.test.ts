@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { execute, type RunContext } from "./execute.ts";
+import { execute } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { serveMcp } from "./mcp.ts";
 import { COMMANDS } from "./commands/index.ts";
 

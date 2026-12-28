@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { execute, type RunContext } from "./execute.ts";
+import { execute } from "./execute.ts";
+import type { RunContext } from "./run-context.ts";
 import { runGate } from "./gate.ts";
 import { loadHandlers } from "./handlers.ts";
 

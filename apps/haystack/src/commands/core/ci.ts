@@ -54,7 +54,7 @@ async function ciRun(call: Call): Promise<Report | number | undefined> {
   }
   const { readAtlas } = await import("../../facts.ts");
   const { checkAtlasPins } = await import("../../pins.ts");
-  const { measureRatchets } = await import("../../execute.ts");
+  const { measureRatchets } = await import("../../ratchets.ts");
   const { asPins } = await import("../../providers.ts");
   await ci.askOfChange(root, ci.baseRef(one(o, "base")));
   const base = ci.mergeBase(root, ci.baseRef(one(o, "base")));
