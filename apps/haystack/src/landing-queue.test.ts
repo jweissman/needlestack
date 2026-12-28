@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./execute.ts";
-import { queueFile, readQueue, renderQueue, transition, type QueueItem } from "./landing-queue.ts";
+import { queueFile, readQueue, renderQueue, transition, waitingItems, type QueueItem } from "./landing-queue.ts";
 import { serveMcp } from "./mcp.ts";
 
 for (const k of ["AUTHOR", "COMMITTER"]) {
@@ -196,11 +196,50 @@ describe("NS-593: retire", () => {
     expect(readFileSync(queueFile(root), "utf8").startsWith(before)).toBe(true); // append-only
     const view = hs(root, "landing", "queue");
     expect(view.out).not.toContain(a!.id);
-    expect(view.out).toContain("2 landed or retired hidden");
+    expect(view.out).toContain("2 landed, retired or replaced hidden");
     expect(hs(root, "landing", "queue", "--all").out).toContain("retired: superseded");
     expect(() => transition(root, a!.id, "queued", {})).toThrow(/cannot go/); // terminal
     expect(hs(root, "stats").out).not.toContain("retired");
   }, 30_000);
+
+  test("a failed entry whose lane landed under a later one is over in every view: the queue, attention, next and MCP (NS-958)", async () => {
+    const { root } = repo();
+    const add = (...args: string[]) => {
+      expect(hs(root, "landing", "enqueue", ...args, "--apply").code).toBe(0);
+      return readQueue(root).items.at(-1)!.id;
+    };
+    const old = add("alpha");
+    transition(root, old, "failed", { reason: "the gate is red", apply: true });
+    // Nothing took its place yet: it waits on a person.
+    expect(hs(root, "landing", "queue").out).toContain(`hs landing resume ${old} --apply`);
+    expect(hs(root, "attention").out).toContain(`${old} is failed`);
+
+    const newer = add("alpha");
+    transition(root, newer, "gating", { apply: true });
+    transition(root, newer, "landed", { apply: true });
+    expect(hs(root, "landing", "queue").out).not.toContain(old);
+    expect(hs(root, "landing", "queue", "--grep", old).out).not.toContain("resume");
+    expect(hs(root, "attention").out).not.toContain(old);
+    expect(hs(root, "next").out).not.toContain(old);
+    const all = hs(root, "landing", "queue", "--all").out;
+    expect(all).toContain(`over: ${newer} took its place`);
+    expect(all).not.toContain("resume");
+    expect(JSON.parse(hs(root, "landing", "queue", "--json").out).items[0].replacedBy).toBe(newer);
+
+    const out: any[] = [];
+    const ctx: RunContext = { fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" };
+    await serveMcp(ctx, { grants: ["read"], version: "t" }, new Blob([`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "landing_queue", arguments: {} } })}\n`]).stream(), (m) => out.push(m));
+    expect(JSON.parse(out[0].result.content[0].text).items).toEqual([]);
+  }, 30_000);
+
+  test("a failed batch is over only when every lane in it was replaced, and never by a landing on another trunk (NS-958)", () => {
+    const item = (id: string, names: string[], state: QueueItem["state"], trunk = "main"): QueueItem => ({ kind: "entry", id, at: "2026-12-14T17:00:00Z", by: "t", refs: names.map((name) => ({ name, sha: Bun.SHA1.hash(id + name, "hex"), kind: "lane" })), batch: names.length > 1, trunk, tags: [], state, since: "2026-12-14T17:00:00Z", history: [] });
+    const waiting = (...items: QueueItem[]) => waitingItems({ items, faults: [] }).map((i) => i.id);
+    const batch = item("Q-1", ["a", "b"], "failed");
+    expect(waiting(batch, item("Q-2", ["a"], "landed"))).toEqual(["Q-1"]);
+    expect(waiting(batch, item("Q-2", ["a"], "landed"), item("Q-3", ["b"], "landed"))).toEqual([]);
+    expect(waiting(item("Q-1", ["a"], "failed"), item("Q-2", ["a"], "landed", "release"))).toEqual(["Q-1"]);
+  });
 
   test("a failed entry's next: line offers retire", () => {
     const i: QueueItem = { kind: "entry", id: "Q-ad0eb8", at: "2026-12-14T17:00:00Z", by: "t", refs: [{ name: "x", sha: "f".repeat(40), kind: "lane" }], batch: false, trunk: "main", tags: [], state: "failed", since: "2026-12-14T17:00:30Z", why: "boom", history: [] };

@@ -194,11 +194,11 @@ function readTools(ctx: RunContext): Tool[] {
     {
       name: "landing_queue",
       description: "The landing queue, read only: changes waiting to land in order, each with id, state, exact SHAs, tags, reason and age, and any faults in the log. Enqueueing, holding and landing are not reachable from here.",
-      inputSchema: obj({ all: { type: "boolean", description: "include landed entries" } }),
+      inputSchema: obj({ all: { type: "boolean", description: "include the entries that are over: landed, retired, or failed and replaced by a later one" } }),
       call: async (a) => {
-        const { readQueue } = await import("./landing-queue.ts");
+        const { readQueue, waitingItems } = await import("./landing-queue.ts");
         const q = readQueue(ctx.root);
-        return a.all ? q : { ...q, items: q.items.filter((i) => i.state !== "landed") };
+        return a.all ? q : { ...q, items: waitingItems(q) };
       },
     },
   ];

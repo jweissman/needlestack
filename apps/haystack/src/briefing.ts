@@ -16,7 +16,7 @@
 //   6. ranked work     the plan's first item
 //   7. quiet           nothing to do
 
-import { age, readQueue, type Queue } from "./landing-queue.ts";
+import { age, readQueue, waitingItems, type Queue } from "./landing-queue.ts";
 import { gitText } from "./git.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
 
@@ -98,8 +98,8 @@ export function trunkLine(t: TrunkSignal, now: Date): string {
 /** The briefing from its signals: pure. */
 export function briefing(s: BriefingSignals): Briefing {
   const counts: Record<string, number> = {};
-  for (const i of s.queue.items) if (i.state !== "landed" && i.state !== "retired") counts[i.state] = (counts[i.state] ?? 0) + 1;
-  const live = s.queue.items.filter((i) => i.state !== "landed" && i.state !== "retired");
+  const live = waitingItems(s.queue);
+  for (const i of live) counts[i.state] = (counts[i.state] ?? 0) + 1;
   const first = live[0];
   const lease = s.lease?.alive ? s.lease : undefined;
   const view: Briefing = {

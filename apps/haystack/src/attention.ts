@@ -212,12 +212,12 @@ export async function gatherAttention(ctx: import("./execute.ts").RunContext, no
 export async function gatherChanges(ctx: import("./execute.ts").RunContext, name: string, now = new Date()): Promise<import("./changes.ts").Change[]> {
   const { feed, items, approvals, providers } = await gather(ctx, now);
   const { materialsOf, tell } = await import("./changes.ts");
-  const { readQueue } = await import("./landing-queue.ts");
+  const { readQueue, waitingItems } = await import("./landing-queue.ts");
   const mission = await (await import("./news.ts")).missionHead(ctx, items);
   // The plan is cached by its inputs. One that cannot be read leaves the slice unknown; one that names no slice has emptied it.
   const view = ctx.config.plan?.command ? (await (await import("./next-plan.ts")).readPlan(ctx)).view : undefined;
   const slice = view && (view.slice ?? { name: "", members: [] });
-  return tell(ctx.root, name, materialsOf({ items, ...(slice ? { slice } : {}), approvals, briefing: feed.briefing!, queue: readQueue(ctx.root).items, ...(providers ? { providers } : {}), ...(mission ? { mission } : {}) }));
+  return tell(ctx.root, name, materialsOf({ items, ...(slice ? { slice } : {}), approvals, briefing: feed.briefing!, queue: waitingItems(readQueue(ctx.root)), ...(providers ? { providers } : {}), ...(mission ? { mission } : {}) }));
 }
 
 // NS-773: one look at the repository. git's answers are asked once and the slow ones together; asked one by one, they were 0.41 s of 0.67 s.

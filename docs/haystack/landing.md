@@ -27,6 +27,8 @@ hs landing retire Q-3f9a1c --reason "superseded by #42" --apply   # give an entr
   held, failed, remote-red or unpublished entry to `retired`, which is terminal and refused for gating, landing,
   waiting-for-ci and landed ones. A retired entry is hidden like a landed one (`--all` shows it) and no longer counts as
   waiting or blocked. It is never a delete: the transition is appended with its reason and the entry stays in the log.
+  A failed entry is over too once a later one took its place (NS-958): its lane was enqueued again, or the same commits landed or
+  are queued. A failed batch is over only when every lane in it was. `--all` shows it with `over: Q-… took its place`, `--json` as `replacedBy`.
   The transitions each state allows are in `landing-queue.ts` (`NEXT`).
 - **The log.** `<git common dir>/haystack/landing-queue.ndjson`, appended, never rewritten, so the main checkout and
   every linked worktree see one queue. An entry's state is what replaying its transitions (`at`, `by`, `from`, `to`,

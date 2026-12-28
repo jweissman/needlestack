@@ -126,6 +126,8 @@ export interface QueueItem extends QueueEntry {
   history: Transition[];
   /** NS-612: every phase time recorded on its transitions, merged. */
   phases?: Phases;
+  /** NS-958: for a failed entry that is over, the later entry that took its place. */
+  replacedBy?: string;
 }
 
 export interface Queue {
@@ -178,6 +180,10 @@ export function readQueue(root: string): Queue {
       if (v.phases && typeof v.phases === "object") item.phases = mergePhases(item.phases, v.phases);
     } else queue.faults.push(`${at}: neither an entry nor a transition`);
   });
+  for (const i of queue.items) {
+    const later = i.state === "failed" ? replacementOf(queue, i) : undefined;
+    if (later) i.replacedBy = later;
+  }
   return queue;
 }
 
@@ -320,10 +326,10 @@ export function phaseMedians(q: Queue, last = 20): { n: number; line: string } |
   return { n: timed.length, line };
 }
 
-/** The ordered view: enqueue order, one block per entry. Landed entries are counted, shown with --all. */
+/** The ordered view: enqueue order, one block per entry. Entries that are over (landed, retired, replaced) are counted, shown with --all. */
 export function renderQueue(q: Queue, opts: { all?: boolean; brief?: boolean; now?: Date } = {}): string {
   const now = opts.now ?? new Date();
-  const shown = q.items.filter((i) => opts.all || (i.state !== "landed" && i.state !== "retired"));
+  const shown = opts.all ? q.items : waitingItems(q);
   const out: string[] = [];
   if (!q.items.length && !opts.brief) out.push("landing queue is empty (hs landing enqueue REF --apply)");
   shown.forEach((i, n) => {
@@ -334,10 +340,12 @@ export function renderQueue(q: Queue, opts: { all?: boolean; brief?: boolean; no
     const why = [i.why && `${i.state}: ${failed ? failureHeadline(i.why) : i.why}`, order && `order: ${order}`, i.acceptConfig && `config accepted: ${i.acceptConfig.reason}`].filter(Boolean);
     if (why.length) out.push(`      ${why.join(" · ")}`);
     if (i.phases) out.push(`      time: ${phaseLine(i.phases)}`);
-    if (failed) out.push(`      next: fix it, then hs landing resume ${i.id} --apply; or hs landing retire ${i.id} --reason R --apply to give it up; or enqueue the lane again (a newer entry replaces this one)`);
+    const later = failed ? replacementOf(q, i) : undefined;
+    if (later) out.push(`      over: ${later} took its place`);
+    else if (failed) out.push(`      next: fix it, then hs landing resume ${i.id} --apply; or hs landing retire ${i.id} --reason R --apply to give it up; or enqueue the lane again (a newer entry replaces this one)`);
   });
   const hidden = q.items.length - shown.length;
-  if (hidden) out.push(`(${hidden} landed or retired hidden; --all shows them)`);
+  if (hidden) out.push(`(${hidden} landed, retired or replaced hidden; --all shows them)`);
   const med = opts.brief ? undefined : phaseMedians(q);
   if (med) out.push(`median over ${med.n} recent entr${med.n === 1 ? "y" : "ies"}: ${med.line} (gate: attempts summed)`);
   for (const f of q.faults) out.push(`✗ fault  ${f}`);
@@ -345,23 +353,32 @@ export function renderQueue(q: Queue, opts: { all?: boolean; brief?: boolean; no
 }
 
 /**
- * A failed entry that a later one replaced (NS-523): a later entry for the same lane name, or one that landed or is
- * queued for the same commits. Its failure is history, not something waiting on a person.
+ * The later entry that took a failed one's place on the same trunk (NS-523): one that landed or is queued for the same commits, or
+ * the last to name its lane. A batch is replaced only once every one of its lanes is: one that landed says nothing of the rest (NS-958).
  */
-export function superseded(q: Queue, item: QueueItem): boolean {
-  const at = q.items.indexOf(item);
-  const names = new Set(item.refs.map((r) => r.name));
-  const shas = item.refs.map((r) => r.sha).sort().join(",");
-  return q.items.slice(at + 1).some((l) => l.refs.some((r) => names.has(r.name)) || (["landed", "queued"].includes(l.state) && l.refs.map((r) => r.sha).sort().join(",") === shas));
+export function replacementOf(q: Queue, item: QueueItem): string | undefined {
+  if (item.replacedBy) return item.replacedBy;
+  const later = q.items.slice(q.items.indexOf(item) + 1).filter((l) => l.trunk === item.trunk);
+  const shas = (i: QueueItem) => i.refs.map((r) => r.sha).sort().join(",");
+  const same = later.find((l) => ["landed", "queued"].includes(l.state) && shas(l) === shas(item));
+  if (same) return same.id;
+  const byLane = item.refs.map((r) => later.findLast((l) => l.refs.some((x) => x.name === r.name)));
+  return byLane.every(Boolean) ? byLane[byLane.length - 1]!.id : undefined;
 }
+
+/** A failed entry that a later one replaced: its failure is history, not something waiting on a person. */
+export const superseded = (q: Queue, item: QueueItem): boolean => replacementOf(q, item) !== undefined;
 
 /** The entries that still say something: every one but a failure a later entry superseded. */
 export const liveItems = (q: Queue): QueueItem[] => q.items.filter((i) => i.state !== "retired" && (i.state !== "failed" || !superseded(q, i)));
 
+/** The entries that are not over: what every view of the queue shows, counts and offers (NS-958). */
+export const waitingItems = (q: Queue): QueueItem[] => liveItems(q).filter((i) => i.state !== "landed");
+
 /** "2 queued · 1 held", for hs stats; undefined when nothing is waiting or faulty. A superseded failure is not counted (NS-523). */
 export function queueLine(q: Queue): string | undefined {
   const by: Record<string, number> = {};
-  for (const i of liveItems(q)) if (i.state !== "landed") by[i.state] = (by[i.state] ?? 0) + 1;
+  for (const i of waitingItems(q)) by[i.state] = (by[i.state] ?? 0) + 1;
   const parts = Object.entries(by).map(([k, n]) => `${n} ${k}`);
   if (q.faults.length) parts.push(`${q.faults.length} fault${q.faults.length === 1 ? "" : "s"}`);
   return parts.length ? parts.join(" · ") : undefined;
@@ -378,7 +395,7 @@ export async function unlandedBranches(root: string, trunk: string): Promise<{ b
   const rows = branchRows(root, trunk);
   if (!rows) return [];
   const taken = new Set((await readLanes(root)).map((l) => l.branch));
-  for (const i of readQueue(root).items) if (i.state !== "landed" && i.state !== "retired") for (const x of i.refs) taken.add(x.name);
+  for (const i of waitingItems(readQueue(root))) for (const x of i.refs) taken.add(x.name);
   const out: { branch: string; ahead: number }[] = [];
   for (const { name: branch, ahead } of rows) if (branch && branch !== trunk && ahead > 0 && !taken.has(branch) && !branch.startsWith(PARKED)) out.push({ branch, ahead });
   return out;
