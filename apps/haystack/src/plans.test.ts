@@ -26,6 +26,7 @@ const hs = (at: string, ...a: string[]) => {
   const r = Bun.spawnSync([process.execPath, HS, "--root", at, ...a], { cwd: at, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 };
+const LIGHTS = JSON.stringify([{ spec: "lamp.test.ts", test: "lights" }]);
 const NIGHTLY = { workflow: "nightly.yml", runs: 3, seconds: 5 };
 
 beforeAll(async () => {
@@ -50,6 +51,11 @@ beforeAll(async () => {
     writeFileSync(join(root, `.git/haystack/mirror/github/tests/${n}-1.json.gz`), gzipSync(JSON.stringify([red])));
     appendFileSync(join(root, ".git/haystack/mirror/github/runs.ndjson"), `${JSON.stringify({ id: n, attempt: 1, workflow: "Nightly", path: ".github/workflows/nightly.yml", event: "schedule", branch: "main", sha: `sha${n}`, conclusion: "failure", created_at: at, started_at: at, completed_at: at, observed_at: "2026-12-20T10:00:00Z", reports: "kept", jobs: [] })}\n`);
   }
+  // The same test red here: in the suite, as a pin, and in a landing where it passed alone (NS-942).
+  const at = "2026-12-02T08:00:00Z";
+  put(".git/haystack/receipts.ndjson", `${JSON.stringify({ run: "run-1", capability: "repo:test", status: "failed", revision: "a", finished_at: at, digest: { failed: [{ spec: "lamp.test.ts", test: "lights" }] } })}\n`);
+  put(".git/haystack/readings.ndjson", `${JSON.stringify({ kind: "pin", name: "lamp.test.ts › lights", at: "2026-12-03T09:00:00Z", revision: "a", holds: false, cached: false })}\n`);
+  put(".git/haystack/landings/land-1.json", JSON.stringify({ at, trunk: "main", status: "landed", from: "a", head: "b", changes: [], flakes: [{ task: "test", file: "lamp.test.ts", test: "lights", load: 2 }] }));
   await run(root, ["lamp.test.ts", "clock.test.ts"], "r1");
 }, 30_000);
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -77,7 +83,7 @@ test("each report returns what it says it returns: its columns, in order, and in
   const ctx = await context(root);
   const files = JSON.stringify(["lamp.test.ts"]);
   const names = Object.keys(GOLD) as GoldName[];
-  const answers = (await askedAll(ctx, names.map((n) => report(ctx, n, n === "proves-now" ? { files } : {}))))!;
+  const answers = (await askedAll(ctx, names.map((n) => report(ctx, n, n === "proves-now" ? { files } : n === "behind-failures" ? { tests: LIGHTS } : {}))))!;
   names.forEach((name, i) => {
     const returns = GOLD[name].returns as Record<string, string | readonly string[]>;
     expect(answers[i]!.columns, name).toEqual(Object.keys(returns));
@@ -95,6 +101,7 @@ test("each relation the plans read says what it is, and no two of its rows have 
   const read = new Set(Object.values(PLANS).flatMap((p) => Object.values(p)).flatMap((s) => { const r = relationsOf(GOLD[s.ask as GoldName].sql); return [...r.history, ...r.now]; }));
   for (const t of read) if (t !== "source") expect(Object.keys(RELATIONS), t).toContain(t);
   put("src/lamp.ts", "export const on = JSON.parse(\"true\");");
+  put("atlas.md", ATLAS.replace("it lights", "it lights (A-1)"));
   const ctx = await context(root);
   for (const [name, r] of Object.entries(RELATIONS)) {
     expect([...FACT_TABLES, ...Object.keys(CURRENT)], name).toContain(name as never);
@@ -104,6 +111,15 @@ test("each relation the plans read says what it is, and no two of its rows have 
     if (name !== "ci_poll") expect(a!.rows[0]!.n, name).toBeGreaterThan(0);
   }
   git(root, "checkout", "-q", ".");
+}, 20_000);
+
+test("what is behind a failed test counts every record of it before the time asked about, each once (NS-942)", async () => {
+  const ctx = await context(root);
+  const ask = async (before: string) => (await askPlan(ctx, "behind", { tests: LIGHTS, before }))!.known.rows.filter((r) => r.part === "before").map((r) => [r.times, r.says, r.at]);
+  // Three nights, the suite here, the pin here, and a landing.
+  expect(await ask("2027-01-01")).toEqual([[6, "here", "2026-12-03T09:00:00Z"]]);
+  expect(await ask("2026-12-01T12:00:00Z")).toEqual([[1, "in CI", "2026-12-01T08:00:00Z"]]);
+  expect(await ask("2026-11-01")).toEqual([]);
 }, 20_000);
 
 test("two worktrees of one commit, one with another pin: the nights are the same, and each says what its own files prove now", async () => {

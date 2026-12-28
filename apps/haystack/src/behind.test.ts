@@ -1,0 +1,96 @@
+// NS-942: a check that fails says what else hs knows of it, the same way under hs verify, hs check, hs land and hs landing run.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { behind, behindLines } from "./views/behind.ts";
+
+const CLI = join(import.meta.dir, "cli.ts");
+let root: string;
+const write = (p: string, t: string) => writeFileSync(join(root, p), t);
+const git = (...a: string[]) => {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root, stdin: "ignore", stderr: "pipe" });
+  if (r.exitCode) throw new Error(r.stderr.toString());
+  return r.stdout.toString().trim();
+};
+const hs = (...a: string[]) => {
+  const env = { ...process.env, NO_COLOR: "1", COLUMNS: "200", HAYSTACK_OFFLINE: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
+  const p = Bun.spawnSync([process.execPath, CLI, ...a], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env });
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+const BELL = (n: number) => `import { describe, expect, test } from "bun:test";\ndescribe("the bell", () => {\n  test("rings", () => { expect(1).toBe(${n}); });\n  test("no one was told of this", () => { expect(1).toBe(1); });\n  for (const n of ["one", "two"]) test(\`stops after \${n}\`, () => {});\n});\n`;
+/** The lines under "behind it", without their margin. */
+const block = (out: string): string[] => {
+  const lines = out.split("\n");
+  const at = lines.findIndex((l) => l.trim().startsWith("behind it"));
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex((l) => !/^ {4,}\S/.test(l) || /^ {2,}(specs|receipt)/.test(l));
+  return at < 0 ? [] : rest.slice(0, end < 0 ? undefined : end).map((l) => l.trim());
+};
+
+beforeAll(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "hs-behind-")));
+  write(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "a.md"\n\n[support.test]\ncommand = "bun test"\npermissions = ["repository:read"]\n\n[gate.verify]\nrequires = ["lint", "repo:test"]\n\n[gate.land]\nrequires = ["repo:test"]\n');
+  write("r.md", "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| D-1 | the bell is not heard | defect | open | P2 | bell |\n");
+  write("a.md", "# A\n\n## I. House\n\n- `bell` Bell\n  - pin: the bell is heard (D-1) → bell.test.ts › the bell > rings\n  - pin: the bell stops → bell.test.ts › the bell > stops after ${n}\n");
+  write("bell.test.ts", BELL(1));
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-qm", "D-1: hang the bell");
+  git("checkout", "-q", "-b", "louder");
+  write("bell.test.ts", BELL(2));
+  git("commit", "-qam", "make it louder");
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("verify, check, land and the landing queue say the same of a failed test: its claim and item, the commits that touched it, and whether it failed before (NS-942)", () => {
+  const sha = git("rev-parse", "HEAD").slice(0, 9);
+  const first = hs("verify", "--foreground");
+  expect(first.code).toBe(1);
+  const said = block(first.out);
+  expect(said[0]).toBe("bell.test.ts › the bell > rings");
+  expect(said[1]).toBe("proves   the bell is heard (D-1)  (bell · D-1)");
+  expect(said[2]).toMatch(new RegExp(`^touched  ${sha.slice(0, 7)}\\S* \\d{4}-\\d\\d-\\d\\d make it louder$`));
+  expect(said[3]).toMatch(/D-1: hang the bell$/);
+  // Its own run is no earlier failure.
+  expect(said[4]).toBe("before   no earlier failure of it is on record");
+
+  // The failure carries what it is about, and the ledger keeps which test it was.
+  const receipt = JSON.parse(hs("verify", "--foreground", "--json").out.trim().split("\n").at(-1)!);
+  const [failed] = receipt.outputs.evidence.verdicts.flatMap((v: any) => v.failed ?? []);
+  expect(failed).toMatchObject({ rule: "repo:test", spec: "bell.test.ts", test: "the bell > rings", revision: receipt.revision });
+  expect(failed.run).toBeString();
+  expect(failed.why).toContain("Expected: 2");
+  expect(readFileSync(join(root, ".git/haystack/receipts.ndjson"), "utf8")).toContain('"failed":[{"spec":"bell.test.ts","test":"the bell > rings"}]');
+
+  const same = said.slice(0, 4);
+  const again = block(hs("check", "bell").out);
+  expect(again.slice(0, 4)).toEqual(same);
+  expect(again[4]).toMatch(/^before   failed 2 times, last on \d{4}-\d\d-\d\d here$/);
+  expect(JSON.parse(hs("check", "bell", "--json").out).behind[0]).toMatchObject({ spec: "bell.test.ts", claims: [{ capability: "bell", items: ["D-1"] }], before: { where: "here" } });
+
+  git("checkout", "-q", "main");
+  const land = hs("land", "louder");
+  expect(land.code).toBe(1);
+  expect(block(land.out).slice(0, 2)).toEqual(same.slice(0, 2));
+  expect(hs("landing", "enqueue", "louder", "--apply").code).toBe(0);
+  expect(block(hs("landing", "run", "--apply").out).slice(0, 2)).toEqual(same.slice(0, 2));
+}, 120_000);
+
+test("a test no claim names is said to be that, and one a template names is found; a passing check says nothing more", () => {
+  const ask = (spec: string, name: string) => JSON.parse(hs("facts", "report", "behind-failures", `tests=${JSON.stringify([{ spec, test: name }])}`, "--json").out).rows;
+  expect(ask("bell.test.ts", "the bell > no one was told of this").filter((r: any) => r.part === "claim")).toEqual([]);
+  expect(ask("bell.test.ts", "the bell > stops after two").filter((r: any) => r.part === "claim").map((r: any) => r.says)).toEqual(["the bell stops"]);
+  const good = hs("verify", "--foreground"); // on main, where the bell rings
+  expect([good.code, good.out.includes("behind it")]).toEqual([0, false]);
+}, 60_000);
+
+test("the first three failed tests are told whole and the rest counted; without a history nothing is said", async () => {
+  const failed = ["a", "b", "c", "d", "a"].map((t) => ({ spec: "x.test.ts", test: t }));
+  const none = async () => ({ known: { asked: true, rows: [], coverage: [] } });
+  const lines = behindLines((await behind(none as never, failed, "2026-12-28", () => []))!);
+  expect(lines.filter((l) => l.startsWith("x.test.ts"))).toHaveLength(3);
+  expect(lines).toContain("  proves   nothing the feature map claims");
+  expect(lines.at(-1)).toBe("and 1 more failed test");
+  expect(await behind((async () => undefined) as never, failed, "2026-12-28", () => [])).toBeUndefined();
+});

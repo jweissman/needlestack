@@ -75,6 +75,8 @@ export interface Checked {
   specs: { run: number; /** Of those, the ones no changed file accounts for, and what does for the most of them (NS-884). */ apart?: { specs: number; why: string }; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
   /** Those of the specs asked about that must run every time. */
   never?: Never;
+  /** What else is known of each test that failed (views/behind.ts). */
+  behind?: unknown[];
   /** NS-929: set where nothing was checked: what would give the check something to look at. */
   nothing?: string[];
   /** What the specs took, not what they waited for. */
@@ -126,7 +128,7 @@ export const wouldCheck = (changed: boolean): string[] => [
 
 const SHOWN = 8;
 
-export function checkFrame(c: Checked, again: string): Frame {
+export function checkFrame(c: Checked, again: string, behind: readonly string[] = []): Frame {
   const claims = sum(c.parts, (p) => p.claims);
   const held = sum(c.parts, (p) => p.held);
   const bad = c.parts.filter((p) => p.broke.length);
@@ -144,6 +146,7 @@ export function checkFrame(c: Checked, again: string): Frame {
     ...(claims ? [{ name: "promises", mark: bad.length ? "✗" : partial(c) ? "?" : "✓", value: [`${held} of ${claims} proved`, `in ${many(c.parts.length, "capability").replace("capabilitys", "capabilities")}`] } as Aspect] : []),
     ...bad.map((p): Aspect => ({ name: p.capability, mark: "✗", value: `${p.broke.length} of ${p.claims} do not hold`, lines: lines(p) })),
     { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.apart ? [`${c.specs.apart.specs} of them for something other than these files: ${c.specs.apart.why}`] : []), ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, ${c.specs.reported.at ? `which passed on these same files ${since(c.specs.reported.at)}` : "run just now"}, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
+    ...(behind.length ? [{ name: "behind it", value: "what hs knows of each test that failed", lines: [...behind] } as Aspect] : []),
     ...(c.specs.reported?.unread.length ? [{ name: "report", value: "not taken, so its specs were run or are proved as before", lines: c.specs.reported.unread } as Aspect] : []),
     ...(c.specs.reported?.misread?.length ? [{ name: "names", mark: "?", value: `${many(c.specs.reported.misread.length, "test")} hs reads in a spec, and the suite had none of that name: a pin on one proves nothing`, lines: [...c.specs.reported.misread.slice(0, SHOWN), ...(c.specs.reported.misread.length > SHOWN ? [`and ${c.specs.reported.misread.length - SHOWN} more: --json has them all`] : [])] } as Aspect] : []),
     ...(skipped.length ? [{ name: "skipped", mark: "?", value: `${many(skipped.length, "promise")} not proved: its test skipped itself here`, lines: skipped.slice(0, SHOWN).flatMap((x) => [x.claim, `  ${x.file} › ${x.test}`]) } as Aspect] : []),

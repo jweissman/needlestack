@@ -189,6 +189,23 @@ specs held 45% of the specs changed in the same commit, and at least one of them
 together with those files before gave 37% and 66%; using that only among the equally near gave 43% and 74%. The imports were today's and the measure
 favours no order over another in a way we know of, but a spec that changed along is not the same as one that would have failed.
 
+### What is behind a failure
+
+When a named test fails, `hs verify`, `hs check`, `hs land` and `hs landing run` end with the same block, `behind it` (NS-942):
+
+```
+  behind it
+    bell.test.ts › the bell > rings
+      proves   the bell is heard  (bell · D-1)
+      touched  ef8ae74df 2026-12-28 make it louder
+      before   failed 2 times, last on 2026-12-28 here
+```
+
+`touched` is the last three commits that changed the spec, as of the revision it failed at: what touched it, not what broke it. `before` counts the failures that CI's
+results, the landings and this clone's own runs have on record; a run's failed tests are kept since v0.5.5, so an older failure may be missing. The failures
+themselves are in the receipt, each as `failed` on its verdict: `rule`, `spec`, `test`, `revision`, `run` and `why`. Tests are named for bun's runner; of another one
+only the pins are known. `hs facts report behind-failures` answers for any test: `tests=[{"spec": …, "test": …}]`.
+
 ### Reports that feed one another
 
 `hs repo nightly` and `hs repo at-stake` are each a plan: named reports in order, where one takes a column of another's rows. Both end in

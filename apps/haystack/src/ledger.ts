@@ -92,6 +92,8 @@ function digest(r: Receipt): Record<string, unknown> {
   }
   if (Array.isArray(o.ratchets)) out.ratchets = o.ratchets.map((x: any) => ({ name: x.name, status: x.status, reading: x.reading, baseline: x.baseline, compare: x.compare, ...(x.stale ? { stale: true } : {}) }));
   if (Array.isArray(o.measures)) out.measures = o.measures.map((m: any) => ({ name: m.name, value: m.value, unit: m.unit }));
+  // NS-942: which tests failed, so that a later failure can say whether it is the first.
+  if (Array.isArray(o.failed)) out.failed = o.failed.slice(0, 50).map((f: any) => ({ spec: f.spec, test: f.test }));
   if (typeof o.reason === "string") out.reason = o.reason;
   // A support task's exit code: how a trunk-status task says red (exit 1) from could-not-say (NS-369).
   if (typeof r.exit_code === "number") out.exit_code = r.exit_code;

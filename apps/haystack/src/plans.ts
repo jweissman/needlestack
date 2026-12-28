@@ -26,6 +26,8 @@ export const PLANS = {
     reached: { ask: "reached" },
     proves: { ask: "proves-now", take: { files: { from: "reached", column: "spec" } } },
   },
+  /** What else is known of tests that failed. */
+  behind: { known: { ask: "behind-failures" } },
   /** What to run first for my edits, in the time there is. */
   near: { changed: { ask: "changed-files" }, near: { ask: "near" } },
   /** How old the open work is, and its pace. */

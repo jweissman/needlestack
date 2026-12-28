@@ -7,10 +7,13 @@ import { join } from "node:path";
 import { withScripts } from "../support-scripts.ts";
 import { commandText, commandWay, findRoot, normalizeHaystackConfig, readHaystackConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
-import { exitOfStatus } from "../evidence.ts";
+import { exitOfStatus, type FailedTest } from "../evidence.ts";
 import { execute, terminalWords, pinNexts, pinReason, ratchetReason, revisionNow, tightenRatchets, type PinResult, type RatchetResult, type RunContext } from "../execute.ts";
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
 import type { Item } from "../register.ts";
+import { isPure } from "../state.ts";
+import type { Asked, Behind } from "../views/behind.ts";
+import { gitText } from "../git.ts";
 
 export interface Options {
   values: Map<string, string[]>;
@@ -139,7 +142,7 @@ const CAUSE_WORDS: Record<string, string> = { broke: "a check broke", refused: "
 const CHECKS = new Set(["verify", "gate", "pins", "ratchets"]);
 
 /** What judged what, from a receipt's own outputs: the evidence verdicts, or the pins and ratchets a lighter command keeps. */
-export function verdictsOf(r: Receipt): { rule: string; outcome: string; explanation: string[]; causes?: string[]; next?: string[] }[] {
+export function verdictsOf(r: Receipt): { rule: string; outcome: string; explanation: string[]; failed?: FailedTest[]; causes?: string[]; next?: string[] }[] {
   const o = r.outputs as { evidence?: { verdicts?: { rule: string; outcome: string; explanation: string[] }[] }; pins?: PinResult[]; ratchets?: (RatchetResult & { verdict?: string })[] } | undefined;
   if (o?.evidence?.verdicts) return o.evidence.verdicts;
   if (r.capability.name === "pins" && o?.pins) {
@@ -174,7 +177,38 @@ const sawNothing = (r: Receipt) => {
   return r.status === "passed" && r.capability.name in NONE && of.every((k) => Array.isArray(o?.[k]) && !o[k].length);
 };
 
-export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false) {
+/** The tests that failed, as the verdicts that do not hold carry them (NS-942). */
+export const failedIn = (verdicts: readonly { outcome: string; failed?: FailedTest[] }[]): FailedTest[] => verdicts.flatMap((v) => (v.outcome === "holds" ? [] : v.failed ?? []));
+
+/** The last three commits that touched a spec, as of the revision it failed at; of HEAD where that names no commit. */
+function touchedBy(root: string, { spec, revision }: { spec: string; revision?: string }) {
+  const log = (at: string) => gitText(root, "log", "-3", "--format=%h%x09%cI%x09%s", at, "--", spec);
+  const said = (revision && log(revision.replace(/\+.*$/, ""))) ?? log("HEAD") ?? "";
+  return said.split("\n").filter(Boolean).map((l) => {
+    const [sha, at, ...subject] = l.split("\t");
+    return { sha: sha!, at: at!, subject: subject.join("\t") };
+  });
+}
+
+/** What else hs knows of these failed tests: the same lines under hs verify, hs check and a landing. A history that cannot be read is said, and changes no verdict. */
+export async function knownOf(ctx: RunContext, failed: readonly Asked[], before: string): Promise<{ known: Behind[]; lines: string[] }> {
+  if (!failed.length || isPure()) return { known: [], lines: [] };
+  try {
+    const [{ askPlan }, { behind, behindLines }] = [await import("../asking.ts"), await import("../views/behind.ts")];
+    const known = (await behind((plan, params) => askPlan(ctx, plan, params), failed, before, (f) => touchedBy(ctx.root, f))) ?? [];
+    return { known, lines: behindLines(known) };
+  } catch (e) {
+    return { known: [], lines: [`what hs knows of it could not be read: ${(e as Error).message.split("\n")[0]}`] };
+  }
+}
+
+/** The same as a block of a report, or nothing. */
+export async function behindBlock(ctx: RunContext, failed: readonly Asked[], before: string): Promise<string[]> {
+  const { lines } = await knownOf(ctx, failed, before);
+  return lines.length ? ["  behind it", ...lines.map((l) => `    ${l}`)] : [];
+}
+
+export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false, behind: string[] = []) {
   if (sawNothing(r)) return console.log(NONE[r.capability.name]!);
   const verdicts = verdictsOf(r);
   const bad = verdicts.filter((v) => v.outcome !== "holds");
@@ -188,7 +222,7 @@ export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false)
   if (CHECKS.has(r.capability.name) && !failures.length) for (const e of held) if (r.status !== "passed" || verbose || !plainHold(e)) printEvent(e);
   if (failures.length && CHECKS.has(r.capability.name)) {
     console.log(`${verdictWords(name, failures).replace(/^[✗?]/, mark)}\n`);
-    for (const l of failureLines(failures)) console.log(l);
+    for (const l of [...failureLines(failures), ...(behind.length ? ["", ...behind, ""] : [])]) console.log(l);
     // A gate is a list of requirements: say which held, so a failure reads against the whole.
     const held = ((r.outputs as { requirements?: { requirement: string; passed: boolean }[] })?.requirements ?? []).filter((q) => q.passed).map((q) => q.requirement);
     if (r.capability.name === "gate" && held.length) console.log(`  ✓ held: ${held.join(" · ")}`);
@@ -235,7 +269,7 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
     json ? console.log(JSON.stringify(e)) : e.kind === "started" && !verbose ? pending.push(e) : folds && e.kind === "finding" ? held.push(e) : printEvent(e),
   ).finally(() => clearTimeout(timer));
   if (json) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...(mission ? { mission, ...receipt } : receipt) }));
-  else printReceipt(receipt, held, verbose);
+  else printReceipt(receipt, held, verbose, await behindBlock(ctx, folds ? failedIn(verdictsOf(receipt)) : [], receipt.started_at));
   return exitOfStatus(receipt.status);
 }
 

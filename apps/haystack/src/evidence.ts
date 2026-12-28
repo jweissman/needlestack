@@ -52,6 +52,20 @@ export interface Observation {
   stale?: string;
 }
 
+/** A test behind a verdict that does not hold: named where it failed, never read back out of the verdict's words (NS-942). */
+export interface FailedTest {
+  /** The requirement it failed: `pins`, `repo:test`. */
+  rule: string;
+  spec: string;
+  test: string;
+  /** The files' revision it failed at. */
+  revision: string;
+  /** The run it failed in; absent for a pin, which says how its test last ended. */
+  run?: string;
+  /** The error on one line, where the run said one. */
+  why?: string;
+}
+
 export interface Verdict {
   /** The requirement as written: `pins`, `ratchet:tests`, `register: no open P0`, `health >= 70`. */
   rule: string;
@@ -62,6 +76,8 @@ export interface Verdict {
   explanation: string[];
   /** The ids that show it does not hold, when it is a claim about items (NS-695). */
   witnesses?: string[];
+  /** The tests that failed, where they are known (NS-942). */
+  failed?: FailedTest[];
   /** Each distinct cause when it does not hold: "product" only when the software itself is wrong (NS-324). */
   causes?: Cause[];
   /** The smallest commands that would move it: re-run one check, look at one boundary. */

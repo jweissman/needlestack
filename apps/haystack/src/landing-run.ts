@@ -29,6 +29,7 @@ import { land } from "./land.ts";
 import { findChange } from "./land-batch.ts";
 import { leftOut, trunkFailure, whyNothing, type Landing } from "./landing-record.ts";
 import { age, enqueue, mergePhases, readQueue, resolveRef, superseded, transition, type Phases, type Publication, type Queue, type QueueItem } from "./landing-queue.ts";
+import type { FailedTest } from "./evidence.ts";
 import { ciStatus, ciTimes, destination, evidenceOf, noDestination, publish, tidy, trunkSha, trunkStatus, type TrunkStatus } from "./landing-trunk.ts";
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
@@ -48,6 +49,8 @@ export interface RunReport {
   /** The exit code: 0 drained or idle; 1 a failure, a refusal or an unpublished entry; 3 trunk red before; 4 pushed or landed and trunk red; 6 CI still running at the timeout (the entry waits, resumable; 5 a landing the reverts guard refused, NS-559, as in Kyrie's land.sh: that entry fails, the run goes on). */
   code?: number;
   steps: Step[];
+  /** The tests that failed the gate of an entry, for what else is known of them (NS-942). */
+  failed?: FailedTest[];
   notes: string[];
 }
 
@@ -91,6 +94,8 @@ interface Executed {
   leftOut?: { name: string; why: string }[];
   /** NS-612: the time the landing's phases took, when it gated. */
   phases?: Phases;
+  /** The tests that failed its gate (NS-942). */
+  tests?: FailedTest[];
   /** NS-559: the landing was refused by the reverts guard (the run's exit code is then 5). */
   reverts?: boolean;
 }
@@ -111,7 +116,8 @@ async function execution(ctx: RunContext, item: QueueItem): Promise<Executed> {
   try {
     const l = await land(ctx, names, { into: item.trunk === "HEAD" ? undefined : item.trunk, acceptConfig: !!item.acceptConfig, acceptReason: item.acceptConfig?.reason, allowReverts: item.allowReverts?.reason });
     const phases: Phases | undefined = l.timing ? l.timing : undefined;
-    const lost = (e: Executed): Executed => (phases ? { ...e, phases } : e);
+    const tests = l.gate && !l.gate.passed ? l.gate.evidence.verdicts.flatMap((v) => v.failed ?? []) : [];
+    const lost = (e: Executed): Executed => ({ ...e, ...(phases ? { phases } : {}), ...(tests.length ? { tests } : {}) });
     if (l.status === "landed") {
       const out = leftOut(l);
       return { phases, landing: l, landed: l.changes.filter((c) => c.status === "stacked").map((c) => c.lane ?? c.name), ...(out.length ? { leftOut: out } : {}) };
@@ -396,6 +402,7 @@ class QueueRun {
     const done = await execution(this.ctx, item);
     if (done.phases) this.pending = mergePhases(this.pending, done.phases);
     if (done.failed) {
+      if (done.tests) (this.report.failed ??= []).push(...done.tests);
       if (done.reverts) this.report.code ??= 5;
       const went = this.failed(item, done.failed);
       if (done.next) this.say(`next: ${done.next}; then hs landing resume ${item.id} --apply`);

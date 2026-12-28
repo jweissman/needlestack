@@ -134,7 +134,7 @@ test("each layer reads only the one below: the report is only SQL, and the comma
   const src = new URL(".", import.meta.url).pathname;
   // A view's imports are held by [boundary.views] in .haystack (hs boundaries); the reports are SQL, and import a type.
   const files = [...new Bun.Glob("**/*.ts").scanSync(src)].filter((f) => /^(views\/.*|(nightly|flow|stake)-reports)\.ts$/.test(f)).sort();
-  expect(files).toEqual(["flow-reports.ts", "nightly-reports.ts", "stake-reports.ts", "views/flow.ts", "views/nightly.ts", "views/stake.ts"]);
+  expect(files).toEqual(["flow-reports.ts", "nightly-reports.ts", "stake-reports.ts", "views/behind.ts", "views/flow.ts", "views/nightly.ts", "views/stake.ts"]);
   for (const file of files) {
     const text = readFileSync(join(src, file), "utf8");
     if (!file.startsWith("views/")) expect([...text.matchAll(/^import .*$/gm)].map(String)).toEqual(['import type { Gold } from "./gold.ts";']);

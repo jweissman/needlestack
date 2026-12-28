@@ -25,7 +25,29 @@ select s.file, s.state, s.record, s.why, f.path because, f.apart from spec s lef
 /** A spec by its name, as the test runners find them. */
 const SPEC = (path: string) => `(${path} glob '*[._]test.[a-z]*' or ${path} glob '*[._]spec.[a-z]*' or ${path} glob '*_test.py' or '/' || ${path} glob '*/test_*.py')`;
 
+/** A test's name with one separator, as test-ends.ts plainName has it: a run, a map and a provider each join a describe and its test their own way. */
+const PLAIN = (name: string) => `replace(replace(${name}, ' > ', ' '), ' › ', ' ')`;
+
+/** Whether the pinned name `pin` is the test `test`: the same, or a template (\`works on \${x}\`) that begins, and with one blank ends, as it does. */
+const IS_TEST = (pin: string, test: string) => `(${pin} = ${test} or (instr(${pin}, '${"$"}{') > 0 and substr(${test}, 1, instr(${pin}, '${"$"}{') - 1) = substr(${pin}, 1, instr(${pin}, '${"$"}{') - 1)
+  and (length(${pin}) - length(replace(${pin}, '${"$"}{', '')) > 2 or ${test} like '%' || replace(replace(substr(${pin}, instr(${pin}, '}') + 1), '%', '_'), '\\', '_'))))`;
+
 export const STAKE_REPORTS = {
+  "behind-failures": {
+    description: "what else is known of tests that failed ($tests: a JSON list of {spec, test}): each claim they prove, with its capability and items; and how often the test failed before $before, as CI, the landings and the runs here keep it",
+    returns: { spec: "text", test: "text", part: ["claim", "before"], says: "text", about: "text", items: "text", times: "number", at: "text" },
+    params: { before: "9999-12-31" },
+    sql: `with asked as materialized (select distinct value ->> 'spec' spec, value ->> 'test' test, ${PLAIN("value ->> 'test'")} plain from json_each($tests)),
+red as (select a.spec, a.test, r.at, 'in CI' place from asked a join test_file f on f.file = a.spec join test_case c on c.test_file = f.id and c.status = 'failed' and ${PLAIN("c.name")} = a.plain join ci_run r on r.key = f.run
+union select a.spec, a.test, l.at, 'in a landing, and passed alone' from asked a join landing_flake f on f.file = a.spec and ${PLAIN("f.test")} = a.plain join landing l on l.key = f.landing
+union select a.spec, a.test, r.at, 'here' from asked a join reading r on r.kind = 'pin' and r.holds = 0 and substr(r.name, 1, length(a.spec) + 3) = a.spec || ' › ' and ${PLAIN("substr(r.name, length(a.spec) + 4)")} = a.plain
+union select a.spec, a.test, r.at, 'here' from receipt r join json_each(r.digest, '$.failed') j join asked a on a.spec = j.value ->> 'spec' and a.plain = ${PLAIN("j.value ->> 'test'")} where r.status = 'failed' and r.capability glob 'repo:*'),
+earlier as (select *, count(*) over (partition by spec, test) times, row_number() over (partition by spec, test order by julianday(at) desc) n from red where julianday(at) < julianday($before))
+select spec, test, part, says, about, items, times, at from (
+select distinct 1 o, a.spec, a.test, 'claim' part, p.claim says, p.capability about, coalesce((select group_concat(item, ' ') from (select distinct item from proves v where v.pin = p.id order by item)), '') items, 1 times, '' at
+  from asked a join pin p on p.spec = a.spec and ${IS_TEST(PLAIN("p.test"), "a.plain")}
+union all select 2, spec, test, 'before', place, '', '', times, at from earlier where n = 1) order by spec, test, o, about, says`,
+  },
   "at-stake": {
     description: "what your changes since the trunk reach: each spec recorded as reading a changed file, or whose record fails to hold for another reason (why), and the pins it proves",
     returns: { spec: "text", state: "text?", capability: "text?", claim: "text?", because: "text?", files: "number", why: "text?" },

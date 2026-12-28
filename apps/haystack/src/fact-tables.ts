@@ -69,7 +69,7 @@ export const SETS: Record<string, string[]> = { item: ["components", "epics", "t
  * Those the plans read (plans.ts) are here; relations.test.ts fills each and holds it to its key. A relation in CURRENT is of this checkout; any
  * other is history, the same from every worktree of the clone.
  */
-export interface Relation { row: string; key: readonly string[]; from: "ci" | "register" | "commits" | "atlas" | "proofs" | "worktree"; gaps: string }
+export interface Relation { row: string; key: readonly string[]; from: "ci" | "register" | "commits" | "atlas" | "proofs" | "runs" | "worktree"; gaps: string }
 export const RELATIONS: Record<string, Relation> = {
   ci_run: { row: "one attempt of one run of a workflow", key: ["key"], from: "ci", gaps: "reports is kept, or why its results are not here; ci_poll says how far anyone looked" },
   ci_poll: { row: "one look at GitHub for runs", key: ["key"], from: "ci", gaps: "whole is 0 where it did not get all it asked for" },
@@ -83,5 +83,11 @@ export const RELATIONS: Record<string, Relation> = {
   reads: { row: "one thing one recorded spec read", key: ["spec", "how", "path"], from: "proofs", gaps: "a spec with no whole record can read what is not here: spec.record" },
   leads: { row: "one way one code file leads to another file", key: ["from_path", "to_path", "how"], from: "worktree", gaps: "a language whose imports hs does not read leads nowhere, and the coverage counts its changed files" },
   spec_time: { row: "the time kept of one spec file, or the lane it is given to", key: ["file"], from: "worktree", gaps: "a spec with neither has no row; ms is empty where only a lane is given" },
+  proves: { row: "one proof of one claim, for one item it belongs to or names", key: ["item", "pin", "spec", "test", "how"], from: "atlas", gaps: "as for pin; a claim that names no item is in pin alone" },
+  test_case: { row: "one test in one spec file of one published report", key: ["test_file", "name"], from: "ci", gaps: "as for test_file; a report that names no tests has none here" },
+  receipt: { row: "one run of a check or a task in this clone", key: ["key"], from: "runs", gaps: "a trimmed log keeps the newest and the archive the rest; the tests that failed are in digest since NS-942" },
+  reading: { row: "one reading of a measure, a ratchet or a pinned test in this clone", key: ["key"], from: "runs", gaps: "a test that was skipped has none" },
+  landing: { row: "one landing tried in this clone", key: ["key"], from: "runs", gaps: "another clone's are not here" },
+  landing_flake: { row: "one test that failed in a landing's suite and passed alone", key: ["landing", "task", "file", "test"], from: "runs", gaps: "as for landing" },
   changed: { row: "one file that differs from the trunk, committed or not", key: ["path"], from: "worktree", gaps: "none: git compares them now" },
 };

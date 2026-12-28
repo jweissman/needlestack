@@ -4,7 +4,7 @@
 import { stateIn } from "./effective.ts";
 import { commandText } from "../../../packages/protocol/src/index.ts";
 import { boundariesVerdict, checkPins, registerObservation, lintObservation, factsOf, lintFacts, measureRatchets, providedRatchets, putOff, supportRun, pinsVerdict, providerObservations, ratchetsVerdict, takeMeasures, drifted, statusOf, verify, watchList, type Handler, type RunContext, type Verification } from "./execute.ts";
-import { envelope, judgeTrace, judge as verdictOf, outcomeOf, type Cause, type Envelope, type Observation, type Outcome, type Trace } from "./evidence.ts";
+import { envelope, judgeTrace, judge as verdictOf, outcomeOf, type Cause, type Envelope, type FailedTest, type Observation, type Outcome, type Trace } from "./evidence.ts";
 import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,6 +28,8 @@ export interface RequirementResult {
   next?: string[];
   /** The items that show it does not hold (NS-695). */
   witnesses?: string[];
+  /** The tests that failed, where they are known (NS-942). */
+  failed?: FailedTest[];
   /** Fail-fast: never run, because this earlier requirement did not hold ("blocked by REQ"). Never a pass. */
   notRun?: boolean;
   blockedBy?: string;
@@ -140,7 +142,7 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     const pins = (await checkPins(ctx)).filter((p) => !glob || glob.match(p.name));
     if (glob && !pins.length) return misconfigured(requirementProblem(req, { ...EMPTY, pin: (await checkPins(ctx)).map((p) => p.name) }) ?? `no pin matches ${arg}`);
     const { observations, verdict } = pinsVerdict(req, pins, ctx.revision, at, "", req === "pins:ran");
-    return { passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
+    return { ...("failed" in verdict ? { failed: verdict.failed } : {}), passed: verdict.outcome === "holds", detail: verdict.explanation, outcome: verdict.outcome, observations, causes: verdict.causes, next: verdict.next };
   }
   if (req === "ratchets" || head === "ratchet") {
     // One ratchet, or a glob over their names, as pins take one ("ratchet: *_haystack": an app's own, NS-342).
@@ -229,9 +231,9 @@ async function requirement(ctx: RunContext, req: string, gateName: string): Prom
     if (t.flakes) return { passed: true, detail: [], observations: [{ id: req, value: `${t.flakes.length} failed in the suite and passed alone: ${t.flakes.map((f) => `${f.file} › ${f.test}`).join(", ")}`, sources: [commandText(task.command), commandText(ctx.config.support[task.alone!]!.command)], revision: ctx.revision, at, execution: "ran" }], next: [`hs run ${req}`] };
     // A failed test run keeps its (fail) lines and their error blocks (NS-389), then the last lines: a flaky failure can be told from a real one.
     // NS-601: the last stderr lines say why (npm prints its banner on stdout and the real error on stderr); stdout's tail only when stderr said nothing.
-    const { tail = [], fails = [], stderr = [] } = r.outputs as { tail?: string[]; fails?: string[]; stderr?: string[] };
+    const { tail = [], fails = [], stderr = [], failed = [] } = r.outputs as { tail?: string[]; fails?: string[]; stderr?: string[]; failed?: { spec: string; test: string; why?: string }[] };
     const said = (stderr.some((l) => l.trim()) ? stderr : tail).filter((l) => l.trim());
-    return { passed: false, detail: [...fails, ...said.slice(-5).filter((l) => !fails.includes(l))], next: [`hs run ${req}`], observations: ranIt("ran") };
+    return { passed: false, detail: [...fails, ...said.slice(-5).filter((l) => !fails.includes(l))], ...(failed.length ? { failed: failed.map((f) => ({ rule: req, ...f, revision: ctx.revision, run: r.run })) } : {}), next: [`hs run ${req}`], observations: ranIt("ran") };
   }
   return misconfigured(requirementProblem(req, EMPTY) ?? `unknown requirement "${req}"`);
 }
@@ -356,6 +358,7 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
     outcome: r.outcome!,
     evidence: (r.observations ?? []).map((o) => o.id),
     ...(r.witnesses?.length ? { witnesses: r.witnesses } : {}),
+    ...(!r.passed && r.failed?.length ? { failed: r.failed } : {}),
     explanation: r.passed ? [] : r.detail.length ? r.detail : ["failed"],
     ...(r.passed ? {} : { causes: r.causes ?? (r.outcome === "fails" ? (["product"] as Cause[]) : ["broke" as Cause]), ...(r.next?.length ? { next: r.next } : {}) }),
   }));

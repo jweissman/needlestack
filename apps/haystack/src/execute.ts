@@ -403,6 +403,8 @@ export interface PinResult {
   holds: boolean;
   description?: string;
   detail: string[];
+  /** The proofs that do not hold (NS-942). */
+  failed?: { spec: string; test: string; revision: string }[];
   cached?: boolean;
   /** With `cached`: why the kept result could stand in for a run (NS-298). */
   reused?: string;
@@ -468,14 +470,17 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
   const atlasResults = run ? await runAtlasPins(ctx.root, atlas, ctx.revision, undefined, quarantine) : await checkAtlasPins(ctx.root, atlas, ctx.revision, quarantine);
   const files = (proofs: { file: string }[] | undefined) => [...new Set((proofs ?? []).map((p) => p.file))];
   const proved = new Map(atlasPins(atlas).map(({ pin }) => [pin.id, files(pin.proofs)]));
-  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: proved.get(p.name) ?? [], proof: p.proof, ...(p.stale ? { stale: p.stale } : {}), ...(p.error ? { error: p.error } : {}) });
+  for (const p of atlasResults.filter((p) => !only || p.name === only)) out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, ...(p.failed ? { failed: p.failed } : {}), sources: proved.get(p.name) ?? [], proof: p.proof, ...(p.stale ? { stale: p.stale } : {}), ...(p.error ? { error: p.error } : {}) });
   // Provided pins (NS-270): the repository's own runner vouches for what hs cannot read; faults fail closed.
   if (facts.providers.length) {
     const { asPins } = await import("./providers.ts");
-    const vouched = new Map(facts.providers.flatMap((r) => Object.entries(r.proofs).map(([name, ps]) => [name, files(ps)] as const)));
+    const given = new Map(facts.providers.flatMap((r) => Object.entries(r.proofs)));
+    const vouched = new Map([...given].map(([name, ps]) => [name, files(ps)] as const));
+    // A provider says that a pin does not hold, not which of its proofs: with one, it is that one.
+    const single = (p: { name: string; holds: boolean }) => (!p.holds && given.get(p.name)?.length === 1 ? { failed: given.get(p.name)!.map((x) => ({ spec: x.file, test: x.test, revision: ctx.revision })) } : {});
     for (const p of asPins(facts.providers).filter((p) => !only || p.name === only)) {
       const error = p.name.startsWith("provider:") ? p.detail.find(notRun) : undefined;
-      out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, sources: vouched.get(p.name) ?? [], proof: "provider", ...(error ? { error } : {}) });
+      out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, ...single(p), sources: vouched.get(p.name) ?? [], proof: "provider", ...(error ? { error } : {}) });
     }
   }
   notePins(out);
@@ -1015,7 +1020,8 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
     [...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
     [...bad.flatMap(pinNexts), ...pins.filter(neverRun).map(pinNext)],
   );
-  return { observations, verdict };
+  const failed = bad.flatMap((p) => p.failed ?? []).map((f) => ({ rule, ...f }));
+  return { observations, verdict: failed.length ? { ...verdict, failed } : verdict };
 }
 
 export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config: HaystackConfig, revision: string, at: string, prefix = "") {
@@ -1326,8 +1332,10 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
         const task = capability.name.startsWith("repo:") ? ctx.config.support?.[capability.name.slice(5)] : undefined;
         const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version, task)).digest : undefined;
         const said: string[] = [];
+        const heard: string[] = [];
         const told = (report: Record<string, string>, slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...report, ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
             event("output", line, { stream });
+            heard.push(line);
             if (inputs_digest && said.push(line) > 2 * KEPT_LINES) said.splice(0, KEPT_LINES);
           },
           signal,
@@ -1351,7 +1359,9 @@ async function executeOnce(ctx: RunContext, req: Request, emit: Emit, signal?: A
           keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said));
           for (const report of reports) await reported!.keepReport(ctx.root, inputs_digest, report);
         }
-        return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
+        // NS-942: the failed tests are named from the whole output, here where they failed; the ledger keeps them.
+        const failed = r.exitCode !== 0 && r.fails ? failedTests(heard.join("\n"))?.map(({ file, ...f }) => ({ spec: file, ...f })) : undefined;
+        return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(failed ? { failed } : {}), ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
       }
     }
   } catch (error) {

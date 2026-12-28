@@ -232,6 +232,8 @@ export interface AtlasPinResult {
   claim: string;
   holds: boolean;
   detail: string[];
+  /** The proofs that do not hold, and the revision each was judged at (NS-942). */
+  failed?: { spec: string; test: string; revision: string }[];
   /** reference: declared and present, no recorded passing run; runner: every proof passed on its last recorded run (NS-300, NS-392). */
   proof?: "reference" | "runner";
   /** A recorded passing run exists, but for different inputs: it proves nothing about these (NS-394). Run the pin again. */
@@ -314,7 +316,9 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
   const out: AtlasPinResult[] = [];
   for (const { capability, pin } of atlasPins(atlas)) {
     const detail: string[] = [];
+    const failed: NonNullable<AtlasPinResult["failed"]> = [];
     for (const proof of pin.proofs) {
+      const sound = detail.length;
       if (!files.has(proof.file)) {
         files.set(proof.file, await declarationsOf(root, proof.file));
       }
@@ -326,11 +330,12 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
       else if (failedNow(ending(proof))) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
+      if (detail.length > sound) failed.push({ spec: proof.file, test: proof.test, revision: ending(proof)?.revision ?? revision });
     }
     const ends = pin.proofs.map(ending);
     const proof = ends.length && ends.every(passedNow) ? "runner" : "reference";
     const old = proof === "reference" && !detail.length ? ends.find((e) => e && !e.now && e.ended === "passed") : undefined;
-    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, proof, ...(old ? { stale: old.why ?? `its last recorded passing run was at another revision or against different worktree inputs than ${revision}` } : {}) });
+    out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, ...(failed.length ? { failed } : {}), proof, ...(old ? { stale: old.why ?? `its last recorded passing run was at another revision or against different worktree inputs than ${revision}` } : {}) });
   }
   return out;
 }

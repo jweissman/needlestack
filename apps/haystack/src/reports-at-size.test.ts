@@ -87,7 +87,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const NEEDS: Record<string, Record<string, string>> = { item: { id: "K-7" }, capability: { id: "c7" }, "context-item": { id: "K-7" }, "context-path": { path: code(3) }, "context-words": { words: '["part","keep"]' }, "slow-reds": { workflow: "ci.yml", event: "push" }, "proves-now": { files: JSON.stringify([spec(1)]) }, "readiness-items": { id: "c7" }, "readiness-pins": { id: "c7" } };
+const NEEDS: Record<string, Record<string, string>> = { item: { id: "K-7" }, capability: { id: "c7" }, "context-item": { id: "K-7" }, "context-path": { path: code(3) }, "context-words": { words: '["part","keep"]' }, "slow-reds": { workflow: "ci.yml", event: "push" }, "proves-now": { files: JSON.stringify([spec(1)]) }, "behind-failures": { tests: JSON.stringify([1, 2, 3].map((s) => ({ spec: spec(s), test: `holds ${s}` }))) }, "readiness-items": { id: "c7" }, "readiness-pins": { id: "c7" } };
 
 const CLI = new URL("./cli.ts", import.meta.url).pathname;
 /** What only this machine's own runs and landings, or this branch, would say. Any other answer with nothing in it was not a trial. */
