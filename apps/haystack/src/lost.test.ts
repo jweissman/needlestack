@@ -4,7 +4,10 @@ import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { lintFacts, measureRatchets, tightenRatchets, type RunContext } from "./execute.ts";
+import { lintFacts } from "./run-facts.ts";
+import { measureRatchets } from "./ratchets.ts";
+import { tightenRatchets } from "./ratchet-tighten.ts";
+import type { RunContext } from "./run-context.ts";
 
 // NS-390: a missing thing is unknown, never held. A baseline or register that was committed and is gone is a loss.
 
@@ -75,4 +78,14 @@ test("NS-430: stats over a committed register that is gone says partial, never a
   const s = await stats(ctx());
   expect(s.register.partial).toMatchObject([{ source: "register.md", why: "missing" }]);
   expect(render(s)).toMatch(/PARTIAL, absence unknown: register\.md is missing \(git checkout \w+ -- register\.md\)/);
+});
+
+test("a ratchet read from a task says a lost baseline as one read from a command does", async () => {
+  rmSync(join(root, "ratchets/a.json"));
+  const asked = ctx();
+  asked.config.support = { t: { command: "echo n=5" } } as unknown as HaystackConfig["support"];
+  asked.config.ratchet!.tasked = { from: "repo:t", pattern: "n=(\\d+)", baseline: "ratchets/a.json" };
+  const [a] = await measureRatchets(asked, "a");
+  const [tasked] = await measureRatchets(asked, "tasked");
+  expect(tasked).toMatchObject({ status: "error", reading: 5, lost: a!.lost!, detail: a!.detail! });
 });
