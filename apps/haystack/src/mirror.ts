@@ -163,17 +163,14 @@ async function pool<T, R>(list: T[], n: number, f: (x: T) => Promise<R>): Promis
   return out;
 }
 
-export interface Refresh { ok: boolean; lines: string[] }
-
-/** Collect: the newest completed runs not here yet, with their jobs and test reports, and the open pull requests. */
-export async function refreshGithub(root: string, opts: { workflow?: string; event?: string; runs?: number; env?: Record<string, string | undefined>; fetch?: Fetch; now?: Date } = {}): Promise<Refresh> {
-  const env = opts.env ?? process.env;
+/** What hs asks of GitHub about this repository's CI, or why it cannot ask. */
+export function github(root: string, o: { env?: Record<string, string | undefined>; fetch?: Fetch } = {}) {
+  const env = o.env ?? process.env;
   const token = env.GITHUB_TOKEN || env.GH_TOKEN;
   const repo = repoOf(root);
-  const dir = mirrorDir(root);
-  if (!token) return { ok: false, lines: ["no GITHUB_TOKEN or GH_TOKEN in the environment: nothing recorded"] };
-  if (!repo || !dir) return { ok: false, lines: ["origin is not a github.com remote: nothing recorded"] };
-  const send = opts.fetch ?? (fetch as Fetch);
+  if (!token) return { problem: "no GITHUB_TOKEN or GH_TOKEN in the environment" };
+  if (!repo) return { problem: "origin is not a github.com remote" };
+  const send = o.fetch ?? (fetch as Fetch);
   const headers = { accept: "application/vnd.github+json", "user-agent": "haystack", authorization: `Bearer ${token}` };
   const call = async (path: string, wait = 20_000) => {
     // GitHub answers an artifact with a redirect to another host; fetch drops the authorization header there itself.
@@ -191,6 +188,26 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
     }
     return out.slice(0, most);
   };
+  const zip = async (artifact: number) => Buffer.from(await (await call(`/actions/artifacts/${artifact}/zip`, 60_000)).arrayBuffer());
+  return { repo, send, get, paged, zip };
+}
+
+/** Whether an artifact of this name holds test results. */
+export const holdsReports = (name: string): boolean => REPORTS.test(name);
+
+/** The test results in one artifact, by file. */
+export const reported = (name: string, zip: Buffer): TestFile[] => unzip(zip).filter((f) => f.name.endsWith(".xml")).flatMap((f) => junit(`${plain(name)}/${plain(f.name)}`, f.text()));
+
+export interface Refresh { ok: boolean; lines: string[] }
+
+/** Collect: the newest completed runs not here yet, with their jobs and test reports, and the open pull requests. */
+export async function refreshGithub(root: string, opts: { workflow?: string; event?: string; runs?: number; env?: Record<string, string | undefined>; fetch?: Fetch; now?: Date } = {}): Promise<Refresh> {
+  const env = opts.env ?? process.env;
+  const dir = mirrorDir(root);
+  const hub = github(root, { env, fetch: opts.fetch });
+  if ("problem" in hub) return { ok: false, lines: [`${hub.problem}: nothing recorded`] };
+  if (!dir) return { ok: false, lines: ["origin is not a github.com remote: nothing recorded"] };
+  const { repo, send, paged } = hub;
 
   mkdirSync(join(dir, "tests"), { recursive: true });
   const known = readRuns(dir);
@@ -207,7 +224,7 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
     const done = await pool(fresh, 4, async (r): Promise<Run | undefined> => {
       try {
         const [jobs, artifacts] = await Promise.all([paged(`/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`, "jobs"), paged(`/actions/runs/${r.id}/artifacts`, "artifacts")]);
-        const published = artifacts.filter((a) => REPORTS.test(a.name));
+        const published = artifacts.filter((a) => holdsReports(a.name));
         // An artifact belongs to the run, not to one try of it. Of one name the newest counts: a second try writes its own over the first's.
         const newest = new Map<string, any>();
         for (const a of published.filter((a) => !a.expired)) if (!((newest.get(a.name)?.created_at ?? "") > (a.created_at ?? ""))) newest.set(a.name, a);
@@ -217,9 +234,9 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
         let unreadable = 0;
         // A report that will not come is an error and the run is asked for again; one that came and cannot be read never will be.
         await pool(live, 4, async (a) => {
-          const zip = Buffer.from(await (await call(`/actions/artifacts/${a.id}/zip`, 60_000)).arrayBuffer());
+          const zip = await hub.zip(a.id);
           try {
-            for (const f of unzip(zip)) if (f.name.endsWith(".xml")) tests.push(...junit(`${plain(a.name)}/${plain(f.name)}`, f.text()).map((t) => (earlier(a) ? { ...t, earlier: true as const } : t)));
+            tests.push(...reported(a.name, zip).map((t) => (earlier(a) ? { ...t, earlier: true as const } : t)));
           } catch {
             unreadable++;
           }

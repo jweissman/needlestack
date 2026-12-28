@@ -1,8 +1,9 @@
 // NS-942: a check that fails says what else hs knows of it, the same way under hs verify, hs check, hs land and hs landing run.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { behind, behindLines } from "./views/behind.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -81,12 +82,25 @@ test("a test no claim names is said to be that, and one a template names is foun
   const ask = (spec: string, name: string) => JSON.parse(hs("facts", "report", "behind-failures", `tests=${JSON.stringify([{ spec, test: name }])}`, "--json").out).rows;
   expect(ask("bell.test.ts", "the bell > no one was told of this").filter((r: any) => r.part === "claim")).toEqual([]);
   expect(ask("bell.test.ts", "the bell > stops after two").filter((r: any) => r.part === "claim").map((r: any) => r.says)).toEqual(["the bell stops"]);
+  // Where CI saw the same test red: each branch once, the newest first, and none from a run that began later (NS-963).
+  const mirror = join(root, ".git/haystack/mirror/github");
+  mkdirSync(join(mirror, "tests"), { recursive: true });
+  ["one", "two", "two", "late"].forEach((branch, i) => {
+    const at = `2026-12-0${i + 1}T08:00:00Z`;
+    writeFileSync(join(mirror, "tests", `${i + 1}-1.json.gz`), gzipSync(JSON.stringify([{ report: "j", file: "gone.test.ts", ms: 1, timed: "suite", cases: [{ name: "a › b", status: "failed", ms: 1 }] }])));
+    appendFileSync(join(mirror, "runs.ndjson"), `${JSON.stringify({ id: i + 1, attempt: 1, workflow: "CI", path: ".github/workflows/ci.yml", event: "push", branch, sha: `s${i}`, conclusion: "failure", created_at: at, started_at: at, completed_at: at, observed_at: at, reports: "kept", jobs: [] })}\n`);
+  });
+  const seen = JSON.parse(hs("facts", "report", "behind-failures", `tests=${JSON.stringify([{ spec: "gone.test.ts", test: "a > b" }])}`, "before=2026-12-04T00:00:00Z", "--json").out).rows;
+  expect(seen).toMatchObject([{ part: "before", says: "in CI", times: 3, branches: "two one" }]);
   const good = hs("verify", "--foreground"); // on main, where the bell rings
   expect([good.code, good.out.includes("behind it")]).toEqual([0, false]);
 }, 60_000);
 
 test("the first three failed tests are told whole and the rest counted; without a history nothing is said", async () => {
   const failed = ["a", "b", "c", "d", "a"].map((t) => ({ spec: "x.test.ts", test: t }));
+  const on = (branches: string[]) => behindLines([{ spec: "x", test: "t", claims: [], commits: [], before: { times: 5, last: "2026-12-03T08:00:00Z", where: "in CI", branches } }]).at(-1);
+  expect(on(["b", "c"])).toBe("  before   failed 5 times, last on 2026-12-03 in CI; on b, c");
+  expect(on(["b", "c", "d", "e", "f"])).toBe("  before   failed 5 times, last on 2026-12-03 in CI; on b, c, d and 2 more branches");
   const none = async () => ({ known: { asked: true, rows: [], coverage: [] } });
   const lines = behindLines((await behind(none as never, failed, "2026-12-28", () => []))!);
   expect(lines.filter((l) => l.startsWith("x.test.ts"))).toHaveLength(3);

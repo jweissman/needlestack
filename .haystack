@@ -293,6 +293,7 @@ modules = { core = [
   "apps/haystack/src/spec-report.ts",
   "apps/haystack/src/test-ends.ts",
   "apps/haystack/src/mirror.ts",
+  "apps/haystack/src/ci-watch.ts",
   "apps/haystack/src/fact-reports.ts",
   "apps/haystack/src/pulls.ts",
   "apps/haystack/src/worktree.ts",
@@ -474,6 +475,7 @@ modules = { kernel = ["crates/hsr/**", "apps/haystack/src/kernel.ts"], register 
   "apps/haystack/src/warehouse.ts",
   "apps/haystack/src/item-history.ts",
   "apps/haystack/src/mirror.ts",
+  "apps/haystack/src/ci-watch.ts",
   "packages/lang/**",
 ], evidence = [
   "apps/haystack/src/evidence*.ts",

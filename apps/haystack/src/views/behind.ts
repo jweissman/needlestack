@@ -6,7 +6,7 @@ import type { AskPlan, Row } from "../plans.ts";
 /** A failed test, as a verdict carries it (evidence.ts FailedTest). */
 export interface Asked { spec: string; test: string; revision?: string }
 export interface Touched { sha: string; at: string; subject: string }
-export interface Behind { spec: string; test: string; claims: { claim: string; capability: string; items: string[] }[]; commits: Touched[]; before: { times: number; last?: string; where?: string } }
+export interface Behind { spec: string; test: string; claims: { claim: string; capability: string; items: string[] }[]; commits: Touched[]; before: { times: number; last?: string; where?: string; /** The branches CI saw it fail on, the newest first. */ branches?: string[] } }
 
 /** More failed tests than this are a broken batch: the first few say enough. */
 const SHOWN = 3;
@@ -28,10 +28,16 @@ export async function behind(ask: AskPlan, failed: readonly Asked[], before: str
       test: f.test,
       claims: of(f, "claim").map((r) => ({ claim: r.says, capability: r.about, items: r.items.split(" ").filter(Boolean) })),
       commits: touched(f),
-      before: was ? { times: was.times, last: was.at, where: was.says } : { times: 0 },
+      before: was ? { times: was.times, last: was.at, where: was.says, ...(was.branches ? { branches: was.branches.split(" ") } : {}) } : { times: 0 },
     };
   });
 }
+
+/** Where else it is red: whoever has it open there may know why. Whose fault it is, this does not say. */
+const on = (branches: string[] = []) => (branches.length ? `; on ${branches.slice(0, 3).join(", ")}${branches.length > 3 ? ` and ${branches.length - 3} more branch${branches.length === 4 ? "" : "es"}` : ""}` : "");
+
+/** A commit's subject may be a paragraph. */
+const short = (s: string) => (s.length > 100 ? `${s.slice(0, 99)}…` : s);
 
 export function behindLines(known: readonly Behind[]): string[] {
   const more = known.length - SHOWN;
@@ -39,8 +45,8 @@ export function behindLines(known: readonly Behind[]): string[] {
     ...known.slice(0, SHOWN).flatMap((k) => [
       `${k.spec} › ${k.test}`,
       ...(k.claims.length ? k.claims.map((c) => `  proves   ${c.claim}  (${[c.capability, ...c.items].join(" · ")})`) : ["  proves   nothing the feature map claims"]),
-      ...k.commits.map((c, i) => `  ${i ? "       " : "touched"}  ${c.sha} ${c.at.slice(0, 10)} ${c.subject}`),
-      `  before   ${k.before.times ? `failed ${k.before.times === 1 ? "once" : `${k.before.times} times`}, last on ${k.before.last!.slice(0, 10)} ${k.before.where}` : "no earlier failure of it is on record"}`,
+      ...k.commits.map((c, i) => `  ${i ? "       " : "touched"}  ${c.sha} ${c.at.slice(0, 10)} ${short(c.subject)}`),
+      `  before   ${k.before.times ? `failed ${k.before.times === 1 ? "once" : `${k.before.times} times`}, last on ${k.before.last!.slice(0, 10)} ${k.before.where}${on(k.before.branches)}` : "no earlier failure of it is on record"}`,
     ]),
     ...(more > 0 ? [`and ${more} more failed test${more === 1 ? "" : "s"}`] : []),
   ];

@@ -718,6 +718,7 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
 
   hs ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF
   hs ci --run                              also runs the tasks whose output a ratchet is read from (a test suite); a CI run always does
+  hs ci watch [RUN | WORKFLOW.yml] [--all] [--every SECONDS] [--json]   follow the run of this commit: the first failed job, as it fails, with its tests and what hs knows of them; --all: to its end (GITHUB_TOKEN or GH_TOKEN)
   hs ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them
   hs ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment
 
@@ -728,6 +729,7 @@ hs ci — the pull request comment: touched pins, ratchet deltas, items since a 
   does      write files, run what .haystack declares, ask GitHub
 
   examples  hs ci --base main
+            hs ci watch
             hs ci --workflow
   see also  hs verify, hs assess, hs pins
   near      hs lane, hs land, hs landing

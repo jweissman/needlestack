@@ -2,9 +2,34 @@ import { memoUntilRun } from "../../gitmemo.ts";
 import { collecting } from "../../observation.ts";
 import { readRegister } from "../../register.ts";
 import { one, patchFile } from "../kit.ts";
+import type { Report } from "../../report.ts";
 import type { Call, Command } from "../registry.ts";
 
-async function ciRun(call: Call): Promise<number | undefined> {
+/** hs ci watch: exit 0 where the run ended green, 1 where a job failed or it ended otherwise, 2 where there is none to follow. */
+async function ciWatch(call: Call): Promise<Report | number> {
+  const { o, root, json } = call;
+  const [every, all, which] = [Number(one(o, "every") ?? 20), o.flags.has("all"), o.words[2]];
+  if (!(every >= 5)) return (console.error("hs ci watch: --every takes seconds, 5 or more"), 2);
+  const [{ watch, failedLines, endLines }, { knownOf }, { refreshGithub }, { gitText }] = await Promise.all([import("../../ci-watch.ts"), import("../kit.ts"), import("../../mirror.ts"), import("../../git.ts")]);
+  const ctx = await call.context();
+  // The runs that have ended are recorded meanwhile, so that what failed before is known here, and to hs repo at-stake --within.
+  const recorded = refreshGithub(root, { runs: 10, ...(which && !/^\d+$/.test(which) ? { workflow: which } : {}) }).catch(() => undefined);
+  const page: string[] = [];
+  const w = await watch(root, {
+    which, every, all, sha: gitText(root, "rev-parse", "HEAD")?.trim() ?? "",
+    say: async ({ failed, tests }, w) => {
+      if (json) return;
+      const lines = failedLines(failed, (await knownOf(ctx, tests.map((t) => ({ ...t, revision: w.run.sha })), w.run.created_at)).lines);
+      if (all) console.error(lines.join("\n")); // as it goes: the page comes at the end
+      else page.push(...lines);
+    },
+  });
+  await recorded;
+  if ("problem" in w) return (console.error(`hs ci watch: ${w.problem}`), 2);
+  return { data: w, page: [...page, ...endLines(w)].join("\n"), exit: w.conclusion === "success" && !w.failed.length ? 0 : 1 };
+}
+
+async function ciRun(call: Call): Promise<Report | number | undefined> {
   const { o, root, json } = call;
   if (o.flags.has("pulls")) {
     const pulls = await import("../../pulls.ts");
@@ -13,6 +38,7 @@ async function ciRun(call: Call): Promise<number | undefined> {
     console.log(pulls.renderPulls(root).join("\n"));
     return done && !done.ok ? 1 : 0;
   }
+  if (o.words[1] === "watch") return ciWatch(call);
   const ctx = collecting(await call.context());
   ctx.still = !o.flags.has("run") && !process.env.CI; // as hs ratchets (NS-836)
   const ci = await import("../../ci.ts");
@@ -76,10 +102,10 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["workflow", "pulls", "refresh", "run"],
   summary: "the pull request comment: touched pins, ratchet deltas, items since a base",
-  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --run                              also runs the tasks whose output a ratchet is read from (a test suite); a CI run always does", "ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them", "ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment"],
+  usage: ["ci [--base REF] [--json]              PR comment: touched pins, ratchet deltas, register items since REF", "ci --run                              also runs the tasks whose output a ratchet is read from (a test suite); a CI run always does", "ci watch [RUN | WORKFLOW.yml] [--all] [--every SECONDS] [--json]   follow the run of this commit: the first failed job, as it fails, with its tests and what hs knows of them; --all: to its end (GITHUB_TOKEN or GH_TOKEN)", "ci --pulls [--refresh]                the open pull requests last recorded; --refresh asks GitHub (GITHUB_TOKEN or GH_TOKEN) and records them", "ci --workflow [--apply]               a GitHub Action that runs the land gate (verify where none is declared) and posts that comment"],
   reads: ["atlas", "items", "pins", "readings"],
   facts: ["changed"],
-  examples: ["ci --base main", "ci --workflow"],
+  examples: ["ci --base main", "ci watch", "ci --workflow"],
   see: ["verify", "assess", "pins"],
   acts: ["write files", "run what .haystack declares", "ask GitHub"],
   run: (call) => memoUntilRun(() => ciRun(call)),

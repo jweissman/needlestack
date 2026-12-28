@@ -211,6 +211,16 @@ results, the landings and this clone's own runs have on record; a run's failed t
 themselves are in the receipt, each as `failed` on its verdict: `rule`, `spec`, `test`, `revision`, `run` and `why`. Tests are named for bun's runner; of another one
 only the pins are known. `hs facts report behind-failures` answers for any test: `tests=[{"spec": …, "test": …}]`.
 
+The branches CI saw it fail on are named, the newest first. In a large repository's 130 red runs (December 2026), 48% of the failed tests had been red on
+another branch in the 24 hours before, and 34 runs held nothing else. Whose fault it is this does not say: a joined branch fails for the commit it took in.
+
+### A run of CI, as it goes
+
+`hs ci watch` follows the run of this commit and ends at its first failed job, with the tests that job's report names and what is behind each. In 40 red runs
+of that repository the first job had failed at a median 4 minutes, and the run ended at 22. `--all` goes on to the end, `hs ci watch ID` takes any run, and
+`hs ci watch ci.yml` the run of one workflow. It exits 0 only where the run ended green. Reports are found as `hs facts refresh github` finds them: JUnit XML
+in an artifact named for it (`junit-…`, `test-results-…`), uploaded by the job whether or not its tests passed. The runs that have ended are recorded meanwhile.
+
 ### Reports that feed one another
 
 `hs repo nightly` and `hs repo at-stake` are each a plan: named reports in order, where one takes a column of another's rows. Both end in
