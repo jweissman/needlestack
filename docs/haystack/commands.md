@@ -458,8 +458,8 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
   hs proofs [SPEC ...] [--json]            looked up, nothing runs: proved (it passed, and all it read is unchanged), failed, or must run
   hs proofs run SPEC ...|all [--json]      run them isolated and record what each read (all: every spec a pin names); it runs every one,
                                            and says which a lookup would have skipped, and whether that would have been wrong
-  hs proofs due SPEC ...|all [--json]      run only those not proved, for a person's inner loop: never in CI, and refused until this clone
-                                           has 10 full runs that would have skipped something, with none wrong in 30 days
+  hs proofs due SPEC ...|all [--json]      run those not proved, for a person's inner loop, never in CI; the others run after them until 10 such
+                                           runs here have all been right, and from then on are left out (one wrong: 30 days more)
          --shared [--workers N]            in a few processes the specs share, not one each: for a suite that is run so (bun test --no-isolate)
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them

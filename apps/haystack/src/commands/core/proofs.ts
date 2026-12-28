@@ -7,7 +7,7 @@ import type { Call, Command } from "../registry.ts";
 const SHOWN = 6;
 
 async function proofsRun(call: Call): Promise<number | undefined> {
-  const { lookup, notEarned, predictions, run } = await import("../../proofs.ts");
+  const { lookup, predictions, run } = await import("../../proofs.ts");
   const { isSpec, never } = await import("../../check.ts");
   const ctx = await call.context();
   const { allPins, atlasPins, endings, endOf, passedNow, recordPinRuns } = await import("../../pins.ts");
@@ -31,7 +31,7 @@ async function proofsRun(call: Call): Promise<number | undefined> {
     const words = named(call.o.words.slice(2));
     if (!words.length) return undefined;
     const specs = words.length === 1 && words[0] === "all" ? specsOf(await pins()) : words;
-    let there = specs.filter((s) => !/^(\.\.)?\//.test(s) && existsSync(join(ctx.root, s)));
+    const there = specs.filter((s) => !/^(\.\.)?\//.test(s) && existsSync(join(ctx.root, s)));
     const bad = specs.filter((s) => !isSpec(s) || (words[0] !== "all" && !there.includes(s)));
     if (bad.length) {
       console.error(`hs proofs run: not a spec file under the root that bun can run: ${bad.slice(0, 3).join(", ")}`);
@@ -39,38 +39,32 @@ async function proofsRun(call: Call): Promise<number | undefined> {
     }
     const shared = call.o.flags.has("shared");
     if (shared && call.action === "run") return console.error("hs proofs run: a record is made isolated; --shared is for hs proofs due"), 2;
-    let proved: string[] = [];
-    if (call.action === "due") {
-      const no = notEarned(ctx.root);
-      if (no) return console.error(`hs proofs due: ${no}`), 1;
-      proved = (await lookup(ctx.root, there)).specs.filter((k) => k.state === "proved").map((k) => k.spec);
-      there = there.filter((s) => !proved.includes(s));
-      if (!call.json) console.log(`${proved.length} not run: they passed, and nothing they read has changed`);
-    }
+    if (call.action === "due" && process.env.CI) return console.error("hs proofs due: CI runs every spec: hs proofs run"), 1;
     const slots = await import("../../slots.ts");
     const workers = one(call.o, "workers");
     if (workers !== undefined && !/^[1-9]\d?$/.test(workers)) return console.error("hs proofs: --workers takes a number, 1 to 99"), 2;
-    const go = async (slot?: string) => {
-      const o = { slot, ...(workers ? { workers: Number(workers) } : {}) };
-      if (!shared) return run(ctx.root, there, ctx.revision, o);
-      // A shared run adds to a record and cannot make one: a spec without one runs isolated.
-      const none = (await lookup(ctx.root, there)).specs.filter((k) => !k.last).map((k) => k.spec);
-      const alone = none.length ? await run(ctx.root, none, ctx.revision, o) : undefined;
-      const rest = there.filter((s) => !none.includes(s));
-      const together = rest.length ? await run(ctx.root, rest, ctx.revision, { ...o, shared: true }) : undefined;
-      if (!alone || !together) return (alone ?? together)!;
-      return { ...together, failed: [...alone.failed, ...together.failed].sort(), ms: alone.ms + together.ms, output: `${alone.output}\n${together.output}` };
-    };
+    const o = workers ? { workers: Number(workers) } : {};
+    /** A few specs take no slot: they are done before a suite that holds it would be. */
+    const inSlot = <T>(n: number, go: (slot?: string) => Promise<T>): Promise<T> => (n > 10 && !slots.slotsOff()
+      ? slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: "proofs", root: ctx.root }, go)
+      : go());
     const before = dirtyProofInputs(ctx.root, ctx.revision);
-    const r = !there.length ? { failed: [], skipped: 0, skippedMs: 0, wrong: [], ms: 0, output: "", said: [] } : there.length > 10 && !slots.slotsOff()
-      ? await slots.withSlot({ dir: slots.slotsDir(ctx.config.machine, ctx.root), slots: slots.slotCount(ctx.config.machine), task: "proofs", root: ctx.root }, go)
-      : await go();
+    if (call.action === "due") {
+      const { due, dueLines } = await import("../../proofs-due.ts");
+      const said = (lines: string[]) => call.json || console.log(lines.join("\n"));
+      const so = await due(ctx.root, there, ctx.revision, { ...o, shared, inSlot, say: (first) => said(dueLines(first)) });
+      await remember(so.rest ? there : so.due, before);
+      if (call.json) console.log(JSON.stringify({ schema: 1, ran: so.due.length + so.rest, proved: so.proved, ...(so.earning ? { earning: so.earning } : {}), failed: so.failed, wrong: so.wrong, ms: so.ms }, null, 2));
+      else said(dueLines(so));
+      return so.failed.length ? 1 : 0;
+    }
+    const r = there.length ? await inSlot(there.length, (slot) => run(ctx.root, there, ctx.revision, { ...o, slot })) : { failed: [], skipped: 0, skippedMs: 0, wrong: [], ms: 0, output: "" };
     await remember(there, before);
-    if (call.json) console.log(JSON.stringify({ schema: 1, ran: there.length, ...(call.action === "due" ? { proved } : {}), failed: r.failed, skippable: r.skipped, wrong: r.wrong, ms: r.ms }, null, 2));
+    if (call.json) console.log(JSON.stringify({ schema: 1, ran: there.length, failed: r.failed, skippable: r.skipped, wrong: r.wrong, ms: r.ms }, null, 2));
     else {
-      if (r.failed.length) console.log(r.output.trimEnd().split("\n").filter((l) => /\(fail\)|error:/i.test(l)).slice(0, 40).join("\n"));
-      console.log(`${there.length} specs run in ${(r.ms / 1000).toFixed(1)} s: ${there.length - r.failed.length} passed, ${r.failed.length} failed${r.failed.length ? `\n  ${r.failed.join("\n  ")}` : ""}`);
-      if (call.action === "run") console.log(`  a lookup would have skipped ${r.skipped} (${(r.skippedMs / 1000).toFixed(1)} s of spec time)${r.wrong.length ? `, and been wrong about ${r.wrong.length}: ${r.wrong.join(", ")}` : r.skipped ? ", and been right about each" : ""}`);
+      const { ranLines } = await import("../../proofs-due.ts");
+      console.log(ranLines(there.length, r).join("\n"));
+      console.log(`  a lookup would have skipped ${r.skipped} (${(r.skippedMs / 1000).toFixed(1)} s of spec time)${r.wrong.length ? `, and been wrong about ${r.wrong.length}: ${r.wrong.join(", ")}` : r.skipped ? ", and been right about each" : ""}`);
     }
     return r.failed.length ? 1 : 0;
   }
@@ -125,8 +119,8 @@ export const command: Command = {
     "proofs [SPEC ...] [--json]            looked up, nothing runs: proved (it passed, and all it read is unchanged), failed, or must run",
     "proofs run SPEC ...|all [--json]      run them isolated and record what each read (all: every spec a pin names); it runs every one,",
     "                                      and says which a lookup would have skipped, and whether that would have been wrong",
-    "proofs due SPEC ...|all [--json]      run only those not proved, for a person's inner loop: never in CI, and refused until this clone",
-    "                                      has 10 full runs that would have skipped something, with none wrong in 30 days",
+    "proofs due SPEC ...|all [--json]      run those not proved, for a person's inner loop, never in CI; the others run after them until 10 such",
+    "                                      runs here have all been right, and from then on are left out (one wrong: 30 days more)",
     "    --shared [--workers N]            in a few processes the specs share, not one each: for a suite that is run so (bun test --no-isolate)",
   ],
   reads: ["pins"],

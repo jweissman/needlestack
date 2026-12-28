@@ -301,7 +301,7 @@ test("every run runs every spec, and says which a lookup would have skipped and 
   expect(after.wrong.map((w) => w.spec)).toEqual(["env.test.ts"]);
 }, 60_000);
 
-test("only specs that are due run, and only after ten full runs that were right: never in CI, nor for 30 days after a wrong one", async () => {
+test("only specs that are due run once ten full runs were right; before that, and for 30 days after a wrong one, the others run after them; never in CI", async () => {
   const log = join(root, ".git", "haystack", "proofs.ndjson");
   // These runs are without CI, so what they record is of another environment than the tests around them: all of it is put back.
   const store = join(root, ".git", "haystack", FILE);
@@ -313,10 +313,14 @@ test("only specs that are due run, and only after ten full runs that were right:
     return { code: r.exitCode, err: r.stderr.toString(), out: r.stdout.toString() };
   };
   try {
+    put("data/j.json", '{"a":1}');
+    await Bun.sleep(5);
+    due(); // whatever these two needed
     writeFileSync(log, runs(9) + `${JSON.stringify({ at: "2026-01-01T00:00:00Z", skipped: 0, wrong: [] })}\n`);
-    expect(due()).toMatchObject({ code: 1, err: expect.stringContaining("9 of the 10") });
+    const early = due();
+    expect([early.code, JSON.parse(early.out)]).toMatchObject([0, { ran: 2, proved: ["json.test.ts", "named.test.ts"], earning: expect.stringContaining("9 of the 10"), wrong: [] }]);
     writeFileSync(log, runs(10) + runs(1, ["named.test.ts"]));
-    expect(due()).toMatchObject({ code: 1, err: expect.stringContaining("wrong about named.test.ts") });
+    expect(JSON.parse(due().out)).toMatchObject({ ran: 2, earning: expect.stringContaining("wrong about named.test.ts") });
     writeFileSync(log, runs(10) + runs(1, ["named.test.ts"], new Date(Date.now() - 31 * 86_400_000).toISOString()));
     expect(due({ CI: "true" })).toMatchObject({ code: 1, err: expect.stringContaining("CI runs every spec") });
     put("data/j.json", '{"a":1}');

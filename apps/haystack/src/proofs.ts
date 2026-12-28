@@ -615,9 +615,9 @@ export function predictions(root: string): { runs: number; tested: number; skipp
   if (!dir || !existsSync(join(dir, LOG))) return out;
   for (const l of readFileSync(join(dir, LOG), "utf8").split("\n")) {
     try {
-      const r = JSON.parse(l) as { at: string; skipped: number; wrong: string[] };
+      const r = JSON.parse(l) as { at: string; skipped: number; wrong: string[]; idle?: boolean };
       out.runs++;
-      if (r.skipped) out.tested++;
+      if (r.skipped && !r.idle) out.tested++;
       out.skipped += r.skipped;
       out.wrong.push(...r.wrong.map((spec) => ({ at: r.at, spec })));
     } catch {}
@@ -625,13 +625,13 @@ export function predictions(root: string): { runs: number; tested: number; skipp
   return out;
 }
 
-/** Why `due` may not skip here yet, if it may not: a clone earns it with runs that skipped nothing and were right (NS-668). */
+/** Why nothing is skipped here yet, if it is not: a clone earns it with runs that skipped nothing and were right (NS-668). */
 export function notEarned(root: string, now = Date.now()): string | undefined {
   if (process.env.CI) return "CI runs every spec: hs proofs run";
   const { tested, wrong } = predictions(root);
   const lately = wrong.filter((w) => now - Date.parse(w.at) < WINDOW_MS);
   if (lately.length) return `a lookup was wrong about ${lately.at(-1)!.spec} on ${dayOf(lately.at(-1)!.at)}; nothing is skipped for 30 days after that`;
-  return tested < EARNED ? `${tested} of the ${EARNED} full runs that would have skipped something are recorded here; hs proofs run adds one` : undefined;
+  return tested < EARNED ? `${tested} of the ${EARNED} full runs that would have skipped something are recorded here` : undefined;
 }
 
 export interface Ran { specs: Known[]; failed: string[]; skipped: number; skippedMs: number; wrong: string[]; ms: number; output: string; /** What each group of specs that failed said, apart: its counts are its own. */ said: string[] }
@@ -641,13 +641,58 @@ export interface RunOptions {
   /** The specs share a few processes, as a repository's own quick suite may (NS-678): faster, and each adds what it saw to the record it has. */
   shared?: boolean;
   workers?: number;
+  /** This run answers for another, which writes the line of both. */
+  within?: boolean;
+}
+
+/** The specs shared out among so many processes at most, the dearest first and each to the one with the least to do. */
+function dealt(costs: Store["specs"], specs: string[], workers?: number): string[][] {
+  const n = Math.max(1, Math.min(workers ?? Math.min(6, availableParallelism() >> 1), Math.ceil(specs.length / 4)));
+  const shards = Array.from({ length: n }, () => ({ ms: 0, specs: [] as string[] }));
+  const cost = (s: string) => (Object.hasOwn(costs, s) ? costs[s]!.ms : 0) + 200;
+  for (const s of [...specs].sort((a, b) => cost(b) - cost(a))) {
+    const least = shards.reduce((a, b) => (b.ms < a.ms ? b : a));
+    least.ms += cost(s);
+    least.specs.push(s);
+  }
+  return shards.map((s) => s.specs).filter((s) => s.length);
+}
+
+/** What a run came to, for `predictions`. */
+const logged = (dir: string, line: { at: string; revision: string; ran: number; failed: number; skipped: number; wrong: string[]; ms: number; idle?: boolean }) => appendFileSync(join(dir, LOG), `${JSON.stringify(line)}\n`);
+
+/**
+ * Specs a lookup would leave out, run to see whether it is right (NS-966). Their records hold, so nothing is recorded again, which would take three times as
+ * long. One that does not pass is run once more, alone: what a neighbour left in the process may be all that failed it. `idle`: nothing at all had changed,
+ * so that they pass earns no trust; that one fails still takes it away.
+ */
+export async function tryLeftOut(root: string, specs: string[], revision: string, { slot, shared, workers, idle }: RunOptions & { idle?: boolean } = {}): Promise<Pick<Ran, "failed" | "wrong" | "ms" | "output">> {
+  const tmp = mkdtempSync(join(tmpdir(), "haystack-again-"));
+  const began = Date.now();
+  try {
+    const passed = (await Promise.all(dealt(load(root).specs, specs, workers).map(async (some, i) => {
+      const report = join(tmp, `${i}.xml`);
+      const p = Bun.spawn(["bun", "test", shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...some.map((x) => `./${x}`)], { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "ignore", env: { ...process.env, ...taskOf(root), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
+      await p.exited;
+      const results = existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults>;
+      return some.filter((s) => { const ends = Object.values(results.get(s)?.tests ?? {}); return ends.length && !ends.includes("failed"); });
+    }))).flat();
+    const doubted = specs.filter((s) => !passed.includes(s));
+    const alone = doubted.length ? await run(root, doubted, revision, { slot, workers, within: true }) : undefined;
+    const failed = alone?.failed ?? [];
+    const ms = Date.now() - began;
+    logged(dirOf(root)!, { at: new Date().toISOString(), revision, ran: specs.length, failed: failed.length, skipped: specs.length, wrong: failed, ms, ...(idle ? { idle } : {}) });
+    return { failed, wrong: failed, ms, output: alone?.output ?? "" };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 /**
  * Runs every spec named and keeps what each read; says what a lookup would have skipped. Isolated, the run is the spec's record. In a shared process one
  * spec's cache can answer for another's work, so there a spec keeps the inputs it had, each as it is now, and gains those it was seen to use.
  */
-export async function run(root: string, specs: string[], revision: string, { slot, shared, workers }: RunOptions = {}): Promise<Ran> {
+export async function run(root: string, specs: string[], revision: string, { slot, shared, workers, within }: RunOptions = {}): Promise<Ran> {
   const dir = dirOf(root);
   if (!dir) throw new Error("not a git repository (or --pure), so hs keeps no proofs here");
   const before = known(root, specs).specs;
@@ -664,21 +709,13 @@ export async function run(root: string, specs: string[], revision: string, { slo
     writeFileSync(join(tmp, "kid.toml"), config(root, preload, false));
     writeFileSync(join(tmp, "bare.toml"), `preload = ${toml([preload])}\n`);
     // bun's own --parallel starts the repository's preloads before the recorder, so hs splits the specs itself.
-    const n = Math.max(1, Math.min(workers ?? Math.min(6, availableParallelism() >> 1), Math.ceil(specs.length / 4)));
-    const shards = Array.from({ length: n }, () => ({ ms: 0, specs: [] as string[] }));
-    const cost = (s: string) => (Object.hasOwn(costs, s) ? costs[s]!.ms : 0) + 200;
-    for (const s of [...specs].sort((a, b) => cost(b) - cost(a))) {
-      const least = shards.reduce((a, b) => (b.ms < a.ms ? b : a));
-      least.ms += cost(s);
-      least.specs.push(s);
-    }
-    const ends = await Promise.all(shards.filter((s) => s.specs.length).map(async (s, i) => {
+    const ends = await Promise.all(dealt(costs, specs, workers).map(async (some, i) => {
       const report = join(tmp, `${i}.xml`);
-      const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...s.specs.map((x) => `./${x}`)];
+      const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...some.map((x) => `./${x}`)];
       const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, ...taskOf(root), HAYSTACK_READS: tmp, HAYSTACK_READS_OF: undefined, HAYSTACK_READS_ROOT: undefined, HAYSTACK_READS_REVISION: its, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
       const text = await new Response(p.stderr).text();
       const code = await p.exited;
-      return { specs: s.specs, code, text, results: existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults> };
+      return { specs: some, code, text, results: existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults> };
     }));
 
     const seen = new Map<string, Seen>();
@@ -733,7 +770,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
     await keep(root, dir, world, fresh, new Set(wrong));
     const ms = Date.now() - began;
     const said = ends.filter((e) => e.code).map((e) => e.text);
-    appendFileSync(join(dir, LOG), `${JSON.stringify({ at, revision, ran: specs.length, failed: failed.length, skipped: would.length, wrong, ms })}\n`);
+    if (!within) logged(dir, { at, revision, ran: specs.length, failed: failed.length, skipped: would.length, wrong, ms });
     return { specs: before, failed, skipped: would.length, skippedMs: would.reduce((n, b) => n + (b.last?.ms ?? 0), 0), wrong, ms, output: said.join("\n"), said };
   } finally {
     rmSync(tmp, { recursive: true, force: true });

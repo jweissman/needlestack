@@ -31,9 +31,14 @@ a function concerns each spec that loaded the module, and so does a name that is
 `hs proofs run` runs every spec it is given, and says which a lookup would have skipped and whether any of those failed.
 `hs proofs` ends with the count so far.
 
-`hs proofs due` runs only the specs that are not proved, and says how many it left out. It is for a person's inner loop: use
-`hs proofs run`, or the suite, for a landing. It refuses in CI, and until this clone has ten full runs that would have
-skipped something with none wrong in the last 30 days. One wrong lookup stops it again for 30 days.
+`hs proofs due` runs the specs that are not proved first, and says how they ended. It is for a person's inner loop: use
+`hs proofs run`, or the suite, for a landing; in CI it refuses. A red there ends it. Then the proved ones run too, as a check on
+the lookup, until this clone has ten such runs with none wrong in the last 30 days; from then on they are left out, and it says how
+many (NS-966). Ten due specs or fewer wait for no heavy slot; the check after them does. One wrong lookup brings them back for 30 days. A run where nothing at all had changed is not one of the ten, and a
+spec that fails is run again alone before the lookup is called wrong.
+
+On Kyrie's 854 quick specs, taking back 39 of its last 90 commits one at a time (28 December 2026) left a median of 41 specs due: 3.5 s of 70 s by their
+kept times. A quarter of the commits left 368 or more.
 
 If your quick suite already runs its files in shared processes (`bun test --no-isolate`), add `--shared`, and `--workers N` for how
 many. It is faster, and each spec adds what it was seen to use to the record it has. A spec with no record is run isolated first.
