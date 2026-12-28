@@ -111,6 +111,7 @@ historical is input only.
 | [The way to a goal](design/2026-12-24-the-way-to-a-goal.md) | `hs mission path`: which conditions of a goal do not hold, what is open for each, and for which nothing is |
 | [Where Rust saves time](design/2026-12-09-where-rust-saves-time.md) | Measured (NS-383): keep hsr, grow narrowly, do not grow into reports or landing |
 | [Ideas the register lost](design/2026-12-09-ideas-the-register-lost.md) | Review (NS-386): ideas from the gists and older briefs with no register item |
+| [Why nine files collect the defects](design/2026-12-28-defect-centres.md) | Diagnosis: the cause of each defect hotspot, and which to split next |
 | [A fast hs by default](design/2026-12-08-fast-hs-by-default.md) | Accepted: packaging of hsr (scope narrowed by where Rust saves time) |
 | [hsr parity brief](design/2026-12-08-hsr-parity-brief.md) | Brief: from fast to a drop-in kernel (scope narrowed by where Rust saves time) |
 | [Rust core brief](design/2026-12-07-rust-core-brief.md) | Brief, corrected by the parity brief |
