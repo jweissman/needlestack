@@ -21,7 +21,9 @@ import {
 } from "./mission-register.ts";
 import type { PlanView } from "./next-plan.ts";
 import { openWork } from "./effective.ts";
-import { isDefect, isWork, tables, type Item } from "./register.ts";
+import { isDefect, isWork } from "./register-item.ts";
+import { tables } from "./register-parse.ts";
+import type { Item } from "./register.ts";
 import { itemPicker } from "./sprint.ts";
 import { makeTables } from "./warehouse.ts";
 import { mintName } from "../../../packages/postbox/src/names.ts";

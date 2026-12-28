@@ -3,7 +3,8 @@
 import { expect, test } from "bun:test";
 import { epicMembership, epicsOf, epicsReport } from "./epics.ts";
 import { lint } from "./lint.ts";
-import { itemSelector, type Item } from "./register.ts";
+import { itemSelector } from "./register-item.ts";
+import type { Item } from "./register.ts";
 import { itemPicker, tally, viewOf, valuesOf } from "./sprint.ts";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

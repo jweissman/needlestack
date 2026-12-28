@@ -356,7 +356,8 @@ export async function gather(ctx: import("./run-context.ts").RunContext, opts: {
   const ref = opts.base || process.env.HAYSTACK_CI_BASE ? baseRef(opts.base) : trunkTip(ctx.root, ctx.config.land?.trunk);
   await askOfChange(ctx.root, ref);
   const { readAtlas } = await import("./facts.ts");
-  const { readRegister, unreadProviders } = await import("./register.ts");
+  const { unreadProviders } = await import("./register-unread.ts");
+  const { readRegister } = await import("./register.ts");
   const { leadsOf } = await import("./leads.ts");
   const { endings, passedNow, runAtlasPins } = await import("./pins.ts");
   // Compared with HEAD instead, what was committed would be passed over in silence.

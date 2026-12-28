@@ -13,7 +13,8 @@ import { pastOf } from "./item-history.ts";
 import { landingHistory } from "./landing-history.ts";
 import { latest, read as readLedger } from "./ledger.ts";
 import { readNotes } from "./notes.ts";
-import { isDelivered, readRegister, type Item } from "./register.ts";
+import { isDelivered } from "./register-item.ts";
+import { readRegister, type Item } from "./register.ts";
 import { cycle, streamsOf, type Sprint } from "./sprint.ts";
 import { gitRaw } from "./git.ts";
 

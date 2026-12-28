@@ -11,7 +11,8 @@ import { read as readLedger } from "./ledger.ts";
 import { readings } from "./measure.ts";
 import { asksOf } from "./pin-syntax.ts";
 import { allPins, checkAtlasPins, runName } from "./pins.ts";
-import { ownerless, readRegister } from "./register.ts";
+import { ownerless } from "./register-item.ts";
+import { readRegister } from "./register.ts";
 
 /** A test file, or one test, that three or more pins lean on. */
 export const FRAGILE_AT = 3;

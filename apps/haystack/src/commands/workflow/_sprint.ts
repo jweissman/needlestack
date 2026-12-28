@@ -269,7 +269,7 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
   const { shell } = await import("../../shell.ts");
   const { seeRegister, commitChange } = await import("../../register-write.ts");
   const run = (command: string, env: Record<string, string>, timeout?: number) => shell(command, ctx.root, env, undefined, undefined, timeout);
-  const kinds = ctx.config.register?.kinds ?? (await import("../../register.ts")).DEFAULT_KINDS;
+  const kinds = ctx.config.register?.kinds ?? (await import("../../register-words.ts")).DEFAULT_KINDS;
   const changes = actions.map((a) => ({ op: "add" as const, item: { id: "", what: /(^|\s)#retro\b/.test(a) ? a : `${a} #retro`, ...(kinds.includes("requirement") ? { kind: "requirement" } : {}) } }));
   const notes: string[] = [];
   // NS-527: an action that already has an item (its text, or the id it ends with) is linked, not filed again.

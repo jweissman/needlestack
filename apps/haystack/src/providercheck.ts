@@ -10,7 +10,8 @@ import { shell } from "./shell.ts";
 import { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup } from "./worktree.ts";
 // NS-557: these live in the core layer (worktree.ts) so landing can prepare its worktree; re-exported for their old importers.
 export { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup };
-import { normalize, providerRows } from "./register.ts";
+import { normalize } from "./register-parse.ts";
+import { providerRows } from "./register.ts";
 import { gitOk, gitRaw, gitText } from "./git.ts";
 
 export const CHECK_SCHEMA = 1;

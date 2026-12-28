@@ -12,7 +12,8 @@ import { providedVersions, registerProviders } from "./item-history.ts";
 import { landingHistory } from "./landing-history.ts";
 import { readLanes } from "./lanes.ts";
 import { haystackDir, localState, stampSchemas } from "./state.ts";
-import { closingText, narrativeOf, expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { closingText, narrativeOf, normalize, parseRegister } from "./register-parse.ts";
+import { expandSources, type Item } from "./register.ts";
 
 export const HISTORY_COMMITS = 300;
 const LIST_CAP = 15;

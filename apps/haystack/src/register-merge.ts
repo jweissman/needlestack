@@ -9,7 +9,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tables } from "./register.ts";
+import { tables } from "./register-parse.ts";
 
 export interface Merged {
   text: string;

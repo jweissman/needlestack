@@ -5,7 +5,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig, LintIssue, MissionsConfig } from "../../../packages/protocol/src/index.ts";
-import { parseRegister, type Item } from "./register.ts";
+import { parseRegister } from "./register-parse.ts";
+import type { Item } from "./register.ts";
 
 export const MISSION_STATES = ["planned", "active", "done", "dropped"] as const;
 export const MISSION_COLUMNS = ["id", "name", "state", "started", "target", "brief"] as const;

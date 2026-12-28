@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { clause, draw, listed, type Aspect, type Frame } from "../../frame.ts";
-import { within } from "../../register.ts";
+import { within } from "../../register-words.ts";
 import { nearest } from "../../requirements.ts";
 import type { Report } from "../../report.ts";
 import { colourOn } from "../../style.ts";

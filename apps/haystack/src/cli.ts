@@ -18,10 +18,9 @@ import { context, options, runCapability, GLOBAL_BOOLEAN } from "./commands/kit.
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag, valueless } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
-import { unreadProviders, unreadSources } from "./register.ts";
+import { unreadProviders, unreadSources } from "./register-unread.ts";
 import { IDEAS, START, TOPICS, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart } from "./invocations.ts";
-import { linkScheme, linkStdout } from "./links.ts";
 import { type Envelope, enveloped, takeTold } from "./envelope.ts";
 import { dug, elapsed } from "./frame.ts";
 import { answer } from "./report.ts";
@@ -160,8 +159,11 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   // `hs status` is bare `hs`, because people type it first (NS-327); a command of that name would win.
   if (o.words[0] === "status" && !COMMANDS.find("status")) o = { ...o, words: o.words.slice(1) };
   // Register ids print as links to their row on a terminal (NS-442); piped output and --json stay plain.
-  const scheme = linkScheme(o.flags.has("json"));
-  if (scheme) linkStdout(root, scheme);
+  if (process.stdout.isTTY || process.env.HAYSTACK_LINKS) {
+    const { linkScheme, linkStdout } = await import("./links.ts");
+    const scheme = linkScheme(o.flags.has("json"));
+    if (scheme) linkStdout(root, scheme);
+  }
   // Bare `hs` in a repository is where things stand; anywhere else it is the way in.
   const bare = !o.words.length && !o.flags.has("version") && !o.flags.has("help");
   const inRepo = existsSync(join(root, ".haystack")) || existsSync(join(root, ".git"));

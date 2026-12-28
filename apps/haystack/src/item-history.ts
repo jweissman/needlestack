@@ -17,7 +17,8 @@ import { blobs, fetchVersions, git, isPartial, openOf, registerKey, registerVers
 import { trunkOf, trunkRefJob, trunkTip } from "./git-trunk.ts";
 import { writeAtomic } from "./lock.ts";
 import { providersOf, readManifest, type ProviderConfig } from "./providers.ts";
-import { expandSources, normalize, providerRows } from "./register.ts";
+import { expandSources, providerRows } from "./register.ts";
+import { normalize } from "./register-parse.ts";
 import { CODE_ONLY } from "./source-reads.ts";
 import { prepareWorktree } from "./worktree.ts";
 

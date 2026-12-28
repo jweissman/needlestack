@@ -8,7 +8,8 @@ import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { verify } from "./verify.ts";
 import { punchlist, renderPunchlist } from "./punchlist.ts";
-import { defectsLabel, readRegister } from "./register.ts";
+import { defectsLabel } from "./register-item.ts";
+import { readRegister } from "./register.ts";
 
 const root = mkdtempSync(join(tmpdir(), "hs-populations-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));

@@ -103,7 +103,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
   if (stuck?.why?.startsWith("the gate fails on ")) return { intent: "fix", command: "hs gate land", why: `${stuck.id} ${stuck.state}: ${cut(stuck.why, 90)}; fix main's gate, then hs landing resume ${stuck.id} --apply` };
   if (stuck) return { intent: "fix", command: "hs landing queue", why: `${stuck.id} ${stuck.state}${stuck.why ? `: ${cut(failureHeadline(stuck.why), 48)}` : ""}; fix it, then hs landing resume ${stuck.id} --apply, or hs landing retire ${stuck.id} --reason R --apply` };
   // A P0 stops the line wherever it is filed, sprint or no sprint. Where the repository's own plan was read, the plan ranks them and says by which rule.
-  const { isDefect } = await import("../../register.ts");
+  const { isDefect } = await import("../../register-item.ts");
   const { openWork } = await import("../../effective.ts");
   const urgent = openWork(items).filter((i) => isDefect(i) && /^P[01]$/i.test(i.pri)).sort((a, b) => a.pri.localeCompare(b.pri));
   const sprint = (await import("../../sprint.ts")).currentSprint(ctx.root, ctx.config);
@@ -163,7 +163,8 @@ async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(
 
 /** The options, in intent order, at most one each; a step that cannot be read is left out, never fatal. */
 export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, notes: string[] = []): Promise<NextOption[]> {
-  const { readRegister, unreadProviders } = await import("../../register.ts");
+  const { unreadProviders } = await import("../../register-unread.ts");
+  const { readRegister } = await import("../../register.ts");
   const { items, partial } = await readRegister(ctx.root, ctx.config.register);
   if (partial.length) notes.push(`the register is not all here${partialWords(partial)}`);
   const out: NextOption[] = [];

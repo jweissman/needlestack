@@ -11,7 +11,8 @@ import type { RunContext } from "./run-context.ts";
 import { commonDirOf, memoScope, snapshotScope } from "./gitmemo.ts";
 import { clause, listed, type Frame } from "./frame.ts";
 import { headline, readiness, STATES, summaryOf, type Readiness } from "./readiness.ts";
-import { readRegister, unreadProviders } from "./register.ts";
+import { unreadProviders } from "./register-unread.ts";
+import { readRegister } from "./register.ts";
 
 export type Verdict = "ok" | "warn" | "fail" | "info";
 

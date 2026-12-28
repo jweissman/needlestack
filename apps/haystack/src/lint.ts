@@ -15,7 +15,10 @@ import { declared, gateProblems, goneBaseline, mapUnread, registerNames, require
 import { closesSay, closesSayProblem, saysBoth } from "./close-note.ts";
 import { currentSprint } from "./sprint-file.ts";
 import { aliasProblems } from "./aliases.ts";
-import { within, itemSelector, expandSources, KNOWN_COLUMNS, providerRows, normalize, parseRegister, isDelivered, statesOf, tables, type Provided, type RegisterRow } from "./register.ts";
+import { within, statesOf } from "./register-words.ts";
+import { itemSelector, isDelivered } from "./register-item.ts";
+import { expandSources, providerRows, type Provided, type RegisterRow } from "./register.ts";
+import { KNOWN_COLUMNS, normalize, parseRegister, tables } from "./register-parse.ts";
 import { mistakenDirection, noBaseline, ttlMs } from "./measure.ts";
 import { matchesNothing } from "./boundaries.ts";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

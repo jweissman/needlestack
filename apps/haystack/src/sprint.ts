@@ -27,7 +27,8 @@ import { effectiveOf, openWork } from "./effective.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
 import { plan, type Candidate } from "./plan.ts";
 import { currentSprint, readSprints, sprintDir, type Sprint } from "./sprint-file.ts";
-import { ITEM_FIELDS, closedNotDelivered, readRegister, isDelivered, itemSelector, type Item } from "./register.ts";
+import { ITEM_FIELDS, closedNotDelivered, isDelivered, itemSelector } from "./register-item.ts";
+import { readRegister, type Item } from "./register.ts";
 
 export interface Stream {
   name: string;

@@ -6,7 +6,9 @@ import type { HaystackConfig } from "../../../../../packages/protocol/src/index.
 import { closeProblem, noteText, type CloseNote } from "../../close-note.ts";
 import { asReported } from "../../effective.ts";
 import type { RunContext } from "../../run-context.ts";
-import { itemLine, readRegister, select, stateOf, stateWords, type Item } from "../../register.ts";
+import { itemLine, select } from "../../register-item.ts";
+import { readRegister, type Item } from "../../register.ts";
+import { stateOf, stateWords } from "../../register-words.ts";
 import { need, one, partialWords, READS_SCHEMA, warnNearby, type Options } from "../kit.ts";
 
 /** What each verb is given. */
@@ -221,7 +223,7 @@ async function chosen({ ctx, o, facts, words }: Asked): Promise<string[]> {
 /** NS-377: closing an item with no passing proof on record still closes it, and says so (nothing is refused). */
 async function closingOf({ ctx, facts }: Asked, changes: Change[]): Promise<Set<string>> {
   const closing = new Set<string>();
-  const { dispositionWord, stateOf, stateWords } = await import("../../register.ts");
+  const { dispositionWord, stateOf, stateWords } = await import("../../register-words.ts");
   // A won't-fix delivers nothing, so it needs no proof.
   for (const c of changes)
     if (c.op === "set" && !dispositionWord(c.fields.state ?? "") && c.fields.state && stateOf(c.fields.state, stateWords(ctx.config.register)) === "closed" && facts.items.find((i) => i.id === c.id)?.state !== "closed") closing.add(c.id);
@@ -297,7 +299,7 @@ async function change(asked: Asked): Promise<number> {
  * grooming, never checked; an item already closed is not a new closing.
  */
 async function checkFunnel(ctx: RunContext, id: string, state: string, reason: string | undefined, items: Item[]): Promise<void> {
-  const { stateOf, stateWords, dispositionOfReason, dispositionWord } = await import("../../register.ts");
+  const { stateOf, stateWords, dispositionOfReason, dispositionWord } = await import("../../register-words.ts");
   if (stateOf(state, stateWords(ctx.config.register)) !== "closed") return;
   const said = dispositionWord(state);
   if (said && said !== "delivered") return;
@@ -310,7 +312,7 @@ async function checkFunnel(ctx: RunContext, id: string, state: string, reason: s
 
 /** The lane's live leases in the register's main prefix, when this checkout is a lane that holds any (NS-438). */
 export async function laneLease(root: string, config: HaystackConfig["register"], items: Item[]) {
-  const [{ laneHere }, { readLeases }, { mainPrefix }] = await Promise.all([import("../../lanes.ts"), import("../../leases.ts"), import("../../register.ts")]);
+  const [{ laneHere }, { readLeases }, { mainPrefix }] = await Promise.all([import("../../lanes.ts"), import("../../leases.ts"), import("../../register-plan.ts")]);
   const lane = await laneHere(root);
   if (!lane) return undefined;
   const mine = readLeases(root).live.filter((l) => l.lane === lane);
@@ -357,7 +359,7 @@ export async function unplaced(ctx: RunContext, capability: string | undefined, 
   if (placer(atlas, ctx.config.atlas.aliases)(capability)) return;
   // NS-455: name the nearest capability (a substring either way, else a near miss), so the writer can fix it now rather than at lint.
   const { allCapabilities } = await import("../../atlas.ts");
-  const { within } = await import("../../register.ts");
+  const { within } = await import("../../register-words.ts");
   const want = capability.toLowerCase();
   const names = [...allCapabilities(atlas).keys()];
   const nearest = names.find((n) => want.length >= 3 && (n.toLowerCase().includes(want) || want.includes(n.toLowerCase()))) ?? names.find((n) => within(want, n.toLowerCase(), Math.max(1, Math.floor(n.length / 3))));

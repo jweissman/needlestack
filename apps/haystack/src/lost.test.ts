@@ -91,7 +91,7 @@ test("a ratchet read from a task says a lost baseline as one read from a command
 });
 
 test("while a register file is gone no id is given out, none is taken as free, and nobody is told that an item there does not exist (NS-981)", async () => {
-  const { planAdd, planSetField, planSetState } = await import("./register.ts");
+  const { planAdd, planSetField, planSetState } = await import("./register-plan.ts");
   const table = (id: string) => `# R\n\n| id | what | kind | state | pri |\n|---|---|---|---|---|\n| ${id} | it | defect | open | P2 |\n`;
   writeFileSync(join(root, "a.md"), table("KS-1"));
   writeFileSync(join(root, "b.md"), table("KS-7"));

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { ROLES } from "./facets.ts";
 import { STATES as QUEUE } from "./landing-queue.ts";
 import { STATES as READY } from "./readiness.ts";
-import { DEFAULT_KINDS, DEFECT_KINDS } from "./register.ts";
+import { DEFAULT_KINDS } from "./register-words.ts";
+import { DEFECT_KINDS } from "./register-item.ts";
 import { SAID_WORDS } from "./said-words.ts";
 import { COMMANDS } from "./commands/index.ts";
 

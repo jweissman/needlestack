@@ -8,7 +8,9 @@ import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { missionsOf, readMissionRegister } from "./mission-register.ts";
 import { addUnder, currentSprint, type Sprint } from "./sprint.ts";
 import { retroConfig, retroState } from "./sprint-retro.ts";
-import { expandSources, isDelivered, normalize, parseRegister, readRegister, type Item } from "./register.ts";
+import { expandSources, readRegister, type Item } from "./register.ts";
+import { isDelivered } from "./register-item.ts";
+import { normalize, parseRegister } from "./register-parse.ts";
 
 export const RELEASE_SCHEMA = 1;
 export const GROUPS = ["enhancements", "fixes", "friction", "other"] as const;

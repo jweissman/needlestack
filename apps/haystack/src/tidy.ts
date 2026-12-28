@@ -3,7 +3,8 @@
 // Look-alikes are a shortlist to look at, not a verdict: embeddings or a person decide (NS-199).
 
 import { stateIn } from "./effective.ts";
-import { ownerless, type Item } from "./register.ts";
+import { ownerless } from "./register-item.ts";
+import type { Item } from "./register.ts";
 
 const STOP = new Set(
   "a an the and or but so of to in on at for with by from as is are was be been it its it's this that these those there what when which who how not no yes do does did have has had can could should would will may might must one each every any all more most other into than then them they their our we you your i".split(" "),

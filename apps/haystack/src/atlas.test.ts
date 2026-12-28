@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { areaOf, atlasView, withProvided, deriveAtlas, loadAtlas, parseAtlas, projectAtlas, renderAtlas } from "./atlas.ts";
-import { normalize, parseRegister } from "./register.ts";
+import { normalize, parseRegister } from "./register-parse.ts";
 import { punchlist } from "./punchlist.ts";
 import type { Item } from "./register.ts";
 

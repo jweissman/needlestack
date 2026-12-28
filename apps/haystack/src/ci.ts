@@ -8,7 +8,8 @@ import { allPins, type AtlasPinResult } from "./pins.ts";
 import type { Atlas } from "./atlas.ts";
 import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, verdictWords, type Envelope } from "./evidence.ts";
 import { pinNext } from "./pin-verdict.ts";
-import { expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { expandSources, type Item } from "./register.ts";
+import { normalize, parseRegister } from "./register-parse.ts";
 import { gitRaw } from "./git.ts";
 import { headShaFromFiles, indexJob, memoized, prefetch, statusJob, statusLines, statusZ } from "./gitmemo.ts";
 

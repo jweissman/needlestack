@@ -11,7 +11,7 @@ import { atlasPins } from "./pins.ts";
 import { ratchetNotes, ratchetsVerdict, type RatchetResult } from "./ratchet-verdict.ts";
 import { measureRatchets } from "./ratchets.ts";
 import { lintObservation, providerObservations } from "./read-observations.ts";
-import { isDefect, isWork } from "./register.ts";
+import { isDefect, isWork } from "./register-item.ts";
 import type { RunContext } from "./run-context.ts";
 import { factsOf } from "./run-facts.ts";
 

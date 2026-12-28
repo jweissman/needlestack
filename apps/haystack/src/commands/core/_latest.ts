@@ -2,7 +2,8 @@
 // committed, else the newest commit that added a row, else the highest number. The rule that picked it is said with it.
 
 import { gitHere } from "../../git.ts";
-import { mainPrefix, type Item } from "../../register.ts";
+import { mainPrefix } from "../../register-plan.ts";
+import type { Item } from "../../register.ts";
 
 const ROW = /^([+-])\s*\|\s*([^|]+?)\s*\|/;
 

@@ -7,7 +7,6 @@ import { closeProblem, noteText } from "./close-note.ts";
 import { handle } from "./execute.ts";
 import { holdsIf, misconfigured, rule } from "./gate-rules.ts";
 import { asReported } from "./effective.ts";
-import { readRegister, select } from "./register.ts";
 
 let loaded = false;
 
@@ -21,8 +20,8 @@ export function loadHandlers(): void {
   handle("verify", async (kit) => (await import("./gate.ts")).gateHandlers.verify(kit));
 
   handle("register", async ({ ctx, req, receipt }) => {
-    const facts = await readRegister(ctx.root, ctx.config.register);
-    const items = select(asReported(facts.items), { ...req.inputs });
+    const facts = await (await import("./register.ts")).readRegister(ctx.root, ctx.config.register);
+    const items = (await import("./register-item.ts")).select(asReported(facts.items), { ...req.inputs });
     // The running sprint travels with the items, so needle's plan lifts it without reaching into Haystack.
     const { currentSprint } = await import("./sprint.ts");
     const sprint = currentSprint(ctx.root, ctx.config);
@@ -34,7 +33,7 @@ export function loadHandlers(): void {
     const { punchlist } = await import("./punchlist.ts");
     const { transitions } = await import("./history.ts");
     const { pastOf } = await import("./item-history.ts");
-    const facts = await readRegister(ctx.root, ctx.config.register);
+    const facts = await (await import("./register.ts")).readRegister(ctx.root, ctx.config.register);
     const history = transitions(await pastOf(ctx.root, ctx.config)).items;
     const list = punchlist(facts.items, {
       kinds: req.inputs?.kind ? [req.inputs.kind] : ctx.config.punchlist?.kinds,
@@ -69,7 +68,7 @@ export function loadHandlers(): void {
       const { shell } = await import("./shell.ts");
       let plan;
       try {
-        const wrong = op === "set" && closeProblem(ctx.root, ctx.config, await readRegister(ctx.root, ctx.config.register), { id: i.id ?? "", state: i.state }, { shown: i.shown, left: i.left });
+        const wrong = op === "set" && closeProblem(ctx.root, ctx.config, await (await import("./register.ts")).readRegister(ctx.root, ctx.config.register), { id: i.id ?? "", state: i.state }, { shown: i.shown, left: i.left });
         if (wrong) throw new Error(wrong);
         plan = await planChange(
           ctx.root,

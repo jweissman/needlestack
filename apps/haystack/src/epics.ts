@@ -14,7 +14,8 @@ import { stateIn } from "./effective.ts";
 import type { Fields } from "../../../packages/lang/src/select.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { facetOf, type HealthConfig } from "./facets.ts";
-import { closedNotDelivered, issuesIn, isWork, itemSelector, type Item } from "./register.ts";
+import { closedNotDelivered, issuesIn, isWork, itemSelector } from "./register-item.ts";
+import type { Item } from "./register.ts";
 
 /** An item's fields as a selector reads them, apart from the two worked out over the whole register (`stream`, `epic`). */
 export function baseFields(i: Item, health?: HealthConfig): Fields {

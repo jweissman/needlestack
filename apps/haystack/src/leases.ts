@@ -7,7 +7,9 @@ import { dirname, join, resolve } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { gitRaw, gitText } from "./git.ts";
 import { withLock } from "./lock.ts";
-import { mainPrefix, normalize, parseRegister, readRegister } from "./register.ts";
+import { mainPrefix } from "./register-plan.ts";
+import { normalize, parseRegister } from "./register-parse.ts";
+import { readRegister } from "./register.ts";
 
 export interface Lease {
   lane: string;

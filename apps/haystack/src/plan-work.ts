@@ -11,7 +11,8 @@ import { share } from "./frame.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { checkAtlasPins } from "./pins.ts";
-import { nextId, planAdd, type Item } from "./register.ts";
+import { nextId, planAdd } from "./register-plan.ts";
+import type { Item } from "./register.ts";
 import { overlap, words } from "./tidy.ts";
 import { gitRaw } from "./git.ts";
 

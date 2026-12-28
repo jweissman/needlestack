@@ -18,7 +18,7 @@ import { headOf } from "./head.ts";
 import { shell } from "./shell.ts";
 import { cached } from "./measure.ts";
 import type { Item } from "./register.ts";
-import { isDefect } from "./register.ts";
+import { isDefect } from "./register-item.ts";
 
 export interface PlanSlice {
   name: string;

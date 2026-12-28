@@ -7,7 +7,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { commonDirOf } from "./gitmemo.ts";
 import { repoOf } from "./pulls.ts";
-import { issuesIn, isDelivered, type Item } from "./register.ts";
+import { issuesIn, isDelivered } from "./register-item.ts";
+import type { Item } from "./register.ts";
 
 type Fetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<Response>;
 export interface GithubOptions { env?: Record<string, string | undefined>; fetch?: Fetch; now?: Date }

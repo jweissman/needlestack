@@ -6,7 +6,9 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { gitText } from "./git.ts";
 import { allCapabilities, type Atlas, type AtlasNode } from "./atlas.ts";
-import { DEFAULT_KINDS, DEFECT_KINDS, distance, type Item } from "./register.ts";
+import { DEFAULT_KINDS, distance } from "./register-words.ts";
+import { DEFECT_KINDS } from "./register-item.ts";
+import type { Item } from "./register.ts";
 
 /** `verify` is a gate; this is what it means when [gate.verify] is not defined. */
 export const DEFAULT_VERIFY: Gate = { description: "The register and atlas lint clean, every pin holds, every ratchet holds, no import crosses a boundary", requires: ["lint", "pins", "ratchets", "boundaries"] };

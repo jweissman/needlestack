@@ -14,7 +14,8 @@
 
 import { meter } from "./style.ts";
 import type { Capability as ProvidedCapability } from "../../../packages/provider/src/index.ts";
-import { closedNotDelivered, type Item } from "./register.ts";
+import { closedNotDelivered } from "./register-item.ts";
+import type { Item } from "./register.ts";
 import { stateIn } from "./effective.ts";
 import { emojiFor, padTo, writtenEmoji } from "./emoji.ts";
 import { parsePin, type AtlasPin } from "./pin-syntax.ts";

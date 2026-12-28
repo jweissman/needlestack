@@ -20,7 +20,10 @@
 
 import { isAbsolute, normalize as normalizePath } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { expandSources, normalize, parseRegister, providerRows, planAdd, planSetField, planSetReason, planSetState, readRegister, checkClosure, SETTABLE, aliasOf as ALIAS_OF, stateOf, stateWords, type FilePatch, type Item, type RegisterRow } from "./register.ts";
+import { expandSources, providerRows, readRegister, type Item, type RegisterRow } from "./register.ts";
+import { normalize, parseRegister, aliasOf as ALIAS_OF } from "./register-parse.ts";
+import { planAdd, planSetField, planSetReason, planSetState, SETTABLE, type FilePatch } from "./register-plan.ts";
+import { checkClosure, stateOf, stateWords } from "./register-words.ts";
 
 export type Change =
   | { op: "add"; item: { id?: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; /** The lane's leased ranges (NS-438); an adapter files by its own rules and never sees them. */ lease?: { lane: string; prefix: string; from: number; to: number }[]; /** Fields nobody gave and hs filled in: one the table has no place for is left out, not refused. */ guessed?: string[] } }

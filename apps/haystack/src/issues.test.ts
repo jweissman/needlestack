@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { issueRows, itemFrom, lookAtIssues, readIssue, renderIssues, withState } from "./issues.ts";
-import { issuesIn } from "./register.ts";
+import { issuesIn } from "./register-item.ts";
 
 let root: string;
 beforeEach(() => {

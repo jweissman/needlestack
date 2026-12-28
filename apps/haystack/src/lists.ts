@@ -11,7 +11,8 @@ import { clause, FEW, listed, share, type Aspect, type Frame } from "./frame.ts"
 import type { Judgement } from "./initiatives.ts";
 import type { Column } from "./kanban.ts";
 import type { Punch } from "./punchlist.ts";
-import { defectsLabel, isWork, type Item } from "./register.ts";
+import { defectsLabel, isWork } from "./register-item.ts";
+import type { Item } from "./register.ts";
 import type { Tidy } from "./tidy.ts";
 import type { Burnable, Near } from "./warden.ts";
 

@@ -3,7 +3,8 @@
 // they are kept in the item's state cell: `closed (2026-12-25): shown by test/lamp.test.ts › it lights; left: none`.
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { dispositionOfReason, dispositionWord, stateOf, stateWords, type Item, type RegisterFacts } from "./register.ts";
+import { dispositionOfReason, dispositionWord, stateOf, stateWords } from "./register-words.ts";
+import type { Item, RegisterFacts } from "./register.ts";
 import { currentSprint } from "./sprint-file.ts";
 
 export interface CloseNote {

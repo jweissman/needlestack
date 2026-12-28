@@ -3,7 +3,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { CURRENT, FACT_TABLES, LINKS, SETS, stepsFrom } from "./fact-tables.ts";
-import { itemSelector } from "./register.ts";
+import { itemSelector } from "./register-item.ts";
 import { askSql } from "./table-sql.ts";
 import { columnsOf as kept } from "./warehouse.ts";
 

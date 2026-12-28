@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSelector, selector } from "../../../packages/lang/src/select.ts";
 import { plan } from "./plan.ts";
-import { itemSelector, type Item } from "./register.ts";
+import { itemSelector } from "./register-item.ts";
+import type { Item } from "./register.ts";
 import { currentSprint, itemFields, itemPicker, planSprint, progress, rank, renderSprintFile, sprintLift, streamOf, writeSprint, type Stream } from "./sprint.ts";
 
 let root: string;

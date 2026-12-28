@@ -31,3 +31,11 @@ test("no judge of a gate says whether it passed: that is worked out from its out
   // What is not known never passes, and says why it is not.
   expect(resultOf("lint", unknown("no source", "unread", ["hs lint"]))).toEqual({ requirement: "lint", passed: false, outcome: "unknown", detail: ["no source"], causes: ["unread"], next: ["hs lint"] });
 });
+
+test("the register's text is taken apart without opening a file, and a planned change finds an item only through the reader (NS-982)", () => {
+  const code = (f: string) => readFileSync(join(import.meta.dir, f), "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+  for (const f of ["register-words.ts", "register-item.ts", "register-parse.ts"]) expect([f, code(f).match(/Bun\.file|readFile|from "\.\/register(-plan)?\.ts"/g)]).toEqual([f, null]);
+  // One that asked the list itself would take an item that could not be read for one that is not there (NS-981).
+  expect(code("register-plan.ts").match(/\bitems\.(find|some)\(/g)).toBeNull();
+  expect(code("register-plan.ts")).toContain("lookFor(");
+});

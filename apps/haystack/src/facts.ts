@@ -22,7 +22,8 @@ import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
 import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, selectProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
-import { providerRead, readRegister, type Provided, type RegisterFacts } from "./register.ts";
+import { providerRead } from "./register-unread.ts";
+import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
 export interface Facts {
   revision: string;

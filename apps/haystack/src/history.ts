@@ -10,7 +10,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { phase } from "./phase.ts";
-import { closingText, expandSources, normalize, parseRegister, type Item } from "./register.ts";
+import { closingText, normalize, parseRegister } from "./register-parse.ts";
+import { expandSources, type Item } from "./register.ts";
 import { haystackDir, localState } from "./state.ts";
 
 /** What history keeps of a row: enough to tell a material edit from a prose-only commit (NS-428). */

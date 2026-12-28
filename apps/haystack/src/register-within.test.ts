@@ -1,7 +1,8 @@
 // NS-320: a bounded near-miss check. A register whose state column holds a paragraph (Kyrie) made every history
 // snapshot build an edit-distance table per row; the length difference rules such a cell out without one.
 import { expect, test } from "bun:test";
-import { distance, normalize, within } from "./register.ts";
+import { distance, within } from "./register-words.ts";
+import { normalize } from "./register-parse.ts";
 
 test("within agrees with distance at every bound", () => {
   const words = ["open", "opne", "closed", "clsoed", "active", "held", "status", "stauts", "", "a", "deferred", "x".repeat(40)];

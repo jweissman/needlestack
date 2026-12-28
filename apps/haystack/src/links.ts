@@ -6,7 +6,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/config.ts";
-import { expandSources, parseRegister } from "./register.ts";
+import { expandSources } from "./register.ts";
+import { parseRegister } from "./register-parse.ts";
 
 const ID = /\b[A-Z][A-Z0-9]*-\d+\b/g;
 const SHAPED = /^[A-Z][A-Z0-9]*-\d+$/;

@@ -10,7 +10,8 @@
 import type { Atlas } from "./atlas.ts";
 import { allCapabilities } from "./atlas.ts";
 import { effectiveOf } from "./effective.ts";
-import { DEFECT_KINDS, defectsLabel, type Item } from "./register.ts";
+import { DEFECT_KINDS, defectsLabel } from "./register-item.ts";
+import type { Item } from "./register.ts";
 
 export interface Punch {
   rank: number;

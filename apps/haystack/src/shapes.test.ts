@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { planAdd, planSetField, planSetState, readRegister } from "./register.ts";
+import { planAdd, planSetField, planSetState } from "./register-plan.ts";
+import { readRegister } from "./register.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-shapes-"))));

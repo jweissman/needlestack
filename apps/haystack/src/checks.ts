@@ -2,7 +2,7 @@
 // The result must still parse, and names never collide.
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import type { FilePatch } from "./register.ts";
+import type { FilePatch } from "./register-plan.ts";
 
 export type CheckSection = "pin" | "ratchet" | "measure";
 

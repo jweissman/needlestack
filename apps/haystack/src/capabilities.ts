@@ -2,7 +2,7 @@
 // are always namespaced (`repo:test`). `explain` must make the winner inspectable.
 
 import { commandWay, type Command, type HaystackConfig, type InputSpec } from "../../../packages/protocol/src/index.ts";
-import { DEFAULT_KINDS, statesOf } from "./register.ts";
+import { DEFAULT_KINDS, statesOf } from "./register-words.ts";
 
 export const INTRINSICS = {
   verify: "Check the register, pins and ratchets; the cheap first gate",

@@ -5,7 +5,11 @@ import { judge } from "./ratchet-verdict.ts";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closedNotDelivered, insertRow, isDelivered, leadingState, normalize, parseRegister, planSetField, planSetState, readRegister, select, setCell, stateOf, stateWords } from "./register.ts";
+import { closedNotDelivered, isDelivered, select } from "./register-item.ts";
+import { insertRow, planSetField, planSetState, setCell } from "./register-plan.ts";
+import { leadingState, stateOf, stateWords } from "./register-words.ts";
+import { normalize, parseRegister } from "./register-parse.ts";
+import { readRegister } from "./register.ts";
 
 const TEXT = `# Register
 
@@ -211,7 +215,7 @@ test("hs register add takes the next free id when none is given (NS-177)", async
   const { mkdtempSync, writeFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { nextId, planAdd } = await import("./register.ts");
+  const { nextId, planAdd } = await import("./register-plan.ts");
   const root = mkdtempSync(join(tmpdir(), "next-id-"));
   writeFileSync(join(root, "reg.md"), "| id | what | kind | state | pri |\n|---|---|---|---|---|\n| I-1 | goal | initiative | open | P1 |\n| AB-3 | a | defect | open | P2 |\n| AB-12 | b | defect | closed | P2 |\n| CD-40 | c | defect | open | P2 |\n");
   expect(nextId([{ id: "AB-3", kind: "defect" }, { id: "AB-12", kind: "defect" }, { id: "CD-40", kind: "defect" }])).toBe("AB-13");

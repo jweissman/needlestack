@@ -9,7 +9,10 @@ import { allPins, checkAtlasPins, runName } from "./pins.ts";
 import { effectiveOf, reportedAs } from "./effective.ts";
 import { plan } from "./plan.ts";
 import { punchlist } from "./punchlist.ts";
-import { aliasOf, DEFECT_KINDS, parseRegister, providerRows, stateWords, STATE_WORDS, type Item } from "./register.ts";
+import { aliasOf, parseRegister } from "./register-parse.ts";
+import { DEFECT_KINDS } from "./register-item.ts";
+import { providerRows, type Item } from "./register.ts";
+import { stateWords, STATE_WORDS } from "./register-words.ts";
 import { currentSprint, streamOf, streamsOf, viewOf } from "./sprint.ts";
 
 /** What would permit closing an item (NS-377): the pins and tests that name it, and whether each last passed. */

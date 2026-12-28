@@ -11,7 +11,8 @@ import { pinnable } from "./version.ts";
 import { DEFAULT_VERIFY } from "./requirements.ts";
 import { isBuiltin } from "./support-scripts.ts";
 import { leaves } from "./held.ts";
-import { leadingState, parseRegister, STATE_WORDS, stateOf } from "./register.ts";
+import { leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
+import { parseRegister } from "./register-parse.ts";
 
 export interface Discovery {
   manager: "bun" | "npm" | "pnpm" | "yarn" | undefined;
