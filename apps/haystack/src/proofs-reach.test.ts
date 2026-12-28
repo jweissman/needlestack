@@ -162,3 +162,32 @@ test("a file's place is told from its folder's, resolved once: the same answer f
   symlinkSync("other", join(root, "led")); // the same words, reached in another place
   expect(says()).toMatchObject({ state: "must run", why: "changed: led/a.txt" });
 });
+
+test("a question asked again is answered from what was kept, until a file, a record or the question is another (NS-971)", async () => {
+  const file = join(root, ".git/haystack/proof-answers.json");
+  const answers = () => Object.values((JSON.parse(readFileSync(file, "utf8")) as { answers: Record<string, [{ why?: string; state: string }, number][]> }).answers);
+  edit("src/shop.ts", "Shop.start + n", "Shop.start + n + 0");
+  const first = known(root, SPECS);
+  const had = answers().length;
+  const again = known(root, SPECS);
+  expect(again.specs).toEqual(first.specs);
+  expect(SPECS.map(again.tests)).toEqual(SPECS.map(first.tests));
+  expect(answers()).toHaveLength(had); // nothing was judged
+  // It is the kept one that is told, and only for this very question.
+  writeFileSync(file, readFileSync(file, "utf8").replaceAll("src/shop.ts (static buy)", "as kept"));
+  expect(why().buys).toBe("changed: as kept");
+  expect(known(root, ["buys.test.ts"]).specs[0]!.why).toBe("changed: src/shop.ts (static buy)");
+  // A file moves, and one comes back; then a record.
+  edit("src/tax.ts", "return 0", "return 0.5");
+  expect(why()).toEqual({ ...all, buys: "changed: src/shop.ts (static buy)", sells: "changed: src/tax.ts (static rate)" });
+  edit("src/tax.ts", "return 0.5", "return 0");
+  expect(why().sells).toBe("proved");
+  await Bun.sleep(5);
+  await run(root, ["buys.test.ts"], "r2");
+  expect(why()).toEqual(all);
+  // What cannot be read is no answer.
+  writeFileSync(file, "{");
+  expect(why()).toEqual(all);
+  rmSync(join(root, "buys.test.ts"));
+  expect(why().buys).toBe("there is no such file");
+});

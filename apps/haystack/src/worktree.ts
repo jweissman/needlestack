@@ -18,15 +18,15 @@ export function worktreeDigest(root: string): string {
   return memoized(root, "digest", () => digestNow(root));
 }
 
-/** Dirty proof reuse requires content, including a fresh status read around a test run. */
-export function dirtyProofInputs(root: string, revision: string): string | undefined {
+/** Dirty proof reuse requires content, including a fresh status read around a test run. A question that runs nothing takes the status already asked (NS-971). */
+export function dirtyProofInputs(root: string, revision: string, fresh = true): string | undefined {
   if (!revision.endsWith("+dirty")) return;
-  const digest = digestNow(root, true);
+  const digest = digestNow(root, true, fresh);
   return digest.startsWith("dirty:") ? digest : undefined;
 }
 
-function digestNow(root: string, proof = false): string {
-  const out = statusZ(root, proof);
+function digestNow(root: string, proof = false, fresh = proof): string {
+  const out = statusZ(root, fresh);
   if (out === null) return "none";
   if (!out) return "clean";
   const entries = out.split("\0").filter(Boolean);

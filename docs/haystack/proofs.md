@@ -146,5 +146,8 @@ of them moves (NS-782): a name that comes, goes or becomes something else moves 
 last two seconds, a tree with links in it, and the checkout's own root are listed each time. What a spec asked of git is asked together.
 On the largest adopter's copy 68 patterns and 800 listings are looked at in 26 ms, where they took 390 ms on the same busy machine.
 
+What a lookup answered is kept by all that it was worked out from: the records, each thing they name as it is now, and the rules that judge (NS-971). The same
+question over the same files is answered from there; any file, record or git answer that moved makes it another question, which is judged afresh.
+
 A record marks the things it names with a bit each, in the order the store lists them (NS-786), so what moved is found with an AND and not by
 going through two million numbers. Records of the form before (`proofs.json.gz`) are read as they are; the next run writes `proofs.json.zst` in its place.

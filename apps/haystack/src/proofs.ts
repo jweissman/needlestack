@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirS
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { commonDirOf } from "./gitmemo.ts";
+import { commonDirOf, ranSomething } from "./gitmemo.ts";
 import { taskOf } from "./invocations.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import { Looks } from "./looks.ts";
@@ -20,6 +20,7 @@ import { specResults, type TestEnd } from "./test-ends.ts";
 import { Texts } from "./proof-texts.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };
+import { answered, keepAnswer, questionKey } from "./proof-answers.ts";
 import { flowOf, type Loaded, type Reached } from "./data-flow.ts";
 import { changeOf, ranIn, readersOf, shapeOf, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
@@ -58,6 +59,8 @@ interface Store {
   specs: Record<string, Kept>;
   /** Passes before that one (`passesOf`): an edit undone, or a neighbour's run, costs no proof. An older hs leaves them out. */
   past?: Record<string, Kept[]>;
+  /** What the file held, by its hash; none where there is none. */
+  stamp?: string;
 }
 
 export interface Known {
@@ -89,10 +92,11 @@ function load(root: string): Store {
   const dir = dirOf(root);
   for (const [file, open, version] of dir ? ([[FILE, Bun.zstdDecompressSync, VERSION], [BEFORE, gunzipSync, 4]] as const) : [])
     try {
-      const s = JSON.parse(open(readFileSync(join(dir!, file))).toString("utf8")) as Omit<Store, "specs"> & { specs: Record<string, Read>; past?: Record<string, Read[]> };
+      const bytes = readFileSync(join(dir!, file));
+      const s = JSON.parse(open(bytes).toString("utf8")) as Omit<Store, "specs"> & { specs: Record<string, Read>; past?: Record<string, Read[]> };
       if (s.version !== version) continue;
       for (const k of [...Object.values(s.specs), ...Object.values(s.past ?? {}).flat()]) k.inputs = typeof k.inputs === "string" ? Marks.read(k.inputs, s.inputs.length) : Marks.of(k.inputs as number[], s.inputs.length);
-      return s as Store;
+      return { ...(s as Store), stamp: sha(bytes) };
     } catch {}
   return { version: VERSION, inputs: [], specs: {} };
 }
@@ -165,7 +169,9 @@ export class World {
   }
   /** Looks at all of these, git answering its questions together meanwhile: one after another they were 5 waits on a real adopter (NS-782). */
   async all(inputs: Input[]): Promise<this> {
-    const answers = inputs.filter(([how, path]) => how === "q" && !this.seen.has(`q${path}`) && this.question(path)).map(async ([, path]) => {
+    // Records made at other commits hold the same question with another answer: it is asked once (NS-971).
+    const questions = new Set(inputs.filter(([how, path]) => how === "q" && !this.seen.has(`q${path}`)).map(([, path]) => path));
+    const answers = [...questions].filter((path) => this.question(path)).map(async (path) => {
       const { argv, cwd } = this.question(path)!;
       const p = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
       const out = Buffer.from(await new Response(p.stdout).arrayBuffer());
@@ -222,6 +228,13 @@ export class World {
    * ever differed, the spec would run again, never be skipped.
    */
   matching(cwd: string, pattern: string, options: object): string[] {
+    // A name with nothing to match is a file that is there or not; a folder or a link is left to the scan.
+    if (/^[\w.-]+(\/[\w.-]+)*$/.test(pattern) && !/(^|\/)\.\.?(\/|$)/.test(pattern) && Object.entries(options).every(([k, v]) => (k === "onlyFiles" && v === true) || (k === "dot" && v === true))) {
+      try {
+        const st = lstatSync(join(cwd, pattern), { throwIfNoEntry: false });
+        if (!st || st.isFile()) return st ? [pattern] : [];
+      } catch {} // below a file, say: the scan answers
+    }
     const parts = pattern.split("/");
     const from = parts.findIndex((p) => /[*?[{\\!]/.test(p));
     const plain = parts[from] === "**" && !parts.some((p) => p === "" || /(^|[{,[])\./.test(p)) && Object.entries(options).every(([k, v]) => k === "dot" && v === false);
@@ -664,14 +677,37 @@ function stillLoads(world: World, store: Store, moves: (inputs: Marks) => number
 /** What is known of each spec now, without running any; and how each named test ended, for a pin. */
 export function known(root: string, specs?: string[], also: string[] = [], store = load(root), world = new World(root)): { specs: Known[]; tests: (spec: string) => Record<string, TestEnd> } {
   const names = [...new Set([...(specs ?? Object.keys(store.specs)), ...also])].sort();
+  const dir = store.stamp ? dirOf(root) : undefined;
+  const key = dir && questionKey(askedOf(store, world, names));
+  const kept = key ? answered<[is: Known, run: number][]>(dir, key) : undefined;
+  const found = kept ? names.map((s, i) => [s, { is: kept[i]![0], by: runsOf(store, s)[kept[i]![1]] }] as const) : judgedAll(world, store, names);
+  world.keep();
+  if (key && !kept) keepAnswer(dir, key, found.map(([s, { is, by }]) => [is, by ? runsOf(store, s).indexOf(by) : -1]));
+  const by = new Map(found);
+  return { specs: found.map(([, f]) => f.is), tests: (s) => (by.has(s) ? by.get(s)!.by : runsOf(store, s)[0])?.tests ?? {} };
+}
+
+/** All that an answer about these specs hangs on: the records, and each thing they name as it is now. */
+function* askedOf(store: Store, world: World, names: string[]): Generator<string> {
+  yield store.stamp!;
+  yield world.root;
+  const need = Marks.none(store.inputs.length);
+  for (const s of names) {
+    yield s;
+    const runs = runsOf(store, s);
+    if (!runs.length) yield String(existsSync(world.at(s)));
+    for (const k of runs) need.join(k.inputs);
+  }
+  for (const i of need.places()) yield world.state(store.inputs[i]![0], store.inputs[i]![1]);
+}
+
+function judgedAll(world: World, store: Store, names: string[]) {
   const changes = new Changes(world, store);
   const moves = movedIn(world, store);
   const found = names.map((s) => [s, settled(world, store, changes, moves, s)] as const);
   changes.close();
   stillLoads(world, store, moves, found);
-  world.keep();
-  const by = new Map(found);
-  return { specs: found.map(([, f]) => f.is), tests: (s) => (by.has(s) ? by.get(s)!.by : runsOf(store, s)[0])?.tests ?? {} };
+  return found;
 }
 
 /**
@@ -858,6 +894,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
     const would = before.filter((b) => b.state === "proved");
     const wrong = would.map((b) => b.spec).filter((s) => failed.includes(s));
     await keep(root, dir, world, fresh, new Set(wrong));
+    ranSomething();
     const ms = Date.now() - began;
     const said = ends.filter((e) => e.code).map((e) => e.text);
     if (!within) logged(dir, { at, revision, ran: specs.length, failed: failed.length, skipped: would.length, wrong, ms });

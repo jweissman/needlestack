@@ -376,8 +376,13 @@ test("a folder listed once answers every pattern as a scan of it would (NS-765)"
       mkdirSync(join(dir, f, ".."), { recursive: true });
       writeFileSync(join(dir, f), "");
     }
-    const patterns = ["**/*.ts", "src/**/*.ts", "src/deep/**/*", "src/**", "src/deep/er/**/*.{ts,md}", "src/**/{.env,a}.ts", "src/**/[.]env.ts", "src/**/.hid/*.ts", "**/deep/*.md", "*.ts", "src/*.ts", "docs/\\[x\\]/**/*.md", "src/**/!(a).ts", "!src/**/*.ts", "none/**/*.ts", "./src/**/*.ts", "**/s*/**/*.ts"];
-    const options = [{}, { dot: false }, { dot: true }, { onlyFiles: false }, { absolute: true }];
+    symlinkSync("a.ts", join(dir, "link.ts"));
+    symlinkSync("src", join(dir, "linked"));
+    symlinkSync("nowhere", join(dir, "dangling.ts"));
+    // Names with nothing to match: a file, one that is not there, a folder, links, and one below a file or a link.
+    const names = ["a.ts", "src/a.ts", "src/.env.ts", "src/none.ts", "none/a.ts", "src", "src/deep", "link.ts", "linked", "linked/a.ts", "dangling.ts", "a.ts/b.ts", "./a.ts", "src/../a.ts"];
+    const patterns = [...names, "**/*.ts", "src/**/*.ts", "src/deep/**/*", "src/**", "src/deep/er/**/*.{ts,md}", "src/**/{.env,a}.ts", "src/**/[.]env.ts", "src/**/.hid/*.ts", "**/deep/*.md", "*.ts", "src/*.ts", "docs/\\[x\\]/**/*.md", "src/**/!(a).ts", "!src/**/*.ts", "none/**/*.ts", "./src/**/*.ts", "**/s*/**/*.ts"];
+    const options = [{}, { dot: false }, { dot: true }, { onlyFiles: true }, { onlyFiles: false }, { absolute: true }];
     // One world for all, so that a folder listed for one pattern answers the next; and in both orders, wide first and narrow first.
     for (const order of [patterns, patterns.toReversed()]) {
       const world = new World(dir);

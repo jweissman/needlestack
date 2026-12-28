@@ -44,6 +44,8 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
       ...(now.some((t) => /^(file|doc|term)$/.test(t)) ? indexJob : {}),
       ...(history ? trunkRefJob(trunkOf(ctx.root, ctx.config.land?.trunk)) : {}),
     });
+  // What is so now is said of a revision, which wants the status: waited for, where asking for it would start a second one (NS-971).
+  if (now.length) await prefetch(ctx.root, statusJob);
   let path = ":memory:";
   // Only a question of what happened brings the warehouse up to date.
   if (history) {

@@ -5,7 +5,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { counted, dependOn, idOf, snap } from "./gitmemo.ts";
+import { counted, dependOn, idOf, ranSomething, snap } from "./gitmemo.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { dirtyProofInputs } from "./worktree.ts";
 import { readings, recordReading, type Reading } from "./measure.ts";
@@ -270,7 +270,7 @@ export interface Ending { ended?: TestEnd; now: boolean; at: string; revision: s
  */
 export async function endings(root: string, revision: string, proofs: PinProof[], known?: ReturnType<typeof import("./proofs.ts").known>): Promise<(p: PinProof) => Ending | undefined> {
   const recorded = readings(root, { kind: "pin" }).filter((r) => typeof r.holds === "boolean");
-  const inputs = recorded.length ? dirtyProofInputs(root, revision) : undefined;
+  const inputs = recorded.length ? dirtyProofInputs(root, revision, false) : undefined;
   const [here, any] = [new Map<string, Ending>(), new Map<string, Ending>()];
   for (const r of recorded) {
     const now = pinReadingMatches(r, revision, inputs);
@@ -383,6 +383,7 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
     const inputs = dirtyProofInputs(root, revision);
     const proc = Bun.spawn(argv, { cwd: root, stdout: "ignore", stderr: "ignore" });
     await proc.exited;
+    ranSomething();
     const report = Bun.file(tmp);
     // A runner that exited without writing its report (a syntax error, a missing interpreter) has said nothing about the tests: record nothing, say so (NS-393).
     if (!(await report.exists())) {
