@@ -18,8 +18,46 @@ index 8b592f7b15b..2901c326b00 100644
  - **Branch nightlies are the lead's** (the owner, 21 December): a builder dispatches ci.yml only; the lead runs one
    nightly lane (`-f only=<job>`) for a batch of branches.
  - **Helpers and machine load** (the owner, 26 December; DR-476, DR-343): four or five helpers most of the time, one or
+diff --git a/scripts/check-fast.ts b/scripts/check-fast.ts
+index d07083f4a84..83a9f038abc 100644
+--- a/scripts/check-fast.ts
++++ b/scripts/check-fast.ts
+@@ -5,7 +5,7 @@
+ //   bun scripts/check-fast.ts      (run by `bun run check:fast:run`, under scripts/machine/heavy.sh)
+ export class CheckFast {
+   static readonly parts: [string, string[]][] = [
+-    ['haystack', ['bun', 'run', 'haystack']],
++    ['haystack', ['bun', '--config=/dev/null', 'scripts/haystack.ts', 'verify']],
+     ['typecheck', ['bunx', 'tsgo', '--noEmit', '-p', '.']],
+     ['typecheck web', ['bunx', 'tsgo', '--noEmit', '-p', 'web']],
+     ['lint', ['bun', 'run', 'lint:fast']],
+diff --git a/scripts/small-lane.ts b/scripts/small-lane.ts
+index e4c65e9baf0..14226b3fdc7 100644
+--- a/scripts/small-lane.ts
++++ b/scripts/small-lane.ts
+@@ -7,6 +7,8 @@
+ // push and branch (--all, in parts).
+ //   bun run test:small                 the budget's worth
+ //   bun run test:small:all             every one; --part=k/m the k-th of m parts, for CI's jobs
++//   … --due                            first those the change can reach, by what each read when it last ran (hs proofs
++//                                      due), told at once; the rest after them, until hs has been right ten times here
+ //   … --list                           which, and in which process, running none
+ //   … --junit=<dir>                    each process's times written there
+ //   bun scripts/small-lane.ts --keep=<dir>     those times taken into the ledger
+@@ -114,6 +116,11 @@ export class SmallLane {
+     const shards = this.dealt(this.dealt(lane.run, warm, of)[k - 1]!, warm, this.processes);
+     if (list) { shards.forEach((x, i) => x.forEach(s => console.log(`${i + 1}\t${warm[s] ?? '?'}\t${s}`))); }
+     if (junit) { mkdirSync(junit, { recursive: true }); }
++    if (args.includes('--due') && !list) {
++      console.log(this.said(lane, warm));
++      return Bun.spawnSync(['hs', 'proofs', 'due', '--shared', '--workers', String(this.processes), ...shards.flat()],
++        { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' }).exitCode;
++    }
+     const codes = list ? [] : await Promise.all(shards.map((x, i) => this.one(x, i + 1, junit)));
+     console.log(this.said(lane, warm));
+     return codes.find(c => c !== 0) ?? 0;
 diff --git a/scripts/test-for.ts b/scripts/test-for.ts
-index 33d515f563e..a231ff03932 100644
+index 33d515f563e..9e6fdff2dc0 100644
 --- a/scripts/test-for.ts
 +++ b/scripts/test-for.ts
 @@ -7,6 +7,8 @@
@@ -31,17 +69,21 @@ index 33d515f563e..a231ff03932 100644
  //   … --list                               which, and why, running none
  //   … --times                              the times of the specs that had none kept written to test/timings.json
  import { Glob } from 'bun';
-@@ -71,6 +73,17 @@ export class TestFor {
+@@ -71,6 +73,21 @@ export class TestFor {
        .sort((a, b) => a.near - b.near || a.ms - b.ms || (a.spec < b.spec ? -1 : 1))
        .filter(({ near: at, ms }) => at === 0 || ms <= left && (left -= ms) >= 0);
    }
-+  // What hs would run first for the change in so many seconds, with what failed in CI lately: where nearness had been red
-+  // before CI in 31 of a hundred red runs, this had in 57 (91 runs, December). Without hs, or a history, it adds nothing.
-+  static lately(seconds: number, chosen: readonly Chosen[], specs: readonly string[], kept: Record<string, number>): Chosen[] {
++  // What hs would run first for the change in so many seconds, with what failed in CI lately: where nearness had been
++  // red before CI in 31 of a hundred red runs, this had in 57 (91 runs, December). Without hs it adds nothing.
++  static lately(seconds: number, chosen: readonly Chosen[], specs: readonly string[],
++    kept: Record<string, number>): Chosen[] {
 +    const hs = Bun.which('hs');
 +    if (!hs) { console.error('no hs here: nothing is added for what was red lately'); return []; }
 +    const said = Bun.spawnSync([hs, 'repo', 'at-stake', '--within', String(seconds), '--ids']);
-+    if (said.exitCode !== 0) { console.error(`hs could not say what was red lately: ${said.stderr.toString().trim()}`); return []; }
++    if (said.exitCode !== 0) {
++      console.error(`hs could not say what was red lately: ${said.stderr.toString().trim()}`);
++      return [];
++    }
 +    const have = new Set(chosen.map(({ spec }) => spec)), ours = new Set(specs);
 +    return said.stdout.toString().split('\n').filter(spec => ours.has(spec) && !have.has(spec))
 +      .map(spec => ({ spec, near: 9, ms: this.cost(spec, kept) }));
@@ -49,7 +91,7 @@ index 33d515f563e..a231ff03932 100644
    // Three processes side by side, each kept warm from file to file, as test:small has them: a hundred quick specs each
    // in a world of its own had spent two thirds of their time booting (110 s against 61, measured). A failure that is
    // one spec's leaving to another is so of this run alone: the spec by itself says.
-@@ -114,16 +127,18 @@ export class TestFor {
+@@ -114,16 +131,18 @@ export class TestFor {
      if (wrong.length) { console.error(`no component nor file: ${wrong.join(', ')} (${parts.join(', ')})`); return 2; }
      const files = named.length ? named.flatMap(name => parts.includes(name) ? Components.files(name) : [name])
        : this.changed(this.flag(args, 'since') ?? 'origin/main');

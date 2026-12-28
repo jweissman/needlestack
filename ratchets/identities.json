@@ -970,6 +970,7 @@
     "NS-963",
     "NS-964",
     "NS-965",
+    "NS-966",
     "NS-97",
     "NS-98",
     "NS-99"
@@ -1364,6 +1365,7 @@
     "runner/one-command-says-whether-everything-the-feature-map-promises-is-true-and-never-passes-what-it-did-not-look-at",
     "runner/only-specs-that-are-due-run-once-ten-full-runs-were-right-and-never-in-ci",
     "runner/the-step-given-for-a-provider-s-pin-that-does-not-hold-can-be-followed-it-opens-the-pin-and-running-it-says-what-proves-it",
+    "runner/until-that-is-earned-what-a-change-reaches-runs-first-and-is-told-at-once-and-the-rest-run-after-it",
     "runner/what-a-listing-or-a-pattern-found-stands-until-a-folder-it-was-found-in-moves-and-is-then-found-again",
     "runner/what-a-tsconfig-json-extends-is-an-input-of-the-specs-under-it",
     "runner/whether-a-claim-is-proved-has-one-answer-pins-verify-proofs-and-assess-are-held-to-one-worked-out-by-hand-for-the-named-test-and-on-the-files-as-they-are",

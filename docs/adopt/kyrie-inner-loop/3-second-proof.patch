@@ -1,0 +1,14 @@
+diff --git a/scripts/features/file.ts b/scripts/features/file.ts
+index 1fb6e24ef9c..0b040d3c925 100644
+--- a/scripts/features/file.ts
++++ b/scripts/features/file.ts
+@@ -72,7 +72,8 @@ export class FeatureFiles {
+     if (keyed && this.keys.includes(keyed[1]!) && !(field && indent > field.indent)) {
+       const [key, value] = [keyed[1]!, keyed[2]!];
+       if (key === 'In') { s.within.push(value); } else { s.fields[key] = value; }
+-      if (key === 'Spec') { s.spec = value; }
++      // A second proof has a chain of its own: joined to the first's, it named a test that is not there.
++      if (key === 'Spec') { s.spec = value; s.within = []; }
+       if (key === 'Test') { s.test = value; }
+       return { key, indent };
+     }
