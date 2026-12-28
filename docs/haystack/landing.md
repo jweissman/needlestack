@@ -291,6 +291,8 @@ tidy          = true               # after landing (and publishing), remove the 
   sha: green lands the entry (the lane is tidied only then), red moves it to `remote-red` and stops (exit 4), and a
   timeout leaves it `waiting-for-ci` and stops (exit 6); running `hs landing run --apply` again resumes the watch without
   landing or pushing twice. A remote that moved after the judgment is still the NS-578 rule above: `unpublished`, re-gate.
+  With `publish = "push"` the remote is looked at before the gate too (NS-978): where trunk has commits it lacks, or it has some trunk lacks, the run stops,
+  names the push or the pull that brings them together, and leaves the entry queued.
   An unknown answer before the gate proceeds, saying so; after the push it is polled like a running one. Exit codes of
   `hs landing run`: 0 drained or idle, 1 an entry failed, an unpublished entry, a refusal, 3 trunk red before landing,
   4 red after landing or pushing (and while an entry is `remote-red`), 6 CI still running at the timeout, 5 an entry the reverts guard refused (that entry fails; the run goes on).

@@ -97,17 +97,38 @@ export function noDestination(root: string, trunk: string): string | undefined {
   return `needs ${trunk}'s upstream (${remote}) to be a branch with one push URL: check git config branch.${trunk}.merge and git remote get-url --push --all ${remote}`;
 }
 
+/** Where trunk's remote branch is now, as the remote says; no sha where it has no such branch. */
+function remoteTip(root: string, { remote, ref, url }: NonNullable<ReturnType<typeof destination>>): { sha?: string } | { failed: string } {
+  const asked = Bun.spawnSync(["git", "ls-remote", "--refs", "--", url, ref], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: REMOTE_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  if (asked.exitedDueToTimeout) return { failed: `${remote} did not answer in ${REMOTE_MS / 1000} s` };
+  if (asked.exitCode !== 0) return { failed: `could not read ${remote}/${ref}` };
+  return { sha: asked.stdout.toString().trim().split("\t")[0] || undefined };
+}
+
+/**
+ * Why what is about to be gated could not be published (NS-978): only a remote branch that is where trunk is can take it. Asked before the gate, which
+ * takes minutes. A remote that does not answer is no reason: the gate may outlast it, and a saved landing is published later.
+ */
+export function outOfStep(root: string, trunk: string): string | undefined {
+  const to = destination(root, trunk);
+  const tip = trunkSha(root, trunk);
+  const there = to && tip ? remoteTip(root, to) : undefined;
+  if (!there || "failed" in there || !there.sha || there.sha === tip) return undefined;
+  const name = `${to!.remote}/${to!.ref.replace("refs/heads/", "")}`;
+  if (!isAncestor(root, there.sha, tip!)) return `${name} is at ${there.sha.slice(0, 8)}, which ${trunk} does not have: git pull --rebase ${to!.remote} ${trunk}`;
+  const n = Number(gitText(root, "rev-list", "--count", `${there.sha}..${tip}`));
+  return `${trunk} has ${n} commit${n === 1 ? "" : "s"} that ${name} does not: git push ${to!.remote} ${trunk}`;
+}
+
 export function publish(root: string, trunk: string, saved: Publication): { sha: string } | { failed: string } {
   const upstream = destination(root, trunk);
   if (!upstream || upstream.remote !== saved.remote || upstream.ref !== saved.ref || upstream.endpoint !== saved.endpoint)
     return { failed: "the saved upstream changed or is unavailable; restore it before resuming" };
 
-  const asked = Bun.spawnSync(["git", "ls-remote", "--refs", "--", upstream.url, saved.ref], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: REMOTE_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
-  if (asked.exitedDueToTimeout) return { failed: `${saved.remote} did not answer in ${REMOTE_MS / 1000} s; nothing was pushed` };
-  const prior = asked.exitCode === 0 ? asked.stdout.toString().trim() : undefined;
-  if (prior === `${saved.candidate}\t${saved.ref}`) return { sha: saved.candidate };
-  if (prior === undefined) return { failed: `could not read ${saved.remote}/${saved.ref}` };
-  if (prior !== `${saved.base}\t${saved.ref}`)
+  const prior = remoteTip(root, upstream);
+  if ("failed" in prior) return { failed: `${prior.failed}; nothing was pushed` };
+  if (prior.sha === saved.candidate) return { sha: saved.candidate };
+  if (prior.sha !== saved.base)
     return { failed: `${saved.remote}/${saved.ref} moved from the judged base ${saved.base.slice(0, 8)}; inspect and re-gate before publishing` };
   if (!isAncestor(root, saved.candidate, `refs/heads/${trunk}`))
     return { failed: "local trunk no longer contains the judged candidate" };

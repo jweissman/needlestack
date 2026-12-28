@@ -31,7 +31,7 @@ import { findChange } from "./land-batch.ts";
 import { leftOut, trunkFailure, whyNothing, type Landing } from "./landing-record.ts";
 import { age, enqueue, mergePhases, readQueue, resolveRef, superseded, transition, type Phases, type Publication, type Queue, type QueueItem } from "./landing-queue.ts";
 import type { FailedTest } from "./evidence.ts";
-import { ciStatus, ciTimes, destination, evidenceOf, noDestination, publish, tidy, trunkSha, trunkStatus, type TrunkStatus } from "./landing-trunk.ts";
+import { ciStatus, ciTimes, destination, evidenceOf, noDestination, outOfStep, publish, tidy, trunkSha, trunkStatus, type TrunkStatus } from "./landing-trunk.ts";
 import { lockPath, withLock } from "./lock.ts";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -355,7 +355,15 @@ class QueueRun {
     const noted = this.trunkWords(item, before, ci);
     // NS-618: an undeclared trunk_status is a setting a new adopter has no reason to know: it is recorded, and said only under --verbose.
     const aloud = noted === UNDECLARED && !this.opts.verbose ? "" : noted;
-    return before ? this.landEntry(item, before, noted, aloud) : this.wouldLand(item, aloud);
+    if (!before) return this.wouldLand(item, aloud);
+    const apart = this.publishing ? outOfStep(this.root, item.trunk) : undefined;
+    if (apart) {
+      const why = `${item.id} not started: it could not be published, since ${apart}; it stays queued, nothing was gated`;
+      this.step(item, "skipped", why);
+      this.say(why);
+      return this.stop(why, 1);
+    }
+    return this.landEntry(item, before, noted, aloud);
   }
 
   /** NS-558: trunk's head may still have CI running; wait for it (bounded), and follow trunk if it moves meanwhile. */

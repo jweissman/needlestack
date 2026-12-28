@@ -51,14 +51,14 @@ function repo(land = 'publish = "push"') {
     expect(hs(root, "landing", "enqueue", id, "--apply").code).toBe(0);
   };
   const ci = (state: string, sha = "default") => writeFileSync(join(D, "ci", sha), state);
-  /** In-process run with a fake clock; `onSleep(n)` runs at each sleep, n counting from 1. */
-  const run = async (onSleep: (n: number) => void = () => {}) => {
+  /** In-process run with a fake clock; `onSleep(n)` runs at each sleep, n counting from 1, and `onSay` at each line said. */
+  const run = async (onSleep: (n: number) => void = () => {}, onSay: (line: string) => void = () => {}) => {
     let t = 0;
     let n = 0;
     const said: string[] = [];
     const config = await readHaystackConfig(root);
     const report = await runQueue({ root, config, runner: "test", revision: "test" }, "main", {
-      apply: true, say: (l) => said.push(l), now: () => t, sleep: async (ms) => { t += ms; onSleep(++n); },
+      apply: true, say: (l) => (said.push(l), onSay(l)), now: () => t, sleep: async (ms) => { t += ms; onSleep(++n); },
     });
     return { report, said: said.join("\n"), sleeps: n };
   };
@@ -174,10 +174,32 @@ describe("hs landing run waits on CI (NS-558)", () => {
     const other = tmp("hs-ci-other-");
     sh(other, "clone", "--quiet", r.bare, ".");
     sh(other, "commit", "--quiet", "--allow-empty", "-m", "moved");
-    sh(other, "push", "--quiet", "origin", "main");
-    const a = await r.run();
+    // Once the entry is taken up: the remote has been looked at, and the gate is next.
+    const a = await r.run(undefined, (line) => void (line.startsWith("landing Q-") && sh(other, "push", "--quiet", "origin", "main")));
     expect(r.state()).toEqual(["unpublished"]);
     expect(a.report.stopped).toContain("moved from the judged base");
+  });
+
+  test("commits that are not pushed stop the run before the gate, and it names the push (NS-978)", async () => {
+    const r = repo();
+    await r.lane("NS-1");
+    sh(r.root, "commit", "--quiet", "--allow-empty", "-m", "not pushed");
+    const behind = await r.run();
+    expect(behind.report.code).toBe(1);
+    expect(behind.report.stopped).toContain("main has 1 commit that origin/main does not: git push origin main");
+    expect(behind.said).not.toContain("landing Q-"); // nothing was gated
+    expect(r.state()).toEqual(["queued"]);
+  });
+
+  test("a remote with commits trunk lacks stops the run before the gate, and it names the pull (NS-978)", async () => {
+    const r = repo();
+    await r.lane("NS-1");
+    const other = tmp("hs-ci-other-");
+    sh(other, "clone", "--quiet", r.bare, ".");
+    sh(other, "commit", "--quiet", "--allow-empty", "-m", "theirs");
+    sh(other, "push", "--quiet", "origin", "main");
+    expect((await r.run()).report.stopped).toContain("which main does not have: git pull --rebase origin main");
+    expect(r.state()).toEqual(["queued"]);
   });
 
   test("no ci_status declared: nothing waits and the exit codes are as before", async () => {
