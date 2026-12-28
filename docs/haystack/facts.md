@@ -161,6 +161,8 @@ A question can also name the current state of this checkout, and join it to the 
 | `lease` | range of ids a lane holds, and how many it has used |
 | `sprint_item` | item a sprint planned, with its stream |
 | `term` | word that an item, pin, document or file can be found by, with how many of its kind have it (`things`) and how many have any word (`kind_things`), and how much its own words weigh together (`norm`) |
+| `measure` | watched number: its last reading, when and at which revision it was taken, and the one before |
+| `boundary` | boundary as the files are now: whether it holds, what crosses it, files in no module, the largest knot and the most it may be |
 | `held` | number checked in as a baseline or census, with whether a ratchet or boundary checks its file |
 | `journey` | cold journey declared, and where its last runs stand |
 | `store` | file hs declares under `<git-dir>/haystack`, with its kind and size, and each file there that no store declares (`class` = `other`); what `hs state` shows |

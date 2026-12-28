@@ -145,8 +145,7 @@ async function factsRun(call: Call): Promise<number | undefined> {
     for (const t of list) console.log(`  ${t.table.padEnd(15)} ${String(t.rows).padStart(7)} rows  ${t.rows ? `${day(t.from)} to ${day(t.to)}` : "none yet"}\n${" ".repeat(18)}${t.columns.join(" ")}${steps(t.table)}`);
     console.log("what is so now in this checkout, read when a question names it");
     for (const [t, columns] of Object.entries(CURRENT)) console.log(`  ${t.padEnd(15)} ${columns.replaceAll(",", "")}${steps(t)}`);
-    console.log('  → the tables --where may step to: hs facts item --where "state = open and pin.holds = 0"');
-    console.log('  ask: hs facts TABLE --where "FIELD = VALUE" --by FIELD · hs facts report (the named questions) · hs facts query SQL');
+    console.log('  → the tables --where may step to: hs facts item --where "state = open and pin.holds = 0"\n  ask: hs facts TABLE --where "FIELD = VALUE" --by FIELD · hs facts report (the named questions) · hs facts query SQL');
     console.log(`  kept in ${warehousePath(ctx.root)} (SQLite; safe to delete, rebuilt from its sources)`);
     return 0;
   } finally {

@@ -232,6 +232,14 @@ class Reading {
     this.rows.ratchet.push(...all.map((r) => [r.name, r.status, r.reading, r.baseline, r.compare, r.file ?? this.config.ratchet?.[r.name]?.baseline ?? this.config.ratchet?.[r.name]?.source, r.detail]));
   }
 
+  async gadgets(): Promise<void> {
+    const { boundaryRows, measureRows } = await import("./gadget-rows.ts");
+    this.rows.measure?.push(...measureRows(this.context));
+    const never = (this.rows.measure ?? []).filter((r) => r[1] === undefined).length;
+    if (never) this.say("measure", `${never} measure${never === 1 ? " was" : "s were"} never read here: hs measure reads them`);
+    this.rows.boundary?.push(...(await boundaryRows(this.context)));
+  }
+
   /** Changed files, the import graph, what leads to what, and how long each spec takes. */
   async code(): Promise<void> {
     if (this.wanted.has("changed")) {
@@ -400,6 +408,7 @@ export async function currentOf(context: RunContext, questions: string[], tables
   const reading = new Reading(context, questions, wanted, about);
   if (["item", "capability", "pin", "spec", "proves", "term"].some((t) => wanted.has(t as Name))) await reading.facts();
   if (wanted.has("ratchet")) await reading.ratchets();
+  if (wanted.has("measure") || wanted.has("boundary")) await reading.gadgets();
   const reads = wanted.has("reads") ? (reading.record ?? recordedReads(context.root)).read() : undefined;
   await reading.code();
   await reading.records();

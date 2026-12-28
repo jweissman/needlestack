@@ -19,6 +19,13 @@ export const CURRENT = {
   proves: "item, pin, spec, test, how",
   /** baseline: the file its held value is kept in. */
   ratchet: "name, status, value, held, compare, baseline, detail",
+  /** The last reading of each, taken when at says and at that revision, and the one before it; no value where it was never read here (NS-973). */
+  measure: "name, value, unit, at, revision, previous, description",
+  /**
+   * Each boundary as hs boundaries judges it. crossed: imports over a line that the baseline has not; circling: allowed ones now part of a cycle; stray: files in no
+   * module; knot: files that import each other, and knot_held, the most there may be; fault: the first thing wrong (NS-973).
+   */
+  boundary: "name, holds, crossed, circling, stray, knot, knot_held, baseline, fault",
   /** record: whole, partial (hs cannot see all it reads) or none. */
   spec: "file, state, why, record, ended, ms, at",
   /** how: file, or list, when path is a GLOB pattern of names the spec looked through. */
@@ -94,6 +101,9 @@ export const LINKS: Link[] = [
   { by: [["changed", "path"], ["leads", "to_path"]] },
   { by: [["ratchet", "baseline"], ["held", "path"]] },
   { by: [["ratchet", "baseline"], ["moved", "file"]] },
+  { by: [["boundary", "baseline"], ["held", "path"]] },
+  { by: [["boundary", "baseline"], ["moved", "file"]] },
+  { by: [["boundary", "name"], ["import", "boundary"]] },
   { by: [["decision", "path"], ["doc", "path"]] },
   { by: [["lane", "id"], ["lease", "lane"]] },
   { by: [["trunk_commit", "sha"], ["item_commit", "sha"]] },
