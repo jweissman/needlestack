@@ -1,0 +1,73 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 8b592f7b15b..2901c326b00 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -144,8 +144,13 @@ One line each; the rest are in [doc/DECISIONS.md](doc/DECISIONS.md), by area, ea
+   paths (`test -n "$f" &&`); check a spec name is free; never read `process.env` at module load in shared src.
+ - **Inner loop** (DR-412): between edits `bun run test:for` (the specs nearest the change); before a push `bun run
+   check:fast` and `bun run test:small` (a budget's worth, the cheapest and what changed), through
+-  `scripts/machine/heavy.sh`. CI runs every small spec; `test:small:all` here only to chase a red. No long tests on this machine (the owner, 25 November): the canary, world gate, full suite and browser runs
+-  are CI's. Land small and often; a red main is mended or reverted at once. `gh run watch --interval 60`, one at a time.
++  `scripts/machine/heavy.sh`, then `hs facts refresh github ci.yml` and `bun run test:for --lately=60` (what CI found red
++  lately, on any branch). CI runs every small spec; `test:small:all` here only to chase a red. No long tests on this
++  machine (the owner, 25 November): the canary, world gate, full suite and browser runs are CI's. Land small and often; a
++  red main is mended or reverted at once.
++- **Watching CI:** once a run is dispatched, `git fetch` and `hs ci watch ci.yml` (GH_TOKEN set), one at a time. It ends at
++  the first failed job and names its tests. Where it says a red is another branch's too and passes on a third, read the
++  commits it lists before looking for the cause.
+ - **Branch nightlies are the lead's** (the owner, 21 December): a builder dispatches ci.yml only; the lead runs one
+   nightly lane (`-f only=<job>`) for a batch of branches.
+ - **Helpers and machine load** (the owner, 26 December; DR-476, DR-343): four or five helpers most of the time, one or
+diff --git a/scripts/test-for.ts b/scripts/test-for.ts
+index 33d515f563e..a231ff03932 100644
+--- a/scripts/test-for.ts
++++ b/scripts/test-for.ts
+@@ -7,6 +7,8 @@
+ //   bun run test:for combat                a component's (scripts/components.ts), or a file's
+ //   … --budget=90                          seconds of kept time to spend (default 20, in three processes: a wait of
+ //                                          some twenty seconds, DR-412; a spec changed always runs)
++//   … --lately=60                         before a push: so many seconds more for what CI found red lately, on any
++//                                          branch, as hs keeps it (hs facts refresh github ci.yml, then this)
+ //   … --list                               which, and why, running none
+ //   … --times                              the times of the specs that had none kept written to test/timings.json
+ import { Glob } from 'bun';
+@@ -71,6 +73,17 @@ export class TestFor {
+       .sort((a, b) => a.near - b.near || a.ms - b.ms || (a.spec < b.spec ? -1 : 1))
+       .filter(({ near: at, ms }) => at === 0 || ms <= left && (left -= ms) >= 0);
+   }
++  // What hs would run first for the change in so many seconds, with what failed in CI lately: where nearness had been red
++  // before CI in 31 of a hundred red runs, this had in 57 (91 runs, December). Without hs, or a history, it adds nothing.
++  static lately(seconds: number, chosen: readonly Chosen[], specs: readonly string[], kept: Record<string, number>): Chosen[] {
++    const hs = Bun.which('hs');
++    if (!hs) { console.error('no hs here: nothing is added for what was red lately'); return []; }
++    const said = Bun.spawnSync([hs, 'repo', 'at-stake', '--within', String(seconds), '--ids']);
++    if (said.exitCode !== 0) { console.error(`hs could not say what was red lately: ${said.stderr.toString().trim()}`); return []; }
++    const have = new Set(chosen.map(({ spec }) => spec)), ours = new Set(specs);
++    return said.stdout.toString().split('\n').filter(spec => ours.has(spec) && !have.has(spec))
++      .map(spec => ({ spec, near: 9, ms: this.cost(spec, kept) }));
++  }
+   // Three processes side by side, each kept warm from file to file, as test:small has them: a hundred quick specs each
+   // in a world of its own had spent two thirds of their time booting (110 s against 61, measured). A failure that is
+   // one spec's leaving to another is so of this run alone: the spec by itself says.
+@@ -114,16 +127,18 @@ export class TestFor {
+     if (wrong.length) { console.error(`no component nor file: ${wrong.join(', ')} (${parts.join(', ')})`); return 2; }
+     const files = named.length ? named.flatMap(name => parts.includes(name) ? Components.files(name) : [name])
+       : this.changed(this.flag(args, 'since') ?? 'origin/main');
+-    const near = this.near(files, this.specs());
++    const specs = this.specs(), near = this.near(files, specs);
+     const kept = { ...this.timings().files, ...this.warm() };
+-    const chosen = this.choose(near, kept, Number(this.flag(args, 'budget') ?? 20) * 1000);
++    const nearest = this.choose(near, kept, Number(this.flag(args, 'budget') ?? 20) * 1000);
++    const lately = Number(this.flag(args, 'lately') ?? 0);
++    const chosen = lately ? [...nearest, ...this.lately(lately, nearest, specs, kept)] : nearest;
+     if (args.includes('--list')) {
+       for (const { spec, near: at, ms } of chosen) { console.log(`${at}\t${(ms / 1000).toFixed(1)} s\t${spec}`); }
+     }
+     const spent = chosen.reduce((sum, { ms }) => sum + ms, 0) / 1000;
+     const of = [...new Set(files.map(file => Components.of(file)).filter(name => name !== undefined))];
+     console.log(`${files.length} files (${of.join(', ') || 'no component'}): ${chosen.length} specs, ${spent.toFixed(0)} s`
+-      + ` kept; ${near.size - chosen.length} further off left to the gate and CI`);
++      + ` kept; ${near.size - chosen.filter(({ spec }) => near.has(spec)).length} further off left to the gate and CI`);
+     if (args.includes('--list') || !chosen.length) { return 0; }
+     return this.run(chosen, { times: args.includes('--times') });
+   }

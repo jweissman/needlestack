@@ -9,6 +9,8 @@ words, and your own landing script keeps working while you try `hs`'s. `hs` adds
   [The replay of a real landing day](adopt/kyrie-landing-replay.md) shows it end to end, and
   [If you already have a landing script](#if-you-already-have-a-landing-script) says what it does for a script you
   have and what stays yours;
+- an early word from CI: what failed there lately runs first here, and a red run is told at its first failed job.
+  [A draft for Kyrie](adopt/kyrie-inner-loop.md) shows it beside a test script of its own;
 - a cheap first gate for CI;
 - readiness and flow reports;
 - a feature map;

@@ -969,6 +969,7 @@
     "NS-962",
     "NS-963",
     "NS-964",
+    "NS-965",
     "NS-97",
     "NS-98",
     "NS-99"
@@ -1277,6 +1278,7 @@
     "observe/a-provider-s-register-has-a-history-read-at-past-commits-and-kept-as-what-changed",
     "observe/a-question-of-the-warehouse-is-one-read-only-select-with-every-parameter-given",
     "observe/a-red-ci-run-is-told-at-its-first-failed-job-with-the-tests-its-report-names",
+    "observe/a-red-test-that-another-branch-has-open-with-the-same-unlanded-commits-names-that-branch-and-the-run-that-passes-with-what-it-has-more",
     "observe/a-relation-the-plans-join-says-its-key-and-no-two-of-its-rows-share-one",
     "observe/a-report-s-coverage-speaks-of-the-runs-it-chose-and-no-others",
     "observe/a-repository-s-own-report-in-the-place-of-one-of-ours-returns-what-that-one-declares-or-is-refused-by-name",
