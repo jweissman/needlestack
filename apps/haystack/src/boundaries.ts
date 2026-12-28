@@ -19,6 +19,7 @@
 
 import { memoized } from "./gitmemo.ts";
 import { readSources } from "./source-reads.ts";
+import { filesOf, plainName } from "./plain-name.ts";
 import { shapeProblems } from "./requirements.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -308,6 +309,7 @@ export async function matchesNothing(root: string, b: BoundaryConfig): Promise<s
   const any = async (patterns: string[]) => {
     for (const pattern of patterns)
       try {
+        if (plainName(root, pattern)?.length && !pattern.includes("node_modules/")) return true;
         for await (const f of new Bun.Glob(pattern).scan({ cwd: root, onlyFiles: true, dot: true })) if (!f.includes("node_modules/")) return true;
       } catch (e) {
         // A folder that is not there holds no file.
@@ -329,7 +331,7 @@ export async function sourceFiles(root: string, b: BoundaryConfig): Promise<Set<
   const ignore = (b.ignore ?? []).map((g) => new Bun.Glob(g));
   const files = new Set<string>();
   for (const p of patterns)
-    for await (const f of new Bun.Glob(p).scan({ cwd: root, onlyFiles: true }))
+    for (const f of filesOf(root, p))
       if (!f.includes("node_modules/") && !ignore.some((g) => g.match(f))) files.add(normalize(f));
   return files;
 }
@@ -380,7 +382,7 @@ export async function unassignedFiles(root: string, b: BoundaryConfig): Promise<
       dirs.set(dir, counts);
     }
   for (const globs of Object.values(b.modules))
-    for (const g of [globs].flat()) for await (const f of new Bun.Glob(g).scan({ cwd: root, onlyFiles: true })) claimed.add(normalize(f));
+    for (const g of [globs].flat()) for (const f of filesOf(root, g)) claimed.add(normalize(f));
   const out: { file: string; nearest?: string }[] = [];
   for (const [dir, counts] of dirs) {
     const nearest = [...counts].sort((x, y) => y[1] - x[1])[0]?.[0];

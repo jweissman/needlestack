@@ -20,6 +20,7 @@ import { specResults, type TestEnd } from "./test-ends.ts";
 import { Texts } from "./proof-texts.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };
+import { plainName } from "./plain-name.ts";
 import { answered, keepAnswer, questionKey } from "./proof-answers.ts";
 import { flowOf, type Loaded, type Reached } from "./data-flow.ts";
 import { changeOf, ranIn, readersOf, shapeOf, type Change, type Shape } from "./spec-shape.ts";
@@ -229,12 +230,8 @@ export class World {
    */
   matching(cwd: string, pattern: string, options: object): string[] {
     // A name with nothing to match is a file that is there or not; a folder or a link is left to the scan.
-    if (/^[\w.-]+(\/[\w.-]+)*$/.test(pattern) && !/(^|\/)\.\.?(\/|$)/.test(pattern) && Object.entries(options).every(([k, v]) => (k === "onlyFiles" && v === true) || (k === "dot" && v === true))) {
-      try {
-        const st = lstatSync(join(cwd, pattern), { throwIfNoEntry: false });
-        if (!st || st.isFile()) return st ? [pattern] : [];
-      } catch {} // below a file, say: the scan answers
-    }
+    const named = Object.entries(options).every(([k, v]) => (k === "onlyFiles" && v === true) || (k === "dot" && v === true)) ? plainName(cwd, pattern) : undefined;
+    if (named) return named;
     const parts = pattern.split("/");
     const from = parts.findIndex((p) => /[*?[{\\!]/.test(p));
     const plain = parts[from] === "**" && !parts.some((p) => p === "" || /(^|[{,[])\./.test(p)) && Object.entries(options).every(([k, v]) => k === "dot" && v === false);
