@@ -1,10 +1,12 @@
 // NS-814: what a version of a file says is kept by its content, so a file is opened once, and an edit of any kind is seen.
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importGraph } from "./boundaries.ts";
-import { readSources } from "./source-reads.ts";
+import { aboutTests, isTestFile, kindOf, readSources } from "./source-reads.ts";
+import { SPEC, TESTED } from "./stake-reports.ts";
 
 const N = 420;
 const files = Array.from({ length: N }, (_, i) => `src/f${i}.ts`);
@@ -89,4 +91,16 @@ test("the import graph is the same from what is kept as from the files, and foll
   expect(await edges()).toEqual(["src/f0.ts -> src/f1.ts"]);
   put(files[0]!, 'import "./f2";\n');
   expect(await edges()).toEqual(["src/f0.ts -> src/f2.ts"]);
+});
+
+test("what a test file is called has one answer, in the code and in SQL: what a runner finds, and what is about tests (NS-956)", () => {
+  const found = ["a.test.ts", "src/a.spec.tsx", "src/a_test.go", "spec/a_spec.rb", "a_test.py", "src/test_a.py", "test_a.py", "x.test.d/b.test.ts"];
+  const about = ["test/setup.ts", "e2e/harness.ts", "spec/limits.rb", "src/__tests__/a.ts", "crates/x/tests/warm.rs", "src/speed-test.ts", "src/a.tests.ts"];
+  const code = ["src/a.ts", "src/latest.ts", "src/contest.py", "src/test_a/b.py", "x.test.d/b.ts", "src/spec.ts", "src/testing.ts"];
+  const db = new Database(":memory:");
+  const sql = (p: string) => (db.query(`select ${SPEC("$p")} yes`).get({ $p: p }) as { yes: number }).yes === 1;
+  for (const [test, its] of [["src/a.test.ts", "src/a.ts"], ["src/a_spec.rb", "src/a.rb"], ["src/test_a.py", "src/a.py"], ["src/a_test.go", "src/a.go"]])
+    expect(db.query(`select ${TESTED("$p")} its`).get({ $p: test! })).toEqual({ its });
+  for (const [files, runs, tests] of [[found, true, true], [about, false, true], [code, false, false]] as const)
+    for (const f of files) expect([f, isTestFile(f), sql(f), aboutTests(f), kindOf(f)]).toEqual([f, runs, runs, tests, tests ? "test" : "code"]);
 });

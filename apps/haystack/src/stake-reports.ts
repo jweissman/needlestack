@@ -22,8 +22,14 @@ from spec where record = 'whole' and (state = 'failed' or why glob 'changed: *')
 export const RECORDED = `with changed as materialized (select key path, value how from json_each($changed)), ${DUE}), first as (select spec, min(path) path, min(why) apart from due group by spec)
 select s.file, s.state, s.record, s.why, f.path because, f.apart from spec s left join first f on f.spec = s.file`;
 
-/** A spec by its name, as the test runners find them. */
-const SPEC = (path: string) => `(${path} glob '*[._]test.[a-z]*' or ${path} glob '*[._]spec.[a-z]*' or ${path} glob '*_test.py' or '/' || ${path} glob '*/test_*.py')`;
+/** A spec by its name, as the test runners find them: source-reads.ts isTestFile, which source-reads.test.ts holds it to. */
+export const SPEC = (path: string) => {
+  const name = `replace(${path}, rtrim(${path}, replace(${path}, '/', '')), '')`; // what follows the last slash: a glob's * runs across one
+  return `(${name} glob '*[._]test.?*' or ${name} glob '*[._]spec.?*' or ${name} glob 'test_?*.py')`;
+};
+
+/** The path of what a test is named for, beside it: a.test.ts, a_spec.rb and test_a.py are the tests of a.ts, a.rb and a.py. */
+export const TESTED = (path: string) => [[".test.", "."], [".spec.", "."], ["_test.", "."], ["_spec.", "."], ["/test_", "/"]].reduce((p, [mark, plain]) => `replace(${p}, '${mark}', '${plain}')`, path);
 
 /** A test's name with one separator, as test-ends.ts plainName has it: a run, a map and a provider each join a describe and its test their own way. */
 const PLAIN = (name: string) => `replace(replace(${name}, ' > ', ' '), ' › ', ' ')`;

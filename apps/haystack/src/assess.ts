@@ -14,6 +14,7 @@ import { readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
 import { gitText } from "./git.ts";
 import { isSpec } from "./check.ts";
+import { aboutTests } from "./source-reads.ts";
 
 export interface Promise_ {
   id: string;
@@ -128,9 +129,8 @@ export function specsOf(a: Assessment, promises: Promise_[]): string[] {
   return promises.filter((p) => open.has(p.id)).flatMap((p) => p.proofs.map((proof) => proof.file)).filter((f) => !RUNS(f) || a.must_run.includes(f));
 }
 
-const TEST = /(\.|_)(test|spec)\.[a-z]+$|(^|\/)tests?\/|_test\.(go|py)$|(^|\/)test_[^/]+\.py$/;
 /** A proof this repository can run. One of bun's may have any name: a pin says that it is a test. */
-const RUNS = (f: string) => TEST.test(f) || isSpec(f);
+const RUNS = (f: string) => aboutTests(f) || isSpec(f);
 const CODE = /\.(m?[jt]sx?|cjs|mts|cts|py|go|rb|rs|java|kt|swift|c|cc|cpp|h)$/;
 const TRACED = /\.(m?[jt]sx?|cjs|mts|cts)$/;
 
@@ -237,7 +237,7 @@ export function assess(input: {
     const command = input.madeBy?.(f);
     if (command) generated.set(command, [...(generated.get(command) ?? []), f]);
   }
-  const code = input.changed.filter((f) => !input.madeBy?.(f) && CODE.test(f) && !TEST.test(f) && (input.exists?.(f) ?? true));
+  const code = input.changed.filter((f) => !input.madeBy?.(f) && CODE.test(f) && !aboutTests(f) && (input.exists?.(f) ?? true));
   const unclaimed = code.filter((f) => TRACED.test(f) && !covered.has(f));
   const untraced = code.filter((f) => !TRACED.test(f) && !covered.has(f));
   const next = [...new Set(affected.filter((a) => a.state !== "proved").map((a) => a.next ?? (a.provider ? "hs verify" : "hs assess --run")))];

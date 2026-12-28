@@ -91,10 +91,16 @@ const DOC = new Set([".md", ".mdx", ".txt", ".rst", ".adoc", ".html"]);
 const CODE = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".rs", ".py", ".go", ".rb", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".sh", ".sql", ".css", ".scss", ".vue", ".svelte", ".glsl", ".wgsl"]);
 /** Git attributes under which git compares the versions of code and of nothing else: a picture or a large data file is named, and never opened. */
 export const CODE_ONLY = `* -diff\n${[...CODE].map((ext) => `*${ext} !diff\n`).join("")}`;
-/** What a file is for, by its name: test files say so in their name or their directory. */
+/**
+ * A file a test runner finds by its name: x.test.ts, x_spec.rb, x_test.go, test_x.py. stake-reports.ts SPEC asks the same in SQL (NS-956).
+ */
+export const isTestFile = (path: string): boolean => /[._](test|spec)\.[^/]+$|(^|\/)test_[^/]+\.py$/.test(path);
+/** A file that is about tests, by its name or its folder: one a runner finds, or what stands beside them, as a helper, a fixture or speed-test.ts. */
+export const aboutTests = (path: string): boolean => isTestFile(path) || /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path);
+/** What a file is for, by its name. */
 export const kindOf = (path: string): string => {
   const ext = extname(path).toLowerCase();
   if (DOC.has(ext)) return "doc";
   if (!CODE.has(ext)) return "data";
-  return /[._-](test|spec)s?\.[^/]+$|(^|\/)(tests?|__tests__|spec|e2e)\//.test(path) ? "test" : "code";
+  return aboutTests(path) ? "test" : "code";
 };

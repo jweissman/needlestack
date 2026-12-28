@@ -17,6 +17,7 @@ import { clause, listed, type Frame } from "./frame.ts";
 import { notesPath } from "./notes.ts";
 import { expandSources } from "./register.ts";
 import { gitRaw } from "./git.ts";
+import { aboutTests } from "./source-reads.ts";
 import { trunkChanges } from "./trunk-changes.ts";
 
 /** The files that exist only for Haystack: removing hs removes them. The register and the atlas are plain Markdown and stay. */
@@ -31,7 +32,6 @@ export function haystackFiles(root: string, config: HaystackConfig): string[] {
 }
 
 const SOURCE = /\.(m?[jt]sx?|py|go|rb|rs|java|kt|swift|c|h|cc|cpp|cs|php|ex|exs|scala)$/;
-const TEST = /(^|\/)(tests?|spec|__tests__|e2e)\/|[._-](test|spec)\.[^/]+$|_test\.go$|(^|\/)test_[^/]+\.py$/;
 const PIN_LINE = /^[+-]\s*- pin:/m;
 const PIN_GONE = /^-\s*- pin:/m;
 
@@ -56,7 +56,7 @@ export async function upkeep(ctx: RunContext, days = 90, now = new Date()): Prom
   const diff = (sha: string) => (atlas ? git("show", "--format=", "--unified=0", sha, "--", atlas) : "");
   const pinLines = (sha: string) => PIN_LINE.test(diff(sha));
   const haystackOnly = commits.filter((c) => c.files.every((f) => own.has(f) || (f === atlas && pinLines(c.sha) && !proseChanged(git, c.sha, atlas))));
-  const pinChurn = commits.filter((c) => c.files.includes(atlas ?? "\0") && c.files.every((f) => !SOURCE.test(f) || TEST.test(f)) && PIN_GONE.test(diff(c.sha)));
+  const pinChurn = commits.filter((c) => c.files.includes(atlas ?? "\0") && c.files.every((f) => !SOURCE.test(f) || aboutTests(f)) && PIN_GONE.test(diff(c.sha)));
   const pages = [...expandSources(root, config.register?.sources), notesPath(root, config.register), (config as { sprint?: { dir?: string } }).sprint?.dir ?? "docs/sprints", config.missions?.register, config.missions?.dir, atlas].filter((p): p is string => !!p);
   const kept = (f: string) => own.has(f) || pages.some((p) => f === p || f.startsWith(`${p}/`));
   const keeping = commits.filter((c) => c.files.length && c.files.every(kept)).length;

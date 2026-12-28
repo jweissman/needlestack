@@ -8,6 +8,7 @@
 // the work cannot be guessed.
 
 import type { ReportConfig } from "../../../packages/protocol/src/config.ts";
+import { TESTED } from "./stake-reports.ts";
 
 /** The first $top rows of each part, heaviest first, with how many the part has. `said` is (n, part, id, says, source, weight). */
 const FIRST = `select part, id, says, source, whole from (select n, part, id, says, source, count(*) over (partition by n) whole, row_number() over (partition by n order by weight desc, id) k from said) where k <= $top order by n, k`;
@@ -25,7 +26,7 @@ const NAMES = (text: string, w: string) => `(instr(${text}, ${w}) > 0 and ' ' ||
 const NAMED = (text: string) => `called as materialized (select path, name, ${NAMES(text, "path")} whole from (select path, replace(path, rtrim(path, replace(path, '/', '')), '') name from file where kind in ('code', 'test')) where instr(${text}, name) > 0 and ${NAMES(text, "name")}),
 named as materialized (select path from called c where whole or (not exists (select 1 from called o where o.name = c.name and o.whole) and (select count(*) from called o where o.name = c.name) <= 3)),
 named_or_its_test (path, says, w) as (select path, 'named here', 2 from named
-union all select f.path, 'the test of ' || n.path, 1 from named n join file f on f.kind = 'test' and f.path <> n.path and replace(replace(replace(f.path, '.test.', '.'), '.spec.', '.'), '_test.', '.') = n.path where f.path not in (select path from named))`;
+union all select f.path, 'the test of ' || n.path, 1 from named n join file f on f.kind = 'test' and f.path <> n.path and ${TESTED("f.path")} = n.path where f.path not in (select path from named))`;
 
 /** The commits that are an item's own: those whose subject starts with it, or names it and at most one other. A list of ten items is a summary, not work on each. */
 const OWN = "own as materialized (select item, sha, at, subject from item_commit where leads or sha in (select sha from item_commit group by sha having count(*) <= 2))";
@@ -81,7 +82,7 @@ size as (select sha, count(*) files from file_change where sha in (select sha fr
 beside as materialized (select f.path, file.kind, count(*) n, max(f.sha) sha, sum(1.0 / size.files) w from size cross join file_change f on f.sha = size.sha cross join file on file.path = f.path
 where size.files <= 20 and f.path not in (select path from here) group by f.path, file.kind),
 spec_of (spec, how, w) as (
-select f.path, 'is named for it', 9 from file f join here on f.kind = 'test' and replace(replace(replace(f.path, '.test.', '.'), '.spec.', '.'), '_test.', '.') = here.path and here.kind <> 'test'
+select f.path, 'is named for it', 9 from file f join here on f.kind = 'test' and ${TESTED("f.path")} = here.path and here.kind <> 'test'
 union all select path, 'is one', 9 from here where kind = 'test'
 union all select distinct r.spec, 'reads it', 5 from here cross join reads r on r.path = here.path where r.how = 'file'
 union all select path, 'changed with it in ' || n || case n when 1 then ' commit' else ' commits' end, w from beside where kind = 'test'),
