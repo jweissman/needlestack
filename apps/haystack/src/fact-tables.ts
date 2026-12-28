@@ -65,6 +65,58 @@ export type Name = keyof typeof CURRENT;
 export const SETS: Record<string, string[]> = { item: ["components", "epics", "tags", "needs"], question: ["holds"], doc: ["items"] };
 
 /**
+ * How the rows of two tables belong together (NS-972): what a selector may step along, either way. Declared once, here; steps.test.ts walks each.
+ * `by` is the way from the first table to the second, each table with the columns it is joined by; one between them is only passed through.
+ * A step is named for the table it leads to, unless `names` says otherwise: there, then back.
+ */
+export interface Link { by: readonly [table: string, columns: string][]; names?: readonly [there: string, back: string] }
+export const LINKS: Link[] = [
+  { by: [["item", "id"], ["proves", "item"], ["proves", "pin, spec, test"], ["pin", "id, spec, test"]] },
+  { by: [["item", "needs"], ["item", "id"]], names: ["needs", "needed_by"] },
+  { by: [["item", "capability"], ["capability", "id"]] },
+  { by: [["item", "id"], ["lane", "item"]] },
+  { by: [["item", "id"], ["sprint_item", "item"]] },
+  { by: [["item", "id"], ["question", "holds"]] },
+  { by: [["item", "id"], ["doc", "items"]] },
+  { by: [["item", "id"], ["item_event", "item"]] },
+  { by: [["item", "id"], ["item_commit", "item"]] },
+  { by: [["pin", "capability"], ["capability", "id"]] },
+  { by: [["pin", "spec"], ["spec", "file"]] },
+  { by: [["spec", "file"], ["reads", "spec"]] },
+  { by: [["spec", "file"], ["spec_time", "file"]] },
+  { by: [["spec", "file"], ["file", "path"]] },
+  { by: [["spec", "file"], ["test_file", "file"]] },
+  { by: [["file", "path"], ["reads", "path"]] },
+  { by: [["file", "path"], ["changed", "path"]] },
+  { by: [["file", "path"], ["leads", "from_path"]] },
+  { by: [["file", "path"], ["file_change", "path"]] },
+  { by: [["changed", "path"], ["reads", "path"]] },
+  { by: [["changed", "path"], ["leads", "to_path"]] },
+  { by: [["ratchet", "baseline"], ["held", "path"]] },
+  { by: [["ratchet", "baseline"], ["moved", "file"]] },
+  { by: [["decision", "path"], ["doc", "path"]] },
+  { by: [["lane", "id"], ["lease", "lane"]] },
+  { by: [["trunk_commit", "sha"], ["item_commit", "sha"]] },
+  { by: [["trunk_commit", "sha"], ["item_event", "sha"]] },
+  { by: [["trunk_commit", "sha"], ["file_change", "sha"]] },
+  { by: [["landing", "key"], ["landing_change", "landing"]] },
+  { by: [["landing", "key"], ["landing_flake", "landing"]] },
+  { by: [["ci_run", "key"], ["ci_job", "run"]] },
+  { by: [["ci_run", "key"], ["test_file", "run"]] },
+  { by: [["test_file", "id"], ["test_case", "test_file"]] },
+];
+/** The steps that lead from a table: each by its name, with the way to the table it leads to. */
+export function stepsFrom(table: string): Record<string, Link["by"]> {
+  const out: Record<string, Link["by"]> = {};
+  for (const { by, names } of LINKS) {
+    const [first, last] = [by[0]![0], by.at(-1)![0]];
+    if (first === table) out[names?.[0] ?? last] = by;
+    if (last === table) out[names?.[1] ?? first] = by.toReversed();
+  }
+  return out;
+}
+
+/**
  * What a relation promises whoever joins it (NS-770): one row, the key no two rows share, whose record it is, and how it says that it is incomplete.
  * Those the plans read (plans.ts) are here; relations.test.ts fills each and holds it to its key. A relation in CURRENT is of this checkout; any
  * other is history, the same from every worktree of the clone.

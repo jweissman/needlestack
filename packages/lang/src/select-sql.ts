@@ -14,6 +14,14 @@ export interface Columns {
   sets?: readonly string[];
   /** Another name for a column: the register says `tag` for one of its tags. */
   aliases?: Record<string, string>;
+  /** The related tables a selector may step to, by the name of the step. */
+  steps?: Record<string, () => Step>;
+}
+
+export interface Step {
+  to: Columns;
+  /** The condition on this row that some row there, of those `where` picks, is related to it. */
+  some(where: string): string;
 }
 
 const TIME = /(^|_)at$/;
@@ -55,6 +63,12 @@ function equal(field: string, c: string, set: boolean, value: string): string {
 }
 
 function sql(node: Node, cols: Columns): string {
+  if (node.op === "step") {
+    const steps = cols.steps ?? {};
+    if (!Object.hasOwn(steps, node.to)) throw new Error(`no step "${node.to}" from here; the steps are ${Object.keys(steps).join(", ") || "none"}`);
+    const step = steps[node.to]!();
+    return `coalesce(${step.some(checked(node.where, step.to))}, 0)`;
+  }
   if ("left" in node) return `(${sql(node.left, cols)} ${node.op} ${sql(node.right, cols)})`;
   if ("of" in node) return `not ${sql(node.of, cols)}`;
   const field = cols.aliases?.[node.field] ?? node.field;
@@ -75,8 +89,9 @@ function sql(node: Node, cols: Columns): string {
 }
 
 /** A selector as the condition of a `where`. A field the table lacks is an error that names the ones it has. */
-export function selectorSql(src: string, cols: Columns): string {
-  const tree = parseSelector(src);
+export const selectorSql = (src: string, cols: Columns): string => checked(parseSelector(src, true), cols);
+
+function checked(tree: Node, cols: Columns): string {
   unknownFields(fieldsOf(tree), [...cols.names, ...Object.keys(cols.aliases ?? {})]);
   return sql(tree, cols);
 }

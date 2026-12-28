@@ -100,7 +100,7 @@ test("every table answers with no flags at all, and what is not a question is re
   expect(no("item", "--limit", "0")).toContain("--limit takes a number from 1");
   expect(no("item", "state = open")).toContain('a condition is --where "FIELD = VALUE"');
   expect(no("invocation", "--ids")).toContain("invocation has no ids to print");
-  expect(askSql("test_file", columnsOf("test_file"), { where: "at >= -7d and failed > 0", by: ["file"] })).toStartWith('select coalesce(t."file"');
+  expect(askSql("test_file", columnsOf, { where: "at >= -7d and failed > 0", by: ["file"] })).toStartWith('select coalesce(t."file"');
 }, 30_000);
 
 test("code by the defects fixed in it: only a subject that starts with the defect counts, only code, and only what is still here", () => {

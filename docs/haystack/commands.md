@@ -570,6 +570,7 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
                                            (facts.db is brought up to date from hs's logs and git first; it runs no check)
   hs facts TABLE [--where S] [--by F[,F]] [--fields F[,F]] [--order [-]F] [--limit N] [--ids] [--json]   one table, asked as the register is:
                                            hs facts test_file --where "failed > 0 and at >= -7d" --by file (docs/haystack/facts.md)
+                                           S may step to a related table: "pin.holds = 0", "not pin (holds = 0 and asks = limit)", "pin.spec.state = failed"
   hs facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;
                                            what your changes put at stake, one capability whole, pins that keep failing in CI;
                                            one item from first to last (item id=X-1), items whose proof is red (broken-items), what items cost and moved

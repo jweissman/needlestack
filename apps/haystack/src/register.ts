@@ -9,7 +9,7 @@
 import { dayOf } from "./calendar.ts";
 import { counted, snap } from "./gitmemo.ts";
 import { Glob } from "bun";
-import { selector } from "../../../packages/lang/src/select.ts";
+import { parseSelector, selector } from "../../../packages/lang/src/select.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 
 /**
@@ -226,7 +226,19 @@ export function itemSelector(src: string, o: { inStream?: boolean; inEpic?: bool
   } catch (e) {
     const bad = inside && /no field "(stream|epic)"/.exec((e as Error).message)?.[1];
     if (bad) throw new Error(`selector: a ${inside}'s where cannot use "${bad}" (streams and epics are what selectors pick, not what they read): "${src}"`);
+    // Asked of the register alone, which has no other tables: the same words, where they are answered (NS-972).
+    if (!inside && steps(src)) throw new Error(`selector: only the tables of facts take a step to another: hs facts item --where '${src}'`);
     throw e;
+  }
+}
+
+/** Whether these words are a selector that steps to another table. */
+function steps(src: string): boolean {
+  const has = (n: ReturnType<typeof parseSelector>): boolean => n.op === "step" || ("left" in n ? has(n.left) || has(n.right) : "of" in n && has(n.of));
+  try {
+    return has(parseSelector(src, true));
+  } catch {
+    return false;
   }
 }
 

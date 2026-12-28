@@ -1,9 +1,9 @@
 // A question of one table (NS-685, docs/decisions/2026-12-22-questions-and-commands.md): the register's own flags, --where,
 // --by and --fields, over every table of facts, as one SELECT. It is only text to SQL: fact-reports.ts asks it.
 
-import { column, selectorSql } from "../../../packages/lang/src/select-sql.ts";
+import { column, selectorSql, type Columns, type Step } from "../../../packages/lang/src/select-sql.ts";
 import { unknownFields } from "../../../packages/lang/src/select.ts";
-import { CURRENT, SETS } from "./fact-tables.ts";
+import { CURRENT, SETS, stepsFrom, type Link } from "./fact-tables.ts";
 
 const RUN = "r.at, r.workflow, r.event, r.branch, r.sha";
 /** Rows that hang from another row, with what a question of them needs to know of it: when, and at which commit. */
@@ -27,13 +27,43 @@ export interface Ask { where?: string; by?: string[]; fields?: string[]; order?:
 
 const split = (c: string) => `json_each(case when coalesce(${c}, '') = '' then '[]' else '["' || replace(replace(replace(${c}, '\\', '\\\\'), '"', '\\"'), ' ', '","') || '"]' end)`;
 
-/** The SELECT for one table's question. `names` are its columns; throws, in words, for a field it lacks. */
-export function askSql(table: string, own: readonly string[], q: Ask): string {
-  const names = [...new Set([...(WITH[table]?.adds ?? []).filter((c) => c === "file"), ...own, ...(WITH[table]?.adds ?? [])])];
-  const sets = SETS[table] ?? [];
-  const cols = { names, sets, aliases: table === "item" ? { tag: "tags", epic: "epics", component: "components" } : undefined };
-  const real = (f: string) => cols.aliases?.[f as "tag"] ?? f;
-  const from = WITH[table] ? `(${WITH[table].from})` : table;
+type ColumnsOf = (table: string) => readonly string[];
+const fromOf = (table: string) => (WITH[table] ? `(${WITH[table].from})` : table);
+
+/** A table as a selector reads it: its columns, and the tables it may step to. */
+function columnsFor(table: string, columnsOf: ColumnsOf) {
+  const adds = WITH[table]?.adds ?? [];
+  const names = [...new Set([...adds.filter((c) => c === "file"), ...columnsOf(table), ...adds])];
+  const aliases: Record<string, string> | undefined = table === "item" ? { tag: "tags", epic: "epics", component: "components" } : undefined;
+  const steps = Object.fromEntries(Object.entries(stepsFrom(table)).map(([name, by]) => [name, () => stepTo(by, columnsOf)]));
+  return { names, sets: SETS[table] ?? [], aliases, steps } satisfies Columns;
+}
+
+/** Each table on the way is asked once for the rows that lead on, not once for each row of the one before (NS-972). */
+function stepTo(by: Link["by"], columnsOf: ColumnsOf): Step {
+  const several = ([table, columns]: Link["by"][number]) => !!SETS[table]?.includes(columns);
+  const listed = (columns: string) => columns.split(", ").map(column).join(", ");
+  return {
+    to: columnsFor(by.at(-1)![0], columnsOf),
+    some(where) {
+      let test = where;
+      for (let k = by.length - 1; k > 0; k -= 2) {
+        const [there, here] = [by[k]!, by[k - 1]!];
+        const rows = `select ${listed(there[1])} from ${fromOf(there[0])} where ${test}`;
+        const keys = several(there) ? `select s.value from (${rows}) t, ${split(`t.${column(there[1])}`)} s` : rows;
+        test = several(here) ? `exists (select 1 from ${split(column(here[1]))} s where s.value in (${keys}))` : `(${listed(here[1])}) in (${keys})`;
+      }
+      return `(${test})`;
+    },
+  };
+}
+
+/** The SELECT for one table's question. `columnsOf` says the columns of a table; throws, in words, for a field it lacks. */
+export function askSql(table: string, columnsOf: ColumnsOf, q: Ask): string {
+  const cols = columnsFor(table, columnsOf);
+  const { names, sets } = cols;
+  const real = (f: string) => cols.aliases?.[f] ?? f;
+  const from = fromOf(table);
   const where = q.where ? ` where (${selectorSql(q.where, cols)})` : "";
   const known = (fields: string[]) => unknownFields(fields, [...names, ...Object.keys(cols.aliases ?? {})]);
   const down = q.order?.startsWith("-") ? " desc" : "";

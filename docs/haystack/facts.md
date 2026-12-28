@@ -49,7 +49,22 @@ hs facts item --where "component = landing and pri <= P1" --ids | hs register sh
 - `--by F,F` counts by one field or more; `--fields F,F` picks columns; `--order F` sorts, and `--order -F` turns it round; `--limit N` cuts.
 - Rows of tests, CI jobs and landings also carry when they happened, and tests and jobs their workflow, branch and commit.
 
-For more than one table, write SQL: `hs facts query`. A question asked twice deserves a name: `[report.NAME]`, below.
+### Step to another table
+
+```sh
+hs facts item --where "state = open and pin.holds = 0"                 # open items with a pin that does not hold
+hs facts item --where "state = open and not pin (holds = 1)" --by pri  # with no pin that holds, by priority
+hs facts item --where "needs.state = open"                             # waiting for another item
+hs facts file --where "changed.how = M and spec.state = failed"        # specs you changed that failed
+```
+
+- `pin.holds = 0` is true of an item when **some** pin of it does not hold. `pin (holds = 0 and asks = limit)` asks both of the same pin;
+  `pin.holds = 0 and pin.asks = limit` may be answered by two. `not pin (…)` says that there is none.
+- Steps go on: `pin.spec.state = failed`. After the last one, any condition on that table's fields.
+- `hs facts` lists the steps of each table after its columns (`→`), and a step that is not there is refused with those that are.
+- `hs register --where` reads the register alone. Given a step, it names the `hs facts item` that answers it.
+
+For sums, or columns of two tables side by side, write SQL: `hs facts query`. A question asked twice deserves a name: `[report.NAME]`, below.
 
 ## Where the code breaks, and what a gate costs
 

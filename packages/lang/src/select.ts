@@ -14,6 +14,14 @@
 //
 // Priorities order as urgency: P0 < P1 < P2 < P3, so `pri <= P1` is P0 or P1. A field with several values (tags,
 // needs) matches when any of them does. A selector is data: it is parsed, never evaluated as code.
+//
+// Where the things are rows of related tables (select-sql.ts), a selector may also step to them (NS-972):
+//
+//   pin.holds = 0                          some pin of it does not hold
+//   pin (holds = 0 and asks = limit)       one pin is both
+//   not pin.spec.state = failed            none of its pins has a spec that failed
+//
+//   unary := ... | step ("." step)* "." field op value | step ("." step)* "(" expr ")"
 
 export type Value = string | string[] | undefined;
 export type Fields = (field: string) => Value;
@@ -22,7 +30,8 @@ type Node =
   | { op: "or" | "and"; left: Node; right: Node }
   | { op: "not"; of: Node }
   | { op: "cmp"; field: string; cmp: string; value: string }
-  | { op: "in"; field: string; values: string[] };
+  | { op: "in"; field: string; values: string[] }
+  | { op: "step"; to: string; where: Node };
 
 const TOKEN = /\s*(?:(\(|\)|,)|(<=|>=|!=|=|<|>|~)|"([^"]*)"|([^\s(),=<>!~"]+))/y;
 
@@ -42,7 +51,8 @@ function tokens(src: string): string[] {
   return out;
 }
 
-export function parseSelector(src: string): Node {
+/** `steps`: whether a selector may step to other tables. One that reads a thing's own fields may not. */
+export function parseSelector(src: string, steps = false): Node {
   const t = tokens(src);
   let k = 0;
   const peek = () => t[k];
@@ -74,7 +84,18 @@ export function parseSelector(src: string): Node {
       if (next() !== ")") throw new Error(`selector: a "(" is not closed in "${src}"`);
       return e;
     }
-    const field = value().toLowerCase();
+    const path = steps && !peek()?.startsWith("\u0000") ? value().toLowerCase().split(".") : [value().toLowerCase()];
+    const stepped = (where: Node, to: string[]) => to.reduceRight<Node>((w, s) => ({ op: "step", to: s, where: w }), where);
+    if (steps && peek() === "(") {
+      next();
+      const where = or();
+      if (next() !== ")") throw new Error(`selector: a "(" is not closed in "${src}"`);
+      return stepped(where, path);
+    }
+    const field = path.pop()!;
+    return stepped(comparison(field), path);
+  };
+  const comparison = (field: string): Node => {
     const op = next();
     if (word(op) === "in") {
       if (next() !== "(") throw new Error(`selector: "${field} in" needs a list: ${field} in (a, b)`);
@@ -115,6 +136,8 @@ export function matches(node: Node, get: Fields): boolean {
       return matches(node.left, get) && matches(node.right, get);
     case "not":
       return !matches(node.of, get);
+    case "step":
+      throw new Error(`selector: "${node.to}" steps to another table, and there are none here`);
     case "in": {
       const v = get(node.field);
       const have = (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(norm);
@@ -130,8 +153,9 @@ export function matches(node: Node, get: Fields): boolean {
   }
 }
 
-/** The fields a parsed selector reads. */
+/** The fields a parsed selector reads of the thing itself: none of those past a step. */
 export function fieldsOf(node: Node): string[] {
+  if (node.op === "step") return [];
   if ("left" in node) return [...fieldsOf(node.left), ...fieldsOf(node.right)];
   if ("of" in node) return fieldsOf(node.of);
   return [node.field];

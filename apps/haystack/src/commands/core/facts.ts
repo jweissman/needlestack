@@ -76,10 +76,9 @@ async function tableAsked(call: Call, table: string): Promise<number | undefined
     for (const f of ["where", "order", "limit"]) if (o.flags.has(f)) throw new q.QuestionError(`--${f} needs a value`);
     const limit = one(o, "limit");
     if (limit !== undefined && !/^[1-9]\d*$/.test(limit)) throw new q.QuestionError("--limit takes a number from 1");
-    const names = CURRENT[table as keyof typeof CURRENT]?.split(", ") ?? columnsOf(table);
     let sql: string;
     try {
-      sql = askSql(table, names, { where: one(o, "where"), by: list("by"), fields: list("fields"), order: one(o, "order"), limit: limit ? Number(limit) : undefined, ids: o.flags.has("ids") });
+      sql = askSql(table, (t) => CURRENT[t as keyof typeof CURRENT]?.split(", ") ?? columnsOf(t), { where: one(o, "where"), by: list("by"), fields: list("fields"), order: one(o, "order"), limit: limit ? Number(limit) : undefined, ids: o.flags.has("ids") });
     } catch (e) {
       throw e instanceof q.QuestionError ? e : new q.QuestionError((e as Error).message);
     }
@@ -131,20 +130,22 @@ async function factsRun(call: Call): Promise<number | undefined> {
   }
   const ctx = await call.context();
   const { tables, warehousePath } = await import("../../warehouse.ts");
-  const { CURRENT, RELATIONS } = await import("../../fact-tables.ts");
+  const { CURRENT, RELATIONS, stepsFrom } = await import("../../fact-tables.ts");
   const db = await opened(ctx);
   if (!db) return 1;
   try {
     const list = tables(db);
     if (call.json) {
-      console.log(JSON.stringify({ schema: 1, path: warehousePath(ctx.root), tables: list, current: CURRENT, relations: RELATIONS }, null, 2));
+      console.log(JSON.stringify({ schema: 1, path: warehousePath(ctx.root), tables: list, current: CURRENT, relations: RELATIONS, steps: Object.fromEntries([...list.map((t) => t.table), ...Object.keys(CURRENT)].map((t) => [t, Object.keys(stepsFrom(t))])) }, null, 2));
       return 0;
     }
+    const steps = (t: string) => (Object.keys(stepsFrom(t)).length ? `\n${" ".repeat(18)}→ ${Object.keys(stepsFrom(t)).join(" ")}` : "");
     const day = (at: string | null) => at?.slice(0, 10) ?? "";
     console.log("what happened here, from hs's own logs and the register's history");
-    for (const t of list) console.log(`  ${t.table.padEnd(15)} ${String(t.rows).padStart(7)} rows  ${t.rows ? `${day(t.from)} to ${day(t.to)}` : "none yet"}\n${" ".repeat(18)}${t.columns.join(" ")}`);
+    for (const t of list) console.log(`  ${t.table.padEnd(15)} ${String(t.rows).padStart(7)} rows  ${t.rows ? `${day(t.from)} to ${day(t.to)}` : "none yet"}\n${" ".repeat(18)}${t.columns.join(" ")}${steps(t.table)}`);
     console.log("what is so now in this checkout, read when a question names it");
-    for (const [t, columns] of Object.entries(CURRENT)) console.log(`  ${t.padEnd(15)} ${columns.replaceAll(",", "")}`);
+    for (const [t, columns] of Object.entries(CURRENT)) console.log(`  ${t.padEnd(15)} ${columns.replaceAll(",", "")}${steps(t)}`);
+    console.log('  → the tables --where may step to: hs facts item --where "state = open and pin.holds = 0"');
     console.log('  ask: hs facts TABLE --where "FIELD = VALUE" --by FIELD · hs facts report (the named questions) · hs facts query SQL');
     console.log(`  kept in ${warehousePath(ctx.root)} (SQLite; safe to delete, rebuilt from its sources)`);
     return 0;
@@ -167,6 +168,7 @@ export const command: Command = {
     "                                      (facts.db is brought up to date from hs's logs and git first; it runs no check)",
     "facts TABLE [--where S] [--by F[,F]] [--fields F[,F]] [--order [-]F] [--limit N] [--ids] [--json]   one table, asked as the register is:",
     "                                      hs facts test_file --where \"failed > 0 and at >= -7d\" --by file (docs/haystack/facts.md)",
+    "                                      S may step to a related table: \"pin.holds = 0\", \"not pin (holds = 0 and asks = limit)\", \"pin.spec.state = failed\"",
     "facts report [NAME [PARAM=VALUE ...]] [--json]   the named questions, or one's answer: failing specs, red jobs, slower specs, flakes;",
     "                                      what your changes put at stake, one capability whole, pins that keep failing in CI;",
     "                                      one item from first to last (item id=X-1), items whose proof is red (broken-items), what items cost and moved",
