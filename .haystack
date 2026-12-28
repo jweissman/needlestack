@@ -351,6 +351,7 @@ modules = { core = [
   "apps/haystack/src/generated.ts",
   "apps/haystack/src/proof-texts.ts",
   "apps/haystack/src/spec-shape.ts",
+  "apps/haystack/src/data-flow.ts",
   "apps/haystack/src/context-reports.ts",
   "apps/haystack/src/flow-reports.ts",
   "apps/haystack/src/readiness-reports.ts",

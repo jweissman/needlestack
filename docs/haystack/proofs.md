@@ -28,6 +28,11 @@ added, removed or given another value: the specs that ran a function which names
 spec that names it itself. The reason says who does: `changed: src/shop.ts (limit, which src/till.ts names)`. Anything else outside
 a function concerns each spec that loaded the module, and so does a name that is used while modules load.
 
+A data file that modules import (JSON, a text) is told by who has it (NS-967): the functions that name the import, and those that name a
+static or a constant made of it as the module loads. The answer says which: `changed: data/rooms.json (all, in src/rooms.ts)`. A spec that opens the file
+itself is due whatever changed in it. One spec that loads it is due in any case, until some run has shown that it still loads. A record made
+before this version tells such a file from one that was opened only once its spec has run again by itself (`hs proofs run`).
+
 `hs proofs run` runs every spec it is given, and says which a lookup would have skipped and whether any of those failed.
 `hs proofs` ends with the count so far.
 

@@ -20,6 +20,7 @@ import { specResults, type TestEnd } from "./test-ends.ts";
 import { Texts } from "./proof-texts.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };
+import { flowOf, type Loaded, type Reached } from "./data-flow.ts";
 import { changeOf, ranIn, readersOf, shapeOf, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
 import { revisionOf } from "./version.ts";
@@ -329,6 +330,8 @@ function configsOf(root: string, path: string, seen = new Set<string>()): string
   return [path, ...named.flatMap((f) => configsOf(root, relative(root, resolve(root, dirname(path), f)), seen))];
 }
 
+const CODE = /\.[cm]?[jt]sx?$/;
+
 /** A recorded spec's inputs: what it loaded and read, and what decided how bun ran it. Undefined paths are outside the question: temporary files, devices, and node_modules/.cache, whose entries a tool may drop at any time and makes again from what the spec also read. */
 function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [how: string, path: string, there?: boolean, ran?: number[]][] {
   const real = realpathSync(root);
@@ -349,7 +352,10 @@ function inputsOf(root: string, spec: string, { modules, reads, ran }: Seen): [h
     const p = isAbsolute(m) ? short(m) : m;
     // The spec itself is looked at whole: a changed test is a test to run.
     const ends = m === spec || p === spec || !p || isAbsolute(p) ? undefined : ran?.[m];
-    if (ends) add("m", p, undefined, ends);
+    // Data imported as a module: who has it can be told from the text of what imports it (NS-967). One that is opened too is among the reads, whole. bun
+    // names a text it loads as a module with no function in it.
+    if (p && p !== spec && m !== spec && !isAbsolute(p) && !p.includes("node_modules/") && /\.\w+$/.test(p) && !CODE.test(p) && !/\.html?$/.test(p) && !ends?.some((e) => e > 0)) add("d", p);
+    else if (ends) add("m", p, undefined, ends);
     else add("f", p);
     // An installed package is what the lockfile says it is; the repository's own code is found through these two files.
     if (!p || isAbsolute(p) || p.includes("node_modules/")) continue;
@@ -490,6 +496,49 @@ class Changes {
     return out;
   }
 
+  private flows = new Map<string, { importers: Set<number>; by: Map<number, string> }>();
+
+  /** The records of modules that import a data file, and those whose code a change to it reaches, by the name they have it through (NS-967). */
+  flow(data: string): { importers: Set<number>; by: Map<number, string> } {
+    const known = this.flows.get(data);
+    if (known) return known;
+    const { importers, reached } = flowOf(data, [...this.modules().keys()]);
+    const out = { importers: new Set<number>(), by: new Map<number, string>() };
+    for (const [one, records] of this.modules()) {
+      const what = reached.get(one);
+      for (const i of records) {
+        if (importers.has(one)) out.importers.add(i);
+        const hit = what && this.ranOf(i, what);
+        if (hit) out.by.set(i, hit);
+      }
+    }
+    this.flows.set(data, out);
+    return out;
+  }
+  /** Which of these functions a record says ran, by the name it is reached through. */
+  private ranOf(i: number, what: Reached): string | undefined {
+    if (typeof what === "string") return what;
+    const [, at, state, ran] = this.store.inputs[i]!;
+    const [last, ...ends] = ran === undefined ? [] : unpack(ran);
+    const mine = last === undefined ? undefined : ranIn(this.shape(at, state)!, last, ends);
+    return mine ? [...what].find(([f]) => mine.has(f))?.[1] : [...what.values()][0];
+  }
+  private loaded: Map<Loaded, number[]> | undefined;
+  /** Each text of a module that a record was made with, and the records with it. One that is not to be had says nothing of itself: it is taken to have everything. */
+  private modules(): Map<Loaded, number[]> {
+    if (this.loaded) return this.loaded;
+    const by = new Map<string, [Loaded, number[]]>();
+    this.store.inputs.forEach(([how, path, state], i) => {
+      if ((how !== "m" && how !== "f") || !CODE.test(path) || path.startsWith("node_modules/") || !/^[0-9a-f]{16,}$/.test(state)) return;
+      const key = `${state} ${path}`;
+      const had = by.get(key);
+      if (had) return void had[1].push(i);
+      const text = this.world.state(how, path) === state ? this.world.text(path) : this.texts?.get(state);
+      by.set(key, [{ path, text: text ?? "import(unknown)", shape: () => (text === undefined ? undefined : this.shape(path, state)) }, [i]]);
+    });
+    return (this.loaded = new Map(by.values()));
+  }
+
   /** Why the change to a module concerns a spec that ran these functions of it; undefined when it does not. */
   concern(input: number): string | undefined {
     if (this.said.has(input)) return this.said.get(input);
@@ -547,14 +596,20 @@ function judge(world: World, store: Store, changes: Changes, moves: (inputs: Mar
   const last = { at: k.at, revision: k.revision, ended: k.ended, ms: k.ms };
   if (k.open) return { spec, state: "must run", why: k.open, open: true, last };
   const changed = moves(k.inputs).map((i) => ({ i, input: store.inputs[i]! }));
-  const plain = [...new Set(changed.filter(({ input: [how] }) => how !== "m").map(({ input: [how, path] }) => (how === "v" ? "bun, its environment or what hs records" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path)))];
+  const plain = [...new Set(changed.filter(({ input: [how] }) => how !== "m" && how !== "d").map(({ input: [how, path] }) => (how === "v" ? "bun, its environment or what hs records" : how === "g" ? `the files matching ${(JSON.parse(path) as string[])[1]}` : how === "q" ? `what git ${(JSON.parse(path) as [string, string[]])[1][0]} says` : how === "s" ? `which file an import in ${path} means` : path)))];
   const reached = (i: number, path: string) => {
     const through = changes.through(i);
     const by = [...through.keys()].find((x) => k.inputs.has(x));
     return by === undefined ? undefined : `${path} (${through.get(by)}, which ${store.inputs[by]![1]} names)`;
   };
   // What a change to code concerns is dear to work out: it is asked only when nothing else has settled that the spec must run (NS-732).
-  const moved = [...plain, ...changed.filter(({ input: [how] }) => how === "m").flatMap(({ i, input: [, path] }) => (plain.length ? path : (changes.concern(i) ?? reached(i, path) ?? [])))];
+  const data = (path: string) => {
+    const { importers, by } = changes.flow(path);
+    const i = [...by.keys()].find((x) => k.inputs.has(x));
+    if (i !== undefined) return by.get(i) === path || store.inputs[i]![1] === spec ? path : `${path} (${by.get(i)}, in ${store.inputs[i]![1]})`;
+    return [...importers].some((x) => k.inputs.has(x)) ? undefined : path; // loaded, and nothing it has says by what
+  };
+  const moved = [...plain, ...changed.filter(({ input: [how] }) => how === "m" || how === "d").flatMap(({ i, input: [how, path] }) => (plain.includes(path) ? [] : plain.length ? path : ((how === "d" ? data(path) : changes.concern(i) ?? reached(i, path)) ?? [])))];
   if (moved.length) return { spec, state: "must run", why: `changed: ${moved[0]}${moved.length > 1 ? ` and ${moved.length - 1} more` : ""}`, last };
   return { spec, state: k.ended === "passed" ? "proved" : "failed", last };
 }
@@ -572,6 +627,31 @@ export async function lookup(root: string, specs?: string[], also: string[] = []
   return known(root, specs, also, store, await worldOf(root, store, specs));
 }
 
+/**
+ * A changed data file may break the making of what is made of it, which every spec that loads it would show and none that is due need do. So where no record
+ * has it as it is now, one spec that loads it is due: the quickest (NS-967).
+ */
+function stillLoads(world: World, store: Store, moves: (inputs: Marks) => number[], found: (readonly [string, { is: Known; by?: Kept }])[]): void {
+  const now = new Set(store.inputs.filter(([how, path, state]) => how === "d" && world.was("d", path) === state).map(([, path]) => path));
+  const left = new Map<string, Known[]>();
+  const shown = new Set<string>(now);
+  for (const [, { is, by }] of found) {
+    if (!by || (is.state !== "proved" && is.state !== "must run")) continue;
+    for (const i of is.state === "proved" ? moves(by.inputs) : by.inputs.places()) {
+      const [how, path] = store.inputs[i]!;
+      if (how !== "d") continue;
+      if (is.state === "must run") shown.add(path);
+      else left.set(path, [...(left.get(path) ?? []), is]);
+    }
+  }
+  for (const [path, specs] of left) {
+    if (shown.has(path) || specs.some((s) => s.state === "must run")) continue;
+    const one = specs.reduce((a, b) => ((b.last?.ms ?? 0) < (a.last?.ms ?? 0) ? b : a));
+    one.state = "must run";
+    one.why = `changed: ${path}, which something must still load`;
+  }
+}
+
 /** What is known of each spec now, without running any; and how each named test ended, for a pin. */
 export function known(root: string, specs?: string[], also: string[] = [], store = load(root), world = new World(root)): { specs: Known[]; tests: (spec: string) => Record<string, TestEnd> } {
   const names = [...new Set([...(specs ?? Object.keys(store.specs)), ...also])].sort();
@@ -579,6 +659,7 @@ export function known(root: string, specs?: string[], also: string[] = [], store
   const moves = movedIn(world, store);
   const found = names.map((s) => [s, settled(world, store, changes, moves, s)] as const);
   changes.close();
+  stillLoads(world, store, moves, found);
   world.keep();
   const by = new Map(found);
   return { specs: found.map(([, f]) => f.is), tests: (s) => (by.has(s) ? by.get(s)!.by : runsOf(store, s)[0])?.tests ?? {} };
@@ -595,7 +676,7 @@ export function recordedReads(root: string): { /** The records themselves, for `
     const [cwd, pattern] = how === "g" ? (JSON.parse(path) as string[]) : [path, "*"];
     return `${cwd === "." ? "" : `${cwd}/`}${pattern!.replace(/\*\*\/|\{[^}]*\}|\[[^\]]*\]/g, "*")}`;
   };
-  const row = inputs.map((i) => (/^[vqs]$/.test(i[0]) ? undefined : /^[fmpt]$/.test(i[0]) ? ["file", i[1]] : ["list", listed(i)]));
+  const row = inputs.map((i) => (/^[vqs]$/.test(i[0]) ? undefined : /^[dfmpt]$/.test(i[0]) ? ["file", i[1]] : ["list", listed(i)]));
   return {
     store,
     of: (s) => (!Object.hasOwn(specs, s) ? "none" : specs[s]!.open ? "partial" : "whole"),
@@ -728,7 +809,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
     const lost: string[] = [];
     /** A folder listed with all below it, of which no record tells: its own time says only that its own names moved, so those are compared. */
     const asBefore = (how: string, path: string, now: string) => {
-      const was = prior.was(how === "m" ? "f" : how, path);
+      const was = prior.was(how === "m" || how === "d" ? "f" : how, path);
       return was === undefined && how === "L" ? prior.was("l", path) === world.state("l", path) : was === now;
     };
     const at = new Date().toISOString();
@@ -860,7 +941,7 @@ function asItWas(root: string, inputs: Input[]): World {
   const dirs = new Set<string>();
   for (const f of files) for (let d = dirname(f); !dirs.has(d); d = dirname(d)) dirs.add(d);
   for (const d of dirs) world.state("l", d), world.state("s", d);
-  for (const [how, path] of inputs) if (how !== "v" && how !== "g" && how !== "q") world.state(how === "m" ? "f" : how, path);
+  for (const [how, path] of inputs) if (how !== "v" && how !== "g" && how !== "q") world.state(how === "m" || how === "d" ? "f" : how, path);
   world.keep();
   return world;
 }

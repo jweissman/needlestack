@@ -7,7 +7,7 @@
 import { parse } from "acorn";
 
 interface Fn { key: string; start: number; end: number; own: string }
-interface Member {
+export interface Member {
   key: string;
   name: string;
   owner?: string;
@@ -20,8 +20,10 @@ interface Member {
 }
 type Range = [number, number];
 /** A name used: in which function, or none where it is as the module loads. */
-interface Use {
+export interface Use {
   fn?: string;
+  /** The static or constant whose value it is part of, made as the module loads; a function inside that value too (NS-967). */
+  made?: Member;
   /** What it is read from, by its last name: `a` of `a.b`, "this", or "" for anything else. */
   of?: string;
   /** What is done with it: a name is read from it, a name worked out is, or it is handed on as a value. */
@@ -65,6 +67,7 @@ export function shapeOf(text: string, path: string): Shape {
   const imports = new Map<string, string>();
   const members = new Map<string, Member>();
   const fields = new Map<number, string>();
+  const makes = new Map<number, Member>();
   const times = new Map<string, number>();
   const unique = (key: string) => {
     const n = (times.get(key) ?? 0) + 1;
@@ -121,6 +124,7 @@ export function shapeOf(text: string, path: string): Shape {
           take(m);
         }
       for (const m of n.body.body as Node[]) {
+        if (m.type === "PropertyDefinition" && m.static && !m.computed && m.key.type === "Identifier" && owner && !n.superClass) makes.set(m.start, { key: `${path}/${owner}.static ${said(m.key)}`, name: said(m.key), owner, alone: true, value: "static" });
         // A static whose value runs nothing is told as a static method is, where the class's name is the one way to it (NS-776).
         if (m.type === "PropertyDefinition" && m.static && !m.computed && m.key.type === "Identifier" && owner && !n.superClass && (!m.value || inert(m.value, own))) {
           const key = `${path}/${owner}.static ${cut([m.start, m.end], holes.filter(([a, b]) => m.start <= a && b <= m.end))}`;
@@ -159,6 +163,7 @@ export function shapeOf(text: string, path: string): Shape {
       const open = n === f ? "" : "export ";
       let rest = "";
       for (const d of f.declarations as Node[]) {
+        if (d.id.type === "Identifier") makes.set(d.start, { key: `const ${d.id.name}`, name: d.id.name, alone: false, value: n === f ? "own" : "exported" });
         const text = cut([d.start, d.end], holes.filter(([a, b]) => d.start <= a && b <= d.end));
         const key = `const ${open}${text}`;
         if (d.id.type === "Identifier" && d.init && inert(d.init, own)) members.set(key, { key, name: d.id.name, alone: false, value: n === f ? "own" : "exported" });
@@ -177,28 +182,28 @@ export function shapeOf(text: string, path: string): Shape {
     shell += js.slice(from, at[0]) + mark;
     from = at[1];
   }
-  return { js, fns, shell: (shell + js.slice(from)).trimEnd(), imports, members, uses: () => (found ??= usesIn(program, new Map(fns.map((f) => [`${f.start} ${f.end}`, f.key])), fields)) };
+  return { js, fns, shell: (shell + js.slice(from)).trimEnd(), imports, members, uses: () => (found ??= usesIn(program, new Map(fns.map((f) => [`${f.start} ${f.end}`, f.key])), fields, makes)) };
 }
 
 /** Every use of a name in a module, and in which function. What declares one is no use of it: the key of a method or a field, and an import. */
-function usesIn(program: Node, keys: Map<string, string>, fields: Map<number, string>): Map<string, Use[]> {
+function usesIn(program: Node, keys: Map<string, string>, fields: Map<number, string>, makes: Map<number, Member>): Map<string, Use[]> {
   const out = new Map<string, Use[]>();
   const nameOf = (n: Node): string => (n.type === "Identifier" ? n.name : n.type === "ThisExpression" ? "this" : n.type === "MemberExpression" && !n.computed ? nameOf(n.property) : "");
-  const walk = (n: Node, fn: string | undefined, as: Use["as"], of?: string): void => {
-    const put = (name: string) => void (out.get(name) ?? out.set(name, []).get(name)!).push({ fn, as, of, still: !!fn && /\/static [^/]*/.test(fn) });
-    const go = (c: Node | null | undefined, how: Use["as"] = "value", from?: string) => void (c && walk(c, fn, how, from));
+  const walk = (n: Node, fn: string | undefined, as: Use["as"], of?: string, made?: Member): void => {
+    const put = (name: string) => void (out.get(name) ?? out.set(name, []).get(name)!).push({ fn, made, as, of, still: !!fn && /\/static [^/]*/.test(fn) });
+    const go = (c: Node | null | undefined, how: Use["as"] = "value", from?: string) => void (c && walk(c, fn, how, from, made));
     if (/Function/.test(n.type)) fn = keys.get(`${n.start} ${n.end}`) ?? fn;
     switch (n.type) {
       case "Identifier": return put(n.name);
       case "ThisExpression": return put("this");
       // A whole text can be a name in brackets; prose with the word in it cannot.
-      case "Literal": return void (typeof n.value === "string" && put(n.value));
+      case "Literal": return void (typeof n.value === "string" && n.value !== "this" && put(n.value)); // the word is not the keyword (NS-968)
       case "TemplateLiteral": if (!n.expressions.length) put(n.quasis[0].value.cooked ?? ""); break;
       case "ImportDeclaration": return;
       case "ExportNamedDeclaration": case "ExportAllDeclaration": return go(n.declaration);
       case "MemberExpression":
         go(n.object, n.computed && n.property.type !== "Literal" ? "computed" : "read");
-        return void (n.computed ? go(n.property, "value", nameOf(n.object)) : walk(n.property, fn, as, nameOf(n.object)));
+        return void (n.computed ? go(n.property, "value", nameOf(n.object)) : walk(n.property, fn, as, nameOf(n.object), made));
       // new X, and x instanceof X, hand X to nobody.
       case "NewExpression": go(n.callee, "read"); return n.arguments.forEach((a: Node) => go(a));
       case "BinaryExpression": go(n.left); return go(n.right, n.operator === "instanceof" ? "read" : "value");
@@ -210,9 +215,9 @@ function usesIn(program: Node, keys: Map<string, string>, fields: Map<number, st
       }
       case "ClassDeclaration": case "ClassExpression": go(n.superClass); return go(n.body);
       case "MethodDefinition": if (n.computed) go(n.key); return go(n.value);
-      case "PropertyDefinition": if (n.computed) go(n.key); fn = fields.get(n.start) ?? fn; return void (n.value && walk(n.value, fn, "value"));
+      case "PropertyDefinition": if (n.computed) go(n.key); fn = fields.get(n.start) ?? fn; return void (n.value && walk(n.value, fn, "value", undefined, makes.get(n.start) ?? made));
       case "FunctionDeclaration": case "FunctionExpression": n.params.forEach((x: Node) => go(x)); return go(n.body);
-      case "VariableDeclarator": if (n.id.type !== "Identifier") go(n.id); return go(n.init);
+      case "VariableDeclarator": if (n.id.type !== "Identifier") go(n.id); made = makes.get(n.start) ?? made; return go(n.init);
     }
     for (const c of childrenOf(n)) go(c);
   };
@@ -260,6 +265,12 @@ const CALLED = /^(toString|valueOf|toJSON|then|constructor)$/;
  * A name that is no plain word, and one the language itself calls, is always taken to be reached.
  */
 export function readersOf(m: Member, shape: Shape, home = false): string[] | "loading" {
+  const by = usesOf(m, shape, home);
+  return by === "loading" || by.some((u) => !u.fn) ? "loading" : [...new Set(by.map((u) => u.fn!))];
+}
+
+/** The places in a module that can reach a member; "loading" where they cannot be told. */
+export function usesOf(m: Member, shape: Shape, home = false): Use[] | "loading" {
   if (!/^[\w$]+$/.test(m.name) || (!m.alone && CALLED.test(m.name))) return "loading";
   const called = m.alone && !home ? m.owner! : m.name;
   if (!shape.js.includes(called) && !(m.alone && home)) return [];
@@ -276,8 +287,7 @@ export function readersOf(m: Member, shape: Shape, home = false): string[] | "lo
     const held = [...its, ...(home ? [...at("this").filter((u) => u.still || !u.fn), ...at("constructor").filter((u) => u.of !== undefined)] : [])];
     by.push(...held.filter((u) => u.as === "computed" || (u.as === "value" && (m.was || at(m.name).length > 0 || !u.fn))));
   }
-  if (by.some((u) => !u.fn)) return "loading";
-  return [...new Set(by.map((u) => u.fn!))];
+  return by;
 }
 
 /**

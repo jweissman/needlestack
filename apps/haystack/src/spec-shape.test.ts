@@ -31,6 +31,12 @@ const change = (from: string, to: string, base = BASE) => {
 };
 const none = { all: undefined, fns: [], members: [] };
 
+test("the word this in a text is not the keyword (NS-968)", () => {
+  const base = 'export class Words {\n  static frame = new Set(["ask", "this"]);\n  static has(w: string) { return Words.frame.has(w); }\n}\n';
+  const c = changeOf(shape(base), shape(base.replace('"ask"', '"ask", "thing"')));
+  expect([c.all, [...c.fns]]).toEqual([undefined, ["/class Words/static has"]]);
+});
+
 test("types and comments change nothing (NS-677)", () => {
   expect(change("/** A shop. */", "// Another word for it.")).toEqual(none);
   expect(change("n = 1): number", "n: number = 1): number | undefined")).toEqual(none);

@@ -92,6 +92,28 @@ and every spec still called proved was run. 5,181 tests passed and none failed. 
 failures, and found that a spec's own file was not asked what it names (put right here), and that the modules of a program a spec starts were
 mostly not on record (NS-777).
 
+## Extended on 2026-12-28: data that modules import (NS-967)
+
+Kyrie's engine imports its data, so each spec loads every file of it before its first test. Of its last 600 commits 188 touch data, and by the rule for
+files read the median of those made all 854 small specs due. Of the engine's 393 data imports 104 are named in functions alone, and nearly all the rest
+make one static field: `static rooms = parse(text)`. Now:
+
+- **A changed data file concerns whoever names it**: a spec is due when it ran a function that names the import, or one that names a static or constant
+  made of it as its module loads, there or in another module, and so on through what is made of that.
+- **What is not followed concerns all who loaded the module**: an import handed on by `export`, asked for by `import()` or `require`, or by a name worked
+  out as it runs; an exported constant; what a module does with it as it loads; and a static no code reads, made for what making it does.
+- **A spec that opened the file is due**, as before, and so is one in whose record no module imports it.
+- **One spec that loads it is always due**, the quickest, until a record has the file as it is: data that stops the engine from loading fails every spec.
+
+A static made of data is taken to give what it holds by its name alone. One whose making also puts the data somewhere else is not seen; no such one was found
+in Kyrie, and CI runs every spec.
+
+The median of the 188 is now 56 specs, and 55 of them make more than 400 due for 115: those files are opened by each spec, or installed as the engine starts.
+Of 39 commits of all kinds taken back, the median is 34 specs for 41, and the upper quarter begins at 181 for 368.
+
+**Whether it is right.** Seven data files' imports, and the statics made of them, were made to throw at any use once the engine had started, and all 854
+specs were run each time: 22 failed, and each was called due. Fourteen changes to such files' words, numbers and lines failed 10 specs, each of them due.
+
 ## What it does not promise
 
 An added import can change the order modules start in. A shared run can miss a function another spec's cache answered for. Both are for CI
