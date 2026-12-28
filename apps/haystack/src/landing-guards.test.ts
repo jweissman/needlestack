@@ -136,11 +136,14 @@ describe("the reverts guard (NS-559)", () => {
     r.cleanup();
   });
 
-  test("a file main last touched before [land] reverts_days may be deleted; reverts_days = 0 turns the guard off", async () => {
+  test("reverts_days = 0 turns the guard off", async () => {
     const r = repo("reverts_days = 0");
     await r.lane("NS-9", rm);
     expect(hs(r.root, "land", "NS-9").code).toBe(0);
     r.cleanup();
+  });
+
+  test("a file main last touched before [land] reverts_days may be deleted", async () => {
     const old = repo("reverts_days = 3");
     // Re-date the base commit to 30 days ago: its files are no longer recent.
     const date = new Date(Date.now() - 30 * 86_400_000).toISOString();

@@ -101,19 +101,27 @@ describe("item-id leases (NS-438)", () => {
     expect(hs(lane.path, "register", "add", "--what", "plain thing", "--apply").out).toContain("add NS-4");
   });
 
-  test("land refuses an id inside another lane's live lease, and warns on one outside the lane's own", async () => {
+  const leased = async () => {
     const ctx = repo();
     const a = await newLane(ctx.root, "A");
     const b = await newLane(ctx.root, "B");
     await leaseIds(ctx.root, ctx.config.register, { lane: "A", apply: true }); // NS-50..99
     await leaseIds(ctx.root, ctx.config.register, { lane: "B", apply: true }); // NS-100..149
+    return { ctx, a, b };
+  };
+
+  test("land refuses an id inside another lane's live lease", async () => {
+    const { ctx, a } = await leased();
     commitRegister(a.path, [1, 2, 3, 120]); // inside B's lease
     const refused = await land(ctx, ["A"]);
     expect(refused.status).toBe("lease-refused");
     expect(refused.leaseRefusals?.[0]).toContain("NS-120 is inside B's lease NS-100..NS-149");
     expect(renderLanding(refused)).toContain("refused: A: NS-120");
     expect(sh(ctx.root, "rev-parse", "main")).toBe(refused.from);
+  });
 
+  test("land warns on an id outside the lane's own lease", async () => {
+    const { ctx, b } = await leased();
     commitRegister(b.path, [1, 2, 3, 130, 200]); // 130 is its own, 200 is nobody's
     const warned = await land(ctx, ["B"]);
     expect(warned.status).toBe("landed");
