@@ -142,3 +142,4 @@ a note into a register item and marks it `→ ID`.
 - 2026-12-24T20:34:02Z joe: The same question about pins answered held_by as 'name' on one read and 'run' on the next, seen in facts.test.ts's fixtures while tests ran in parallel, by the original currentOf run twice side by side. Three runs of the file alone showed no flip; the cause is not known
 - 2026-12-25T01:50:46Z joe: A landing gives the machine's heavy slot back between its suite and its parity step, so a lane's waiting suite starts beside parity and both are slow: a landing should hold the slot for its whole gate. Seen 2026-12-24, load 18
 - 2026-12-25T01:50:46Z joe: hs verify is called the cheap first gate, and in a lane whose files changed it starts the whole suite, because a ratchet is read from it: an agent timing verify held the machine's slot and 12 workers for minutes beside a landing
+- 2026-12-28T22:06:25Z joe: list (×5, last at 22:06)
