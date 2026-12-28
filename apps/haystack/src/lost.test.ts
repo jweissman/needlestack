@@ -89,3 +89,26 @@ test("a ratchet read from a task says a lost baseline as one read from a command
   const [tasked] = await measureRatchets(asked, "tasked");
   expect(tasked).toMatchObject({ status: "error", reading: 5, lost: a!.lost!, detail: a!.detail! });
 });
+
+test("while a register file is gone no id is given out, none is taken as free, and nobody is told that an item there does not exist (NS-981)", async () => {
+  const { planAdd, planSetField, planSetState } = await import("./register.ts");
+  const table = (id: string) => `# R\n\n| id | what | kind | state | pri |\n|---|---|---|---|---|\n| ${id} | it | defect | open | P2 |\n`;
+  writeFileSync(join(root, "a.md"), table("KS-1"));
+  writeFileSync(join(root, "b.md"), table("KS-7"));
+  git("add", "."), git("commit", "-qm", "two files");
+  const config = { sources: ["a.md", "b.md"] };
+  expect((await planAdd(root, config, { id: "", what: "new" })).description).toContain("add KS-8");
+  rmSync(join(root, "b.md"));
+  const gone = /not known: b\.md is missing \(git checkout \w+ -- b\.md\)/;
+  await expect(planAdd(root, config, { id: "", what: "new" })).rejects.toThrow(gone);
+  await expect(planAdd(root, config, { id: "KS-7", what: "taken" })).rejects.toThrow(gone);
+  await expect(planAdd(root, config, { id: "KS-1", what: "taken" })).rejects.toThrow("KS-1 already exists");
+  await expect(planSetState(root, config, "KS-7", "closed", undefined, "fixed")).rejects.toThrow(gone);
+  await expect(planSetField(root, config, "KS-7", "pri", "P1")).rejects.toThrow(gone);
+  // What is here is changed as ever.
+  expect((await planSetField(root, config, "KS-1", "pri", "P1")).description).toContain("P2 → P1");
+  // A provider that never ran is as silent about its ids as a file that is gone.
+  await expect(planAdd(root, { sources: ["a.md", "provider:ext"] }, { id: "", what: "new" })).rejects.toThrow(/provider:ext gave no items.*hs verify runs the provider/);
+  // A file that was never written holds nothing: the first add starts it.
+  expect((await planAdd(root, { sources: ["never.md"] }, { id: "", what: "first" })).description).toBe("add ITEM-1 to never.md");
+});

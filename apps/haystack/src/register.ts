@@ -262,7 +262,17 @@ export interface RegisterFacts {
   faults: string[];
   /** Sources that were committed and cannot be read: the items are partial, so an absence is not known. A never-created source is not here. */
   partial: PartialSource[];
+  /** Everything that was not read, a provider that gave nothing among it, each with what brings it. While there is any, an id not found here may be taken there. */
+  unread: { source: string; why: string; restore: string }[];
 }
+
+/** The item with this id, or undefined where the whole register was read and has none. Throws where some of it was not read and none is here. */
+export function lookFor(facts: RegisterFacts, id: string): Item | undefined {
+  const item = facts.items.find((i) => i.id === id);
+  if (!item && facts.unread.length) throw new Error(`whether there is an item ${id} is not known: ${unreadWords(facts)}`);
+  return item;
+}
+const unreadWords = (facts: RegisterFacts): string => facts.unread.map((u) => `${u.source} ${u.why} (${u.restore})`).join("; ");
 
 const ALIASES: Record<string, keyof Item> = {
   id: "id",
@@ -563,7 +573,7 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): Reg
     done.add(id);
   };
   for (const item of items) visit(item.id, []);
-  return { items, faults, partial: [] };
+  return { items, faults, partial: [], unread: [] };
 }
 
 /** Items providers gave in this command, by provider name (facts.ts); undefined for one that gave none. */
@@ -580,7 +590,7 @@ export async function readRegister(root: string, config: RegisterConfig = {}, pr
   // One read per request (NS-609): the rows are read and parsed once, and each asker gets its own lists over the same items.
   if (provided) return readRegisterNow(root, config, provided);
   const f = await snap(root, `register\0${JSON.stringify(config)}`, () => readRegisterNow(root, config));
-  return { ...f, items: [...f.items], faults: [...f.faults], partial: [...f.partial] };
+  return { ...f, items: [...f.items], faults: [...f.faults], partial: [...f.partial], unread: [...f.unread] };
 }
 
 const notRead = new Map<string, string>();
@@ -598,12 +608,14 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   const rows: RegisterRow[] = [];
   const unread: string[] = [];
   const partial: PartialSource[] = [];
+  const silent: RegisterFacts["unread"] = [];
   for (const source of expandSources(root, config.sources)) {
     if (source.startsWith("provider:")) {
       const got = await providerRows(root, source, provided);
       if (!got) {
         const why = provided ? "" : await unavailable(root, source);
         if (!provided) notRead.set(source, `${source}: ${why}`);
+        silent.push({ source, why: `gave no items${why ? `: ${why}` : ""}`, restore: "hs verify runs the provider" });
         unread.push(provided ? `${source}: the provider gave no items` : `${source}: ${why}; hs verify runs the provider`);
       } else notRead.delete(source);
       rows.push(...(got ?? []));
@@ -633,6 +645,7 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   const facts = normalize(rows, config);
   facts.faults.push(...unread);
   facts.partial = partial;
+  facts.unread = [...partial.map((p) => ({ ...p, why: `is ${p.why}` })), ...silent];
   for (const p of partial) lostSources.set(p.source, `${p.source} is ${p.why}: ${p.restore}`);
   return facts;
 }
@@ -879,10 +892,11 @@ export async function planAdd(
   values: { id: string; what: string; kind?: string; pri?: string; capability?: string; section?: string; source?: string; initiative?: string; needs?: string; owner?: string; lease?: { lane: string; prefix: string; from: number; to: number }[] },
 ): Promise<FilePatch> {
   const facts = await readRegister(root, config);
+  if (!values.id && values.what && facts.unread.length) throw new Error(`the next free id is not known: ${unreadWords(facts)}`);
   // No id given: the next free one, in the register's usual prefix (NS-177).
   if (!values.id && values.what) values = { ...values, id: values.lease?.length ? nextLeasedId(facts.items, values.lease) : nextId(facts.items) };
   if (!values.id || !values.what) throw new Error("id and what are required");
-  if (facts.items.some((i) => i.id === values.id)) throw new Error(`${values.id} already exists`);
+  if (lookFor(facts, values.id)) throw new Error(`${values.id} already exists`);
   if (values.pri && !/^P[0-3]$/.test(values.pri)) throw new Error(`priority ${values.pri} is not P0–P3`);
   const kind = values.kind ?? "defect";
   const kinds = config.kinds ?? DEFAULT_KINDS;
@@ -890,7 +904,7 @@ export async function planAdd(
   const source = values.source ?? config.homes?.[kind] ?? config.sources?.find((s) => !s.startsWith("provider:"));
   if (!source) throw new Error("no register source configured in .haystack [register]");
   for (const ref of [values.initiative, ...(values.needs ?? "").split(/[\s,]+/)].filter(Boolean))
-    if (!facts.items.some((i) => i.id === ref)) throw new Error(`${values.id} refers to unknown ${ref}`);
+    if (!lookFor(facts, ref!)) throw new Error(`${values.id} refers to unknown ${ref}`);
   if (/[*?[{]/.test(source)) {
     // One item per file: a new file beside the others, in their front matter style (NS-218).
     const dir = source.slice(0, source.search(/[*?[{]/)).replace(/\/[^/]*$/, "");
@@ -947,7 +961,7 @@ const kept = (item: Item) => {
 
 /** The item to change; throws when there is none, or it is kept elsewhere. */
 async function writable(root: string, config: RegisterConfig, id: string): Promise<Item> {
-  const item = (await readRegister(root, config)).items.find((i) => i.id === id);
+  const item = lookFor(await readRegister(root, config), id);
   if (!item) throw new Error(`no item ${id}`);
   kept(item);
   return item;
