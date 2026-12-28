@@ -286,7 +286,7 @@ async function retroRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>): 
   let also: string | undefined;
   if (settings.support) {
     const { execute } = await import("../../execute.ts");
-    const { revisionNow } = await import("../../revision.ts");
+    const { revisionNow } = await import("../../head.ts");
     const r = await execute({ root: ctx.root, config: ctx.config, runner: "local", revision: revisionNow(ctx.root) }, { run: `retro-${sprint.id}-${Date.now().toString(36)}`, capability: `repo:${settings.support}`, origin: "requested" }, () => {});
     const out = r.outputs as { tail?: string[]; reason?: string };
     also = r.status === "passed" ? (out.tail ?? []).join("\n") || "(no output)" : `support task ${settings.support} ${r.status}: ${out.reason ?? (out.tail ?? []).slice(-5).join(" ")}`;

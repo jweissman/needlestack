@@ -61,6 +61,13 @@ move defects.
 drifting apart, was cured by generating the keys from the types (NS-708). Leave it. Splitting would move defects and not
 prevent them.
 
+## What a split must not cost
+
+`handlers.ts` and `commands/kit.ts` load before hs knows the command. A file split in sixteen loads sixteen modules there:
+the first split of `execute.ts` took the startup count from 55 to 71, past the release bound of 60. So the engine now
+loads a check when it runs one, and `gate.ts` when a gate runs. The count is 55 again. Each later split needs the same
+look: `bun scripts/startup.ts --modules`.
+
 ## Order of the next splits
 
 1. `gate.ts`: the clearest cause, and the file that changes with verdicts.

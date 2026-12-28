@@ -5,7 +5,7 @@
 
 import { closeProblem, noteText } from "./close-note.ts";
 import { handle } from "./execute.ts";
-import { gateHandlers, rule } from "./gate.ts";
+import { rule } from "./gate-rules.ts";
 import { asReported } from "./effective.ts";
 import { readRegister, select } from "./register.ts";
 
@@ -16,8 +16,9 @@ export function loadHandlers(): void {
   if (loaded) return;
   loaded = true;
 
-  handle("gate", gateHandlers.gate);
-  handle("verify", gateHandlers.verify);
+  // gate.ts and every check it judges are loaded when a gate runs, not at startup.
+  handle("gate", async (kit) => (await import("./gate.ts")).gateHandlers.gate(kit));
+  handle("verify", async (kit) => (await import("./gate.ts")).gateHandlers.verify(kit));
 
   handle("register", async ({ ctx, req, receipt }) => {
     const facts = await readRegister(ctx.root, ctx.config.register);

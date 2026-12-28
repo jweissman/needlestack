@@ -166,7 +166,7 @@ export async function gatherBriefing(ctx: import("./run-context.ts").RunContext,
   const { now } = input;
   const { read: readLedger } = await import("./ledger.ts");
   const { keptEvidence } = await import("./facts.ts");
-  const { revisionNow } = await import("./revision.ts");
+  const { revisionNow } = await import("./head.ts");
   const { outcomeOf } = await import("./evidence.ts");
   const { trunkOf } = await import("./lanes.ts");
   const { lockHolder } = await import("./lock.ts");

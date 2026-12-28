@@ -1,8 +1,9 @@
-// HEAD's short id, and the file that keeps it (NS-694). Every receipt and cache key names the short id.
+// The revision a checkout is at: HEAD's short id, the file that keeps it (NS-694), and whether there are changes of its own. Every
+// receipt and cache key names the short id.
 
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { gitText } from "./git.ts";
-import { headShaFromFiles, memoized } from "./gitmemo.ts";
+import { headShaFromFiles, inScope, memoized, statusLines, statusZ } from "./gitmemo.ts";
 import { haystackDir, localState } from "./ledger.ts";
 
 /** HEAD, abbreviated; null outside a repository or before the first commit. Asked once per memoScope (NS-521). */
@@ -45,4 +46,20 @@ export function keepHead(root: string) {
   } catch {
     // the next run asks git again
   }
+}
+
+/** The revision, asked of git now: two processes, so a run context asks only when something reads it (NS-331). */
+export function revisionNow(root: string): string {
+  return memoized(root, "revision", () => {
+    const rev = headOf(root);
+    if (!rev) return "worktree";
+    return statusPorcelain(root) ? `${rev}+dirty` : rev;
+  });
+}
+
+/** `git status --porcelain`, trimmed. Asked once per memoScope (NS-521). */
+export function statusPorcelain(root: string): string {
+  // Inside a report's scope the one `status -z` answers this too (the same paths, one process).
+  if (inScope()) return statusLines(statusZ(root) ?? "").join("\n");
+  return gitText(root, "status", "--porcelain") ?? "";
 }

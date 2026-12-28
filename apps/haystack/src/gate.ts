@@ -13,9 +13,10 @@ import { pinsVerdict } from "./pin-verdict.ts";
 import { ratchetsVerdict, drifted } from "./ratchet-verdict.ts";
 import { takeMeasures } from "./measures.ts";
 import { verify, watchList, type Verification } from "./verify.ts";
+import { rules, type RequirementResult } from "./gate-rules.ts";
 import type { Handler } from "./capability-run.ts";
 import type { RunContext } from "./run-context.ts";
-import { envelope, judgeTrace, judge as verdictOf, outcomeOf, statusOf, type Cause, type Envelope, type FailedTest, type Observation, type Outcome, type Trace } from "./evidence.ts";
+import { envelope, judgeTrace, judge as verdictOf, outcomeOf, statusOf, type Cause, type Envelope, type Observation, type Trace } from "./evidence.ts";
 import { type Item } from "./register.ts";
 import { isPure } from "./state.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,28 +24,9 @@ import { join } from "node:path";
 import { entering, observing } from "./observation.ts";
 import { commonDirOf } from "./gitmemo.ts";
 
-import { DEFAULT_VERIFY, gateProblems, gates, mapUnread, nearest, parseRegisterRule, registerNames, registerShape, requirementProblem, resolveRegisterRule, shapeProblems, type Declared, type RegisterRule } from "./requirements.ts";
+import { DEFAULT_VERIFY, gateProblems, gates, mapUnread, nearest, parseRegisterRule, registerNames, requirementProblem, resolveRegisterRule, shapeProblems, type Declared, type RegisterRule } from "./requirements.ts";
 export { DEFAULT_VERIFY, gateProblems, gates, nearest, requirementProblem, type Declared };
-
-export interface RequirementResult {
-  requirement: string;
-  passed: boolean;
-  detail: string[];
-  /** Holds, fails, or unknown (could not run): a gate passes only when every one holds (evidence.ts). */
-  outcome?: Outcome;
-  /** What it read; a rule that reports none is judged on its words alone. */
-  observations?: Observation[];
-  /** Why it does not hold, and the smallest next commands (NS-324). */
-  causes?: Cause[];
-  next?: string[];
-  /** The items that show it does not hold (NS-695). */
-  witnesses?: string[];
-  /** The tests that failed, where they are known (NS-942). */
-  failed?: FailedTest[];
-  /** Fail-fast: never run, because this earlier requirement did not hold ("blocked by REQ"). Never a pass. */
-  notRun?: boolean;
-  blockedBy?: string;
-}
+export type { RequirementResult };
 
 export interface GateResult {
   name: string;
@@ -117,20 +99,6 @@ export function registerRule(rule: string | RegisterRule, items: Item[], aliases
       (!capability || (!!i.capability && (under(i.capability, capability) || under(real(i.capability), real(capability))))),
   );
 }
-
-/** A gate requirement a higher layer owns: `cold >= 0.8`, `health >= 70` (handlers.ts registers them, NS-308). */
-export interface Rule {
-  match: RegExp;
-  judge: (ctx: RunContext, req: string, m: RegExpExecArray) => Promise<Omit<RequirementResult, "requirement">>;
-}
-
-const rules: Rule[] = [];
-
-export function rule(r: Rule): void {
-  rules.push(r);
-  registerShape(r.match);
-}
-
 
 /** A requirement that cannot be judged because it is misconfigured: unknown, cause config (NS-393). */
 const misconfigured = (problem: string): Omit<RequirementResult, "requirement"> => ({ passed: false, detail: [problem], outcome: "unknown", causes: ["config"], next: ["hs lint"] });

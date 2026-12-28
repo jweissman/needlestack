@@ -10,10 +10,9 @@ import { resolve } from "../capabilities.ts";
 import { exitOfStatus, type FailedTest } from "../evidence.ts";
 import { execute } from "../execute.ts";
 import { terminalWords } from "../capability-run.ts";
-import { pinNexts, pinReason, type PinResult } from "../pin-verdict.ts";
+import { pinNexts, pinReason, pinsOutcome, type PinResult } from "../pin-verdict.ts";
 import { ratchetReason, type RatchetResult } from "../ratchet-verdict.ts";
-import { revisionNow } from "../revision.ts";
-import { tightenRatchets } from "../ratchet-tighten.ts";
+import { revisionNow } from "../head.ts";
 import type { RunContext } from "../run-context.ts";
 import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdictWords } from "../anatomy.ts";
 import type { Item } from "../register.ts";
@@ -153,7 +152,7 @@ export function verdictsOf(r: Receipt): { rule: string; outcome: string; explana
   if (o?.evidence?.verdicts) return o.evidence.verdicts;
   if (r.capability.name === "pins" && o?.pins) {
     const bad = o.pins.filter((p) => !p.holds);
-    return bad.length ? [{ rule: "pins", outcome: bad.every((p) => p.error) ? "unknown" : "fails", explanation: bad.map(pinReason), next: [...new Set(bad.filter((p) => (p.detail ?? []).some(censusGone)).flatMap(pinNexts))] }] : [];
+    return bad.length ? [{ rule: "pins", outcome: pinsOutcome(bad), explanation: bad.map(pinReason), next: [...new Set(bad.filter((p) => (p.detail ?? []).some(censusGone)).flatMap(pinNexts))] }] : [];
   }
   if (r.capability.name === "ratchets" && o?.ratchets) {
     const bad = o.ratchets.filter((x) => x.verdict && x.verdict !== "holds");
@@ -366,6 +365,7 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
   if (!def) throw new Error(`no ${kind} ${name} in .haystack; define it with \`haystack ${kind} ${name} --command ...\``);
   if (verb === "tighten") {
     if (kind !== "ratchet") throw new Error("only a ratchet has a baseline to tighten");
+    const { tightenRatchets } = await import("../ratchet-tighten.ts");
     const changed = await tightenRatchets(ctx, name, o.flags.has("adopt"));
     console.log(changed[0] ?? `${name}: baseline did not improve`);
     return changed[0]?.includes("lost, not new") ? 1 : 0;

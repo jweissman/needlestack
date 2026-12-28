@@ -238,7 +238,7 @@ async function targetsOf(ctx: RunContext, row: MissionRow, brief: Brief): Promis
   if (!brief.targets.length) return [];
   const judged = (await runGate({ ...withMissionGate(ctx, row.id, brief), run: false }, "mission", { keep: false })).requirements;
   const { keptEvidence } = await import("./facts.ts");
-  const { revisionNow } = await import("./revision.ts");
+  const { revisionNow } = await import("./head.ts");
   const { worktreeDigest, inputsChanged } = await import("./worktree.ts");
   const revision = revisionNow(ctx.root);
   const recorded = ["verify", "gate:mission"]

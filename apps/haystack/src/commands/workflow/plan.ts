@@ -17,7 +17,7 @@ async function planRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   const { planWork, renderPlan } = await import("../../plan-work.ts");
   const { readAtlas } = await import("../../facts.ts");
-  const { revisionNow } = await import("../../revision.ts");
+  const { revisionNow } = await import("../../head.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const { atlas } = await readAtlas(ctx.root, ctx.config, facts.items);
   const report = await planWork(ctx.root, ctx.config, facts.items, atlas, text, { days, revision: revisionNow(ctx.root) });
