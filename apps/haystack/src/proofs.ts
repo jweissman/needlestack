@@ -17,13 +17,14 @@ import { Looks } from "./looks.ts";
 import { Marks } from "./marks.ts";
 import { fileHashes } from "./measure.ts";
 import { specResults, type TestEnd } from "./test-ends.ts";
+import { Shapes } from "./proof-shapes.ts";
 import { Texts } from "./proof-texts.ts";
 // @ts-expect-error the recorder's text, not its exports: a compiled hs carries it and writes it beside the run
 import recorder from "./spec-reads.ts" with { type: "text" };
 import { plainName } from "./plain-name.ts";
 import { answered, keepAnswer, questionKey } from "./proof-answers.ts";
 import { flowOf, type Loaded, type Reached } from "./data-flow.ts";
-import { changeOf, ranIn, readersOf, shapeOf, type Change, type Shape } from "./spec-shape.ts";
+import { changeOf, ranIn, readersOf, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
 import { revisionOf } from "./version.ts";
 
@@ -430,12 +431,14 @@ const packed = ([last, ...ends]: number[]): string => pack([last!, ...[...new Se
 /** What changed in the modules since they were recorded, each pair of texts compared once. */
 class Changes {
   private texts: Texts | undefined;
+  private apart: Shapes;
   private pairs = new Map<string, { old: Shape; now: Shape; change: Change } | undefined>();
   private said = new Map<number, string | undefined>();
   constructor(private world: World, private store: Store) {
     this.texts = Texts.open(dirOf(world.root));
+    this.apart = new Shapes(dirOf(world.root));
   }
-  close = () => this.texts?.close();
+  close = () => (this.texts?.close(), this.apart.close());
 
   /** The two texts of a module and what differs; undefined when one of them cannot be read. */
   pair(path: string, was: string) {
@@ -444,7 +447,7 @@ class Changes {
     const pair = (() => {
       try {
         const old = this.shape(path, was);
-        const now = old && shapeOf(readFileSync(this.world.at(path), "utf8"), path);
+        const now = old && this.apart.of(readFileSync(this.world.at(path), "utf8"), path);
         return old && now ? { old, now, change: changeOf(old, now) } : undefined;
       } catch {
         return undefined;
@@ -460,7 +463,7 @@ class Changes {
     if (!this.shapes.has(key)) this.shapes.set(key, (() => {
       try {
         const text = this.world.was("f", path) === was || this.world.was("m", path) === was ? this.world.text(path) : this.texts?.get(was);
-        return text === undefined ? undefined : shapeOf(text, path);
+        return text === undefined ? undefined : this.apart.of(text, path);
       } catch {
         return undefined;
       }

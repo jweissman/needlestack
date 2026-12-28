@@ -295,11 +295,11 @@ test("hs facts lists every table; everyday reads never make or open the warehous
   expect(out.tables.map((t: { table: string }) => t.table)).toEqual([...FACT_TABLES]);
   expect(out.tables.find((t: { table: string }) => t.table === "item_event").rows).toBe(1);
   expect(existsSync(warehousePath(root)!)).toBe(true);
-  // SQLite's doors are the warehouse, which only hs facts opens, when it runs, the module texts of hs proofs, and the spy a test preloads to see what is asked.
+  // SQLite's doors are the warehouse, which only hs facts opens, when it runs, the module texts of hs proofs and what they are made of, and the spy a test preloads to see what is asked.
   const src = new URL(".", import.meta.url).pathname;
   const uses = (what: RegExp) => [...new Bun.Glob("**/*.ts").scanSync(src)].filter((f) => !f.endsWith(".test.ts") && what.test(readFileSync(join(src, f), "utf8"))).sort();
-  expect(uses(/^import (?!type\b).*from "bun:sqlite"/m)).toEqual(["ask-spy.preload.ts", "fact-reports.ts", "proof-texts.ts", "warehouse.ts"]);
-  expect(uses(/\/proof-texts\.ts"/)).toEqual(["proofs.ts"]);
+  expect(uses(/^import (?!type\b).*from "bun:sqlite"/m)).toEqual(["ask-spy.preload.ts", "fact-reports.ts", "proof-shapes.ts", "proof-texts.ts", "warehouse.ts"]);
+  expect(uses(/\/proof-(texts|shapes)\.ts"/)).toEqual(["proofs.ts"]);
   expect(uses(/^(?!import type\b).*\/proofs\.ts"/m)).toEqual(["commands/core/check.ts", "commands/core/proofs.ts", "commands/index.gen.ts", "current.ts", "pins.ts", "proofs-due.ts"]); // pins.ts: whether a claim is proved is read from what its spec read (NS-890)
   // missions.ts puts one question to tables it makes in memory from git's history (NS-756): it never opens the warehouse on disk.
   expect(uses(/warehouse\.ts"/)).toEqual(["asking.ts", "commands/core/facts.ts", "commands/plumbing/db.ts", "current.ts", "missions.ts"]);
