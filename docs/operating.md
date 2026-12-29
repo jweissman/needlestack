@@ -71,7 +71,7 @@ itself, and whatever hs gets wrong becomes a note or an item.
    - **Cold trial.** `sh scripts/cold-trial.sh` installs the release you just published, the way a stranger would,
      and follows the README on a fresh repository. Every step should exit 0. This trial has caught a P0 that every
      gate missed (NS-600).
-   - **Cycle.** `git fetch --tags`, then `bun bin/hs sprint cycle --apply`. It freezes the sprint, tags
+   - **Cycle.** `git pull --tags` (the release leaves a commit of its own on main), then `bun bin/hs sprint cycle --apply`. It freezes the sprint, tags
      `sprint/S-n` and drafts the next plan. Commit, then push both the commit and the tag.
    - **Tell adopters.** If the release answers an issue, reply on it with the version, the pinned install line, and
      what to run.
