@@ -9,6 +9,7 @@ import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, t
 import type { Name } from "./fact-tables.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { indexJob, memoScope, prefetch, statusJob } from "./gitmemo.ts";
+import { keepHead } from "./head.ts";
 import { worktreesJob } from "./lanes.ts";
 import { entering } from "./observation.ts";
 import type { Cell, Coverage } from "./gold.ts";
@@ -78,6 +79,7 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
     });
   } finally {
     from.close();
+    keepHead(ctx.root); // the first question after a commit asks git for HEAD's short id, and the rest do not
   }
 }
 

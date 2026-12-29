@@ -93,7 +93,7 @@ async function accepted(root: string, config: RunContext["config"]) {
 async function judgedNow(root: string) {
   counted("specs judged");
   const record = recordedReads(root);
-  const world = await worldOf(root, record.store);
+  const world = await worldOf(root, record.store, undefined, true);
   return { record, world, judged: known(root, undefined, [], record.store, world).specs };
 }
 
@@ -150,8 +150,9 @@ class Reading {
     this.coverage.push({ scope: "checkout", of, missing, says });
   }
 
-  /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. */
+  /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. A name that is no column would leave one empty unseen. */
   private seen(column: string): boolean {
+    if (!Object.values(CURRENT).some((columns) => columns.split(/\W+/).includes(column))) throw new Error(`no table has a column ${column}`);
     return new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(this.sql);
   }
 
@@ -176,7 +177,8 @@ class Reading {
     const place = placer(atlas, this.config.atlas?.aliases);
     const view = viewOf(this.config);
     const component = new Map<string, string[]>();
-    const parts = componentsOf(this.config);
+    // Every path each item names is looked for, a quarter of what a question about pins cost (NS-974).
+    const parts = this.rows.item && this.seen("components") ? componentsOf(this.config) : undefined;
     if (parts) for (const [m, here] of placeItems(register.items, parts).placed) for (const { item } of here) component.set(item.id, [...(component.get(item.id) ?? []), m]);
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
     const items = asReported(register.items);

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { counted, dependOn, idOf, ranSomething, snap } from "./gitmemo.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
+import { DeclaredTests } from "./declared-tests.ts";
 import { dirtyProofInputs } from "./worktree.ts";
 import { readings, recordReading, type Reading } from "./measure.ts";
 
@@ -19,6 +20,7 @@ const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?
 /** The forms that take a condition before the name: test.skipIf(!built)("reads it", …). Whether it ran is the run's to say, so it is not disabled. */
 const WHEN = /(?<![.$])\b(describe|test|it)((?:\.\w+)*\.(?:if|skipIf|todoIf|runIf))\s*\(/g;
 const NAMED = /\s*\(\s*(["'`])((?:\\.|(?!\1).)*)\1/y;
+const JS = /\.(m?[jt]sx?|cjs|mts|cts)$/;
 const DISABLED = /\.(skip|todo|failing)\b/;
 const EACH = /(?<![.$])\b(it|test|describe)((?:\.\w+)*)\.each\(\s*(\[[\s\S]*?\])\s*(?:as\s+const\s*)?\)\(\s*(["'`])((?:\\.|(?!\4).)*)\4/g;
 
@@ -62,7 +64,7 @@ function describesAt(calls: Called[], source: string, depth: Int32Array, at: num
  * Another language returns undefined: hs cannot read it, and a provider can vouch for it instead.
  */
 export function declaredTestsIn(file: string, source: string): Map<string, { disabled: boolean }> | undefined {
-  if (/\.(m?[jt]sx?|cjs|mts|cts)$/.test(file)) return declaredTests(source);
+  if (JS.test(file)) return declaredTests(source);
   if (/\.py$/.test(file)) return pytestDeclared(source);
   if (/_test\.go$/.test(file)) return goDeclared(source);
   if (/_spec\.rb$/.test(file)) return rspecDeclared(source);
@@ -276,7 +278,7 @@ export async function endings(root: string, revision: string, proofs: PinProof[]
     const now = pinReadingMatches(r, revision, inputs);
     (now ? here : any).set(r.name, { ended: r.holds ? "passed" : "failed", now, at: r.at, revision: r.revision });
   }
-  const { specs, tests } = known ?? await (await import("./proofs.ts")).lookup(root, [...new Set(proofs.map((p) => p.file))]);
+  const { specs, tests } = known ?? await (await import("./proofs.ts")).lookup(root, [...new Set(proofs.map((p) => p.file))], [], true); // the status above is the one already asked, too
   const by = new Map(specs.map((k) => [k.spec, k]));
   const later = (a?: Ending, b?: Ending) => (a && b ? (a.at > b.at ? a : b) : (a ?? b));
   return (p) => {
@@ -299,12 +301,14 @@ export async function checkAtlasPins(root: string, atlas: Atlas, revision: strin
 }
 
 /** The tests a proof file declares, read once per request (NS-609). undefined: no such file; null: a language hs cannot read. */
-function declarationsOf(root: string, file: string): Promise<Map<string, { disabled: boolean }> | null | undefined> {
+function declarationsOf(root: string, file: string, kept: DeclaredTests): Promise<Map<string, { disabled: boolean }> | null | undefined> {
   return snap(root, `declarations\0${file}`, async () => {
     counted("pin declarations");
     dependOn(join(root, file));
     const f = Bun.file(join(root, file));
-    return (await f.exists()) ? (declaredTestsIn(file, await f.text()) ?? null) : undefined;
+    if (!(await f.exists())) return undefined;
+    const text = await f.text();
+    return JS.test(file) ? kept.of(text, declaredTests) : (declaredTestsIn(file, text) ?? null);
   });
 }
 
@@ -312,6 +316,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
   const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
   const held = await quarantined(root, quarantineFile);
+  const kept = new DeclaredTests(root);
   const ending = revision ? await endings(root, revision, atlasPins(atlas).flatMap(({ pin }) => pin.proofs)) : () => undefined;
   const out: AtlasPinResult[] = [];
   for (const { capability, pin } of atlasPins(atlas)) {
@@ -320,7 +325,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
     for (const proof of pin.proofs) {
       const sound = detail.length;
       if (!files.has(proof.file)) {
-        files.set(proof.file, await declarationsOf(root, proof.file));
+        files.set(proof.file, await declarationsOf(root, proof.file, kept));
       }
       const tests = files.get(proof.file);
       const t = tests?.get(proof.test);
@@ -337,6 +342,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
     const old = proof === "reference" && !detail.length ? ends.find((e) => e && !e.now && e.ended === "passed") : undefined;
     out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, ...(failed.length ? { failed } : {}), proof, ...(old ? { stale: old.why ?? `its last recorded passing run was at another revision or against different worktree inputs than ${revision}` } : {}) });
   }
+  kept.keep();
   return out;
 }
 

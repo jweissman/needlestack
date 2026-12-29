@@ -4,7 +4,6 @@
 // with the functions inside it taken out in turn; what is left, the shell, runs when the module loads. A spec that loaded the
 // module is concerned by a change to the shell, and by a change to a function it ran.
 
-import { parse } from "acorn";
 
 interface Fn { key: string; start: number; end: number; own: string }
 export interface Member {
@@ -62,6 +61,8 @@ export function shapeOf(text: string, path: string): Shape {
   const loader = (path.match(/\.[cm]?([jt]sx?)$/)?.[1] ?? "ts") as "ts";
   if (!transpilers.has(loader)) transpilers.set(loader, new Bun.Transpiler({ loader, target: "bun" }));
   const js = transpilers.get(loader)!.transformSync(text);
+  // Loaded where a text is parsed: most questions compare none that was not parsed before.
+  const { parse } = require("acorn") as typeof import("acorn");
   const program = parse(js, { ecmaVersion: "latest", sourceType: "module" }) as unknown as Node;
   const fns: Fn[] = [];
   const imports = new Map<string, string>();

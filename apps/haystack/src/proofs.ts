@@ -10,7 +10,8 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirS
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { commonDirOf, ranSomething } from "./gitmemo.ts";
+import { commonDirOf, inScope, ranSomething, statusZ } from "./gitmemo.ts";
+import { headOf } from "./head.ts";
 import { taskOf } from "./invocations.ts";
 import { withLock, writeAtomic } from "./lock.ts";
 import { Looks } from "./looks.ts";
@@ -146,12 +147,16 @@ function shape(at: string, root: string, folder: (at: string) => string): string
   return `${of(own)}${link} ${here(real)}`;
 }
 
+/** `**`, or some folders by name and then `**`, and last a file's name with no folder in it. */
+const UNHIDDEN = /^(\{[\w,-]+\}\/)?\*\*\/[^/{}]+$/;
+
 /** The world as a spec's inputs see it, each looked at once. */
 export class World {
   private seen = new Map<string, string>();
   private hashes: ReturnType<typeof fileHashes>;
   private looks: Looks;
-  constructor(readonly root: string) {
+  /** `settled`: nothing runs while this looks, so what the command has asked git already still stands (NS-974). */
+  constructor(readonly root: string, private readonly settled = false) {
     this.hashes = fileHashes(root);
     this.looks = new Looks(root);
   }
@@ -169,10 +174,31 @@ export class World {
     const [cwd, args] = JSON.parse(path) as [string, string[]];
     return /^(ls-files|cat-file|rev-parse|rev-list|merge-base|status --porcelain|diff --quiet|config( --(global|local|system|null|bool|type=\w+))* --get(-all|-regexp)?)( |$)/.test(args.join(" ")) && existsSync(this.at(cwd)) ? { argv: ["git", ...args], cwd: this.at(cwd) } : undefined; // a folder that is gone answers nothing
   }
+  /** What git would print for this, where hs knows it already: of the questions hs's own programs ask, half are ones this command has asked or can read from git's files. */
+  private told(path: string): string | undefined {
+    const ask = this.settled && inScope() && !process.env.GIT_DIR ? this.question(path) : undefined;
+    if (!ask) return undefined;
+    const said = ask.argv.slice(1).join(" ");
+    if (said === "rev-parse --path-format=absolute --git-common-dir") {
+      // The same for each folder of the checkout that is in no repository of its own.
+      for (let d = ask.cwd; d !== this.root; d = dirname(d)) if (!d.startsWith(`${this.root}/`) || existsSync(join(d, ".git"))) return undefined;
+      const common = commonDirOf(this.root);
+      return common && `${realpathSync(common)}\n`;
+    }
+    if (ask.cwd !== this.root) return undefined;
+    if (said === "rev-parse --short HEAD") return headOf(this.root)?.concat("\n");
+    // Where the status names no tracked file, both of these are silent; what they say of one is asked.
+    if (said === "status --porcelain --untracked-files=no" || said === "diff --quiet --no-ext-diff HEAD") return statusZ(this.root)?.split("\0").every((e) => !e || e.startsWith("??")) ? "" : undefined;
+    return undefined;
+  }
   /** Looks at all of these, git answering its questions together meanwhile: one after another they were 5 waits on a real adopter (NS-782). */
   async all(inputs: Input[]): Promise<this> {
     // Records made at other commits hold the same question with another answer: it is asked once (NS-971).
     const questions = new Set(inputs.filter(([how, path]) => how === "q" && !this.seen.has(`q${path}`)).map(([, path]) => path));
+    for (const path of questions) {
+      const said = this.told(path);
+      if (said !== undefined) this.seen.set(`q${path}`, sha(`0 ${said}`)), questions.delete(path);
+    }
     const answers = [...questions].filter((path) => this.question(path)).map(async (path) => {
       const { argv, cwd } = this.question(path)!;
       const p = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
@@ -199,6 +225,8 @@ export class World {
         const wild = from.findIndex((p) => /[*?[{\\!]/.test(p));
         // Only a pattern that stays below its plain start and follows no link is answered by the folders there.
         const below = wild > 0 && !from.includes("..") && Object.keys(options).every((k) => k === "dot" || k === "onlyFiles" || k === "absolute");
+        // From the root, one that is all `**`: what it finds is told by the names in the folders that are not hidden.
+        if (UNHIDDEN.test(pattern) && !pattern.includes("node_modules") && Object.entries(options).every(([k, v]) => k === "onlyFiles" && v === true)) return this.looks.of(`g${path}`, this.at(cwd), "open", find);
         return below ? this.looks.of(`g${path}`, join(this.at(cwd), ...from.slice(0, wild)), true, find) : find();
       }
       const at = this.at(path);
@@ -637,16 +665,16 @@ function judge(world: World, store: Store, changes: Changes, moves: (inputs: Mar
 }
 
 /** What `known` will look at for these specs (all of them, unless named), looked at together. */
-export function worldOf(root: string, store: Store, specs = Object.keys(store.specs)): Promise<World> {
+export function worldOf(root: string, store: Store, specs = Object.keys(store.specs), settled = false): Promise<World> {
   const need = Marks.none(store.inputs.length);
   for (const s of specs) for (const k of runsOf(store, s)) need.join(k.inputs);
-  return new World(root).all(need.places().map((i) => store.inputs[i]!));
+  return new World(root, settled).all(need.places().map((i) => store.inputs[i]!));
 }
 
 /** `known`, with everything it needs looked at together first. */
-export async function lookup(root: string, specs?: string[], also: string[] = []): Promise<ReturnType<typeof known>> {
+export async function lookup(root: string, specs?: string[], also: string[] = [], settled = false): Promise<ReturnType<typeof known>> {
   const store = load(root);
-  return known(root, specs, also, store, await worldOf(root, store, specs));
+  return known(root, specs, also, store, await worldOf(root, store, specs, settled));
 }
 
 /**

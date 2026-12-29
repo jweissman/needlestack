@@ -193,6 +193,15 @@ let plans: Database | undefined;
  * a table (NS-736, NS-709). The plan opens each table, or an index of it, by the page it starts on. A name SQLite does not know is its error.
  */
 export function relationsOf(sql: string): { history: string[]; now: Name[] } {
+  let said = relations.get(sql);
+  if (!said) relations.set(sql, (said = compiled(sql)));
+  return said;
+}
+
+/** One question is asked this four times as it is answered, and its tables are always the same (NS-974). */
+const relations = new Map<string, ReturnType<typeof compiled>>();
+
+function compiled(sql: string): { history: string[]; now: Name[] } {
   checked(sql);
   if (!plans) {
     plans = new Database(":memory:");

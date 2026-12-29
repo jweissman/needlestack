@@ -27,9 +27,12 @@ export class Looks {
     this.now = { at: this.began, trees: { ...this.had.trees }, said: { ...this.had.said } };
   }
 
-  /** The kept answer to `key` about this folder's own names, or about all below it; else what `look` says. Whatever `look` throws is thrown and not kept. */
-  of(key: string, folder: string, deep: boolean, look: () => string): string {
-    const stamp = deep ? this.tree(folder) : this.time(resolve(folder));
+  /**
+   * The kept answer to `key` about this folder's own names, or about all below it; else what `look` says. Whatever `look` throws is thrown and not kept.
+   * `open`: about the names below it in folders that are not hidden, which is all that a `**` of Bun.Glob walks (NS-974); the checkout's root has an answer then too.
+   */
+  of(key: string, folder: string, deep: boolean | "open", look: () => string): string {
+    const stamp = deep ? this.tree(folder, deep === "open") : this.time(resolve(folder));
     if (stamp === undefined) return look();
     const was = Object.hasOwn(this.had.said, key) ? this.had.said[key] : undefined;
     if (was?.[0] === stamp) return was[1];
@@ -59,20 +62,21 @@ export class Looks {
   }
 
   /** One stamp for a folder and every folder below it. None for the checkout itself, which holds .git, nor for a tree with links, whose ends can change unseen. */
-  private tree(folder: string): string | undefined {
+  private tree(folder: string, unhidden = false): string | undefined {
     const at = resolve(folder);
-    if (this.stamps.has(at)) return this.stamps.get(at);
+    const key = unhidden ? `${at}/**` : at;
+    if (this.stamps.has(key)) return this.stamps.get(key);
     let stamp: string | undefined;
-    if (at !== this.root && !`${this.root}/`.startsWith(`${at}/`)) {
-      const was = Object.hasOwn(this.had.trees, at) ? this.had.trees[at] : undefined;
+    if (unhidden || !`${this.root}/`.startsWith(`${at}/`)) {
+      const was = Object.hasOwn(this.had.trees, key) ? this.had.trees[key] : undefined;
       if (was && this.stampOf(at, was.below) === was.stamp) stamp = was.open ? undefined : was.stamp;
-      else stamp = this.walk(at);
+      else stamp = this.walk(at, key, unhidden);
     }
-    this.stamps.set(at, stamp);
+    this.stamps.set(key, stamp);
     return stamp;
   }
 
-  private walk(at: string): string | undefined {
+  private walk(at: string, key: string, unhidden: boolean): string | undefined {
     const below: string[] = [];
     let open = false;
     try {
@@ -82,8 +86,10 @@ export class Looks {
         const path = d ? join(at, d) : at;
         this.time(path);
         for (const e of readdirSync(path, { withFileTypes: true })) {
-          if (e.isDirectory()) below.push(d ? `${d}/${e.name}` : e.name);
-          else if (e.isSymbolicLink()) open = true;
+          const name = d ? `${d}/${e.name}` : e.name;
+          if (e.isDirectory()) unhidden && e.name.startsWith(".") ? 0 : below.push(name);
+          // No `**` goes through a link. One of the installed packages is told by its name alone; any other may be what a pattern names.
+          else if (e.isSymbolicLink() && !(unhidden && /(^|\/)node_modules(\/|$)/.test(name))) open = true;
         }
         open ||= below.length > MOST;
       }
@@ -94,7 +100,7 @@ export class Looks {
     if (open) below.length = 0;
     const stamp = this.stampOf(at, below);
     if (stamp === undefined) return undefined;
-    this.now.trees[at] = open ? { stamp, below, open } : { stamp, below };
+    this.now.trees[key] = open ? { stamp, below, open } : { stamp, below };
     this.learned = true;
     return open ? undefined : stamp;
   }
