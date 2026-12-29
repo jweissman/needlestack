@@ -293,6 +293,17 @@ test("a target may ask that nothing in the scope is open; a mission whose target
   expect((await lint(root, await readHaystackConfig(root))).errors).toEqual([]);
 });
 
+test("a mission may ask for lint beside its scope, and a gate the config writes may still not ask of a scope (NS-990)", async () => {
+  fixture({ target: day(-70) });
+  write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-70), targets: ["lint", "register: no open in scope"] }));
+  write("docs/register.md", register(14));
+  const { mission } = JSON.parse((await hs("mission", "--json")).stdout);
+  expect(mission.targets.map((t: { requirement: string; outcome: string }) => [t.requirement, t.outcome])).toEqual([["lint", "holds"], ["register: no open in scope", "holds"]]);
+  expect((await hs("gate", "mission")).code).toBe(0);
+  write(".haystack", `${CONFIG}\n[gate.release]\nrequires = ["register: no open in scope"]\n`);
+  expect((await lint(root, await readHaystackConfig(root))).errors.map((e) => e.message).join()).toContain("judges a mission's scope");
+});
+
 test("hs mission path says which conditions of the goal do not hold, first those with nothing open for them, and what is open for the others (NS-801)", async () => {
   const holds = { outcome: "holds" as const, detail: [] };
   const items = [

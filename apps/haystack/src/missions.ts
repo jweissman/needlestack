@@ -27,6 +27,7 @@ import type { Item } from "./register.ts";
 import { itemPicker } from "./sprint.ts";
 import { makeTables } from "./warehouse.ts";
 import { mintName } from "../../../packages/postbox/src/names.ts";
+import { MISSION_GATES } from "./requirements.ts";
 
 const DAY = 86_400_000;
 /** How many weeks of pace are read; a year back for the last closing (NS-756). */
@@ -99,7 +100,9 @@ function scopeOf(ctx: RunContext, brief: Brief, items: Item[], asks?: { items: s
 export function withMissionGate(ctx: RunContext, id: string, brief: Brief, targets = brief.targets): RunContext {
   // Copied by its descriptors: `{ ...config }` would read config.support, which looks for the repository's scripts (NS-645).
   const config = Object.defineProperties({} as RunContext["config"], Object.getOwnPropertyDescriptors(ctx.config));
-  config.gate = { ...ctx.config.gate, mission: { description: `the targets of mission ${id}`, requires: targets } };
+  const mission = { description: `the targets of mission ${id}`, requires: targets };
+  MISSION_GATES.add(mission);
+  config.gate = { ...ctx.config.gate, mission };
   const inScope = async (items: Item[]) => {
     const dir = missionsOf(ctx.config)?.asks;
     return scopeOf(ctx, brief, items, !brief.scope && dir ? await readAsks(ctx.root, dir, items) : undefined);

@@ -240,12 +240,15 @@ export function requirementProblem(req: string, have: Declared): string | undefi
 /** Why nothing answers to a requirement, given the names there are of its kind. */
 export const nothingNamed = (req: string, names: Partial<Declared>): string => requirementProblem(req, { pin: [], ratchet: [], measure: [], boundary: [], support: [], ...names }) ?? `unknown requirement "${req}"`;
 
+/** The gates that are a mission's targets, made while they are judged: such a one may ask of the mission's scope, as no gate the config writes can (NS-990). */
+export const MISSION_GATES = new WeakSet<object>();
+
 /** Every gate's requirements that do not resolve against what is declared (hs lint). `atlasPins` are the atlas's pin ids. */
 export function gateProblems(config: HaystackConfig, atlasPins: string[], register?: RegisterNames): { gate: string; requirement: string; problem: string; cause: "config" | "unread" }[] {
   const have = declared(config, atlasPins, register);
   return Object.entries(gates(config)).flatMap(([gate, g]) =>
     (g.requires ?? []).flatMap((requirement) => {
-      const fault = requirementFault(requirement, have);
+      const fault = requirementFault(requirement, MISSION_GATES.has(g) ? { ...have, mission: true } : have);
       return fault ? [{ gate, requirement, ...fault }] : [];
     }),
   );
