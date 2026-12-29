@@ -125,14 +125,16 @@ async function show({ ctx, o, facts, json, words: ids }: Asked): Promise<number>
   const found = ids.map((want) => ({ want, item: facts.items.find((i) => i.id === want) }));
   const items = found.flatMap((f) => (f.item ? [f.item] : []));
   // One id prints the item as before; several print each, or a list in --json. The explanation (NS-214) is a new key
-  // in --json, the short form by default, and the whole of it under --why or --verbose.
+  // in --json, the short form by default, and the whole of it under --why or --verbose. What they are read from is read once for all of them (NS-994).
+  const { snapshotScope } = await import("../../gitmemo.ts");
   const { explain, renderExplain, proofOf } = await import("../../explain.ts");
   const { readAtlas } = await import("../../facts.ts");
   const atlas = items.length ? (await readAtlas(ctx.root, ctx.config, facts.items)).atlas : undefined;
-  const why = items.length ? await Promise.all(items.map((item) => explain({ root: ctx.root, config: ctx.config, item, items: facts.items, atlas }))) : [];
   const every = new Set(facts.items.map((i) => i.id));
-  // NS-377: what would permit closing it. Read from the last recorded runs; nothing is run.
-  await Promise.all(items.map(async (item, k) => (why[k]!.proof = await proofOf({ root: ctx.root, item, atlas, ids: every }))));
+  // NS-377: the proof is what would permit closing it. Read from the last recorded runs; nothing is run.
+  const why = await snapshotScope(() =>
+    Promise.all(items.map(async (item) => ({ ...(await explain({ root: ctx.root, config: ctx.config, item, items: facts.items, atlas })), proof: await proofOf({ root: ctx.root, item, atlas, ids: every }) }))),
+  );
   if (json) {
     const withWhy = items.map((item, k) => ({ ...item, explain: why[k] }));
     console.log(JSON.stringify(ids.length === 1 ? withWhy[0] : withWhy, null, 2));

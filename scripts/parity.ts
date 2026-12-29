@@ -462,7 +462,8 @@ export async function pooled<T, R>(all: readonly T[], most: number, f: (x: T) =>
 export const SIDE_BY_SIDE = Math.max(1, Math.floor(cpus().length / 2));
 
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
-  const roots: [string, string, string[][]?][] = [["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ...faultShapes(), ["needlestack", REPO]];
+  // This repository first: it takes the longest, and started last it ran on alone (NS-994).
+  const roots: [string, string, string[][]?][] = [["needlestack", REPO], ["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ...faultShapes()];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: "off" };
   const go = async (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();

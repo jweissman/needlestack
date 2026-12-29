@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { allCapabilities, placer, type Atlas } from "./atlas.ts";
+import { idOf, snap } from "./gitmemo.ts";
 import { readings } from "./measure.ts";
 import { allPins, checkAtlasPins, runName } from "./pins.ts";
 import { effectiveOf, reportedAs } from "./effective.ts";
@@ -51,9 +52,12 @@ async function rowOf(root: string, item: Item): Promise<Explanation["row"]> {
   }
   const path = `${root}/${item.source}`;
   if (!existsSync(path)) return { ...base, shape: "unknown (the source is not a file here)", cells: {} };
-  const text = readFileSync(path, "utf8");
-  const row = parseRegister(text, item.source).find((r) => r.line === item.line && r.cells.id === item.id);
-  const line = text.split("\n")[item.line - 1];
+  const { lines, rows } = snap(root, `rows\0${item.source}`, () => {
+    const text = readFileSync(path, "utf8");
+    return { lines: text.split("\n"), rows: Map.groupBy(parseRegister(text, item.source), (r) => r.line) };
+  });
+  const row = rows.get(item.line)?.find((r) => r.cells.id === item.id);
+  const line = lines[item.line - 1];
   return { ...base, ...(line !== undefined && row?.shape !== "frontmatter" ? { text: line.trim() } : {}), shape: row?.shape ?? "table", cells: row?.cells ?? {} };
 }
 
@@ -88,8 +92,9 @@ export async function explain(o: { root: string; config: HaystackConfig; item: I
   const row = await rowOf(root, item);
   const view = viewOf(config);
   const streams = streamsOf(config);
-  const [eff, read] = [effectiveOf(items).get(item.id)!, reportedAs(items)(item)];
-  const sprint = currentSprint(root, config, o.now);
+  const [effective, reported] = snap(root, `effective\0${idOf(items)}`, () => [effectiveOf(items), reportedAs(items)] as const);
+  const [eff, read] = [effective.get(item.id)!, reported(item)];
+  const sprint = snap(root, `sprint\0${o.now?.getTime() ?? ""}`, () => currentSprint(root, config, o.now));
 
   const stream = streams.length
     ? (() => {
@@ -110,11 +115,11 @@ export async function explain(o: { root: string; config: HaystackConfig; item: I
   else if (item.state === "closed") punch = { listed: false, why: "closed" };
   else if (eff.state === "held") punch = { listed: false, why: heldWhy ?? "held" };
   else {
-    const p = punchlist(items, { kinds, atlas: o.atlas }).find((x) => x.item.id === item.id);
+    const p = snap(root, `punchlist\0${idOf(items)}\0${o.atlas ? idOf(o.atlas) : ""}`, () => punchlist(items, { kinds, atlas: o.atlas })).find((x) => x.item.id === item.id);
     punch = p ? { listed: true, rank: p.rank, score: p.score, why: `severity ${p.severitySource} x impact ${p.impact} (${p.impactSource.join(", ")})` } : { listed: false, why: "not ranked" };
   }
 
-  const pl = plan(items);
+  const pl = snap(root, `plan\0${idOf(items)}`, () => plan(items));
   const next = pl.next.findIndex((c) => c.item.id === item.id);
   const planned: Explanation["lands"]["plan"] =
     item.state === "closed" ? { where: "closed" }
@@ -186,13 +191,7 @@ export async function proofOf(o: { root: string; item: Item; atlas?: Atlas; /** 
   const known = new Set<string>();
   // Recorded runs live in git's directory: found only when a pin could use them (NS-331: a plain read starts no git).
   let kept: Map<string, { holds: boolean; revision: string }> | undefined;
-  const lastRuns = () => {
-    if (!kept) {
-      kept = new Map();
-      for (const r of readings(root, { kind: "pin" })) if (typeof r.holds === "boolean") kept.set(r.name, { holds: r.holds, revision: r.revision });
-    }
-    return kept;
-  };
+  const lastRuns = () => (kept ??= snap(root, "readings of pins", () => new Map(readings(root, { kind: "pin" }).flatMap((r) => (typeof r.holds === "boolean" ? [[r.name, { holds: r.holds, revision: r.revision }]] : [])))));
   const ran = (proofs: { file: string; test: string }[]) => {
     const got = proofs.map((p) => lastRuns().get(runName(p)));
     if (!got.length || got.some((g) => !g)) return null;
@@ -225,7 +224,8 @@ export async function proofOf(o: { root: string; item: Item; atlas?: Atlas; /** 
   const cites = new RegExp(`(?<![\\w-])${item.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`);
   for (const file of [...known].sort()) {
     if (done.has(file)) continue;
-    if (!existsSync(`${root}/${file}`) || !cites.test(readFileSync(`${root}/${file}`, "utf8"))) continue;
+    const text = snap(root, `text\0${file}`, () => (existsSync(`${root}/${file}`) ? readFileSync(`${root}/${file}`, "utf8") : ""));
+    if (!text.includes(item.id) || !cites.test(text)) continue;
     if (list.some((x) => x.kind === "test" && x.name === file)) continue;
     const mine = [...lastRuns()].filter(([n]) => n.startsWith(`${file} › `));
     const passes = mine.length ? mine.every(([, v]) => v.holds) : null;
