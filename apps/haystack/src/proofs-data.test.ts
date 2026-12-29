@@ -66,3 +66,26 @@ test("one spec that loads it is due though none ran code that names it, until a 
     expect((await run(root, only, "r3")).failed).toEqual(only);
   });
 });
+
+test("a changed list that a module makes as it loads unproves the specs that ran code naming it or what is made of it, and one that loads it (NS-969)", async () => {
+  put("src/lists.ts", 'export class Lists {\n  static base = [...["a"], "b"];\n  static all = [...this.base, "c"];\n  static last() { return this.all.at(-1); }\n  static none() { return 0; }\n}\n');
+  put("src/reader.ts", 'import { Lists } from "./lists.ts";\nexport const size = () => Lists.all.length;\nexport const zero = () => 0;\n');
+  put("boot.ts", 'import "./src/rooms.ts";\nimport "./src/wild.ts";\nimport "./src/reader.ts";\n');
+  spec("last", 'import { Lists } from "./src/lists.ts";\n', 'expect(Lists.last()).toBe("c")');
+  spec("far", 'import { size } from "./src/reader.ts";\n', "expect(size()).toBeGreaterThan(2)");
+  spec("near", 'import { zero } from "./src/reader.ts";\n', "expect(zero()).toBe(0)");
+  spec("none", 'import { Lists } from "./src/lists.ts";\n', "expect(Lists.none()).toBe(0)");
+  const its = ["last", "far", "near", "none"].map((s) => `${s}.test.ts`);
+  const says = (specs = its) => known(root, specs).specs.map((k) => (k.state === "must run" ? k.why : k.state));
+  await Bun.sleep(5);
+  expect((await run(root, its, "r4")).failed).toEqual([]);
+  expect(says()).toEqual(["proved", "proved", "proved", "proved"]);
+  const byName = "changed: src/lists.ts (all, in src/";
+  // Specs come back by name: far, last, near, none.
+  expect(await changed("src/lists.ts", '["a"], "b"]', '["a"], "z"]', says)).toEqual([`${byName}reader.ts)`, `${byName}lists.ts)`, "proved", "proved"]);
+  expect(await changed("src/lists.ts", ', "c"]', ', "d"]', says)).toEqual([`${byName}reader.ts)`, `${byName}lists.ts)`, "proved", "proved"]);
+  // Where neither is asked about, one that loads it shows that it still does.
+  expect(await changed("src/lists.ts", ', "c"]', ', "d"]', () => says(["near.test.ts", "none.test.ts"]).toSorted())).toEqual(["changed: src/lists.ts, which something must still load", "proved"]);
+  // One made by code that may do more concerns all who loaded it.
+  expect(await changed("src/lists.ts", '[...this.base, "c"]', '(this.base.push("q"), this.base)', says)).toEqual(Array(4).fill("changed: src/lists.ts"));
+});

@@ -67,18 +67,18 @@ test("a constant whose value runs nothing concerns whoever names it, and not all
   // Nothing names it: new, changed or gone, it reaches nobody.
   expect(change("limit = 3", "limit = 4")).toEqual(none);
   expect(change("const limit = 3;\n", "")).toEqual(none);
-  expect(change("const limit", "const words = { a: [1, `b`], c: (x: number) => x, [helper]: -1 };\nconst limit")).toMatchObject({ all: "something outside its functions" }); // a computed key is read
+  expect(change("const limit", "const words = { a: [1, `b`], c: (x: number) => x, [helper()]: -1 };\nconst limit")).toMatchObject({ all: "something outside its functions" }); // a computed key is made
   expect(change("const limit", "const words = { a: [1, `b`], c: (x: number) => x, d: -1 };\nconst limit")).toEqual(none);
   // Named in functions here, it is a change to those: a new one too, which can hide a global of its name.
   const used = BASE.replace("reduce((a, b) => a + b, 0)", "reduce((a, b) => a + b, limit)");
   expect(change("limit = 3", "limit = 4", used)).toEqual({ ...none, fns: ["/total"] });
   expect(change("const limit", "const Object = {};\nconst limit")).toEqual({ ...none, fns: ["get size"] });
   // Named as the module loads, it concerns all who loaded it. Exported, a new one is told by its name, as a function is; one there before can be read without it.
-  expect(change("limit = 3", "limit = 4", `${BASE}const most = [limit];\n`).all).toBe("limit, which code that did not change names");
+  expect(change("limit = 3", "limit = 4", `${BASE}helper(limit);\n`).all).toBe("limit, which code that did not change names");
   expect(change("const limit", "export const least = 1;\nconst limit")).toEqual({ ...none, members: ["const export least = 1"] });
   expect(change("limit = 3", "limit = 4", BASE.replace("const limit", "export const limit")).all).toBe("the value of limit, which it exports");
-  // One that runs something, reads a name or can be set again is the module's own.
-  for (const to of ["const limit = helper()", "const limit = helper", "let limit = 3", "const { limit } = { limit: 3 }", "const limit = { get x() { return 1; }, ...helper }"]) expect([to, change("const limit = 3", to).all]).toEqual([to, "something outside its functions"]);
+  // One that runs something or can be set again is the module's own.
+  for (const to of ["const limit = helper()", "let limit = 3", "const { limit } = { limit: 3 }", "const limit = { get x() { return 1; }, ...helper() }"]) expect([to, change("const limit = 3", to).all]).toEqual([to, "something outside its functions"]);
   // bun prints neighbours as one statement: one that runs something is as it was, whatever stands beside it.
   const beside = BASE.replace("const limit", "const made = helper();\nconst limit");
   expect(change("const made", "const less = 2;\nconst made", beside)).toEqual(none);
@@ -115,9 +115,9 @@ test("a static whose value runs nothing is told by its class's name, as a static
   const gone = reach("  static made = new WeakMap;\n", "");
   expect([gone.all, gone.fns, gone.by("Shop.of()")]).toEqual([undefined, [], false]);
   expect(reach("new Set(['a'])", "new Set(['a', 'b'])").all).toBeUndefined();
-  // As the module loads, by a parent, by code of the repository's own, or with a name of the module's: it is the module's.
-  expect(reach("open = 9", "open = 10", `${asks}const at = Shop.open + 1;\n`).all).toBe("open, which code that did not change names");
-  for (const [from, to, text] of [["open = 9", "open = 10", BASE], ["new Set(['a'])", "new Set(helper)", asks], ["open = 9", "open = helper", asks], ["new Set(['a'])", "new Set(['b'])", `${asks}class Set {}\n`]] as const) expect([to, reach(from, to, text).all]).toEqual([to, "something outside its functions"]);
+  // As the module loads, by a parent, by code of the repository's own that runs, or with a name of the module's: it is the module's.
+  expect(reach("open = 9", "open = 10", `${asks}helper(Shop.open);\n`).all).toBe("open, which code that did not change names");
+  for (const [from, to, text] of [["open = 9", "open = 10", BASE], ["new Set(['a'])", "new Set(helper())", asks], ["open = 9", "open = helper()", asks], ["new Set(['a'])", "new Set(['b'])", `${asks}class Set {}\n`]] as const) expect([to, reach(from, to, text).all]).toEqual([to, "something outside its functions"]);
 });
 
 test("a name is used where code reads it, and not where a word of prose, a path or a declaration has it (NS-776)", () => {
@@ -202,4 +202,57 @@ test("what bun says ran lines up with the text, imports or none, and what does n
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const LISTS = `import { Other } from "./other.ts";
+import { log } from "./log.ts";
+const base = ["x", ...Other.names];
+export class Lists {
+  static plain = [1];
+  static all = [...base, "a"];
+  static wide = this.these("one", "two");
+  static size = this.all.length + 1;
+  static one() { return Lists.all; }
+  static two() { return this.wide; }
+  static three(n: number) { return n; }
+  private static these(...names: string[]) { return names.map((name) => ({ name, of: this[name].bind(this) })); }
+  private static noted(x: unknown) { log.push(x); return x; }
+  private static counted(x: string) { let n = 0; for (const c of x) n += c.length; return n; }
+}
+`;
+const remade = (from: string, to: string, base = LISTS) => {
+  expect(base).toContain(from);
+  const c = changeOf(shapeOf(base, "lists.ts"), shapeOf(base.replace(from, () => to), "lists.ts"));
+  return c.all ?? c.made.map((m) => m.name).sort();
+};
+
+test("a value that only puts others together is told by its name, whether it changed, came or went (NS-969)", () => {
+  expect(remade('"a"];', '"a", "b"];')).toEqual(["all"]);
+  expect(remade('"x", ', "")).toEqual(["base"]);
+  expect(remade('"one", "two"', '"two"')).toEqual(["wide"]);
+  expect(remade("length + 1", "length + 2")).toEqual(["size"]);
+  expect(remade("  static size = this.all.length + 1;\n", "")).toEqual(["size"]);
+  for (const v of ["new RegExp(`${base.join(\"|\")}`, 'u')", "new Map(Object.entries(Other.names).filter(([k]) => k !== 'x'))", "Other.list.map((x) => x.id).toSorted()", "{ [this.plain[0]]: Other.at, f: () => log(1) }"])
+    expect([v, remade("  static size", `  static more = ${v};\n  static size`)]).toEqual([v, ["more"]]);
+});
+
+test("a plain value that another is made of is followed too, and one that code reads as the module loads is not (NS-969)", () => {
+  const more = LISTS.replace("static plain = [1];", 'static plain = [1];\n  static twice = [...this.plain, 2];');
+  expect(remade("[1]", "[3]", more)).toEqual(["plain"]);
+  expect(remade("[1]", "[3]", `${more}log.push(Lists.plain);\n`)).toBe("plain, which code that did not change names");
+});
+
+test("a value whose making may do more, or that stands elsewhere among the others, concerns all who loaded the module (NS-969)", () => {
+  const all = "something outside its functions";
+  // It runs other code, changes something, or takes a method that is not known.
+  for (const v of ["Other.make('x')", "log('x')", "new Other(1)", "this.noted(1)", "this.counted('ab')", "this.missing(1)", "[1].map((x) => log(x))", "[1].map(log.push)()", "base.push('y')", "[...base].sort()", "(log.n = 1)", "log.n++", "delete log.n", "log`x`", "Other.map((x) => x)", "[1].map(async (x) => x)", "import('./x.ts')", "class {}"])
+    expect([v, remade("  static size", `  static more = ${v};\n  static size`)]).toEqual([v, all]);
+  // Handed to one that runs it, a function's body counts as the value's own.
+  expect(remade('[...base, "a"]', "[...base].filter((x) => (log.n = 1))")).toBe(all);
+  // Each may be made of those before it.
+  expect(remade('  static all = [...base, "a"];\n  static wide = this.these("one", "two");\n', '  static wide = this.these("one", "two");\n  static all = [...base, "a"];\n')).toBe(all);
+  // A class of the module's own by a built-in's name is no built-in; what is exported can be had without its name; a child class hands its statics on.
+  expect(remade("  static size", "  static more = new Set([Other.at]);\n  static size", `${LISTS}class Set {}\n`)).toBe(all);
+  expect(remade('["x", ', '["y", ', LISTS.replace("const base", "export const base"))).toBe(all);
+  expect(remade('"a"];', '"a", "b"];', LISTS.replace("class Lists", "class Lists extends Other"))).toBe(all);
 });

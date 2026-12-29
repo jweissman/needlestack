@@ -52,3 +52,20 @@ test("a road that is not followed reaches whoever loaded the module", () => {
   const lost: Loaded = { path: "src/a.ts", text: "import(unknown)", shape: () => undefined };
   expect(flowOf("data/rooms.json", [lost]).reached.get(lost)).toBeDefined();
 });
+
+test("a change to a list that code makes goes on through what only puts values together, and to all who loaded a module that does more with it (NS-969)", () => {
+  const files = (more: string) => ({
+    "src/a.ts": 'export class A {\n  static all = ["a", ...B.some];\n  static one() { return A.all; }\n  static two() { return 2; }\n}\n',
+    "src/b.ts": `import { A } from "./a.ts";\nexport class C {\n  static mine = ${more};\n  static has() { return C.mine; }\n  static not() { return 0; }\n}\n`,
+  });
+  const from = (all: Record<string, string>) => {
+    const modules = Object.entries(all).map(([p, t]) => loaded(p, t));
+    const m = { ...modules[0]!.shape()!.made.values().next().value!.member, was: true };
+    return Object.fromEntries([...flowOf([{ m, home: "src/a.ts" }], modules).reached].map(([at, by]) => [at.path, typeof by === "string" ? "all" : [...by.keys()].map((k) => k.split("/").at(-1)!)]));
+  };
+  expect(from(files("new Set(A.all)"))).toEqual({ "src/a.ts": ["static one"], "src/b.ts": ["static has"] });
+  expect(from(files("Caches.make(A.all)"))).toEqual({ "src/a.ts": ["static one"], "src/b.ts": "all" });
+  expect(from(files("Caches.make(() => A.all.length)"))).toEqual({ "src/a.ts": ["static one"], "src/b.ts": ["=>"] });
+  // Nobody has it, and making it does nothing else.
+  expect(from({ "src/a.ts": 'export class A {\n  static all = ["a", ...B.some];\n}\n' })).toEqual({});
+});

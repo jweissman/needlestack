@@ -114,6 +114,24 @@ Of 39 commits of all kinds taken back, the median is 34 specs for 41, and the up
 **Whether it is right.** Seven data files' imports, and the statics made of them, were made to throw at any use once the engine had started, and all 854
 specs were run each time: 22 failed, and each was called due. Fourteen changes to such files' words, numbers and lines failed 10 specs, each of them due.
 
+## Extended on 2026-12-29: values that modules make of others (NS-969)
+
+Point 2 still called every spec due for an edit to `static order = [...Aims.first, "door"]`, since making it reads a name. Of 450 source commits of
+Kyrie's, 75 change something outside a function, and 45 of those nothing but such values. Now:
+
+- **A value that only puts others together** is told by its name: lists, tables, sets, patterns, sums, the methods of built-ins that change nothing, and
+  static methods of its own class that do no more. A change to one, or to a plain value it is made of, is followed to whoever has it, as data is.
+- **Anything else still concerns all who loaded the module**: a call to other code, an assignment, an exported constant, a child class's static, and values
+  that changed places, since each may be made of those before it. So does the module where a followed value goes into one of these (`Caches.make(Aims.all)`).
+- **One spec that loads the module is always due**, as for data: a value made wrongly can stop it from loading.
+- `x.list.map(...)` is taken for a built-in's method by its name. One of the repository's own called so, that changes something, is not seen.
+
+Of 982 single edits taken back, 46 change something outside a function: their median is 303 specs due for 529, and 23 make fewer due. **Whole commits
+hardly gain**: 68 taken back have a mean of 219 for 228, since they nearly always change code that most specs run as well.
+
+**Whether it is right.** Four rounds of five values, chosen at random, were made undefined, and every spec still called proved was run: 6,636 tests, none
+failed. Of specs called due, 160 were run and 304 tests failed, none of them in the third round, which so says little.
+
 ## What it does not promise
 
 An added import can change the order modules start in. A shared run can miss a function another spec's cache answered for. Both are for CI

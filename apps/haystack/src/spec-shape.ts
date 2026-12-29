@@ -14,6 +14,8 @@ export interface Member {
   alone: boolean;
   /** A constant or a static field that runs nothing (NS-776). Exported: whoever takes the module whole (import * as) has its value, and names nothing. */
   value?: "own" | "exported" | "static";
+  /** Making its value does nothing else (NS-969). */
+  quiet?: boolean;
   /** It was there before: code can hold it by another road than its name. */
   was?: boolean;
 }
@@ -38,6 +40,8 @@ export interface Shape {
   /** Local name to what it stands for. */
   imports: Map<string, string>;
   members: Map<string, Member>;
+  /** The statics and constants whose value only puts other values together (NS-969), and how: their place in the shell is marked. */
+  made: Map<string, { member: Member; text: string }>;
   /** Every place a name is used, by the name; worked out when first asked. */
   uses(): Map<string, Use[]>;
 }
@@ -51,6 +55,42 @@ const inert = (n: Node, own: (name: string) => boolean): boolean =>
   : n.type === "ObjectExpression" ? n.properties.every((p: Node) => p.type === "Property" && (!p.computed || p.key.type === "Literal") && inert(p.value, own))
   : n.type === "NewExpression" ? /^(Weak)?(Map|Set)$/.test(n.callee.name ?? "") && !own(n.callee.name) && n.arguments.every((a: Node) => inert(a, own))
   : false;
+
+/** Built-ins, and methods of theirs, that give a value and change nothing. */
+const GIVES = /^(Array|Object|Math|Number|String|JSON|Boolean)$/;
+const GIVEN = /^(map|filter|flatMap|join|slice|concat|includes|toSorted|toReversed|entries|keys|values|fromEntries|flat|split|trim|toLowerCase|toUpperCase|replace|replaceAll|max|min|floor|ceil|round|from|of|some|every|find|bind)$/;
+
+/**
+ * Whether making this value does nothing but put others together (NS-969): it calls built-ins that change nothing and static methods of its own class that
+ * do no more, and assigns nothing. What it calls by a method's name alone, as `x.list.map`, is taken for a built-in's; one on another class is not.
+ */
+function composes(n: Node, own: (name: string) => boolean, methods: Map<string, Node>, asked = new Set<string>()): boolean {
+  const all = (of: Node[]) => of.every((c) => composes(c, own, methods, asked));
+  if (/Function/.test(n.type)) return true; // made here, and not run
+  // One handed to a call is run by it.
+  const run = (f: Node): boolean => (!/Function/.test(f.type) ? composes(f, own, methods, asked) : !f.async && !f.generator && all([...f.params, f.body]));
+  switch (n.type) {
+    case "NewExpression": return /^(Weak)?(Map|Set)$|^RegExp$/.test(n.callee.name ?? "") && !own(n.callee.name) && n.arguments.every(run);
+    case "CallExpression": {
+      const { object: on, property: what, computed } = n.callee;
+      if (n.callee.type !== "MemberExpression" || computed || what.type !== "Identifier" || !n.arguments.every(run)) return false;
+      if (on.type === "ThisExpression" || (on.type === "Identifier" && methods.has(`${on.name}.${what.name}`))) {
+        const m = methods.get(on.type === "ThisExpression" ? `this.${what.name}` : `${on.name}.${what.name}`);
+        if (!m) return false;
+        if (asked.has(what.name)) return true;
+        asked.add(what.name);
+        return run(m);
+      }
+      if (!GIVEN.test(what.name)) return false;
+      return on.type === "Identifier" ? (/^[A-Z]/.test(on.name) ? GIVES.test(on.name) && !own(on.name) : true) : composes(on, own, methods, asked);
+    }
+    case "AssignmentExpression": case "UpdateExpression": case "AwaitExpression": case "YieldExpression": case "TaggedTemplateExpression": case "ImportExpression": case "ClassExpression": case "ClassDeclaration": return false;
+    case "UnaryExpression": return n.operator !== "delete" && all([n.argument]);
+  }
+  return all(childrenOf(n));
+}
+/** Where a value that is told apart stood in the shell. */
+const MADE = "\u00b6";
 
 const transpilers = new Map<string, Bun.Transpiler>();
 type Node = { type: string; start: number; end: number; [k: string]: any };
@@ -67,6 +107,7 @@ export function shapeOf(text: string, path: string): Shape {
   const fns: Fn[] = [];
   const imports = new Map<string, string>();
   const members = new Map<string, Member>();
+  const made: Shape["made"] = new Map();
   const fields = new Map<number, string>();
   const makes = new Map<number, Member>();
   const times = new Map<string, number>();
@@ -115,8 +156,9 @@ export function shapeOf(text: string, path: string): Shape {
     if (/^Class(Declaration|Expression)$/.test(n.type)) {
       const owner = n.id?.name as string | undefined;
       // An object's fields are made as its constructor runs, so where one is written they are part of it. (Where none is, nothing says it ran.)
-      const made = (n.body.body as Node[]).find((m) => m.type === "MethodDefinition" && m.kind === "constructor");
-      const maker = made && fns.find((f) => f.start === made.value.start);
+      const built = (n.body.body as Node[]).find((m) => m.type === "MethodDefinition" && m.kind === "constructor");
+      const maker = built && fns.find((f) => f.start === built.value.start);
+      const methods = new Map((n.body.body as Node[]).flatMap((m) => (m.type === "MethodDefinition" && m.static && m.kind === "method" && !m.computed ? ["this", owner].map((o) => [`${o}.${said(m.key)}`, m.value] as const) : [])));
       if (maker)
         for (const m of n.body.body as Node[]) {
           if (m.type !== "PropertyDefinition" || m.static || m.computed) continue;
@@ -131,7 +173,15 @@ export function shapeOf(text: string, path: string): Shape {
           const key = `${path}/${owner}.static ${cut([m.start, m.end], holes.filter(([a, b]) => m.start <= a && b <= m.end))}`;
           if (members.has(key)) continue;
           members.set(key, { key, name: said(m.key), owner, alone: true, value: "static" });
+          makes.get(m.start)!.quiet = true;
           take(m);
+          continue;
+        }
+        const it = m.type === "PropertyDefinition" ? makes.get(m.start) : undefined;
+        if (it && !made.has(it.key) && composes(m.value, own, methods)) {
+          it.quiet = true;
+          made.set(it.key, { member: it, text: cut([m.start, m.end], holes.filter(([a, b]) => m.start <= a && b <= m.end)) });
+          take(m, `${MADE}${it.key}${MADE}`);
           continue;
         }
         if (m.type !== "MethodDefinition" || m.computed || m.kind === "constructor" || m.key.type === "PrivateIdentifier") continue;
@@ -167,8 +217,12 @@ export function shapeOf(text: string, path: string): Shape {
         if (d.id.type === "Identifier") makes.set(d.start, { key: `const ${d.id.name}`, name: d.id.name, alone: false, value: n === f ? "own" : "exported" });
         const text = cut([d.start, d.end], holes.filter(([a, b]) => d.start <= a && b <= d.end));
         const key = `const ${open}${text}`;
-        if (d.id.type === "Identifier" && d.init && inert(d.init, own)) members.set(key, { key, name: d.id.name, alone: false, value: n === f ? "own" : "exported" });
-        else rest += `${open}const ${text};\n`;
+        if (d.id.type === "Identifier" && d.init && inert(d.init, own)) members.set(key, { key, name: d.id.name, alone: false, value: n === f ? "own" : "exported" }), (makes.get(d.start)!.quiet = true);
+        else if (d.id.type === "Identifier" && d.init && !open && !made.has(`const ${d.id.name}`) && composes(d.init, own, new Map())) {
+          makes.get(d.start)!.quiet = true;
+          made.set(`const ${d.id.name}`, { member: makes.get(d.start)!, text });
+          rest += `${MADE}const ${d.id.name}${MADE}\n`;
+        } else rest += `${open}const ${text};\n`;
       }
       take(n, rest);
       continue;
@@ -183,7 +237,7 @@ export function shapeOf(text: string, path: string): Shape {
     shell += js.slice(from, at[0]) + mark;
     from = at[1];
   }
-  return { js, fns, shell: (shell + js.slice(from)).trimEnd(), imports, members, uses: () => (found ??= usesIn(program, new Map(fns.map((f) => [`${f.start} ${f.end}`, f.key])), fields, makes)) };
+  return { js, fns, shell: (shell + js.slice(from)).trimEnd(), imports, members, made, uses: () => (found ??= usesIn(program, new Map(fns.map((f) => [`${f.start} ${f.end}`, f.key])), fields, makes)) };
 }
 
 /** Every use of a name in a module, and in which function. What declares one is no use of it: the key of a method or a field, and an import. */
@@ -234,26 +288,39 @@ export interface Change {
   fns: Set<string>;
   /** Added, removed or of another value: of concern too to a spec that ran code of another module that can reach one (`readersOf`). */
   members: Member[];
+  /** Values put together otherwise than they were, new or gone: of concern to whoever has one, there or through what is made of it (`flowOf`). */
+  made: Member[];
 }
 
 /** What changed from one text of a module to another. */
 export function changeOf(old: Shape, now: Shape): Change {
-  const change: Change = { fns: new Set(), members: [] };
+  const change: Change = { fns: new Set(), members: [], made: [] };
   if (old.js === now.js) return change;
-  if (old.shell !== now.shell) return { ...change, all: "something outside its functions" };
+  // One that came or went leaves no mark to compare; those that stayed must stand in the order they did, since each may be made of those before it.
+  const bare = (s: Shape, other: Shape) => s.shell.replace(new RegExp(`${MADE}([^${MADE}]*)${MADE}\\n?`, "g"), (mark, key) => (other.made.has(key) ? mark : ""));
+  if (bare(old, now).trimEnd() !== bare(now, old).trimEnd()) return { ...change, all: "something outside its functions" };
   for (const [local, was] of old.imports) if ((now.imports.get(local) ?? was) !== was) return { ...change, all: `what ${local} is imported from` };
   const texts = new Map(now.fns.map((f) => [f.key, f.own]));
   for (const f of old.fns) if (texts.get(f.key) !== f.own) change.fns.add(f.key);
+  for (const [key, { member }] of new Map([...now.made, ...old.made])) if (old.made.get(key)?.text !== now.made.get(key)?.text) change.made.push({ ...member, was: true });
   const gone = [...old.members.values()].filter((m) => !now.members.has(m.key));
   change.members = [...gone.map((m) => ({ ...m, was: true })), ...[...now.members.values()].filter((m) => !old.members.has(m.key))];
+  const followed = new Set<string>();
   for (const m of change.members) {
     if (m.was && m.value === "exported") return { ...change, all: `the value of ${m.name}, which it exports` };
     // Here it can be reached by `this` too, so its name alone tells: the functions with it are as changed as it is.
     const here = readersOf(m, old, true);
+    // What names it as the module loads makes another value of it: that one is followed to whoever has it.
+    const uses = here === "loading" && m.value ? usesOf(m, old, true) : "loading";
+    if (uses !== "loading" && uses.every((u) => u.fn || u.made)) {
+      if (!change.made.some((x) => x.name === m.name && x.owner === m.owner)) change.made.push({ ...m, was: true });
+      followed.add(m.key);
+      continue;
+    }
     if (here === "loading") return { ...change, all: `${m.name}, which code that did not change names` };
     for (const f of here) change.fns.add(f);
   }
-  change.members = change.members.filter((m) => m.value !== "own"); // no other module can name it
+  change.members = change.members.filter((m) => m.value !== "own" && !followed.has(m.key)); // no other module can name it
   return change;
 }
 

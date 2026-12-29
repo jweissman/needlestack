@@ -18,7 +18,7 @@ const rules = (): string => (ruled ??= `${Bun.version} ${build ? `${build.versio
 const pack = (x: unknown): Uint8Array => Bun.zstdCompressSync(JSON.stringify(x), { level: 1 });
 const unpack = <T>(b: Uint8Array): T => JSON.parse(Buffer.from(Bun.zstdDecompressSync(b as Uint8Array<ArrayBuffer>)).toString("utf8")) as T;
 
-type Flat = Pick<Shape, "js" | "fns" | "shell"> & { imports: [string, string][]; members: [string, Member][] };
+type Flat = Pick<Shape, "js" | "fns" | "shell"> & { imports: [string, string][]; members: [string, Member][]; made: [string, { member: Member; text: string }][] };
 interface Held { shape: Shape; /** Its names were worked out here, or its functions were: what there is to write. */ fresh: boolean; uses?: Map<string, Use[]>; wrote: boolean }
 
 export class Shapes {
@@ -37,7 +37,7 @@ export class Shapes {
     if (had) return had.shape;
     const kept = this.read<Flat>("shape", key);
     const made = kept ? undefined : shapeOf(text, path);
-    const from = kept ? { ...kept, imports: new Map(kept.imports), members: new Map(kept.members) } : made!;
+    const from = kept ? { ...kept, imports: new Map(kept.imports), members: new Map(kept.members), made: new Map(kept.made) } : made!;
     const one: Held = { fresh: !kept, wrote: false, shape: { ...from, uses: () => {
       if (one.uses) return one.uses;
       const said = kept && this.read<[string, Use[]][]>("uses", key);
@@ -73,7 +73,7 @@ export class Shapes {
       const now = Date.now();
       db.transaction(() => {
         for (const [key, { shape: s, fresh, wrote, uses }] of this.held) {
-          if (fresh) put.run(key, now, pack({ js: s.js, fns: s.fns, shell: s.shell, imports: [...s.imports], members: [...s.members] } satisfies Flat), uses ? pack([...uses]) : null);
+          if (fresh) put.run(key, now, pack({ js: s.js, fns: s.fns, shell: s.shell, imports: [...s.imports], members: [...s.members], made: [...s.made] } satisfies Flat), uses ? pack([...uses]) : null);
           else met.run(key, now), wrote && names.run(key, pack([...uses!]));
         }
         db!.run("DELETE FROM shape WHERE key IN (SELECT key FROM shape ORDER BY used DESC LIMIT -1 OFFSET ?)", [MOST]);

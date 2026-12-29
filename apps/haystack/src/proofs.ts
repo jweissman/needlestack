@@ -553,16 +553,35 @@ class Changes {
     const known = this.flows.get(data);
     if (known) return known;
     const { importers, reached } = flowOf(data, [...this.modules().keys()]);
-    const out = { importers: new Set<number>(), by: new Map<number, string>() };
-    for (const [one, records] of this.modules()) {
-      const what = reached.get(one);
-      for (const i of records) {
-        if (importers.has(one)) out.importers.add(i);
-        const hit = what && this.ranOf(i, what);
-        if (hit) out.by.set(i, hit);
-      }
-    }
+    const out = { importers: new Set<number>(), by: this.having(reached) };
+    for (const one of importers) for (const i of this.modules().get(one)!) out.importers.add(i);
     this.flows.set(data, out);
+    return out;
+  }
+  /** The records whose code a change to the values this module makes reaches, by the name they have it through (NS-969). */
+  makes(input: number): Map<number, string> {
+    const [, path, was] = this.store.inputs[input]!;
+    const key = `${was} ${path}`;
+    const known = this.made.get(key);
+    if (known) return known;
+    const out = new Map<number, string>();
+    this.made.set(key, out);
+    const change = this.pair(path, was)?.change;
+    if (change?.made.length && !change.all) this.having(flowOf(change.made.map((m) => ({ m, home: path })), [...this.modules().keys()]).reached, out);
+    return out;
+  }
+  private made = new Map<string, Map<number, string>>();
+  /** Whether a module that changed may no longer load, though no function that ran is another: what it makes as it loads is made otherwise. */
+  remade = (input: number): boolean => {
+    const [how, path, was] = this.store.inputs[input]!;
+    return how === "m" && !!this.pair(path, was)?.change.made.length;
+  };
+  /** The records that ran something of what was reached. */
+  private having(reached: Map<Loaded, Reached>, out = new Map<number, string>()): Map<number, string> {
+    for (const [one, what] of reached) for (const i of this.modules().get(one)!) {
+      const hit = this.ranOf(i, what);
+      if (hit) out.set(i, hit);
+    }
     return out;
   }
   /** Which of these functions a record says ran, by the name it is reached through. */
@@ -650,7 +669,10 @@ function judge(world: World, store: Store, changes: Changes, moves: (inputs: Mar
   const reached = (i: number, path: string) => {
     const through = changes.through(i);
     const by = [...through.keys()].find((x) => k.inputs.has(x));
-    return by === undefined ? undefined : `${path} (${through.get(by)}, which ${store.inputs[by]![1]} names)`;
+    if (by !== undefined) return `${path} (${through.get(by)}, which ${store.inputs[by]![1]} names)`;
+    const makes = changes.makes(i);
+    const has = [...makes.keys()].find((x) => k.inputs.has(x));
+    return has === undefined ? undefined : `${path} (${makes.get(has)}, in ${store.inputs[has]![1]})`;
   };
   // What a change to code concerns is dear to work out: it is asked only when nothing else has settled that the spec must run (NS-732).
   const data = (path: string) => {
@@ -678,22 +700,18 @@ export async function lookup(root: string, specs?: string[], also: string[] = []
 }
 
 /**
- * A changed data file may break the making of what is made of it, which every spec that loads it would show and none that is due need do. So where no record
- * has it as it is now, one spec that loads it is due: the quickest (NS-967).
+ * A changed data file may break the making of what is made of it, and so may a change to how a module makes its values (NS-969), which every spec that loads
+ * it would show and none that is due need do. So where no record has it as it is now, one spec that loads it is due: the quickest (NS-967).
  */
-function stillLoads(world: World, store: Store, moves: (inputs: Marks) => number[], found: (readonly [string, { is: Known; by?: Kept }])[]): void {
-  const now = new Set(store.inputs.filter(([how, path, state]) => how === "d" && world.was("d", path) === state).map(([, path]) => path));
+function stillLoads(world: World, store: Store, changes: Changes, moves: (inputs: Marks) => number[], found: (readonly [string, { is: Known; by?: Kept }])[]): void {
+  const now = new Set(store.inputs.filter(([how, path, state]) => (how === "d" || how === "m") && world.was(how, path) === state).map(([, path]) => path));
   const left = new Map<string, Known[]>();
   const shown = new Set<string>(now);
-  for (const [, { is, by }] of found) {
-    if (!by || (is.state !== "proved" && is.state !== "must run")) continue;
-    for (const i of is.state === "proved" ? moves(by.inputs) : by.inputs.places()) {
-      const [how, path] = store.inputs[i]!;
-      if (how !== "d") continue;
-      if (is.state === "must run") shown.add(path);
-      else left.set(path, [...(left.get(path) ?? []), is]);
-    }
+  for (const [, { is, by }] of found) if (by && is.state === "proved") for (const i of moves(by.inputs)) {
+    const [how, path] = store.inputs[i]!;
+    if (how === "d" || changes.remade(i)) left.set(path, [...(left.get(path) ?? []), is]);
   }
+  if (left.size) for (const [, { is, by }] of found) if (by && is.state === "must run") for (const i of by.inputs.places()) shown.add(store.inputs[i]![1]);
   for (const [path, specs] of left) {
     if (shown.has(path) || specs.some((s) => s.state === "must run")) continue;
     const one = specs.reduce((a, b) => ((b.last?.ms ?? 0) < (a.last?.ms ?? 0) ? b : a));
@@ -733,8 +751,8 @@ function judgedAll(world: World, store: Store, names: string[]) {
   const changes = new Changes(world, store);
   const moves = movedIn(world, store);
   const found = names.map((s) => [s, settled(world, store, changes, moves, s)] as const);
+  stillLoads(world, store, changes, moves, found);
   changes.close();
-  stillLoads(world, store, moves, found);
   return found;
 }
 

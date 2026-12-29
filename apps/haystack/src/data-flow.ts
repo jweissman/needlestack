@@ -40,24 +40,28 @@ function importsOf(at: string, js: string, shape: Shape, data: string): { name: 
 }
 
 /**
- * What a change to a data file reaches in each of these modules, and which of them import it. A module that asks for a file by a name it works out may
+ * What a change to a data file, or to values that modules make (NS-969), reaches in each of these modules, and which of them import it. A module that asks for a file by a name it works out may
  * have it too, and is taken to.
  */
-export function flowOf(data: string, modules: Loaded[]): { importers: Set<Loaded>; reached: Map<Loaded, Reached> } {
+export function flowOf(data: string | { m: Member; home: string }[], modules: Loaded[]): { importers: Set<Loaded>; reached: Map<Loaded, Reached> } {
   const importers = new Set<Loaded>();
   const reached = new Map<Loaded, Reached>();
   const todo: { m: Member; home: string }[] = [];
   const met = new Set<string>();
+  // Making one of these does nothing else, so one that nobody has concerns nobody.
+  const quiet = new Set(typeof data === "string" ? [] : data.map(({ m }) => m));
   const land = (at: Loaded, name: string, use: Use) => {
     const by = reached.get(at);
     if (typeof by === "string") return;
-    if (use.made && use.made.value !== "exported") {
+    // From a change to code, only what puts values together is followed: making another may hand this one on (NS-969).
+    if (use.made && use.made.value !== "exported" && (typeof data === "string" || use.made.quiet)) {
       const key = `${at.path} ${use.made.key}`;
       if (!met.has(key)) met.add(key), todo.push({ m: { ...use.made, was: true }, home: at.path });
     } else if (use.fn) by ? by.set(use.fn, name) : reached.set(at, new Map([[use.fn, name]]));
     else reached.set(at, name);
   };
-  for (const at of modules) {
+  if (typeof data !== "string") for (const from of data) met.add(`${from.home} ${from.m.key}`), todo.push(from);
+  else for (const at of modules) {
     // Asked of the text first, comments and types and all, since taking a module apart costs more.
     if (!WORKS.test(at.text) && !at.text.includes(posix.basename(data))) continue;
     const shape = at.shape();
@@ -80,7 +84,7 @@ export function flowOf(data: string, modules: Loaded[]): { importers: Set<Loaded
       else for (const use of uses) read = true, land(at, m.name, use);
     }
     // Made, and read by nobody: it is made for what making it does.
-    if (!read) for (const at of modules) if (at.path === home) reached.set(at, m.name);
+    if (!read && !quiet.has(m)) for (const at of modules) if (at.path === home) reached.set(at, m.name);
   }
   return { importers, reached };
 }
