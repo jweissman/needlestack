@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { eachOnce } from "./commands/kit.ts";
 import { behind, behindLines } from "./views/behind.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -107,4 +108,10 @@ test("the first three failed tests are told whole and the rest counted; without 
   expect(lines).toContain("  proves   nothing the feature map claims");
   expect(lines.at(-1)).toBe("and 1 more failed test");
   expect(await behind((async () => undefined) as never, failed, "2026-12-28", () => [])).toBeUndefined();
+});
+
+test("a test that two rules name in two ways has failed once (NS-998)", () => {
+  const said = (test: string, spec = "x.test.ts") => ({ spec, test });
+  const all = [said("the bell, hung > rings"), said("the bell, hung rings"), said("the bell, hung › rings"), said("the bell, hung rings", "y.test.ts")];
+  expect(eachOnce(all)).toEqual([all[0]!, all[3]!]);
 });

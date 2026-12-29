@@ -19,6 +19,7 @@ import type { Item } from "../register.ts";
 import { isPure } from "../state.ts";
 import type { Asked, Behind } from "../views/behind.ts";
 import { gitLater, gitText } from "../git.ts";
+import { plainName } from "../test-ends.ts";
 
 export interface Options {
   values: Map<string, string[]>;
@@ -195,8 +196,12 @@ async function touchedBy(root: string, { spec, revision }: { spec: string; revis
   });
 }
 
+/** Each failed test once: bun puts a space or " > " between a describe and its test, and the first name given stands (NS-998). */
+export const eachOnce = <T extends Asked>(failed: readonly T[]): T[] => [...Map.groupBy(failed, (f) => `${f.spec}\0${plainName(f.test)}`).values()].map(([f]) => f!);
+
 /** What else hs knows of these failed tests: the same lines under hs verify, hs check and a landing. A history that cannot be read is said, and changes no verdict. */
-export async function knownOf(ctx: RunContext, failed: readonly Asked[], before: string): Promise<{ known: Behind[]; lines: string[] }> {
+export async function knownOf(ctx: RunContext, all: readonly Asked[], before: string): Promise<{ known: Behind[]; lines: string[] }> {
+  const failed = eachOnce(all);
   if (!failed.length || isPure()) return { known: [], lines: [] };
   try {
     const [{ askPlan }, { behind, behindLines }, { sharedWork }, { trunkTip }] = [await import("../asking.ts"), await import("../views/behind.ts"), await import("../shared-work.ts"), await import("../git-trunk.ts")];
