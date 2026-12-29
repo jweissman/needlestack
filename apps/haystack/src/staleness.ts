@@ -20,8 +20,13 @@ export interface StaleNote {
 }
 /** By provider, as the last read found each: a later read in the same process replaces it, so a server never repeats an old one. */
 const notes = new Map<string, StaleNote>();
-const said = new Set<string>();
 export const staleNotes = (): StaleNote[] => [...notes.values()];
+/** One line for each, to stand under an answer and not above it (NS-997): what the answer is as of, and what to run. */
+export const staleLines = (): string[] =>
+  staleNotes().map(({ provider, snapshot_revision: at, basis, inputs }) =>
+    basis === "accepted"
+      ? `  (${provider}: as of ${at}, when hs verify last passed; ${inputs === "changed" ? "its files have changed since" : "that is older than it may be"})`
+      : `  (${provider}: as of its last run, at ${at}; hs verify has not passed on it${inputs === "changed" ? ", and its files have changed since" : ""})`);
 
 const NOT_PASSED = "verify has not passed here yet, so nothing is accepted";
 
@@ -40,11 +45,6 @@ async function freshenProviders(root: string, config?: HaystackConfig): Promise<
     const why = old ? `it is older than its cache_ttl, ${p.cache_ttl}` : same === false ? "inputs changed since " : "";
     const reason = basis === "accepted" ? (old ? why : `${why}verify accepted this snapshot`) : `${NOT_PASSED}${why ? `; ${old ? why : `${why}that run`}` : ""}`;
     notes.set(name, { provider: name, snapshot_revision: result.revision, reason, basis, inputs: same === undefined ? "unknown" : same ? "match" : "changed" });
-    const words = basis === "accepted"
-      ? `hs: provider ${name} is stale (${reason}); showing the accepted result at ${result.revision}. Run hs verify to judge current inputs.`
-      : `hs: provider ${name}: ${reason}; showing its last run, at ${result.revision}. hs verify runs it again.`;
-    if (!said.has(words)) console.error(words);
-    said.add(words);
   }
 }
 

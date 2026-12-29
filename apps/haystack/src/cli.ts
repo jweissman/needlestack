@@ -26,7 +26,7 @@ import { dug, elapsed } from "./frame.ts";
 import { answer } from "./report.ts";
 import { headOf } from "./head.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
-import "./staleness.ts"; // registers how reads bring a provider up to date (NS-520)
+import { staleLines } from "./staleness.ts"; // also registers how reads bring a provider up to date (NS-520)
 
 const SAYS_UNREAD = new Set(["next", "doctor", "attention"]);
 
@@ -287,4 +287,6 @@ try {
   console.error(`hs: ${said(error)}`);
   sayUnread();
   process.exitCode = 2;
+} finally {
+  for (const line of staleLines()) console.error(colourOn(process.stderr) ? paint("aside", line) : line);
 }
