@@ -44,6 +44,22 @@ test("the parity gate fails when one suite fails, and still runs the other", asy
   expect(guard.log.at(-1)).toContain("native reads");
 });
 
+test("once hsr is built its parts run side by side, and what failed is told in their order, not that of their ends (NS-1002)", async () => {
+  let [now, most] = [0, 0];
+  const log: string[] = [];
+  const run = async (argv: string[]) => {
+    most = Math.max(most, ++now);
+    const kernel = argv.includes("--suite");
+    await Bun.sleep(kernel ? 30 : 5); // the first to fail ends last
+    now--;
+    if (argv[1] === "build") expect(most).toBe(1);
+    return { code: kernel || argv.includes("--porcelain") ? 1 : 0, out: kernel ? "✗ orchard 1 of 2\n" : "✗ stats 3 of 4\n" };
+  };
+  expect(await parityGate("/r", { cargo: () => true, run, log: (l) => log.push(l) })).toBe(1);
+  expect(most).toBe(5);
+  expect(log.filter((l) => l.startsWith("(fail)"))).toEqual(["(fail) kernel parity: orchard 1 of 2", "(fail) porcelain parity: stats 3 of 4"]);
+});
+
 test("a build that fails compares nothing; no cargo is unknown (distinct code), never a pass", async () => {
   const broke = io((argv) => (argv[1] === "build" ? 101 : 0));
   expect(await parityGate("/r", broke.stub)).toBe(1);

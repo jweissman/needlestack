@@ -14,7 +14,7 @@ export const NEED_HSR = ["test/native-truth.accept.test.ts", "test/lint-parity.a
 export interface GateIO {
   /** Whether cargo can be run. */
   cargo: () => boolean;
-  /** Runs a command in the repository, streaming its output; resolves to its exit code and what it printed. */
+  /** Runs a command in the repository; resolves to its exit code and what it printed, which it has said by then in one piece. */
   run: (argv: string[]) => Promise<{ code: number; out: string }>;
   log: (line: string) => void;
 }
@@ -47,18 +47,21 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
     [process.execPath, "test", "--timeout", "60000", ...NEED_HSR],
   ];
   const failed: string[] = [];
-  for (const [k, argv] of steps.entries()) {
+  const step = async (argv: string[]) => {
     io.log(`parity: running ${argv.map((a, i) => (i === 0 ? a.split("/").pop() : a)).join(" ")}`);
-    const { code, out } = await io.run(argv);
-    if (code !== 0) {
-      const step = ["build", "the contract", "kernel parity", "porcelain parity", "native reads", "native tests"][k]!;
-      failed.push(step);
-      // A gate keeps "(fail)" lines however far back they are (NS-389), and only the last few of the rest: a case named above 1,800 passing ones was lost.
-      const cases = failing(out);
-      for (const c of cases.slice(0, NAMED)) io.log(`(fail) ${step}: ${c}`);
-      if (cases.length > NAMED) io.log(`(fail) ${step}: ${cases.length - NAMED} more`);
-      if (k === 0) break; // nothing to compare without a binary
-    }
+    return io.run(argv);
+  };
+  // Nothing to compare without a binary. After it, no part needs what another gave: they run side by side, 56 s to about half (NS-1002).
+  const built = await step(steps[0]!);
+  const ended = [built, ...(built.code === 0 ? await Promise.all(steps.slice(1).map(step)) : [])];
+  for (const [k, { code, out }] of ended.entries()) {
+    if (code === 0) continue;
+    const name = ["build", "the contract", "kernel parity", "porcelain parity", "native reads", "native tests"][k]!;
+    failed.push(name);
+    // A gate keeps "(fail)" lines however far back they are (NS-389), and only the last few of the rest: a case named above 1,800 passing ones was lost.
+    const cases = failing(out);
+    for (const c of cases.slice(0, NAMED)) io.log(`(fail) ${name}: ${c}`);
+    if (cases.length > NAMED) io.log(`(fail) ${name}: ${cases.length - NAMED} more`);
   }
   if (failed.length) {
     io.log(`parity: FAILED, ${failed.join(" and ")} (hs and hsr answer differently, a native read is handed over, or hsr does not build)`);
@@ -82,14 +85,10 @@ if (import.meta.main) {
   else process.exitCode = await parityGate(root, {
     cargo: () => Bun.which("cargo") !== null,
     run: async (argv) => {
-      const p = Bun.spawn(argv, { cwd: root, stdout: "pipe", stderr: "inherit" });
-      const decoder = new TextDecoder();
-      let out = "";
-      for await (const chunk of p.stdout) {
-        process.stdout.write(chunk);
-        out += decoder.decode(chunk, { stream: true });
-      }
-      return { code: await p.exited, out };
+      const p = Bun.spawn(argv, { cwd: root, stdout: "pipe", stderr: "pipe" });
+      const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+      process.stdout.write(out + err); // whole: several run at once
+      return { code, out };
     },
     log: (l) => console.log(l),
   });
