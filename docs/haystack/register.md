@@ -82,7 +82,8 @@ item closed as delivered work:
 
 - **In a lane** they are two lines in the body of the commit whose subject leads with the item's id: `Shown-by: test/lamp.test.ts › it lights`
   (a test, or a command and what it gave) and `Left: none`, or the ids of the items that have the rest. `hs land` refuses before its gate
-  when one is missing or `Left` names an item there is not; a dry run says so too.
+  when one is missing or `Left` names an item there is not; a dry run says so too, and so does `hs verify` in the lane, whose verdict it does
+  not change (NS-1008).
 - **By hand:** `hs set X-1 --state closed --shown "…" --left none --apply`.
 
 The state cell keeps them: `closed (2026-12-25): shown by test/lamp.test.ts › it lights; left: none`. A duplicate, a superseded item and a

@@ -484,3 +484,29 @@ describe("lint: unshown-close", () => {
     expect(strict.code, strict.all).toBe(0);
   });
 });
+
+// Not of the specification above: NS-1008, by the hand that built it.
+test("hs verify in a lane says at once what a landing would refuse for its close, passes all the same, and is quiet where nothing would be", () => {
+  const r = repo({ say: "S-2" });
+  const verify = (at: string) => r.hs("verify", "--root", at);
+  const at = (of: Repo, name: string) => JSON.parse(readFileSync(join(of.root, ".git/haystack/lanes.json"), "utf8")).lanes.find((l: { id: string }) => l.id === name).path as string;
+  const words = "hs land would refuse this lane: X-1";
+  r.lane("bare", ["X-1: a thing"]);
+  r.lane("wrong", ["X-1: a thing", SHOWN, "Left: nothing"]);
+  r.lane("whole", ["X-1: a thing", SHOWN, LEFT]);
+  r.lane("part", ["Towards X-1: a thing"]);
+  r.lane("fresh");
+  const told = ["bare", "wrong", "whole", "part", "fresh"].map((name) => verify(at(r, name)));
+  expect(told.map((v) => [v.code, v.err.includes(words)])).toEqual([[0, true], [0, true], [0, false], [0, false], [0, false]]);
+  expect(told[1]!.err).toContain('says "Left: nothing"');
+  expect(verify(r.root).err).not.toContain("would refuse");
+  // A lane that is a worktree, and not a clone as the small ones are.
+  git(r.root, "worktree", "add", "--quiet", "-b", "tree", join(r.root, "..", "tree"));
+  git(join(r.root, "..", "tree"), "commit", "--quiet", "--allow-empty", "-m", "X-1: a thing");
+  expect(r.hs("lane", "adopt", join(r.root, "..", "tree")).code).toBe(0);
+  expect(verify(join(r.root, "..", "tree")).err).toContain(words);
+  // Nothing is asked of a close here, so nothing is said.
+  const s = repo();
+  s.lane("bare", ["X-1: a thing"]);
+  expect(s.hs("verify", "--root", at(s, "bare")).err).not.toContain("would refuse");
+});

@@ -3,7 +3,7 @@
 
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { madeBy, mergeRuleFault, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { madeBy, mergeRuleFault, readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./run-context.ts";
 import type { Flake } from "./flakes.ts";
 import type { GateResult } from "./gate.ts";
@@ -11,7 +11,7 @@ import { closesSay, leftProblem, noteText, trailers, type CloseNote } from "./cl
 import { makers, matching } from "./generated.ts";
 import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 import { idPrefix, leadingIds, STRATEGIES, type Change, type ChangeResult, type ConfigChange, type Landing, type Strategy } from "./landing-record.ts";
-import { commonDir, readLanes } from "./lanes.ts";
+import { commonDir, laneHere, readLanes, trunkTip } from "./lanes.ts";
 import { expandSources, readRegister, type Item, type RegisterFacts } from "./register.ts";
 import { planSetState } from "./register-plan.ts";
 import { selfArgv } from "./self.ts";
@@ -348,6 +348,24 @@ function unsaidOf(ids: string[], notes: Map<string, CloseNote>, facts: RegisterF
   });
 }
 
+/** The ids a register's items may have at the start of a subject. */
+const prefixesOf = (config: HaystackConfig, items: Pick<Item, "id">[]) => new Set([...(config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
+
+/** What a landing of the lane that `root` is would refuse for its close, said before the landing (NS-1008); nothing outside a lane, or where it has no commit yet. */
+export async function unsaidHere(root: string, config: HaystackConfig): Promise<string[]> {
+  if (!closesSay(root, config)) return [];
+  const id = await laneHere(root);
+  // A lane that is a clone does not hold the list it is in: the checkout it was made from does.
+  const lane = id && (await readLanes(gitText(root, "config", "--get", "haystack.parent") || root)).find((l) => l.id === id);
+  if (!lane) return [];
+  const messages = (gitText(root, "log", "-z", "--format=%B", `${trunkTip(root, config.land?.trunk)}..HEAD`) ?? "").split("\0").filter(Boolean);
+  if (!messages.length) return [];
+  const facts = await readRegister(root, config.register);
+  const prefixes = prefixesOf(config, facts.items);
+  const { ids } = closures([{ name: lane.id, item: lane.item, subjects: messages.map((m) => m.split("\n", 1)[0]!) }], facts.items, prefixes);
+  return unsaidOf(ids, notesOf(messages, prefixes), facts);
+}
+
 /**
  * NS-397: the closures as a commit on the worktree's head, so the gate judges the very revision that is published. Used by the full batch
  * and by every bisect trial, so each tested subset carries only its own closures. `head` is the worktree's, where the caller knows it.
@@ -355,7 +373,7 @@ function unsaidOf(ids: string[], notes: Map<string, CloseNote>, facts: RegisterF
 export async function stage(b: Batch, cs: Change[], head?: string): Promise<Staged> {
   const facts = await readRegister(b.wt, b.config.register);
   const { items } = facts;
-  const prefixes = new Set([...(b.config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
+  const prefixes = prefixesOf(b.config, items);
   const said = (c: Change) => b.commitsOf(c, true).map((m) => m.message);
   const { ids, warnings } = closures(cs.map((c) => ({ ...c, subjects: said(c).map((m) => m.split("\n", 1)[0]!) })), items, prefixes);
   const notes = notesOf(cs.flatMap(said), prefixes);

@@ -17,6 +17,8 @@ async function verifyRun(call: Call): Promise<number | undefined> {
     const code = await runCapability(ctx, "verify", call.o, call.o.words.slice(1));
     ended?.(code);
     // Of the process, not of the verdict: on stderr, as progress is.
+    // A landing refuses it whatever the gate says, and after the whole suite (NS-1008).
+    for (const said of await (await import("../../land-batch.ts")).unsaidHere(ctx.root, ctx.config)) console.error(`\nhs land would refuse this lane: ${said}`);
     for (const task of ctx.wanted ?? []) console.error(`\n${(await later(ctx, task)).join("\n")}`);
     return code;
   });
