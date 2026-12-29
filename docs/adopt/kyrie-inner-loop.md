@@ -28,6 +28,16 @@ Three patches against Kyrie's `main` at `f3d23fe03` (28 December 2026). Each app
 
 In a clone with all three applied: eslint over the changed scripts and `tsgo` over the repository pass, and so do the 118 tests of the 30 small specs that import a changed script. `test:small --due` was run whole once, with all 854 specs passing. Not run: Kyrie's full suite, its landing scripts, and anything on the builder's machine.
 
+## Why `test:small` takes 15 seconds, and what does not help
+
+Measured on 29 December at `2ee4139b3`, 874 specs: 14.4 to 16.3 s. It takes that because it is given it: the lane spends a budget of 50 s of the ledger's time, the cheapest
+specs first, over three processes. Specs made faster let more of them in. So only the choice of specs shortens it, which is what `--due` does.
+
+Tried on their machine-independent parts, and of no use:
+- More processes: 14.6 s with three, 14.7 with four, 14.8 with six. Side by side they slow each other: the same 72 specs take 2.7 s alone, 3.4 s each by three, 5.0 s each by six. The cause was not found. A plain loop does not slow so, and the parse store takes no lock.
+- `smol` off, the player's caches, engine hosts kept: within 3% of 10.8 s for one process.
+- One or two garbage-collection threads, or no concurrent collection: 14.8 to 14.9 s, against 14.4 and 14.6 s without.
+
 ## What CI's red runs say
 
 On the runs of 26 to 28 December:
