@@ -72,6 +72,21 @@ test("the real docs/notes.md reads as triaged exactly where the old parser read 
   expect(now.filter((n) => n.triaged).length).toBe(old.filter((m) => m![4]).length);
 });
 
+test("a lone word that asks for the notes is no note: it is refused with the command that lists them, and -m keeps it (NS-1010)", async () => {
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  writeFileSync(join(root, ".haystack"), "");
+  const hs = (...a: string[]) => { const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), "--root", root, ...a], { cwd: root }); return { code: p.exitCode, all: `${p.stdout}${p.stderr}` }; };
+  const refused = hs("note", "list");
+  expect(refused.code).not.toBe(0);
+  expect(refused.all).toContain('"list" alone asks for the notes, which is hs notes.');
+  expect(hs("note", "triage").all).toContain("which is hs notes triage.");
+  expect(await readNotes(root)).toEqual([]);
+  expect(hs("note", "-m", "list").code).toBe(0);
+  expect(hs("note", "list", "is", "slow").code).toBe(0);
+  expect(hs("note", "slow").code).toBe(0);
+  expect((await readNotes(root)).map((n) => n.text)).toEqual(["list", "list is slow", "slow"]);
+});
+
 test("a note is written without asking a model; triage may ask, and makes one note one item, each naming the other (NS-431)", async () => {
   let calls = 0;
   const model = Bun.serve({ port: 0, fetch: async (r) => (calls++, Response.json({ data: ((await r.json()) as { input: string[] }).input.map(() => ({ embedding: [1, 0] })) })) });
