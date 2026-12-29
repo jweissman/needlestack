@@ -17,7 +17,7 @@ itself, and whatever hs gets wrong becomes a note or an item.
    Then read what an adopter's own CI says of hs: `bun scripts/adopter-runs.ts jweissman/kyrie` prints a line for each recent
    shadow run and whatever did not hold. That job is green even when a step fails, so its tick says nothing (NS-722).
    Then bring our copy of their repository up to their main (a full clone, `git pull`): timings of an old copy flatter us (NS-824).
-   Then time hs on their clone: `bun scripts/adopter-times.ts CLONE` runs every read command there and names the slow and the failing ones;
+   Then time hs on their clone: `bun scripts/adopter-times.ts CLONE` runs every read command there and names the slow and the failing ones, and `--first` times the first question after a clone, and its silences;
    with `--since TAG` (the last sprint's release) it also shows what each report says there that it did not say then. Read those lines: a wrong one is a defect.
    Read a few answers too: a command can be quick, exit 0 and say nothing of use (NS-729).
    Then take one feature that nobody here uses, from `bun scripts/unused.ts`, and do some of the sprint's real work with it; file what it gets wrong.

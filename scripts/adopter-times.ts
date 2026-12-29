@@ -3,12 +3,15 @@
 // date, so what is slow or wrong at their size does not show here.
 // bun scripts/adopter-times.ts CLONE [SLOW_MS]                 what is slow there, and what fails
 // bun scripts/adopter-times.ts CLONE [SLOW_MS] --since TAG     and what each report says there that hs at TAG did not (v0.4.5, sprint/S-35)
+// bun scripts/adopter-times.ts CLONE --first               how long the first question after a clone and its hs verify takes, and is silent in a terminal
+//   This runs hs verify there before each question, and so what the clone declares. What hs had kept of the clone is put aside, and put back after.
 // It runs this checkout's bin/hs there, two runs of each command, the second counted (a word of a report is run once, after its command), and changes no
 // tracked file. The two versions take turns, command by command, so that a busy moment falls on both.
 
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { haystackDir } from "../apps/haystack/src/state.ts";
 import { COMMANDS } from "../apps/haystack/src/commands/index.ts";
 import type { Command } from "../apps/haystack/src/commands/registry.ts";
 
@@ -83,13 +86,69 @@ export function changed(before: Timed[], after: Timed[]): string {
   return out.join("\n") || "  every report says what it said";
 }
 
+/** What a person asks first, one of each way hs reads a repository (NS-986). */
+const FIRST = ["", "next", "repo", "repo at-stake", "context ITEM", "context FILE", "doctor", "news", "facts report code-risk"];
+/** In a full clone of an adopter the first question is answered in this time, and no command is silent for longer than that (NS-943). */
+const FIRST_MS = 5000;
+const SILENT_MS = 1000;
+
+export interface First { command: string; ms: number; /** The longest time in which nothing was shown, the end included. */ silent: number; code: number }
+
+/** The longest wait between two things shown, from the start to the end. Pure. */
+export const longestWait = (ms: number, shown: number[]): number => Math.max(...[...shown, ms].map((at, i, all) => at - (all[i - 1] ?? 0)));
+
+/** Each first question, and what is over. Pure. */
+export function firsts(all: First[]): string {
+  const over = (f: First) => [...(f.ms > FIRST_MS ? [`over ${FIRST_MS / 1000} s`] : []), ...(f.silent > SILENT_MS ? [`silent for over ${SILENT_MS / 1000} s`] : []), ...(f.code ? [`exit ${f.code}`] : [])];
+  const s = (ms: number) => `${(ms / 1000).toFixed(1).padStart(5)} s`;
+  return [
+    `${all.length} first questions, each after a clone and its hs verify · ${all.filter((f) => over(f).length).length} over what is meant`,
+    "  in all   silent",
+    ...all.toSorted((a, b) => b.ms - a.ms).map((f) => `${s(f.ms)}  ${s(f.silent)}  hs ${f.command}${over(f).length ? `  ✗ ${over(f).join(", ")}` : ""}`),
+  ].join("\n");
+}
+
+/** Times each question as the first one hs is asked in this clone. */
+async function timeFirsts(home: string, clone: string, questions: string[][]): Promise<First[]> {
+  const kept = haystackDir(clone);
+  if (!kept) throw new Error(`${clone} is not a git repository`);
+  const aside = `${kept}.aside`;
+  if (existsSync(aside)) throw new Error(`${aside} is there: an earlier run was stopped before it put it back. Look at both, and move it to ${kept}`);
+  const hs = join(home, "bin/hs");
+  if (existsSync(kept)) renameSync(kept, aside);
+  try {
+    const out: First[] = [];
+    // Just after a clone what git wrote is still in memory. In one that stood a while the first question reads it from the disk, a second more for
+    // Kyrie, whichever question that is: so one is asked before those that count.
+    for (const [n, words] of [["news"], ...questions].entries()) {
+      rmSync(kept, { recursive: true, force: true });
+      const ready = Bun.spawnSync([hs, "verify", "--foreground"], { cwd: clone, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 600_000 });
+      // One that fails is as much a clone's first as one that passes; one that cannot run leaves nothing to ask.
+      if (ready.exitCode !== 0 && ready.exitCode !== 1) throw new Error(`hs verify there: exit ${ready.exitCode}: ${ready.stderr.toString().trim().split("\n")[0]}`);
+      const shown: number[] = [];
+      const began = performance.now();
+      const p = Bun.spawn([hs, ...words], { cwd: clone, timeout: 120_000, env: { ...process.env, TERM: "xterm-256color" }, terminal: { cols: 120, rows: 50, data: () => void shown.push(performance.now() - began) } });
+      const code = await p.exited;
+      const ms = performance.now() - began;
+      if (n) out.push({ command: words.join(" "), ms, silent: longestWait(ms, shown), code });
+    }
+    return out;
+  } finally {
+    if (existsSync(aside)) {
+      rmSync(kept, { recursive: true, force: true });
+      renameSync(aside, kept);
+    }
+  }
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
+  const first = args.includes("--first") && !!args.splice(args.indexOf("--first"), 1);
   const at = args.indexOf("--since");
   const since = at < 0 ? undefined : args.splice(at, 2)[1];
   const [clone, slow = "400", ...rest] = args;
-  if (!clone || rest.length || (at >= 0 && !since) || !(Number(slow) > 0)) {
-    console.error("bun scripts/adopter-times.ts CLONE [SLOW_MS] [--since TAG]");
+  if (!clone || rest.length || (at >= 0 && !since) || !(Number(slow) > 0) || (first && (since || args.length > 1))) {
+    console.error("bun scripts/adopter-times.ts CLONE [SLOW_MS] [--since TAG] | CLONE --first");
     process.exit(2);
   }
   const here = join(import.meta.dir, "..");
@@ -104,10 +163,12 @@ if (import.meta.main) {
   const item = (await hs(here, ["register", "--state", "open", "--ids"])).out.split("\n")[0]!.trim();
   const file = Bun.spawnSync(["git", "ls-files", "*.ts", "*.py", "*.go", "*.rs", "*.js"], { cwd: clone }).stdout.toString().split("\n")[0]!;
   const words = (await hs(here, ["register", "show", item, "--json"])).out.match(/[a-z]{5,}/g)?.slice(-40, -37) ?? ["test"];
-  const list = reads(COMMANDS.all).map((c) => ({
-    warm: READS.includes(c),
-    words: c.split(" ").filter(Boolean).flatMap((w) => (w === "ITEM" ? [item] : w === "FILE" ? [file] : w === "WORDS" ? words : [w])),
-  }));
+  const filled = (c: string) => c.split(" ").filter(Boolean).flatMap((w) => (w === "ITEM" ? [item] : w === "FILE" ? [file] : w === "WORDS" ? words : [w]));
+  if (first) {
+    console.log(firsts(await timeFirsts(here, clone, FIRST.map(filled))));
+    process.exit(0);
+  }
+  const list = reads(COMMANDS.all).map((c) => ({ warm: READS.includes(c), words: filled(c) }));
   const ask = async (home: string, { warm, words }: (typeof list)[number], into: Timed[]) => {
     if (warm) await hs(home, words);
     const r = await hs(home, words);

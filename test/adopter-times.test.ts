@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ALL } from "../apps/haystack/src/commands/index.gen.ts";
-import { changed, NOT_ASKED, READS, reads, report } from "../scripts/adopter-times.ts";
+import { changed, firsts, longestWait, NOT_ASKED, READS, reads, report } from "../scripts/adopter-times.ts";
 
 const t = (command: string, ms: number, code = 0, out = "") => ({ command, ms, code, lines: 3, said: code ? "hs: no such thing" : "", out });
 
@@ -28,4 +28,11 @@ test("since an earlier hs: what a report says now and did not, whatever only tim
     ["  hs doctor", "    - fine", "    + 2 to fix", "  hs news  100 → 300 ms", "  hs mission path: a new report, 3 lines", "  hs trend  exit 0 → 2"].join("\n"),
   );
   expect(changed(before.slice(0, 1), after.slice(0, 1))).toBe("  every report says what it said");
+});
+
+test("a first question over five seconds, silent for over one, or that failed is marked, slowest first (NS-986)", () => {
+  expect([longestWait(900, []), longestWait(5000, [700, 1000, 4800]), longestWait(3000, [100, 200])]).toEqual([900, 3800, 2800]);
+  expect(firsts([{ command: "doctor", ms: 460, silent: 450, code: 0 }, { command: "repo", ms: 5200, silent: 1100, code: 0 }, { command: "news", ms: 3800, silent: 640, code: 1 }])).toBe(
+    ["3 first questions, each after a clone and its hs verify · 2 over what is meant", "  in all   silent", "  5.2 s    1.1 s  hs repo  ✗ over 5 s, silent for over 1 s", "  3.8 s    0.6 s  hs news  ✗ exit 1", "  0.5 s    0.5 s  hs doctor"].join("\n"),
+  );
 });
