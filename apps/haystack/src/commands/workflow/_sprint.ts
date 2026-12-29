@@ -332,14 +332,17 @@ async function addRun(call: Call, ctx: Awaited<ReturnType<Call["context"]>>, ite
     const fresh = S.parseSprint(text, sprint.path) ?? sprint;
     const plan = S.planSprintAdd(fresh, text, ids, items, one(o, "reason") ?? "", day);
     if (apply && plan.lines.length) await writeAtomic(file, plan.text);
-    return plan;
+    return { ...plan, size: S.sizeOf(fresh, items, plan.lines.length) };
   };
   const plan = apply ? await withLock(ctx.root, "register", run) : await run();
-  if (json) console.log(JSON.stringify({ sprint: sprint.id, added: plan.lines.length, already: plan.already, lines: plan.lines, applied: apply && plan.lines.length > 0 }, null, 2));
+  if (json) console.log(JSON.stringify({ sprint: sprint.id, size: plan.size, added: plan.lines.length, already: plan.already, lines: plan.lines, applied: apply && plan.lines.length > 0 }, null, 2));
   else {
-    for (const id of plan.already) console.log(`${id} is already in ${sprint.id}`);
-    for (const l of plan.lines) console.log(`${apply ? "added to" : "would add to"} ${sprint.id} ## Added: ${l}`);
-    if (!apply && plan.lines.length) console.log("(dry run: --apply writes it)");
+    console.log([
+      ...plan.already.map((id) => `${id} is already in ${sprint.id}`),
+      ...plan.lines.map((l) => `${apply ? "added to" : "would add to"} ${sprint.id} ## Added: ${l}`),
+      ...S.sizeText(sprint.id, plan.size),
+      ...(!apply && plan.lines.length ? ["(dry run: --apply writes it)"] : []),
+    ].join("\n"));
   }
   return 0;
 }

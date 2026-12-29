@@ -37,8 +37,9 @@ without splitting the world into flags.
   list into the running sprint. It appends `- [ ] **ID** P? kind: what — added
   YYYY-MM-DD: R` under `## Added` (the section is made before `## Review` or
   `## Retro` if it is missing). It refuses without `--reason` and for an id the
-  register does not have; an id already in the sprint is said so and left alone. A
-  dry run unless `--apply`. The retro lists these as unplanned work, with the reason.
+  register does not have; an id already in the sprint is said so and left alone. It
+  says how many items were planned, how many of those are done and how many are added, and once as many are added as were planned, how a sprint
+  is closed (NS-1011): it does not refuse, since a red trunk must be able to enter. A dry run unless `--apply`. The retro lists these as unplanned work, with the reason.
 - **The funnel: `[sprint] scope = "strict" | "warn" | "off"`** (default `warn`;
   needlestack runs `strict`). Work goes through the sprint: an item is *in* it when
   it is listed under a stream or under `## Added`, or carries `#hotfix` in its

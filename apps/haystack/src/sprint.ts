@@ -378,6 +378,21 @@ export function addUnder(text: string, heading: string, note: string, lines: str
 
 export const addToSprint = (text: string, lines: string[]): string => addUnder(text, "Added", "Unplanned work, each with the date and why.", lines);
 
+export interface SprintSize { planned: number; done: number; added: number }
+
+/** What a sprint was planned as, how much of that is done, and what it has taken in since, `more` with it (NS-1011). */
+export function sizeOf(sprint: Sprint, items: Item[], more = 0): SprintSize {
+  const closed = new Set(items.filter((i) => i.state === "closed").map((i) => i.id));
+  const planned = sprint.streams.filter((s) => s.name !== "Added").flatMap((s) => s.ids);
+  return { planned: planned.length, done: planned.filter((id) => closed.has(id)).length, added: sprint.streams.filter((s) => s.name === "Added").flatMap((s) => s.ids).length + more };
+}
+
+/** The size in words. S-43 took in 43 beside its 10, each for a fair reason, and nothing said so: at as many as were planned, it is said how one ends. */
+export const sizeText = (id: string, { planned, done, added }: SprintSize): string[] => [
+  `${id}: ${planned} planned, ${done} of them done; ${added} added`,
+  ...(planned && added >= planned ? [`  it has taken in as many as it planned: is its goal reached? Then close it (hs sprint retro, hs release, hs sprint cycle); what can wait stays in the register for the next plan`] : []),
+];
+
 export interface SprintAdd {
   sprint: Sprint;
   /** Ids that were already in the sprint (nothing is written for them). */

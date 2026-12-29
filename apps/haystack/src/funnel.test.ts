@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { addToSprint, enforceFunnel, funnel, funnelText, parseSprint, scopeOf } from "./sprint.ts";
+import { addToSprint, enforceFunnel, funnel, funnelText, parseSprint, scopeOf, sizeOf, sizeText } from "./sprint.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 let root: string;
@@ -76,6 +76,16 @@ test("## Added is read as part of the sprint; the section is made before ## Revi
   expect(bare.indexOf("## Added")).toBeGreaterThan(bare.indexOf("F-1"));
   expect(bare.indexOf("## Added")).toBeLessThan(bare.indexOf("## Review"));
   expect(addToSprint("# Sprint S-1: 2026-01-01 → 2026-01-14\n\n## all\n\n- [ ] **F-1** a\n", ["- [ ] **F-2** b"])).toMatch(/\n\n## Added\n\n.*\n\n- \[ \] \*\*F-2\*\* b\n$/s);
+});
+
+test("a sprint says how many it planned, how many it took in, and at as many how one ends (NS-1011)", () => {
+  const sprint = { streams: [{ name: "gates", ids: ["F-1", "F-2"] }, { name: "speed", ids: ["F-3"] }, { name: "Added", ids: ["F-4"] }] } as never;
+  const items = [{ id: "F-1", state: "closed" }, { id: "F-2", state: "open" }, { id: "F-4", state: "closed" }] as never;
+  expect(sizeOf(sprint, items, 1)).toEqual({ planned: 3, done: 1, added: 2 });
+  expect(sizeText("S-1", sizeOf(sprint, items, 1))).toEqual(["S-1: 3 planned, 1 of them done; 2 added"]);
+  const full = sizeText("S-1", sizeOf(sprint, items, 2));
+  expect(full[0]).toBe("S-1: 3 planned, 1 of them done; 3 added");
+  expect(full[1]).toContain("close it (hs sprint retro, hs release, hs sprint cycle)");
 });
 
 // ---- hs lane new ----
