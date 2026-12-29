@@ -13,7 +13,8 @@ run of another commit.
 
 ## Why
 
-On a clone of Kyrie at 2ee4139b3, where at least eight pins do not hold, every page showed the register as of the last pass. An item filed since was
+On a clone of Kyrie at 2ee4139b3, where hs verify was refused, every page showed the register as of the last pass. (Corrected the same day: the pins that
+failed there were test runs recorded on that clone. In their CI, on a fresh checkout, hs passes. Whoever has run a failing test is in that clone's place.) An item filed since was
 "no item" to `hs register show`, `hs info` and `hs context`, while the tables of `hs db query` had it. One red pin anywhere hid all new work until the
 whole repository was green again.
 
