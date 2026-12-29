@@ -302,10 +302,12 @@ export const partialWords = (p: { source: string; why: string; restore: string }
 export const READS_SCHEMA = 1;
 
 /** Near-duplicate warnings on stderr (NS-199): the writer merges or rewords; nothing is refused. */
-export async function warnNearby(text: string, items: Item[]): Promise<void> {
-  const { embedderOf, nearby, nearbyLines } = await import("../nearby.ts");
+export async function warnNearby(root: string, text: string, items: Item[]): Promise<void> {
+  const { embedderOf, keptVectors, nearby, nearbyLines } = await import("../nearby.ts");
   const { shortlist } = await import("../tidy.ts");
-  for (const line of nearbyLines(await nearby(text, shortlist(text, items), embedderOf()))) console.error(line);
+  const embedder = embedderOf();
+  const kept = embedder ? await keptVectors(root, embedder) : undefined;
+  for (const line of nearbyLines(await nearby(text, shortlist(text, items), embedder, fetch, { kept }))) console.error(line);
 }
 
 /** One pin's proof strength and freshness, in words (NS-300). */

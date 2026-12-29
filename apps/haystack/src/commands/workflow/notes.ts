@@ -23,7 +23,7 @@ async function noteToItem(call: Call, items: Item[]): Promise<number> {
     const plan = await planChange(ctx.root, ctx.config, change, run);
     console.log(`dry run: ${plan.description}, and the note marked → ${plan.ids[0]}`);
     for (const d of plan.diff) for (const l of d.added) console.log(`  + ${l}`);
-    await warnNearby(note.text, items);
+    await warnNearby(ctx.root, note.text, items);
     console.log("re-run with --apply");
     return 0;
   }
@@ -48,7 +48,7 @@ async function notesRun(call: Call): Promise<Report | number> {
       if (!waiting.length) console.log("no untriaged note matches");
       for (const n of waiting) {
         console.log(`${dayOf(n.at)}  ${n.author.padEnd(12)} ${n.text}`);
-        await warnNearby(n.text, items);
+        await warnNearby(ctx.root, n.text, items);
       }
       if (waiting.length) console.log("an item carries it: --to ID; it is a new one: --new [--kind K] [--pri P] [--capability C]; neither: --to none");
       return 0;

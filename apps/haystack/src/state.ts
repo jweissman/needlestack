@@ -51,6 +51,7 @@ export const STORES: Store[] = [
   { path: "behind.txt", class: "cache", version: 1, what: "pairs of commits of which git said that the first is behind the second, which stays so (NS-787)" },
   { path: "proof-texts.db", class: "cache", version: 1, what: "the text of each module a recorded spec loaded, so a change is told function by function; without it a changed module is changed whole" },
   { path: "proof-shapes.db", class: "cache", version: 1, what: "the functions and names of module texts that a lookup of proofs compared, each by its text, so that an edit does not have them parsed again" },
+  { path: "vectors.db", class: "cache", version: 1, what: "what the embedding model on this machine said of each text it was asked about, by the text, so that hs register add asks it only about the new one" },
   { path: "declared-tests.json", class: "cache", version: 1, what: "the names of the tests in each pinned spec, by its text, so that a question about pins does not read them out of it again (NS-974)" },
   { path: "proof-answers.json", class: "cache", version: 1, what: "what the last lookups of proofs answered, each by the records and files it was worked out from, so that a question asked again is not judged again (NS-971)" },
   { path: "proofs.ndjson", class: "history", version: 1, what: "each hs proofs run: the specs a lookup would have skipped, and which of those failed" },

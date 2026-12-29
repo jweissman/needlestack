@@ -245,7 +245,7 @@ async function warnAlike({ ctx, facts }: Asked, item: Extract<Change, { op: "add
   const { similar, LOOKALIKE } = await import("../../tidy.ts");
   const like = similar(item.what, facts.items.filter((i) => i.state !== "closed"), 1)[0];
   if (like && like.score >= LOOKALIKE) console.error(`warning: reads like open item ${like.id} (score ${like.score.toFixed(2)}): ${like.what.length > 70 ? `${like.what.slice(0, 69)}…` : like.what}; hs register similar shows more`);
-  await warnNearby(item.what, facts.items);
+  await warnNearby(ctx.root, item.what, facts.items);
   await warnCapability(ctx, item.capability, facts.items);
 }
 
