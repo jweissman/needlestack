@@ -111,10 +111,18 @@ async function week({ ctx, mine }: Asked): Promise<{ filed: number; closed: numb
   const row = got?.[0]?.rows[0];
   if (!row || row.known === "none") return null;
   // What is not yet committed has no day in git: it was done since the last commit.
-  const last = new Map(got![1]!.rows.map((r) => [r.item as string, r.to_state as string]));
+  // An item that was there when the kept history begins has no state in it: when that one was closed is not known, and it is not counted (NS-1003).
+  const last = new Map(got![1]!.rows.map((r) => [r.item as string, r.to_state as string | null]));
   const unfiled = mine.filter((i) => !last.has(i.id)).length;
-  const unclosed = mine.filter((i) => i.state === "closed" && last.get(i.id) !== "closed").length;
+  const unclosed = mine.filter((i) => i.state === "closed" && last.get(i.id) !== "closed" && last.get(i.id) !== null).length;
   return { filed: Number(row.opened) - Number(row.reopened) + unfiled, closed: Number(row.closed) + unclosed, atLeast: row.known === "part" };
+}
+
+/** Why the week cannot be told: a provider's register has a past only once it was asked for one; that of files is git's. */
+async function untold(ctx: RunContext): Promise<string> {
+  const { registerProviders } = await import("../../item-history.ts");
+  const [name] = registerProviders(ctx.config.register);
+  return name ? `not known: what provider ${name} gave at past commits is not kept here; hs facts refresh register reads it` : "not known: git has no history of the register yet";
 }
 
 async function count(asked: Asked, bare: boolean): Promise<Report> {
@@ -129,7 +137,7 @@ async function count(asked: Asked, bare: boolean): Promise<Report> {
   const aspects = [
     { name: "open", value: `${open.length}${byPri.length ? ` (${byPri.map(([p, n]) => `${p} ${n}`).join(", ")})` : ""}${held ? `; ${held} more held` : ""}` },
     { name: "closed", value: String(closed) },
-    { name: "7 days", value: lately ? `${least}${lately.filed} filed, ${least}${lately.closed} closed` : "not known: git has no history of the register yet" },
+    { name: "7 days", value: lately ? `${least}${lately.filed} filed, ${least}${lately.closed} closed` : await untold(ctx) },
   ];
   const how = [`hs ${noun} list   the open ones, one a line (| wc -l counts them)`, `hs ${noun} list --all · --state S · --pri P · --capability C`, `hs help ${noun}   what a ${SINGULAR[noun]} is`];
   const about = `${basename(ctx.root)} · ${mine.length ? `${mine.length} in the register` : none(noun)}`;
