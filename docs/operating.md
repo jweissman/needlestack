@@ -23,7 +23,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
    Then take one feature that nobody here uses, from `bun scripts/unused.ts`, and do some of the sprint's real work with it; file what it gets wrong.
    Its tests pass, or it would not be there: use is what finds the rest. An hour of driving the project over MCP found six faults (NS-894 to NS-899).
 2. **Unplanned work** enters with `hs sprint add ID --reason "why" --apply` (scope is strict: only sprint items land
-   and close).
+   and close). That is for a red main, a P1 defect, or what the owner asks for now. Anything else found is filed and waits for the next plan,
+   and when the goal is reached the sprint is closed: S-43 planned 10 items, took in 43 more, and kept two P1 fixes from adopters meanwhile.
 3. **Lanes.** Each item, or a few small related ones, gets a lane: `hs lane add NAME --item NS-n`, which creates a
    worktree under `../needlestack.lanes/NAME`. An agent works there (see below). A lane made with `--item` closes
    that item when it lands, so don't use `--item` for a partial slice.
@@ -38,6 +39,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
 
    Then check main's CI for the pushed commit (`gh run list --branch main --limit 1`, `gh run watch ID`). The local
    gate does not run in CI's environment, and S-15 ran six landings on a red main before the release found it.
+   The next landing waits for that answer. Before steps are run side by side, look at what each one writes (`git status` asked all the while):
+   NS-1002 did not, and main was red for an hour (NS-1005).
 
    **A new command, or a refusal that did not exist, is tried by a second agent before it lands**: ten minutes in throwaway repositories, with the lane's tip and
    the words "report only wrong answers, with the commands". In S-41 that found eleven faults in three commands whose own tests all passed, and a refusal that
