@@ -243,16 +243,15 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   const base = git(root, "rev-parse", "--verify", `${opts.from ?? trunkOf(root, opts.trunk)}^{commit}`).trim();
   const path = resolve(opts.path ?? join(lanesHome(root, opts.lanesRoot), id.toLowerCase()));
   if (existsSync(path)) throw new Error(`${path} exists`);
-  const small = repoBytes(root) < (opts.cloneUnderMb ?? CLONE_UNDER_MB) * 1024 * 1024;
+  const limit = (opts.cloneUnderMb ?? CLONE_UNDER_MB) * 1024 * 1024;
+  const small = limit > 0 && repoBytes(root) < limit;
   git(root, "branch", branch, base);
   mkdirSync(dirname(path), { recursive: true });
   if (small) {
     // An isolated clone with no remote: the agent never touches the real .git (hooks, config, remotes).
-    git(root, "clone", "--quiet", "--local", "--no-checkout", root, path);
-    git(path, "remote", "remove", "origin");
     // The clone's .git is its own: tell it whose lane it is and where the shared state (id leases, NS-438) lives.
-    git(path, "config", "haystack.lane", id);
-    git(path, "config", "haystack.parent", root);
+    git(root, "clone", "--quiet", "--local", "--no-checkout", "-c", `haystack.lane=${id}`, "-c", `haystack.parent=${root}`, root, path);
+    git(path, "remote", "remove", "origin");
     if (patterns) {
       git(path, "update-ref", `refs/heads/${branch}`, base);
       git(path, "symbolic-ref", "HEAD", `refs/heads/${branch}`);

@@ -30,8 +30,9 @@ export function leaseRoot(root: string): string {
 }
 
 const leaseFile = (root: string) => {
-  const common = gitText(leaseRoot(root), "rev-parse", "--git-common-dir") ?? "";
-  return join(resolve(leaseRoot(root), common), "haystack", "id-leases.ndjson");
+  const home = leaseRoot(root);
+  const common = gitText(home, "rev-parse", "--git-common-dir") ?? "";
+  return join(resolve(home, common), "haystack", "id-leases.ndjson");
 };
 
 /** Every lease ever recorded, and the live ones: a release ends the lane's earlier leases. Later leases are live again. */

@@ -130,11 +130,9 @@ function movedPins(cwd: string, from: string, head: string, source: string | und
   }));
 }
 
-/** NS-559: files `head` deletes (not renames) relative to `from` that trunk touched in the last `days` days. */
-export function revertedFiles(root: string, from: string, head: string, days: number): string[] {
-  if (!(days > 0)) return [];
-  const gone = gitStrict(root, "diff", "--name-only", "--diff-filter=D", from, head).split("\n").filter(Boolean);
-  if (!gone.length) return [];
-  const recent = new Set(gitStrict(root, "log", `--since=${days}.days.ago`, "--no-renames", "--format=", "--name-only", from).split("\n").filter(Boolean));
+/** NS-559: of the files a batch deletes (`gone`, no renames), those trunk touched in the last `days` days. */
+export function revertedFiles(root: string, from: string, gone: string[], days: number): string[] {
+  if (!(days > 0) || !gone.length) return [];
+  const recent = new Set(gitStrict(root, "-c", "core.quotePath=off", "log", `--since=${days}.days.ago`, "--no-renames", "--format=", "--name-only", from).split("\n").filter(Boolean));
   return gone.filter((f) => recent.has(f));
 }

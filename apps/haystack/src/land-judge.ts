@@ -22,7 +22,13 @@ const MOST_ASKED = 10;
 const whoAmI = (root: string) => gitText(root, "config", "user.name") || process.env.USER || "unknown";
 
 /** What the batch at `head` changes in the landing gate and its baselines, from git alone: no gate runs. */
-async function assess(b: Batch, head: string): Promise<{ cfg: RunContext["config"]; found?: ConfigChange }> {
+function assess(b: Batch, head: string): Promise<{ cfg: RunContext["config"]; found?: ConfigChange }> {
+  const known = b.assessed.get(head) ?? assessNow(b, head);
+  b.assessed.set(head, known);
+  return known;
+}
+
+async function assessNow(b: Batch, head: string): ReturnType<typeof assess> {
   const { wt, from } = b;
   let cfg = b.config;
   let found: ConfigChange | undefined;
@@ -43,7 +49,7 @@ async function assess(b: Batch, head: string): Promise<{ cfg: RunContext["config
 /** NS-559: the recent trunk files the batch at `f.head` deletes, and whether a person named them. */
 function noteReverts(b: Batch, f: Found): void {
   const days = b.config.land?.reverts_days ?? 3;
-  const files = revertedFiles(b.root, b.from, f.head, days);
+  const files = revertedFiles(b.root, b.from, b.changed(f.head).filter((c) => c.how === "D").map((c) => c.file), days);
   const reason = b.opts.allowReverts?.trim();
   if (files.length) f.reverts = { files, days, ...(reason ? { allowed: { reason } } : {}) };
 }
@@ -98,7 +104,7 @@ async function judge(b: Batch, f: Found, head: string, failFast = false, asked?:
   const { name, gate: whole } = landGate(cfg);
   const gate = asked ? { ...whole, requires: whole.requires.filter((r) => asked.requires.includes(r)) } : whole;
   // A test file the batch itself changes is judged as it ran.
-  const excuses: Excuses = { changed: new Set(git(b.wt, "diff", "--name-only", b.from, head).split("\n")), found: f.flakes, failed: f.failedFiles, only: asked?.files };
+  const excuses: Excuses = { changed: new Set(b.changed(head).map((c) => c.file)), found: f.flakes, failed: f.failedFiles, only: asked?.files };
   const run = async () => {
     const t0 = performance.now();
     f.firstGate ??= t0;

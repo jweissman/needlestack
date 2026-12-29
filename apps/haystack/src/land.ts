@@ -9,7 +9,7 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./run-context.ts";
 import { gitRaw } from "./git.ts";
-import { checkedOut, git, lines, nothingFound, ok, openBatch, prepare, RefusedEarly, remake, SetupFailed, stackAll, stage, type Batch, type Found, type LandOptions } from "./land-batch.ts";
+import { checkedOut, git, lines, nothingFound, ok, once, openBatch, PLAIN, prepare, RefusedEarly, remake, SetupFailed, stackAll, stage, type Batch, type Found, type LandOptions } from "./land-batch.ts";
 import { afterPassing, judgeBatch, loosens, noteOwnSource, refuseEarly } from "./land-judge.ts";
 import { landGate } from "./land-loosening.ts";
 import { citing, type Landing } from "./landing-record.ts";
@@ -123,7 +123,7 @@ async function candidate(b: Batch, f: Found): Promise<void> {
   f.results = stackAll(b);
   f.head = f.whole = git(b.wt, "rev-parse", "HEAD");
   if (f.head === b.from) return;
-  Object.assign(f, await stage(b, f.results.filter((r) => r.status === "stacked")));
+  Object.assign(f, await stage(b, f.results.filter((r) => r.status === "stacked"), f.head));
   await enforceFunnel(b, f.proposed).catch((e: Error) => {
     if (!b.opts.dryRun) throw e;
     f.refusals.push(e.message); // a dry run names it beside the others
@@ -145,7 +145,7 @@ async function judgeLeases(b: Batch, f: Found): Promise<void> {
   const { live } = readLeases(b.root);
   if (!live.length) return;
   for (const c of b.changes) {
-    const verdict = judgeIds(await addedIds(b.root, b.config.register, b.baseOf(c), c.branch), c.lane, live);
+    const verdict = judgeIds(await addedIds(b.root, b.config.register, b.baseOf(c), b.tipOf(c)), c.lane, live);
     f.leaseRefusals.push(...verdict.refused.map((r) => `${c.name}: ${r}`));
     f.leaseWarnings.push(...verdict.warned.map((r) => `${c.name}: ${r}`));
   }
@@ -158,9 +158,8 @@ export const saysNothing = (subject: string): boolean => /^(.{0,2}|(wip|tmp|temp
 function refuseWordless(b: Batch, f: Found): void {
   if (b.strategy === "squash") return;
   for (const c of b.changes)
-    for (const line of lines(git(b.root, "log", "--no-merges", "--reverse", "--format=%h %s", `${b.baseOf(c)}..${c.branch}`))) {
-      const [sha, subject] = [line.split(" ", 1)[0]!, line.slice(line.indexOf(" ") + 1)];
-      if (saysNothing(subject)) f.refusals.push(`${c.name}: commit ${sha} is called "${subject}", which says nothing of what it does, and ${b.trunk} would keep it: reword it (git rebase -i, or git commit --amend for the last one)`);
+    for (const { sha, merge, subject } of b.commitsOf(c).toReversed()) {
+      if (!merge && saysNothing(subject)) f.refusals.push(`${c.name}: commit ${sha} is called "${subject}", which says nothing of what it does, and ${b.trunk} would keep it: reword it (git rebase -i, or git commit --amend for the last one)`);
     }
   if (f.refusals.length && !b.opts.dryRun) throw new RefusedEarly();
 }
@@ -190,8 +189,8 @@ export function statusOf(f: Pick<Found, "prepared" | "leaseRefusals" | "change" 
 /** NS-422: an untracked file the candidate would write blocks the fast-forward; say so before anything is published. */
 function nothingInTheWay(b: Batch, f: Found): void {
   if (checkedOut(b.root) !== b.trunk) return;
-  const untracked = new Set(lines(git(b.root, "ls-files", "--others", "--exclude-standard")));
-  const blocking = git(b.root, "diff", "--name-only", b.from, f.head).split("\n").filter((file) => untracked.has(file));
+  const untracked = new Set(lines(git(b.root, ...PLAIN, "ls-files", "--others", "--exclude-standard")));
+  const blocking = b.changed(f.head).map((c) => c.file).filter((file) => untracked.has(file));
   if (blocking.length) throw new Error(`untracked files in the main worktree are in the way of this landing (${blocking.join(", ")}): move or remove them, then land again`);
 }
 
@@ -224,8 +223,8 @@ async function followTrunk(b: Batch, f: Found, ctx: RunContext, names: string[])
   const { root, from, opts } = b;
   const now = git(root, "rev-parse", `refs/heads/${b.trunk}`);
   if (now === from || opts.regated || !ok(root, "merge-base", "--is-ancestor", from, now)) return { base: from };
-  const moved = lines(git(root, "diff", "--name-only", from, now));
-  const onto = movedInert(b.config, moved, lines(git(root, "diff", "--name-only", from, f.head)), root) ? rebasedOnto(b, f.head, now) : undefined;
+  const moved = b.changed(now).map((c) => c.file);
+  const onto = movedInert(b.config, moved, b.changed(f.head).map((c) => c.file), root) ? rebasedOnto(b, f.head, now) : undefined;
   if (onto) {
     const gated = f.head;
     f.head = onto;
@@ -284,19 +283,21 @@ async function uncommittedIn(b: Batch): Promise<{ name: string; files: string[] 
 
 /** NS-564: told, never a bar. A spec the batch adds was cited by nobody before it. */
 async function citedAgain(b: Batch, f: Found, base: string): Promise<NonNullable<Landing["again"]>> {
-  const specs = lines(git(b.root, "diff", "--name-only", "--diff-filter=MDR", base, f.head));
+  // Rebased onto a trunk that moved, the batch is what differs from there.
+  const specs = base === b.from ? b.changed(f.head).filter((c) => "MDR".includes(c.how)).map((c) => c.file) : lines(git(b.root, ...PLAIN, "diff", "--name-only", "--diff-filter=MDR", base, f.head));
   return citing(specs, (await readRegister(b.root, b.config.register)).items, f.proposed);
 }
 
 /** NS-400: trunk moved files since a lane's base that the lane also changes: a rebase now finds the conflicts, instead of the landing gate later. */
 function behindTrunk(b: Batch): NonNullable<Landing["behind"]> {
   const { root, from } = b;
+  const between = once((base) => new Set(lines(git(root, "diff", "--name-only", base, from))));
   return b.changes.flatMap((c) => {
     try {
-      const base = git(root, "merge-base", from, c.branch);
+      const base = b.forkOf(c);
       if (base === from || b.baseOf(c) !== base) return [];
-      const theirs = new Set(lines(git(root, "diff", "--name-only", base, from)));
-      const files = lines(git(root, "diff", "--name-only", base, c.branch)).filter((file) => theirs.has(file));
+      const theirs = between(base);
+      const files = lines(git(root, "diff", "--name-only", base, b.tipOf(c))).filter((file) => theirs.has(file));
       return files.length ? [{ name: c.name, base, files, commits: lines(git(root, "log", "--format=%h %s", `${base}..${from}`, "--", ...files)) }] : [];
     } catch {
       return []; // a branch that cannot be compared has nothing to warn about

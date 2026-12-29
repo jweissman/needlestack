@@ -9,7 +9,7 @@ import type { Flake } from "./flakes.ts";
 import type { GateResult } from "./gate.ts";
 import { closesSay, leftProblem, noteText, trailers, type CloseNote } from "./close-note.ts";
 import { makers, matching } from "./generated.ts";
-import { gitOk, gitRaw, gitStrict } from "./git.ts";
+import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 import { idPrefix, leadingIds, STRATEGIES, type Change, type ChangeResult, type ConfigChange, type Landing, type Strategy } from "./landing-record.ts";
 import { commonDir, readLanes } from "./lanes.ts";
 import { expandSources, readRegister, type Item, type RegisterFacts } from "./register.ts";
@@ -21,6 +21,20 @@ import { prepareWorktree } from "./worktree.ts";
 export const git = (cwd: string, ...args: string[]) => gitStrict(cwd, ...args).trim();
 export const ok = gitOk;
 export const lines = (text: string) => text.split("\n").filter(Boolean);
+/** Paths as they are written, one to a line: git's own quoting would make two lists of one file differ. */
+export const PLAIN = ["-c", "core.quotePath=off"];
+
+/** NS-984: an answer that cannot change while a landing runs is asked for once. */
+export function once<T>(ask: (key: string) => T): (key: string) => T {
+  const known = new Map<string, T>();
+  return (key) => {
+    if (!known.has(key)) known.set(key, ask(key));
+    return known.get(key)!;
+  };
+}
+
+/** One commit of a change. */
+export interface Commit { sha: string; merge: boolean; subject: string; message: string }
 
 export interface LandOptions {
   into?: string;
@@ -59,8 +73,18 @@ export interface Batch {
   driver: string[];
   /** Trunk's own committed config is the baseline a batch that changes .haystack is judged against (NS-388). */
   trunkConfig: RunContext["config"];
-  /** Where a change's own commits begin. */
+  /** NS-984: a change's branch as it was when the landing began. A commit made on it since is not in this landing. */
+  tipOf(c: Change): string;
+  /** Where a change left trunk. */
+  forkOf(c: Change): string;
+  /** Where a change's own commits begin: where it left trunk, or after what of it has landed. */
   baseOf(c: Change): string;
+  /** A change's own commits, newest first; with `landed`, those of it that landed before too. */
+  commitsOf(c: Change, landed?: boolean): Commit[];
+  /** The files trunk and `head` differ in, a rename by its new name, with git's letter for how. */
+  changed(head: string): { how: string; file: string }[];
+  /** What a head changes in the gate (land-judge.ts), by head. */
+  assessed: Map<string, Promise<{ cfg: RunContext["config"]; found?: ConfigChange }>>;
   /** Takes the worktree away again. */
   close(): void;
 }
@@ -175,21 +199,33 @@ export async function openBatch(ctx: RunContext, names: string[], opts: LandOpti
   // A landed lane's earlier commits are on trunk, but rebased copies have other SHAs (their commit times can differ), so merge-base cannot see that.
   // Start after the landed tip instead, or those commits are picked again and conflict as redundant (NS-409).
   const landedTips = new Map((await readLanes(root)).flatMap((l) => (l.landed ? [[l.id, l.landed.tip] as const] : [])));
-  const from = git(root, "rev-parse", `refs/heads/${trunk}`);
-  const baseOf = (c: Change): string => {
+  const [from, ...tips] = lines(git(root, "rev-parse", ...[trunk, ...changes.map((c) => c.branch)].map((branch) => `refs/heads/${branch}`))) as [string, ...string[]];
+  const tipAt = new Map(changes.map((c, i) => [c.branch, tips[i]!]));
+  const tipOf = (c: Change) => tipAt.get(c.branch)!;
+  const fork = once((tip) => git(root, "merge-base", from, tip));
+  const holds = once((range) => ok(root, "merge-base", "--is-ancestor", ...range.split("..")));
+  const log = once((range) => git(root, "log", "-z", "--format=%h%x1f%p%x1f%s%x1f%B", range).split("\0").filter(Boolean).map((entry): Commit => {
+    const [sha, parents, subject, message] = entry.split("\x1f") as [string, string, string, string];
+    return { sha, merge: parents.includes(" "), subject, message };
+  }));
+  const forkOf = (c: Change) => fork(tipOf(c));
+  const landedOf = (c: Change) => {
     const tip = c.lane ? landedTips.get(c.lane) : undefined;
-    return tip && ok(root, "merge-base", "--is-ancestor", tip, c.branch) ? tip : git(root, "merge-base", from, c.branch);
+    return tip && holds(`${tip}..${tipOf(c)}`) ? tip : undefined;
   };
+  const baseOf = (c: Change) => landedOf(c) ?? forkOf(c);
+  const commitsOf = (c: Change, landed = false) => log(`${landed ? forkOf(c) : baseOf(c)}..${tipOf(c)}`);
+  const changed = once((head) => lines(git(root, ...PLAIN, "diff", "--name-status", from, head)).map((l) => ({ how: l[0]!, file: l.slice(l.lastIndexOf("\t") + 1) })));
   const id = `land-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const dir = join(commonDir(root), "haystack");
   const { wt, close } = openWorktree(root, join(dir, "integration"), id, from);
   const driver = registerDriver(wt, config, dir);
   const trunkConfig = existsSync(join(wt, ".haystack")) ? await readHaystackConfig(wt).catch(() => config) : config;
-  return { ctx, root, config, opts, strategy, trunk, from, changes, id, dir, wt, driver, trunkConfig, baseOf, close };
+  return { ctx, root, config, opts, strategy, trunk, from, changes, id, dir, wt, driver, trunkConfig, tipOf, forkOf, baseOf, commitsOf, changed, assessed: new Map(), close };
 }
 
 /** The branch checked out at `root`, or "" where none is. */
-export const checkedOut = (root: string): string => (ok(root, "symbolic-ref", "--quiet", "HEAD") ? git(root, "symbolic-ref", "--short", "HEAD") : "");
+export const checkedOut = (root: string): string => gitText(root, "symbolic-ref", "--quiet", "--short", "HEAD") ?? "";
 
 /** A worktree at `rev`, taken away by `close`, and on a signal. */
 function openWorktree(root: string, home: string, id: string, rev: string): { wt: string; close(): void } {
@@ -200,10 +236,10 @@ function openWorktree(root: string, home: string, id: string, rev: string): { wt
   const pid = `${wt}.pid`;
   writeFileSync(pid, String(process.pid));
   const tidy = () => {
-    ok(root, "worktree", "remove", "--force", wt);
+    const gone = ok(root, "worktree", "remove", "--force", wt);
     rmSync(wt, { recursive: true, force: true });
     rmSync(pid, { force: true });
-    ok(root, "worktree", "prune");
+    if (!gone) ok(root, "worktree", "prune");
   };
   const onSignal = () => (tidy(), process.exit(130));
   process.once("SIGINT", onSignal);
@@ -219,14 +255,14 @@ function openWorktree(root: string, home: string, id: string, rev: string): { wt
 /** Put one change on top of the integration head; leaves the worktree clean either way. */
 export function stack(b: Batch, change: Change): Pick<ChangeResult, "status" | "detail"> {
   const { wt, strategy, driver } = b;
-  const base = b.baseOf(change);
+  const [base, tip] = [b.baseOf(change), b.tipOf(change)];
   const ok = (cwd: string, ...args: string[]) => gitOk(cwd, ...driver, ...args);
-  const range = `${base}..${change.branch}`;
+  const range = `${base}..${tip}`;
   let files: string[] = [];
   const clash = () => void (files = (gitRaw(wt, "diff", "--name-only", "--diff-filter=U", "-z") ?? "").split("\0").filter(Boolean));
   if (strategy === "rebase-ff") {
     // NS-494: commits whose patch is already on the stack (a lane rebased onto another lane carries its commits) are skipped, as git rebase does, by patch-id.
-    const fresh = gitRaw(wt, "cherry", "HEAD", change.branch, base)?.split("\n").filter((l) => l.startsWith("+ ")).map((l) => l.slice(2));
+    const fresh = gitRaw(wt, "cherry", "HEAD", tip, base)?.split("\n").filter((l) => l.startsWith("+ ")).map((l) => l.slice(2));
     if (fresh && !fresh.length) return { status: "stacked" };
     let applied = ok(wt, "cherry-pick", "--allow-empty", ...(fresh ?? [range]));
     // NS-100: a commit that leaves nothing once its files are put together (one that only rewrote a lockfile the batch makes again) stops
@@ -236,7 +272,7 @@ export function stack(b: Batch, change: Change): Pick<ChangeResult, "status" | "
     clash();
     ok(wt, "cherry-pick", "--abort");
   } else if (strategy === "squash") {
-    if (ok(wt, "merge", "--squash", change.branch)) {
+    if (ok(wt, "merge", "--squash", tip)) {
       const subjects = git(wt, "log", "--reverse", "--format=- %s", range);
       git(wt, "commit", "--allow-empty", "-m", `Land ${change.item ?? change.name}\n\n${subjects}`);
       return { status: "stacked" };
@@ -244,7 +280,7 @@ export function stack(b: Batch, change: Change): Pick<ChangeResult, "status" | "
     clash();
     git(wt, "reset", "--hard", "--quiet", "HEAD");
   } else {
-    if (ok(wt, "merge", "--no-ff", "-m", `Land ${change.item ?? change.name}`, change.branch)) return { status: "stacked" };
+    if (ok(wt, "merge", "--no-ff", "-m", `Land ${change.item ?? change.name}`, tip)) return { status: "stacked" };
     clash();
     ok(wt, "merge", "--abort");
   }
@@ -255,9 +291,7 @@ export function stack(b: Batch, change: Change): Pick<ChangeResult, "status" | "
 export function stackAll(b: Batch): ChangeResult[] {
   const batch = b.config.land?.batch ?? Infinity;
   return b.changes.map((c, i) => {
-    const base = b.baseOf(c);
-    const commits = Number(git(b.root, "rev-list", "--count", `${base}..${c.branch}`));
-    const tip = git(b.root, "rev-parse", `refs/heads/${c.branch}`);
+    const [commits, tip] = [b.commitsOf(c).length, b.tipOf(c)];
     if (i >= batch) return { ...c, commits, tip, status: "deferred", detail: `over [land] batch = ${batch}` };
     if (!commits) return { ...c, commits, tip, status: "empty", detail: `nothing on ${c.branch} that ${b.trunk} lacks` };
     return { ...c, commits, tip, ...stack(b, c) };
@@ -316,14 +350,13 @@ function unsaidOf(ids: string[], notes: Map<string, CloseNote>, facts: RegisterF
 
 /**
  * NS-397: the closures as a commit on the worktree's head, so the gate judges the very revision that is published. Used by the full batch
- * and by every bisect trial, so each tested subset carries only its own closures.
+ * and by every bisect trial, so each tested subset carries only its own closures. `head` is the worktree's, where the caller knows it.
  */
-export async function stage(b: Batch, cs: Change[]): Promise<Staged> {
+export async function stage(b: Batch, cs: Change[], head?: string): Promise<Staged> {
   const facts = await readRegister(b.wt, b.config.register);
   const { items } = facts;
   const prefixes = new Set([...(b.config.register?.prefixes ?? []), ...items.map((i) => idPrefix(i.id))]);
-  const messages = new Map(cs.map((c) => [c, git(b.root, "log", "-z", "--format=%B", `${b.from}..${c.branch}`).split("\0")]));
-  const said = (c: Change) => messages.get(c)!;
+  const said = (c: Change) => b.commitsOf(c, true).map((m) => m.message);
   const { ids, warnings } = closures(cs.map((c) => ({ ...c, subjects: said(c).map((m) => m.split("\n", 1)[0]!) })), items, prefixes);
   const notes = notesOf(cs.flatMap(said), prefixes);
   for (const id of ids) {
@@ -332,7 +365,7 @@ export async function stage(b: Batch, cs: Change[]): Promise<Staged> {
     git(b.wt, "add", "--", patch.path);
   }
   if (ids.length) git(b.wt, "commit", "--quiet", "-m", `Land ${ids.join(" ")}: close ${ids.length === 1 ? "its register item" : "their register items"}`);
-  return { head: git(b.wt, "rev-parse", "HEAD"), proposed: ids, warnings, unsaid: closesSay(b.wt, b.config) ? unsaidOf(ids, notes, facts) : [] };
+  return { head: ids.length || !head ? git(b.wt, "rev-parse", "HEAD") : head, proposed: ids, warnings, unsaid: closesSay(b.wt, b.config) ? unsaidOf(ids, notes, facts) : [] };
 }
 
 /**
@@ -385,6 +418,7 @@ export function remake(b: Batch, f: Found, head: string): string {
     f.prepared = { ...f.prepared, line: problem[0]!, ms: f.prepared?.ms ?? 0, ok: false, problem };
     throw new SetupFailed();
   }
-  if (made.length) console.error(`made again: ${made.join(", ")}`);
+  if (!made.length) return head;
+  console.error(`made again: ${made.join(", ")}`);
   return git(b.wt, "rev-parse", "HEAD");
 }
