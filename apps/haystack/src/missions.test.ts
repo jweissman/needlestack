@@ -255,6 +255,34 @@ test("hs mission advance: dry run, then apply to the next phase; refused when th
   expect(existsSync(join(root, "docs/missions/1/beta/r2/brief.md"))).toBe(true);
 });
 
+test("hs mission advance opens the next one where it is planned, dated, with its own brief as it was; one that is done is not opened again (NS-991)", async () => {
+  fixture({ target: day(-70) });
+  const reg = () => readFileSync(join(root, "docs/missions.md"), "utf8");
+  const own = `${brief({ target: day(-90) })}\nWords of its own.\n`;
+  const next = "docs/missions/1/alpha/r3/brief.md";
+  write(next, own);
+  const plan = (state: string) => write("docs/missions.md", `${reg().replace(/^\| m1-alpha-r3 .*\n/m, "").trimEnd()}\n| m1-alpha-r3 | keen-otter | ${state} | | ${day(-90)} | ${next} |\n`);
+  plan("done");
+  const again = await hs("mission", "advance", "--revision", "--apply");
+  expect([again.code, again.stderr]).toEqual([2, expect.stringContaining("m1-alpha-r3 already exists in docs/missions.md, done")]);
+  plan("planned");
+  const before = reg();
+  const dry = await hs("mission", "advance", "--revision");
+  expect([dry.code, dry.stdout]).toEqual([0, expect.stringContaining("which is planned, active from")]);
+  expect(reg()).toBe(before);
+  expect((await hs("mission", "advance", "--revision", "--apply")).code).toBe(0);
+  expect(reg()).toContain("| m1-alpha-r2 | keen-otter | done |");
+  expect(reg()).toMatch(new RegExp(`\\| m1-alpha-r3 \\| keen-otter \\| active \\| \\d{4}-\\d\\d-\\d\\d \\| ${day(-90)} \\|`));
+  expect(readFileSync(join(root, next), "utf8")).toBe(own);
+  expect(await lintMissions(root, await readHaystackConfig(root))).toEqual([]);
+  // Forced, the brief says so and keeps the rest.
+  write("docs/missions.md", before);
+  write("docs/missions/1/alpha/r2/brief.md", brief({ target: day(-70), targets: ["register: no open P2 in runtime"] }));
+  expect((await hs("mission", "advance", "--revision", "--force", "--reason", "it can wait", "--apply")).code).toBe(0);
+  expect(readFileSync(join(root, next), "utf8")).toContain("Words of its own.");
+  expect(parseBrief(readFileSync(join(root, next), "utf8")).forced).toEqual({ reason: "it can wait", from: "m1-alpha-r2" });
+});
+
 test("the kernel op mission answers what hs mission --json prints", async () => {
   fixture({ target: day(-70) });
   const p = Bun.spawn([process.execPath, CLI, "--root", root, "kernel"], { cwd: root, stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: undefined } });

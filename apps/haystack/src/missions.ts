@@ -441,11 +441,11 @@ function withRow(text: string, row: Omit<MissionRow, "line">): string {
   return lines.join("\n");
 }
 
-/** The register text with one row's state (and nothing else) changed. */
-function withState(text: string, row: MissionRow, state: string): string {
+/** The register text with these cells of one row (and nothing else) changed. */
+function withCells(text: string, row: MissionRow, cells: Partial<Record<(typeof MISSION_COLUMNS)[number], string>>): string {
   const lines = text.split("\n");
   const t = tables(text).find((x) => x.start < row.line - 1 && row.line - 1 < x.end)!;
-  lines[row.line - 1] = rowLine(t.header, { ...row, state });
+  lines[row.line - 1] = rowLine(t.header, { ...row, ...cells });
   return lines.join("\n");
 }
 
@@ -486,7 +486,8 @@ export async function planNew(ctx: RunContext, n: string, o: { phase?: string; n
 
 /**
  * Plans `hs mission advance`: the active mission becomes done, and the next revision (`revision`) or the next phase
- * (the default; the last phase continues with a new revision) becomes active, with a brief carried over from the old one.
+ * (the default; the last phase continues with a new revision) becomes active, with a brief carried over from the old one,
+ * or its own where it was planned (NS-991).
  */
 export async function planAdvance(ctx: RunContext, o: { revision?: boolean; reason?: string; now?: Date }): Promise<Plan> {
   const m = requireMissions(ctx);
@@ -498,7 +499,19 @@ export async function planAdvance(ctx: RunContext, o: { revision?: boolean; reas
   const nextPhase = !o.revision && at >= 0 && at < m.phases.length - 1 ? m.phases[at + 1]! : id.phase;
   const next = missionId(id.number, nextPhase, nextPhase === id.phase ? id.revision + 1 : 1);
   const reg = await readMissionRegister(ctx.root, m);
-  if (reg.rows.some((r) => r.id === next)) throw new Error(`${next} already exists in ${m.register}`);
+  const there = reg.rows.find((r) => r.id === next);
+  if (there && there.state !== "planned") throw new Error(`${next} already exists in ${m.register}, ${there.state || "with no state"}`);
+  if (there) {
+    const own = await readBrief(ctx.root, m, there); // one that cannot be read opens nothing
+    const started = today(o.now);
+    const brief = o.reason ? [{ path: own.path, text: renderBrief({ ...own.brief, forced: { reason: o.reason, from: row.id } }, own.brief.prose) }] : [];
+    return {
+      id: next,
+      from: row.id,
+      actions: [`mark ${row.id} done in ${m.register}`, `make ${next}${there.name ? ` (${there.name})` : ""}, which is planned, active from ${started}`, `leave ${own.path} as it is${o.reason ? `, but for: forced: ${o.reason}` : ""}`],
+      files: [{ path: m.register, text: withCells(withCells(reg.text, row, { state: "done" }), there, { state: "active", started }) }, ...brief],
+    };
+  }
   const path = briefPathOf(m, parseMissionId(next)!);
   if (existsSync(join(ctx.root, path))) throw new Error(`${path} already exists; refusing to overwrite it`);
   const nr = { id: next, name: row.name, state: "active", started: today(o.now), target: brief.target ?? row.target, brief: path };
@@ -508,7 +521,7 @@ export async function planAdvance(ctx: RunContext, o: { revision?: boolean; reas
     from: row.id,
     actions: [`mark ${row.id} done in ${m.register}`, `add ${next}${row.name ? ` (${row.name})` : ""} as active`, `write ${path}, carrying over the goal, targets, scope and initiatives${o.reason ? `; forced: ${o.reason}` : ""}`],
     files: [
-      { path: m.register, text: withRow(withState(reg.text, row, "done"), nr) },
+      { path: m.register, text: withRow(withCells(reg.text, row, { state: "done" }), nr) },
       { path, text: renderBrief({ ...carried, ...(o.reason ? { forced: { reason: o.reason, from: row.id } } : {}) }, proseFor(next, row.name || undefined, `Continues ${row.id}.${o.reason ? ` Advanced with --force: ${o.reason}` : ""}`)) },
     ],
   };

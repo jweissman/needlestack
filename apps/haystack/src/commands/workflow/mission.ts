@@ -134,6 +134,7 @@ export const command: Command = {
     "                                      a planned mission: its register row and a brief skeleton (dry run without --apply)",
     "mission advance [--revision] [--force --reason R] [--apply]",
     "                                      the next phase (or revision) once `hs gate mission` holds; --force records why it did not",
+    "                                      one that is planned already is opened as it stands, with its own brief",
     "                                      it runs that gate, dry run too (the checks its targets name: minutes where one is a test suite)",
   ],
   reads: ["mission"],
