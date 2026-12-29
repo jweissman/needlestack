@@ -11,7 +11,7 @@ where things stand, and what to do about it
 - [`hs next`](#hs-next): what to do next: at most four steps, each a different intent (fix, plan, ship, decide, learn)
 - [`hs stats`](#hs-stats): where things stand: open work, flow, plan, blockers, the last gates
 - [`hs context`](#hs-context): what is known of an item, a file or a few words, each line with its source: read it before you start
-- [`hs info`](#hs-info): an entry about an item, an epic, a capability or a word of ours: what it is, where it stands, and what to ask next
+- [`hs info`](#hs-info): an entry about whatever hs names, an item, a file, a lane, a decision, a word of ours: what it is, where it stands, and what to ask next
 - [`hs readiness`](#hs-readiness): how ready the project is: defects, features and debt open, and how much of the feature map is ready
 
 ## register
@@ -1205,9 +1205,10 @@ hs context — what is known of an item, a file or a few words, each line with i
 ### hs info
 
 ```
-hs info — an entry about an item, an epic, a capability or a word of ours: what it is, where it stands, and what to ask next
+hs info — an entry about whatever hs names, an item, a file, a lane, a decision, a word of ours: what it is, where it stands, and what to ask next
 
   hs info [item|epic|initiative|capability|word] NAME [--all] [--json]   one screen on NAME, each line with its source (--all: the whole);
+  hs info [decision|sprint|landing|lane|file] NAME [--all] [--json]   the same of these, by the name a report printed
   hs info [--json]                         what there are entries for here
                                            a kind before NAME picks one meaning where it has two
 

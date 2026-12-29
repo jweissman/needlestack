@@ -81,7 +81,8 @@ test("an unknown name is refused by name with the nearest, never answered with a
   expect(r.err).toContain("hs info lamp");
   expect(hs("info", "capability", "A-1").code).toBe(1);
   expect(hs("info", "land").err).toContain("land is a command: hs help land");
-  expect(hs("info", ".haystack").err).toContain(".haystack is a file here: hs context .haystack");
+  expect(entry(".haystack")).toMatchObject([{ kind: "file", name: ".haystack" }]);
+  expect(hs("info", ".git/HEAD").err).toContain(".git/HEAD is a file here: hs context .git/HEAD"); // one that git does not keep
   expect(hs("info")).toMatchObject({ code: 0, out: expect.stringContaining("hs info NAME") });
   expect(hs("info", "A-1", "--bogus").code).toBe(2);
 }, 60_000);

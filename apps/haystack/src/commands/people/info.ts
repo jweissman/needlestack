@@ -6,7 +6,7 @@ import { nearest } from "../../requirements.ts";
 import type { Report } from "../../report.ts";
 import { colourOn } from "../../style.ts";
 import type { Call, Command } from "../registry.ts";
-import type { Entry, Kind, Line } from "./_entry.ts";
+import type { Entry, Kind, Line, Thing } from "./_entry.ts";
 
 const PARTS = ["stands", "belongs", "proof", "lately"] as const;
 /** Lines of each part on the one screen; --all has them all. */
@@ -39,9 +39,9 @@ function like(name: string, all: string[]): string[] {
   return [...new Set([...(best ? [best] : []), ...close])].slice(0, 4);
 }
 
-async function unknown(call: Call, name: string, kind: Kind | undefined, all: Record<Kind, string[]>): Promise<number> {
+async function unknown(call: Call, name: string, kind: Kind | Thing | undefined, all: Record<Kind, string[]>): Promise<number> {
   const near = like(name, [...new Set(Object.entries(all).flatMap(([k, list]) => (!kind || k === kind ? list : [])))]);
-  console.error(`hs info: no ${kind ?? "item, epic, capability or word"} is called "${name}"${near.length ? `\n  nearest: ${near.map((n) => `hs info ${n}`).join(" · ")}` : ""}`);
+  console.error(`hs info: no ${kind ?? "item, epic, capability, word, decision, sprint, landing, lane or file"} is called "${name}"${near.length ? `\n  nearest: ${near.map((n) => `hs info ${n}`).join(" · ")}` : ""}`);
   if (existsSync(join((await call.context()).root, name))) console.error(`  ${name} is a file here: hs context ${name} says what is known of it`);
   else if (call.commands.find(name)) console.error(`  ${name} is a command: hs help ${name} is its page`);
   else console.error("  hs register, hs epics, hs atlas and hs help ideas list the names there are");
@@ -61,16 +61,20 @@ function overview(root: string, all: Record<Kind, string[]>): Report {
 }
 
 async function infoRun(call: Call): Promise<Report | number> {
-  const { KINDS, entries, known, names } = await import("./_entry.ts");
+  const { KINDS, THINGS, entries, known, names } = await import("./_entry.ts");
   let words = call.o.words.slice(1);
   const ctx = await call.context();
   const k = await known(ctx);
   if (!words.length) return overview(ctx.root, names(k));
-  const kind = words.length > 1 && (KINDS as readonly string[]).includes(words[0]!) ? (words[0] as Kind) : undefined;
-  if (kind) words = words.slice(1);
+  const { thing } = await import("./_things.ts");
+  const first = words.length > 1 ? words[0]! : "";
+  const kind = (KINDS as readonly string[]).includes(first) ? (first as Kind) : undefined;
+  const other = (THINGS as readonly string[]).includes(first) ? (first as Thing) : undefined;
+  if (kind || other) words = words.slice(1);
   const name = words.join(" ");
-  const found = await entries(k, name, kind);
-  if (!found.length) return unknown(call, name, kind, names(k));
+  const found = other ? [] : await entries(k, name, kind);
+  if (!found.length && !kind) found.push(...[await thing(ctx, name, other)].filter((e) => e !== undefined));
+  if (!found.length) return unknown(call, name, kind ?? other, names(k));
   const whole = call.o.flags.has("all");
   const data = { schema: 1, name, entries: found };
   if (found.length === 1) return { data, page: frameOf(ctx.root, found[0]!, whole) };
@@ -87,10 +91,11 @@ export const command: Command = {
   order: 6,
   mode: "show",
   aspects: {},
-  summary: "an entry about an item, an epic, a capability or a word of ours: what it is, where it stands, and what to ask next",
+  summary: "an entry about whatever hs names, an item, a file, a lane, a decision, a word of ours: what it is, where it stands, and what to ask next",
   booleans: ["all"],
   usage: [
     "info [item|epic|initiative|capability|word] NAME [--all] [--json]   one screen on NAME, each line with its source (--all: the whole);",
+    "info [decision|sprint|landing|lane|file] NAME [--all] [--json]   the same of these, by the name a report printed",
     "info [--json]                         what there are entries for here",
     "                                      a kind before NAME picks one meaning where it has two",
   ],

@@ -16,10 +16,13 @@ import { ideaOf, IDEAS, TOPICS, topicOf } from "../texts.ts";
 
 export const KINDS = ["item", "epic", "initiative", "capability", "word"] as const;
 export type Kind = (typeof KINDS)[number];
+/** What a report names that the register does not have; tried in this order (_things.ts). */
+export const THINGS = ["decision", "sprint", "landing", "lane", "file"] as const;
+export type Thing = (typeof THINGS)[number];
 
 export interface Line { text: string; source?: string }
 export interface Entry {
-  kind: Kind;
+  kind: Kind | Thing;
   name: string;
   /** What it is, in a sentence. */
   what: Line;
