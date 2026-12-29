@@ -10,7 +10,7 @@ hs context                             # the item this lane is for, or that its 
 ```
 
 Each line ends with its source: a register line, a file or a commit. The last line names the [question of the facts](facts.md) that was asked, so you
-can ask it again or change it. `--top N` shows more of each part and `--json` keeps the ids whole. It reads what is here and runs no check, model or network call.
+can ask it again or change it. The first page fits 24 lines of 100 columns: the total of each part stands in the margin. `--top N` shows more of each part, uncut, and `--json` keeps every row whole. It reads what is here and runs no check, model or network call.
 
 ## How far to trust it
 

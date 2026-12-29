@@ -26,7 +26,7 @@ async function brief(call: Call): Promise<number | undefined> {
     console.error("hs context: not a git repository, so hs keeps no history here");
     return 1;
   }
-  console.log(call.json ? JSON.stringify(c, null, 2) : renderContext(c, { colour: colourOn(), columns: process.stdout.isTTY ? process.stdout.columns : undefined }));
+  console.log(call.json ? JSON.stringify(c, null, 2) : renderContext(c, { colour: colourOn(), columns: process.stdout.isTTY ? process.stdout.columns : undefined }, top !== undefined));
   return 0;
 }
 

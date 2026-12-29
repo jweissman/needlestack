@@ -134,6 +134,27 @@ test("every row has a source, and the answer to nothing says so", async () => {
   expect(brief("the")).rejects.toThrow("nothing to look for");
 });
 
+test("the brief is one page: a part's name and its total in the margin, its rows as there is room; --top gives every row whole (NS-1000)", () => {
+  const long = "a sentence that goes on for a good while after it has said what it had to say, as a register's rows do";
+  const part = (name: string, whole: number, n = Math.min(8, whole)) => ({ part: name, whole, rows: Array.from({ length: n }, (_, i) => ({ id: `src/${name.replace(" ", "-")}-${i}.ts`, says: long, source: i % 2 ? "abc1234" : "" })) });
+  const c: Context = { schema: 1, about: "path", subject: "src/a.ts", asks: "hs facts report context-path path=src/a.ts", notes: [], parts: [part("file", 1), part("imported by", 60), part("spec", 683), part("changed for", 98), part("changes with", 9), part("open work", 2), part("document", 13)] };
+  const page = renderContext(c).split("\n");
+  expect(page.length).toBeLessThanOrEqual(24);
+  expect(Math.max(...page.map((l) => l.length))).toBeLessThanOrEqual(100);
+  const at = page.findIndex((l) => l.startsWith("  imported by  "));
+  expect(page[at]).toBe("  imported by   src/imported-by-0.ts · src/imported-by-1.ts · src/imported-by-2.ts");
+  expect(page[at + 1]).toStartWith("    60 in all   src/imported-by-3.ts");
+  expect(page.find((l) => l.includes("src/spec-1.ts"))).toMatch(/^ {4}683 in all {2}src\/spec-1\.ts {2}a sentence .*… {2}\(abc1234\)$/);
+  // All there is of a part is not counted, and the rest of the others is one line away.
+  expect(page.find((l) => l.includes("src/open-work-1.ts"))).toStartWith(" ".repeat(16));
+  expect(page.filter((l) => l.includes("--top"))).toEqual(["  · every row: hs context src/a.ts --top 683"]);
+  // A part of one row says its total too, and a short name leaves room for it.
+  expect(renderContext({ ...c, parts: [part("doc", 1204, 1)] }).split("\n").slice(1, 3).map((l) => l.slice(0, 20).trimEnd())).toEqual(["  doc            src", "    1204 in all"]);
+  const every = renderContext({ ...c, parts: [part("imported by", 60, 60), part("spec", 12, 12)] }, {}, true);
+  expect(every.split("\n").filter((l) => l.includes(".ts  a sentence"))).toHaveLength(72);
+  expect(every).not.toContain("in all");
+});
+
 test("alone, it is about the item a branch's commits lead with; on the trunk nothing is under way", async () => {
   const ctx = async () => ({ fresh: true, root, config: await readHaystackConfig(root), runner: "test", revision: "test" });
   expect(await itemHere(await ctx())).toBeUndefined();
