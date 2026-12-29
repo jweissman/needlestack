@@ -21,6 +21,8 @@ which item that belongs to or who last touched it, though the database can join 
 have disagreed: the [inventory](../../../../design/2026-12-24-command-inventory.md) found three answers to "what must I run after this change".
 The owner named the four themes on 25 December 2026: information integrated across commands, the commands built out, performance and aesthetics.
 
+**Beyond its items** the work follows [the long goal](../../../../design/2026-12-29-the-long-goal.md), set with the owner on 29 December.
+
 **The path it is judged by.** Given a change, hs says which specs must run and why, runs them, and ties a failure back to the promise it breaks. Every
 command on that path uses the same evidence ([decision](../../../../decisions/2026-12-25-one-change-one-answer.md)). It is shown once from end to end, in a
 repository the reader has not seen: one claim affected, one proof that can be used again, one test that fails.

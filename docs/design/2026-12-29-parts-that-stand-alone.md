@@ -1,6 +1,7 @@
 # Which parts of hs could stand alone
 
-Status: proposed, 2026-12-29. The owner lifted the line target of m1-alpha-r3 to 50,000 and asked what could be made clearer, and whether a component, a
+Status: accepted in part, 2026-12-29. The owner said the same day that the affected-tests engine is not to become a package now: it is separable in thought, and is delivered
+because the lead of Kyrie asked for it once, not because it is interesting in itself. Point 1 stands, as a trial (NS-999). The owner lifted the line target of m1-alpha-r3 to 50,000 and asked what could be made clearer, and whether a component, a
 framework or a small query language could be taken out whole.
 
 ## Does size cost speed?
@@ -21,7 +22,7 @@ about 80 old texts (1.15 s to 0.25), the parity comparison started hs from sourc
 | Part | Lines | Takes from the rest of hs | Verdict |
 | --- | ---: | --- | --- |
 | The query language (`packages/lang`) | 272 | nothing | Out already. **Use it for more** |
-| Which tests a change affects (`proofs`, `spec-*`, `boundaries`, `data-flow`) | 3,224 | 17 files, nearly all small helpers (git, locks, hashes, state); no register, no atlas | **Take out next** |
+| Which tests a change affects (`proofs`, `spec-*`, `boundaries`, `data-flow`) | 3,224 | 17 files, nearly all small helpers (git, locks, hashes, state); no register, no atlas | Separable; stays where it is (the owner) |
 | Adoption (`adopt`, `init`, `shadow`) | 3,467 | 28 files | Later: used once by each repository, so moving it helps reading only |
 | Landing and lanes | 3,603 | 34 files | Leave: it is what joins the others |
 | Drawing (`frame`, `report`, `style`) | 552 | little | Leave: small, and 86 files use it as it is |
@@ -32,7 +33,7 @@ about 80 old texts (1.15 s to 0.25), the parity comparison started hs from sourc
    the screen, (part, text, source). The five kinds before them take 312 lines of TypeScript that join by hand (`_entry.ts`). Move those first, as a trial: the
    same bytes out, and count the lines and the time. If it holds, that form is the small framework for reports, and the commands are where the lines are.
    It stops there if a kind needs more SQL than the TypeScript it replaces, or is slower.
-2. **The affected-tests engine becomes a package**, `packages/due`: given a repository and a change, which specs must run and why. It knows nothing of items or
+2. *Not taken up.* **The affected-tests engine becomes a package**, `packages/due`: given a repository and a change, which specs must run and why. It knows nothing of items or
    capabilities. Its helpers go with it or are handed to it. It is the part another project could use alone, and the one whose mistakes cost most, so it should
    be readable and testable by itself. A boundary holds it apart from the day it moves.
 
