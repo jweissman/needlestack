@@ -54,7 +54,7 @@ export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
   const markerCounts: { path: string; count: number }[] = [];
   let todo = 0;
   let fixme = 0;
-  for (const [p, [lines, t, f]] of readSources(root, tracked.filter((p) => kinds.get(p) === "code" || kinds.get(p) === "test"), "sizes", `${sizeOf}`, sizeOf)) {
+  for (const [p, [lines, t, f]] of await readSources(root, tracked.filter((p) => kinds.get(p) === "code" || kinds.get(p) === "test"), "sizes", `${sizeOf}`, sizeOf)) {
     sizes.push({ path: p, lines });
     todo += t;
     fixme += f;

@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { memoScope, snapshotScope, statusLines, statusZ } from "../../gitmemo.ts";
 import { gitLater } from "../../git.ts";
 import { headOf } from "../../head.ts";
+import { waiting } from "../../phase.ts";
 import { readRegister } from "../../register.ts";
 import { show, type Aspect, type Frame } from "../../frame.ts";
 import { counted, one, runCapability } from "../kit.ts";
@@ -186,8 +187,10 @@ async function repoWords(call: Call): Promise<number | undefined> {
       return 0;
     }
     const { gather, KNOWN } = await import("../../assess.ts");
-    const change = await gather(ctx);
-    const found = await stake((plan, params) => askPlan(ctx, plan, params), { must_run: change.must_run, judged: KNOWN(change.known) });
+    const { change, found } = await waiting("reading what the change reaches, and what holds it", async () => {
+      const change = await gather(ctx);
+      return { change, found: await stake((plan, params) => askPlan(ctx, plan, params), { must_run: change.must_run, judged: KNOWN(change.known) }) };
+    });
     if (!found) return (console.error("hs repo at-stake: not a git repository, so hs cannot tell what is changed"), 1);
     // What a record says was read stands without the feature map; what the change reaches of its promises does not (NS-940).
     for (const u of change.unread ?? []) console.error(`hs repo at-stake: the feature map was not read, so what the change reaches of its promises is not known: ${u}`);

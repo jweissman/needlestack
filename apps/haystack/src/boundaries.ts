@@ -352,7 +352,7 @@ export async function importGraph(root: string, b: BoundaryConfig, read?: Set<st
     if (there === undefined) known.set(path, (there = statSync(join(root, path), { throwIfNoEntry: false })?.isFile() ?? false));
     return there;
   };
-  const said = readSources(root, files, also ? `${language} and ${also.name}` : language, adapter.by + (also?.by ?? ""), (text) => ({ imports: adapter.reads(text), ...(also ? { found: also.reads(text) } : {}) }));
+  const said = await readSources(root, files, also ? `${language} and ${also.name}` : language, adapter.by + (also?.by ?? ""), (text) => ({ imports: adapter.reads(text), ...(also ? { found: also.reads(text) } : {}) }));
   for (const [from, { imports, found }] of said) {
     if (found) also!.each(from, found);
     for (const { to, typeOnly } of adapter.leads(from, imports, b, is)) {

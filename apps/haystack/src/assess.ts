@@ -14,6 +14,7 @@ import { readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
 import { gitText } from "./git.ts";
 import { isSpec } from "./check.ts";
+import { waiting } from "./phase.ts";
 import { aboutTests } from "./source-reads.ts";
 
 export interface Promise_ {
@@ -348,7 +349,10 @@ export function renderAssessment(a: Assessment): string {
 }
 
 /** Reads the repository and answers: changes since BASE, the atlas and providers, imports, and recorded runs. */
-export async function gather(ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> {
+export const gather = (ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> =>
+  waiting("reading what the change reaches", () => gathered(ctx, opts));
+
+async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean }): Promise<Assessment> {
   const { existsSync } = await import("node:fs");
   const { askOfChange, baseRef, changedFiles, changesSince, mergeBase } = await import("./ci.ts");
   // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.

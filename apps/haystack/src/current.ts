@@ -36,6 +36,7 @@ import { lineCounts, relationsOf } from "./warehouse.ts";
 import { readNotes } from "./notes.ts";
 import { readDecisions } from "./decisions.ts";
 import { readSprints, valuesOf, viewOf } from "./sprint.ts";
+import { pauses } from "./phase.ts";
 
 /** The repository's parts: [boundary.components], else the first boundary with edges, as `hs domains` chooses. */
 export function componentsOf(config: RunContext["config"]): BoundaryConfig | undefined {
@@ -334,6 +335,7 @@ class Reading {
       if (this.wanted.has("file")) await this.status; // asked once: `tracked` reads what it found
       const listing = this.wanted.has("file") ? tracked(this.root) : undefined;
       const lines = listing && this.seen("lines") ? lineCounter(this.root, listing) : undefined;
+      const pause = pauses();
       for (const path of listing?.paths ?? indexZ(this.root).map(([p]) => p)) {
         this.found("file", path, path.split("/").slice(-2).join(" "));
         if (!this.wanted.has("file")) continue;
@@ -342,7 +344,7 @@ class Reading {
         try {
           if (!listing!.there(path)) continue;
           // Only what is read by people and compilers is counted: a data file can be huge, and its lines say nothing.
-          if (lines && kind !== "data") counted = lines.of(path);
+          if (lines && kind !== "data") counted = lines.of(path), await pause();
         } catch {
           continue; // deleted here, or a link to nothing
         }

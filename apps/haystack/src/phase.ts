@@ -18,7 +18,7 @@ const TICK = 250;
 const overwrite = process.stderr.isTTY && process.env.TERM !== "dumb" ? (text: string) => void process.stderr.write(`\r\x1b[K${text.slice(0, (process.stderr.columns || 80) - 1)}`) : undefined;
 
 /** A phase for a person who waits. A script's stderr stays empty, however slow the machine is that day. */
-export const waiting = <T>(label: string, work: () => Promise<T>): Promise<T> => (process.stderr.isTTY || process.env.HS_PHASES === "all" ? phase(label, work, process.env.HS_PHASES === "all" ? {} : { after: 750 }) : work()); // hs itself took a moment to start
+export const waiting = <T>(label: string, work: () => Promise<T>): Promise<T> => (process.stderr.isTTY || process.env.HS_PHASES === "all" ? phase(label, work, process.env.HS_PHASES === "all" ? {} : { after: Math.max(400, 600 - performance.now()) }) : work()); // the second is counted from when hs started
 
 export async function phase<T>(label: string, work: () => Promise<T> | T, o: PhaseOptions = {}): Promise<T> {
   const live = o.live ?? (o.write ? undefined : overwrite);
@@ -46,4 +46,13 @@ export async function phase<T>(label: string, work: () => Promise<T> | T, o: Pha
     if (mine) live!("");
     if (said) write(`hs: ${label}: ${((performance.now() - started) / 1000).toFixed(1)}s`);
   }
+}
+
+/** For a loop that opens thousands of files: `await pause()` lets whatever waits have its turn, every tenth of a second, so that a line which counts the seconds goes on (NS-943). */
+export function pauses(every = 100): () => Promise<void> | undefined {
+  let last = performance.now();
+  return () => {
+    if (performance.now() - last < every) return undefined;
+    return Bun.sleep(0).then(() => void (last = performance.now()));
+  };
 }

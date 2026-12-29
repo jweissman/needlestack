@@ -4,9 +4,10 @@
 // own file, columns and words.
 
 import { Glob } from "bun";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { EFFECTS, commandForm } from "../../../packages/protocol/src/index.ts";
+import { indexZ, inScope, statusLines, statusZ } from "./gitmemo.ts";
 import { pinnable } from "./version.ts";
 import { DEFAULT_VERIFY } from "./requirements.ts";
 import { isBuiltin } from "./support-scripts.ts";
@@ -302,7 +303,7 @@ const HEAVY = /(^|\/)(node_modules|vendor|dist|build|target|coverage|\.venv|venv
  * The repository's files. In a git repository, git's own list (tracked and untracked, minus what .gitignore leaves
  * out), which never walks node_modules or a build directory; elsewhere, a scan that skips them.
  */
-async function filesOf(root: string): Promise<string[] | undefined> {
+export async function filesOf(root: string): Promise<string[] | undefined> {
   if (!(await Bun.file(join(root, ".git")).exists()) && !(await exists(root, ".git/HEAD"))) return undefined;
   const proc = Bun.spawn(["git", "ls-files", "-co", "--exclude-standard", "-z"], { cwd: root, stdout: "pipe", stderr: "ignore" });
   // A listing that takes past 20s is not worth waiting for: fall back to the scan, which skips dependencies.
@@ -311,6 +312,16 @@ async function filesOf(root: string): Promise<string[] | undefined> {
   clearTimeout(timer);
   if ((await proc.exited) !== 0) return undefined;
   return text.split("\0").filter((p) => p && !HEAVY.test(p));
+}
+
+/** The same files, where a report has the index and git status at hand: git is not asked to walk them again (NS-943). */
+export function askedFiles(root: string): string[] | undefined {
+  if (!inScope() || !existsSync(join(root, ".git"))) return undefined;
+  const staged = indexZ(root);
+  const status = staged.length ? statusZ(root) : null;
+  if (status === null) return undefined;
+  const untracked = statusLines(status).flatMap((l) => (l.startsWith("?? ") ? [l.slice(3)] : []));
+  return [...new Set([...staged.map(([p]) => p), ...untracked])].filter((p) => p && !HEAVY.test(p));
 }
 
 async function count(root: string, pattern: string, limit = 1000, listed?: string[]): Promise<string[]> {
@@ -340,7 +351,7 @@ async function baselineFiles(root: string, listed?: string[]): Promise<string[]>
 export async function heldNumbers(root: string, config: { ratchet?: Record<string, { baseline?: string; source?: string }>; boundary?: unknown }): Promise<{ path: string; valid: boolean; gated: boolean; held: [string, number][] }[]> {
   const boundaries = Object.values((config.boundary ?? {}) as Record<string, { baseline?: string }>);
   const named = new Set([...Object.values(config.ratchet ?? {}).flatMap((r) => [r.baseline, r.source]), ...boundaries.map((b) => b.baseline)].filter(Boolean));
-  return Promise.all((await baselineFiles(root, await filesOf(root))).map(async (path) => {
+  return Promise.all((await baselineFiles(root, askedFiles(root) ?? (await filesOf(root)))).map(async (path) => {
     try {
       return { path, valid: true, gated: named.has(path), held: leaves(await Bun.file(join(root, path)).json()).map((l): [string, number] => [l.path, l.value]) };
     } catch {

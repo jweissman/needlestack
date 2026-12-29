@@ -56,6 +56,12 @@ async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[];
   const unread = (await readRegister(ctx.root, ctx.config.register)).items.length ? [] : unreadProviders();
   const { lint } = await import("./lint.ts");
   await asked;
+  // Begun now and read below, where a fault in either is said: each waits for git, which answers while the rest is read (NS-943).
+  const { boundaryOnce } = await import("./boundaries.ts");
+  const { listLanes } = await import("./lanes.ts");
+  const bounds = Object.entries(ctx.config.boundary ?? {});
+  for (const [name, b] of bounds) boundaryOnce(ctx.root, name, b).catch(() => {});
+  const listed = listLanes(ctx.root).catch(() => []);
   const linted = await lint(ctx.root, ctx.config);
   add(
     unread.length
@@ -82,10 +88,8 @@ async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[];
   if (slipped.length) add({ check: "ratchets", verdict: "fail", says: `${slipped.map((r) => r.name).join(", ")} slipped`, next: "hs measure" });
 
   // Boundaries: a new crossing fails verify; none declared is worth knowing.
-  const { checkBoundary } = await import("./boundaries.ts");
-  const bounds = Object.entries(ctx.config.boundary ?? {});
   for (const [name, b] of bounds) {
-    const r = await checkBoundary(ctx.root, name, b);
+    const r = await boundaryOnce(ctx.root, name, b);
     add(
       r.status === "regressed"
         ? { check: "boundaries", verdict: "fail", says: `${name}: ${r.fresh.length} new crossing(s), knot ${r.knot.size}`, next: `hs boundaries ${name}` }
@@ -130,8 +134,7 @@ async function round(ctx: RunContext, now: Date): Promise<{ findings: Finding[];
 
   // Program constraints (NS-307): limits on how much is taken on at once, so finishing beats starting. Warnings,
   // never gates: they say where the program is spreading, and what would bring it back.
-  const { listLanes } = await import("./lanes.ts");
-  const lanes = await listLanes(ctx.root).catch(() => []);
+  const lanes = await listed;
   for (const f of programConstraints(items, s.flow, lanes, limitsOf(ctx.config), now)) add(f);
 
   if (s.notes.untriaged > 10) add({ check: "notes", verdict: "warn", says: `${s.notes.untriaged} notes wait for triage (oldest ${s.notes.oldest?.slice(0, 10)})`, next: "hs notes" });

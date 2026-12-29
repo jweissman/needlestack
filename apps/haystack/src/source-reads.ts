@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { indexZ, statusLines, statusZ } from "./gitmemo.ts";
+import { pauses } from "./phase.ts";
 import { haystackDir, localState, stampSchemas } from "./state.ts";
 
 const FILE = "source-reads.json";
@@ -31,7 +32,7 @@ function contents(root: string): Map<string, string> {
  * What `read` says of each file's text (a file that is not there is left out), opening only those whose content it was not asked about before. `read` depends on nothing but the text; its own
  * code is part of the key, so that an answer is never one an older hs gave.
  */
-export function readSources<T>(root: string, files: Iterable<string>, name: string, by: string, read: (text: string) => T): Map<string, T> {
+export async function readSources<T>(root: string, files: Iterable<string>, name: string, by: string, read: (text: string) => T): Promise<Map<string, T>> {
   const list = [...files];
   const out = new Map<string, T>();
   const open = (f: string): T | undefined => {
@@ -49,17 +50,21 @@ export function readSources<T>(root: string, files: Iterable<string>, name: stri
     return out;
   }
   const path = localState(root, FILE);
-  let file: File = { version: 1, readers: {} };
-  try {
-    if (existsSync(path)) {
-      const f = JSON.parse(readFileSync(path, "utf8")) as File;
-      if (f.version === 1) file = f;
-    }
-  } catch {}
-  const had = file.readers[name]?.by === by ? file.readers[name]!.said : {};
+  const load = (): File => {
+    try {
+      if (existsSync(path)) {
+        const f = JSON.parse(readFileSync(path, "utf8")) as File;
+        if (f.version === 1) return f;
+      }
+    } catch {}
+    return { version: 1, readers: {} };
+  };
+  const saidIn = (f: File) => (f.readers[name]?.by === by ? f.readers[name]!.said : {});
+  const had = saidIn(load());
   const blobs = contents(root);
   const used: Record<string, unknown> = {};
   let learned = 0;
+  const pause = pauses();
   for (const f of list) {
     const blob = blobs.get(f);
     if (blob !== undefined && Object.hasOwn(had, blob)) {
@@ -67,12 +72,14 @@ export function readSources<T>(root: string, files: Iterable<string>, name: stri
       continue;
     }
     const said = open(f);
+    await pause();
     if (blob === undefined || said === undefined) continue;
     used[blob] = said;
     learned++;
   }
   if (learned) {
-    const all = { ...had, ...used };
+    const file = load(); // another part of the command may have kept its own while this one paused
+    const all = { ...saidIn(file), ...used };
     file.readers[name] = { by, said: Object.keys(all).length > MOST ? used : all };
     try {
       mkdirSync(dirname(path), { recursive: true });
