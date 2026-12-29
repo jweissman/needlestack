@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest, withCompiled } from "./compiled-hs.ts";
@@ -40,3 +40,15 @@ test("in the parallel suite a test's hs is the compiled one; run alone, it is th
   expect(said).toStartWith(process.env.BUN_TEST_WORKER_ID ? `${process.env.NEEDLESTACK_COMPILED_HS} kernel` : `${process.execPath} `);
   if (process.env.BUN_TEST_WORKER_ID) expect(process.env.NEEDLESTACK_COMPILED_HS).toContain(`needlestack-hs/${digest()}/`);
 });
+
+test("a build leaves nothing in the repository, not even while it runs: another part of a gate may ask then whether the tree is clean (NS-1005)", async () => {
+  const p = Bun.spawn([process.execPath, "scripts/build-hs.ts", "--out", join(dir, "built")], { cwd: HOME, stdout: "ignore", stderr: "ignore" });
+  const seen = new Set<string>();
+  let looks = 0;
+  for (; p.exitCode === null; looks++) {
+    for (const f of readdirSync(HOME)) if (f.endsWith(".bun-build")) seen.add(f);
+    await Bun.sleep(1);
+  }
+  expect([p.exitCode, [...seen], existsSync(join(dir, "built/hs"))]).toEqual([0, [], true]);
+  expect(looks).toBeGreaterThan(10);
+}, 30_000);

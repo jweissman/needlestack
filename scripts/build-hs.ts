@@ -5,7 +5,7 @@
 // The binary carries the version and revision it was built from; `hs --version` prints them.
 
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 export const TARGETS = ["bun-linux-x64", "bun-linux-arm64", "bun-darwin-x64", "bun-darwin-arm64", "bun-windows-x64"] as const;
 
@@ -25,11 +25,13 @@ export function stamp(): string {
 /** Builds one binary; returns its path. */
 export async function compile(out: string, target?: string): Promise<string> {
   const name = target ? `hs-${target.replace(/^bun-/, "")}${target.includes("windows") ? ".exe" : ""}` : "hs";
-  const file = join(out, name);
-  mkdirSync(out, { recursive: true });
+  const dir = resolve(home, out);
+  const file = join(dir, name);
+  mkdirSync(dir, { recursive: true });
   const p = Bun.spawnSync(
     [process.execPath, "build", ...FLAGS, `--define`, `HS_BUILD=${JSON.stringify(stamp())}`, ...(target ? [`--target=${target}`] : []), join(home, "apps/haystack/src/cli.ts"), "--outfile", file],
-    { cwd: home, stdout: "pipe", stderr: "pipe" },
+    // bun keeps a file of its own in the folder it runs in until it is done: in the repository that is a changed tree to whoever asks meanwhile (NS-1005).
+    { cwd: dir, stdout: "pipe", stderr: "pipe" },
   );
   if (p.exitCode !== 0) throw new Error(`bun build ${target ?? ""} failed:\n${p.stderr.toString()}`);
   return file;
