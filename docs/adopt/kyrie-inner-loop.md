@@ -45,3 +45,29 @@ On the runs of 26 to 28 December:
 - **Lately red:** a pick of 60 seconds held a spec that failed in 57% of 91 red runs, against 31% by nearness alone. This is unfair to `test:for`: what it caught never reached CI.
 - **The first failure:** in 40 red runs the first job had failed at a median 4 minutes, and the run ended at 22.
 - **Shared failures:** of 1,036 failed tests in 130 red runs, 321 were red on another branch that held some of the same unlanded commits. An earlier run contradicted that for 4, and 97 passed elsewhere already.
+
+## Which commit broke a joined branch: running says, nearness does not
+
+29 December 2026 (NS-964). Kyrie lands by stacking lanes on one branch, 10 to 82 commits at a time. Of the 25 such branches in its last 1,000 CI runs (28 December,
+19:41, to 29 December, 23:16 UTC), 14 had a red run. Could hs name the commit whose change stands nearest to a failed test?
+
+**How it was measured.** Each failed test that CI's log names and that needs no browser was run at the tip of its stack, at the commit main was at before it, and, where the
+first was red and the second green, at the commits between them by halves. That gives the commit that turned it. Then the stack was ranked by how few imports
+lie between the spec and a file the commit changed, the later commit first where two are as near.
+
+| | |
+| --- | --- |
+| failures run | 49: 42 have a commit that turned them, 5 were red before the stack too, 1 passed here and 1 could not be told |
+| different pairs of spec and commit | 34 |
+| the nearest commit is the right one | 7 of 34 |
+| it is among the nearest three | 21 of 34 |
+| only one commit changed the spec or a file it imports itself | 14 times, right in 5 |
+
+So nothing is built on nearness: four names of five would send somebody to the wrong lane. At the median 11 commits of a stack reach
+the spec that failed, and 5 times the one that turned it did not reach it at all.
+
+**Running is sure, and it is not dear.** Failures share their cause: one commit turned all 9 on one branch, another 10 of 13. A culprit takes about 6 runs of one test by halves, and
+asking the one already found first saves 3 runs in 10 (243 for 345). All 49 took 16 minutes, four at a time. It also finds the failures that are not the stack's. That is NS-1013.
+
+This is one day of one repository, and imports were read from the source, with the data files it names, and not from what a spec was seen to read.
+
