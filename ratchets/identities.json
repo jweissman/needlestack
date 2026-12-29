@@ -993,6 +993,7 @@
     "NS-984",
     "NS-985",
     "NS-986",
+    "NS-987",
     "NS-99"
   ],
   "capabilities": [
@@ -1369,6 +1370,7 @@
     "report/hs-stats-reports-the-register-its-flow-and-last-gates-without-needle",
     "runner/a-changed-data-file-that-modules-import-makes-due-the-specs-that-ran-code-naming-it-or-what-was-made-of-it-and-those-that-open-it",
     "runner/a-changed-function-makes-due-the-specs-that-ran-it-and-no-other",
+    "runner/a-changed-list-or-table-that-a-module-makes-of-other-values-as-it-loads-makes-due-the-specs-that-ran-code-naming-it-or-what-is-made-of-it-and-one-that-loads-it",
     "runner/a-check-of-a-change-refuses-where-nothing-says-what-changed",
     "runner/a-check-that-fails-says-the-claim-the-item-the-last-commits-and-the-earlier-failures-behind-each-failed-test-the-same-in-hs-verify-hs-check-hs-land-and-the-landing-queue",
     "runner/a-failure-no-promise-names-is-said-with-its-test-and-its-reason",
