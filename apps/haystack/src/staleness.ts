@@ -35,7 +35,7 @@ async function freshenProviders(root: string, config?: HaystackConfig): Promise<
   const cfg = config ?? (await readHaystackConfig(root).catch(() => undefined));
   if (!cfg) return;
   const declared = new Map(providersOf(cfg));
-  for (const { provider: name, basis, result } of selectProviders(root, [...declared.keys()])) {
+  for (const { provider: name, basis, result, accepted } of selectProviders(root, [...declared.keys()])) {
     notes.delete(name);
     if (!result || basis === "unavailable") continue;
     const p = declared.get(name)!;
@@ -43,7 +43,7 @@ async function freshenProviders(root: string, config?: HaystackConfig): Promise<
     const old = same === true && !youngEnough(result.at, p);
     if (basis === "accepted" && !old && same !== false) continue;
     const why = old ? `it is older than its cache_ttl, ${p.cache_ttl}` : same === false ? "inputs changed since " : "";
-    const reason = basis === "accepted" ? (old ? why : `${why}verify accepted this snapshot`) : `${NOT_PASSED}${why ? `; ${old ? why : `${why}that run`}` : ""}`;
+    const reason = basis === "accepted" ? (old ? why : `${why}verify accepted this snapshot`) : `${accepted ? `verify last passed at ${accepted.revision}, and has not on this run` : NOT_PASSED}${why ? `; ${old ? why : `${why}that run`}` : ""}`;
     notes.set(name, { provider: name, snapshot_revision: result.revision, reason, basis, inputs: same === undefined ? "unknown" : same ? "match" : "changed" });
   }
 }

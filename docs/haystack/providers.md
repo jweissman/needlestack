@@ -76,8 +76,8 @@ set` (and needle, and MCP) file changes your way.
 - **Attempted, then accepted.** Every run's result is kept as the attempt
   (`NAME.attempt.json`). Only an attempt with no fault replaces the accepted
   result (`NAME.json`), whole, and only when verify passes on it.
-- **Before the first pass** (NS-692). Until verify has accepted a result, reads show the last run's when it has no
-  fault. A fresh checkout with a red pin therefore shows its register after the first `hs verify`, passing or not.
+- **Shown is not accepted** (NS-692, NS-1004). Reads show the last run's result when it has no fault, also where verify
+  was refused for something else, and say that it is not accepted. One red pin therefore never hides an item filed since.
   A run with a fault (a lost identity, a truncated list) is never shown.
 - **Declared, never inferred.** A provider is named in `.haystack` like any
   check. hs never runs a command it found on its own.
@@ -252,7 +252,7 @@ format it likes (magpie's are `spec/limits.mag`). A manifest may list them as
 
 ## Reads and changed inputs
 
-A read never starts a provider: it answers from what `hs verify` last accepted. Where there is no such answer (a fresh clone, or a provider
+A read never starts a provider: it answers from the newest result it can trust, which `hs verify` accepted or at least read without a fault. Where there is no such answer (a fresh clone, or a provider
 that cannot run because nothing is installed yet) the register was not read, and no page takes it for an empty one (NS-797): `hs next` gives
 `hs verify` as its first step, `hs readiness` gives no number and exits 2, and every other page says on stderr that it left the register out, and why.
 
@@ -260,13 +260,14 @@ A read (`hs register`, `atlas`, `stats` and the rest) never runs a provider. Wha
 
 | Basis | When | Shown |
 | --- | --- | --- |
-| `accepted` | `accepted.json` names a result that can be read | that result, even when a newer run exists |
+| `provisional` | a newer run than the accepted one had no fault and was made from other inputs, and the accepted one is not of the commit checked out while the run is of another | the run's result, said to be not accepted |
+| `accepted` | `accepted.json` names a result that can be read | that result |
 | `unavailable` | `accepted.json`, or the result it names, cannot be read | nothing, and the fault; the last run does not stand in for it |
 | `provisional` | verify has accepted nothing yet, and the last run had no fault | the last run's result (none is an empty register, not a fault) |
 | `unavailable` | the provider has not run here, or its last run had a fault | nothing, and which of the two |
 
 Whether the declared `inputs` changed since that result was made is said apart from its basis (NS-697): `match`, `changed`, or `unknown` when the provider declares none. An edit never changes the basis or the rows. A read says so on stderr when the result is not an accepted one of the current inputs, and `hs register --json` carries it as `providers`: `provider`, `basis`, `inputs`, `snapshot_revision` and `reason` for each (`stale` is the first of them).
 
-`accepted.json` also holds what was accepted: the counts and set digests of each provider, the revision, the tool, and the digest of `.haystack` as the command read it. One rename publishes the rows and that record together (NS-696), so `hs stats` never counts one acceptance while `hs register` lists another.
+`accepted.json` also holds what was accepted: the counts and set digests of each provider, the revision, the tool, and the digest of `.haystack` as the command read it. One rename publishes the rows and that record together (NS-696), so what is said of an acceptance is always of its own rows.
 
 The native `hsr` answers only where no provider is declared, and hands every other repository to hs.

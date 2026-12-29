@@ -143,8 +143,8 @@ test("a failed attempt never replaces the accepted result: read-only views keep 
   expect(lastAttempt(root, "specs")!.faults.join(" ")).toContain('capability "nowhere" is not in the atlas');
 });
 
-test("a red pin never hides the register: until something is accepted, reads show the last run that has no fault (NS-692)", async () => {
-  const { acceptedResults, lastProvided } = await import("./providers.ts");
+test("a red pin never hides the register: reads show the newest run that has no fault, accepted or not (NS-692, NS-1004)", async () => {
+  const { acceptedResults, lastProvided, selectProviders } = await import("./providers.ts");
   const { readRegister } = await import("./register.ts");
   const ids = async () => (await readRegister(root, config().register)).items.map((i) => i.id);
   // Nothing was ever accepted here, and verify does not pass.
@@ -155,12 +155,38 @@ test("a red pin never hides the register: until something is accepted, reads sho
   provider({ summary: { items: 9 }, items: [item("MG-1")], pins: [] });
   await verify(context());
   expect(await ids()).toEqual([]);
-  // A pass accepts, and then only another replaces it (NS-584).
+  // A pass accepts, and then only another replaces it (NS-584); a newer whole run is shown before it, as not accepted.
   provider({ items: [item("MG-1"), item("MG-2")], pins: [pin("travel/gold")] });
   expect((await verify(context())).failures).toEqual([]);
   provider({ items: [item("MG-1"), item("MG-2"), item("MG-3")], pins: [{ ...pin("travel/gold"), holds: false }] });
   expect((await verify(context())).failures.length).toBeGreaterThan(0);
-  expect([await ids(), lastProvided(root, config())[0]!.items!.length]).toEqual([["MG-1", "MG-2"], 2]);
+  const shown = () => selectProviders(root, ["specs"])[0]!;
+  expect([await ids(), lastProvided(root, config())[0]!.items!.length]).toEqual([["MG-1", "MG-2", "MG-3"], 3]);
+  expect([shown().basis, shown().accepted!.items!.length, acceptedResults(root).get("specs")!.items!.length]).toEqual(["provisional", 2, 2]);
+  // One with a fault still is not, and what was accepted is shown again.
+  provider({ summary: { items: 9 }, items: [item("MG-1")], pins: [] });
+  await verify(context());
+  expect([await ids(), shown().basis]).toEqual([["MG-1", "MG-2"], "accepted"]);
+});
+
+test("a newer run stands before what was accepted only where it says something else, and not one of another commit before this one's (NS-1004)", async () => {
+  const { attemptPath, providerSavedPath, publishAccepted, selectProviders } = await import("./providers.ts");
+  const head = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root }).stdout.toString().trim();
+  const made = (revision: string, input: string | undefined, at: string) => ({ provider: "specs", revision, pins: [], faults: [], proofs: {}, items: [], at, ...(input ? { input } : {}) });
+  const basis = (accepted: ReturnType<typeof made>, run: ReturnType<typeof made>) => {
+    publishAccepted(root, [accepted]);
+    writeFileSync(attemptPath(providerSavedPath(root, "specs")), JSON.stringify(run));
+    return selectProviders(root, ["specs"])[0]!.basis;
+  };
+  expect([
+    basis(made("0000000", "a", "1"), made(head, "b", "2")),
+    basis(made(head, "a", "1"), made(head, "b", "2")),
+    basis(made(head, "a", "1"), made(head, "a", "2")),
+    basis(made(head, "a", "2"), made(head, "b", "1")),
+    basis(made(head, "a", "1"), made("0000000", "b", "2")),
+    basis(made(head, undefined, "1"), made(head, undefined, "2")),
+    basis(made(head, undefined, "1"), { ...made(head, undefined, "2"), faults: [], proofs: { "travel/gold": [] } }),
+  ]).toEqual(["provisional", "provisional", "accepted", "accepted", "accepted", "accepted", "provisional"]);
 });
 
 test("a source naming a provider .haystack does not declare is an error, never an empty register", async () => {
@@ -442,8 +468,8 @@ test("a read of a result nothing accepted says whether its inputs changed since,
 
 test("rows and what is said of them are one publication: a verify stopped before or after its rename leaves them agreeing (NS-696)", async () => {
   const { acceptedSnapshot } = await import("./facts.ts");
-  const { lastProvided } = await import("./providers.ts");
-  const both = () => [lastProvided(root, config())[0]?.items?.length, acceptedSnapshot(root)?.providers[0]!.items];
+  const { acceptedResults } = await import("./providers.ts");
+  const both = () => [acceptedResults(root).get("specs")?.items?.length, acceptedSnapshot(root)?.providers[0]!.items];
   expect(both()).toEqual([undefined, undefined]);
   // The first publication, over a record an older hs left beside it.
   mkdirSync(join(root, ".git/haystack"), { recursive: true });

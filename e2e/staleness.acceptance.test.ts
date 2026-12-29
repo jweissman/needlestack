@@ -101,7 +101,7 @@ describe("register reads and provider inputs (NS-520)", () => {
       expect(fresh || owns(all), `neither fresh nor marked stale (exit ${r.code}):\n${all}`).toBe(true);
     });
 
-    test("NS-584: a failed verify and subsequent reads cannot promote provider data", async () => {
+    test("NS-584, NS-1004: after a failed verify a read shows what it read and says that it is not accepted, and nothing is promoted", async () => {
       const config = join(root, ".haystack");
       const accepted = join(root, ".git/haystack/providers/accepted.json");
       const before = readFileSync(accepted, "utf8");
@@ -110,10 +110,13 @@ describe("register reads and provider inputs (NS-520)", () => {
         expect((await hs("verify")).code).toBe(1);
         const beforeReads = runs();
         const cli = await hs("register", "show", "B-2");
-        expect(owns(cli.stdout + cli.stderr)).toBe(true);
-        expect(cli.code).not.toBe(0);
+        expect(cli.stdout).toContain("second bug");
+        expect(cli.stdout + cli.stderr).toMatch(/as of its last run, at .*; hs verify has not passed on it/);
+        expect(cli.code).toBe(0);
+        const marked = (await hs("register", "--json")).json();
+        expect(marked.providers[0]).toMatchObject({ provider: "bugs", basis: "provisional" });
         const kernel = await hs("kernel", "item", '{"id":"B-2"}');
-        expect(kernel.json()).toMatchObject({ ok: false });
+        expect(kernel.json()).toMatchObject({ ok: true });
         expect(runs()).toBe(beforeReads);
         expect(readFileSync(accepted, "utf8")).toBe(before);
       } finally {

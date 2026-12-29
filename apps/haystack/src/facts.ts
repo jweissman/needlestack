@@ -21,7 +21,7 @@ import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
 import { atlasPins } from "./pins.ts";
-import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, lastProvided, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, selectProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
+import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, selectProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { providerRead } from "./register-unread.ts";
 import { readRegister, type Provided, type RegisterFacts } from "./register.ts";
 
@@ -83,11 +83,11 @@ function configDigest(ctx: FactsContext): string {
 async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean): Promise<Facts> {
   const config = configDigest(ctx);
   if (ctx.reuseOnly || observing(ctx)) {
-    const saved = new Map(lastProvided(ctx.root, ctx.config).map((result) => [result.provider, result]));
+    const saved = new Map(selectProviders(ctx.root, providersOf(ctx.config).map(([name]) => name)).map((s) => [s.provider, [s.result, s.accepted]]));
     const providers = await Promise.all(providersOf(ctx.config).map(async ([name, declared]): Promise<ProviderResult> => {
-      const prior = saved.get(name);
       const key = await providerKey(ctx.root, name, declared, ctx.revision);
-      if (prior && !prior.faults.length && (key ? prior.input === key : prior.revision === ctx.revision)) return prior;
+      const prior = saved.get(name)?.find((p) => p && !p.faults.length && (key ? p.input === key : p.revision === ctx.revision));
+      if (prior) return prior;
       return { provider: name, revision: ctx.revision, at: new Date().toISOString(), pins: [], proofs: {}, faults: [`provider ${name}: no accepted result for current inputs`] };
     }));
     const provided = Object.fromEntries(providers.map((result) => [result.provider, result.items]));

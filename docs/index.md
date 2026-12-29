@@ -91,6 +91,7 @@ where they say so.
 | [2026-12-25: one change, one answer](decisions/2026-12-25-one-change-one-answer.md) | **In force:** r3 is built around one path, from a change to the promise it breaks; silver says whether evidence applies, gold answers, the command acts; the right answer is written by hand before the code that must give it |
 | [2026-12-28: questions across tables](decisions/2026-12-28-questions-across-tables.md) | **In force:** a selector steps to a related table by a relation declared once, every gadget is a table, and a question over current state answers within 100 ms |
 | [2026-12-29: Rust does not fill the current-state tables](decisions/2026-12-29-rust-does-not-fill-current-state-tables.md) | **In force:** filling them is 1 to 4 ms of a question here and 20 ms at most on a full clone of the largest adopter |
+| [2026-12-29: reads show the newest whole run](decisions/2026-12-29-reads-show-the-newest-whole-run.md) | **In force:** a read shows a provider's newest run that has no fault and says when verify has not passed on it; only a pass accepts, and gates judge a snapshot of their own |
 | [2026-11-30: ontology](decisions/2026-11-30-ontology.md) | Pin and gate formats (NS-19, NS-64) |
 | [2026-11-30: the local outer loop](decisions/2026-11-30-local-outer-loop.md) | What phases 1 and 2 settled, and what they deferred |
 | [2026-11-30: agents and dogfooding](decisions/2026-11-30-agents-and-dogfooding.md) | Agent jobs, MCP, the actor, and the security posture |

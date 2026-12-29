@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
 import { notePlace, SHOWN } from "./anatomy.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
+import { headShaFromFiles } from "./gitmemo.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { cached, ruleKey } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
@@ -337,7 +338,8 @@ export function lastAttempt(root: string, name: string): ProviderResult | undefi
 /**
  * What an ordinary read shows of one provider, and on what basis (NS-698). The cases, in order:
  *
- *   accepted      the manifest names a result for it that can be read, even when a newer run exists (NS-394, NS-584)
+ *   provisional   a newer run than the accepted one has no fault and was made from other inputs: verify was refused for something else (NS-1004)
+ *   accepted      the manifest names a result for it that can be read, and no such run is newer; nothing but verify's pass changes it (NS-394, NS-584)
  *   unavailable   the manifest cannot be read, or the result it names cannot: a fault, never "none yet", and nothing stands in for it
  *   provisional   nothing was ever accepted for it, and its last run has no fault, zero items included (NS-692)
  *   unavailable   otherwise: it has not run here, or its last run had a fault
@@ -348,9 +350,23 @@ export interface Selected {
   provider: string;
   basis: "accepted" | "provisional" | "unavailable";
   result?: ProviderResult;
+  /** When a newer run stands before it: what verify last accepted. */
+  accepted?: ProviderResult;
   /** When unavailable: whether what was kept cannot be read, the last run was at fault, or there is none; and that in words. */
   why?: "unreadable" | "faulty" | "never run";
   fault?: string;
+}
+
+/**
+ * Whether a run is shown before the accepted result (NS-1004): it is newer, has no fault, and was made from other inputs, which hold
+ * the commit too. What was accepted at the commit that is checked out stays before a run of another one: a branch left behind is no news here.
+ */
+function standsBefore(run: ProviderResult, accepted: ProviderResult, head?: string): boolean {
+  if (run.faults.length || !(run.at > accepted.at)) return false;
+  // One that declares no inputs may say something else at the same commit, so what the two said is compared.
+  if (run.input || accepted.input ? run.input === accepted.input : Bun.deepEquals({ ...run, at: "" }, { ...accepted, at: "" })) return false;
+  const here = (r: ProviderResult) => !!head?.startsWith(r.revision.replace(/\+dirty$/, ""));
+  return here(run) || !here(accepted);
 }
 
 export function selectProviders(root: string, names: string[]): Selected[] {
@@ -360,7 +376,10 @@ export function selectProviders(root: string, names: string[]): Selected[] {
   return names.map((provider): Selected => {
     if (broken) return { provider, basis: "unavailable", why: "unreadable", fault: "what verify accepted cannot be read (providers/accepted.json)" };
     const result = accepted.get(provider);
-    if (result) return { provider, basis: "accepted", result };
+    if (result) {
+      const newer = lastAttempt(root, provider);
+      return newer && standsBefore(newer, result, headShaFromFiles(root)) ? { provider, basis: "provisional", result: newer, accepted: result } : { provider, basis: "accepted", result };
+    }
     if (manifest?.providers[provider]) return { provider, basis: "unavailable", why: "unreadable", fault: `the accepted result cannot be read (providers/${manifest.providers[provider]})` };
     const last = lastAttempt(root, provider);
     if (!last) return { provider, basis: "unavailable", why: "never run", fault: "no items yet" };

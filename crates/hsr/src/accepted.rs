@@ -81,6 +81,19 @@ fn accepted_files(directory: &Path) -> Option<Map<String, Value>> {
     Some(files)
 }
 
+/// Whether two runs were made from different inputs; where none are declared, whether they say different things.
+fn differs(run: &Value, accepted: &Value) -> bool {
+    if run["input"].is_string() || accepted["input"].is_string() {
+        return run["input"] != accepted["input"];
+    }
+    let said = |v: &Value| {
+        let mut v = v.clone();
+        v["at"] = Value::Null;
+        v
+    };
+    said(run) != said(accepted)
+}
+
 /// The accepted manifests of every provider, or None when any one is missing, faulty or stale.
 pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
     let providers = commands(config)?;
@@ -106,12 +119,14 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
         if saved["provider"] != *name || !saved["faults"].as_array().is_some_and(Vec::is_empty) {
             return None;
         }
-        // The views say so when the last attempt failed after this result was accepted (readAtlas's words): not native.
+        // The views say so when the last attempt failed after this result was accepted (readAtlas's words), and may show a
+        // newer run made from something else in its place (providers.ts standsBefore, NS-1004): not native.
         if let Ok(bytes) = fs::read(directory.join(format!("{name}.attempt.json")))
             && let Ok(attempt) = serde_json::from_slice::<Value>(&bytes)
-            && attempt["faults"]
+            && (attempt["faults"]
                 .as_array()
                 .is_some_and(|faults| !faults.is_empty())
+                || differs(&attempt, &saved))
             && attempt["at"].as_str().unwrap_or_default() > saved["at"].as_str().unwrap_or_default()
         {
             return None;
@@ -497,6 +512,14 @@ mod tests {
             read(&dir, &config).is_none(),
             "a later failed attempt is the TypeScript hs's to say"
         );
+        // A newer whole run made from other inputs may be shown in its place (NS-1004); one made from the same says the same.
+        for (input, native) in [("provider:specs@other", false), (saved["input"].as_str().unwrap(), true)] {
+            let mut run = saved.clone();
+            run["at"] = json!("2026-12-16T11:00:00.000Z");
+            run["input"] = json!(input);
+            fs::write(providers.join("specs.attempt.json"), run.to_string()).unwrap();
+            assert_eq!(read(&dir, &config).is_some(), native, "a newer run from {input}");
+        }
         fs::remove_file(providers.join("specs.attempt.json")).unwrap();
         assert!(read(&dir, &config).is_some());
         // A generation written but never named leaves the named one readable; a manifest naming a file that is not
