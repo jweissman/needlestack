@@ -240,12 +240,15 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   const thin = () => (git(path, "sparse-checkout", "set", "--no-cone", ...patterns!), git(path, "read-tree", "-mu", "HEAD"));
   if (lanes.some((l) => l.id === id)) throw new Error(`lane ${id} exists`);
   const branch = laneBranch(id);
-  const base = git(root, "rev-parse", "--verify", `${opts.from ?? trunkOf(root, opts.trunk)}^{commit}`).trim();
+  const trunk = trunkOf(root, opts.trunk);
+  const tip = git(root, "rev-parse", "--verify", `${opts.from ?? trunk}^{commit}`).trim();
+  // Where it leaves the trunk: what REF has and the trunk lacks lands with the lane, so it is counted as ahead (NS-985).
+  const base = opts.from ? (tryGit(root, "merge-base", trunk, tip)?.trim() || tip) : tip;
   const path = resolve(opts.path ?? join(lanesHome(root, opts.lanesRoot), id.toLowerCase()));
   if (existsSync(path)) throw new Error(`${path} exists`);
   const limit = (opts.cloneUnderMb ?? CLONE_UNDER_MB) * 1024 * 1024;
   const small = limit > 0 && repoBytes(root) < limit;
-  git(root, "branch", branch, base);
+  git(root, "branch", branch, tip);
   mkdirSync(dirname(path), { recursive: true });
   if (small) {
     // An isolated clone with no remote: the agent never touches the real .git (hooks, config, remotes).
@@ -253,10 +256,10 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
     git(root, "clone", "--quiet", "--local", "--no-checkout", "-c", `haystack.lane=${id}`, "-c", `haystack.parent=${root}`, root, path);
     git(path, "remote", "remove", "origin");
     if (patterns) {
-      git(path, "update-ref", `refs/heads/${branch}`, base);
+      git(path, "update-ref", `refs/heads/${branch}`, tip);
       git(path, "symbolic-ref", "HEAD", `refs/heads/${branch}`);
       thin();
-    } else git(path, "checkout", "--quiet", "-b", branch, base);
+    } else git(path, "checkout", "--quiet", "-b", branch, tip);
   } else {
     git(root, "worktree", "add", "--quiet", ...(patterns ? ["--no-checkout"] : []), path, branch);
     if (patterns) thin();

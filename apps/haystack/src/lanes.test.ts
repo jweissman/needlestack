@@ -42,6 +42,32 @@ describe("hs lane", () => {
     expect(view).toMatchObject({ id: "NS-77", claimed: true, ahead: 1, behind: 1 });
   });
 
+  for (const [kind, cloneUnderMb] of [["clone", 10], ["worktree", 0]] as const)
+    test(`a lane made from a branch counts the commits the branch has and the trunk lacks (NS-985, ${kind})`, async () => {
+      const root = repo();
+      const cut = sh(root, "rev-parse", "main");
+      sh(root, "checkout", "--quiet", "-b", "topic");
+      commit(root, "t.txt");
+      sh(root, "checkout", "--quiet", "main");
+      commit(root, "m.txt");
+      const lane = await newLane(root, "second", { from: "topic", cloneUnderMb });
+      expect(lane).toMatchObject({ kind, base: cut });
+      expect(sh(lane.path, "rev-parse", "HEAD")).toBe(sh(root, "rev-parse", "topic"));
+      const seen = async () => (await listLanes(root)).map((l) => [l.id, l.ahead, l.behind]);
+      expect(await seen()).toEqual([["second", 1, 1]]);
+      expect((await listLanes(root, { claimedAhead: true }))[0]!.ahead).toBe(1);
+      commit(lane.path, "own.txt");
+      expect(await seen()).toEqual([["second", 2, 1]]);
+      // From a commit the trunk has, it starts even.
+      await newLane(root, "third", { from: "main~1", cloneUnderMb });
+      expect((await listLanes(root)).find((l) => l.id === "third")).toMatchObject({ base: cut, ahead: 0, behind: 1 });
+      // A branch that shares nothing with the trunk is counted from itself.
+      sh(root, "checkout", "--quiet", "--orphan", "alone");
+      sh(root, "commit", "--quiet", "-m", "alone");
+      sh(root, "checkout", "--quiet", "-f", "main");
+      expect((await newLane(root, "fourth", { from: "alone", cloneUnderMb })).base).toBe(sh(root, "rev-parse", "alone"));
+    });
+
   test("above the threshold the lane is a git worktree", async () => {
     const root = repo();
     expect(repoBytes(root)).toBeGreaterThan(0);
