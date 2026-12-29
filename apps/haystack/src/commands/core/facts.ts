@@ -94,13 +94,13 @@ async function factsRun(call: Call): Promise<number | undefined> {
   const words = call.o.words.slice(2);
   if (call.action === "report" || call.action === "query") return memoUntilRun(() => question(call, call.action as "report" | "query", words));
   if (call.action === "refresh" && words[0] === "register" && words.length === 1) {
-    const commits = one(call.o, "commits");
-    if (commits !== undefined && !/^[1-9]\d{0,3}$/.test(commits)) {
-      console.error("hs facts refresh register: --commits takes a number from 1 to 9999");
+    const [commits, days] = ["commits", "days"].map((f) => one(call.o, f));
+    if ([commits, days].some((n) => n !== undefined && !/^[1-9]\d{0,3}$/.test(n)) || (commits && days)) {
+      console.error("hs facts refresh register: --commits or --days, one of them, takes a number from 1 to 9999");
       return 2;
     }
     const ctx = await call.context();
-    const done = await (await import("../../item-history.ts")).refreshRegister(ctx.root, ctx.config, commits ? Number(commits) : undefined);
+    const done = await (await import("../../item-history.ts")).refreshRegister(ctx.root, ctx.config, { commits: commits ? Number(commits) : undefined, days: days ? Number(days) : undefined });
     if (done.reread) {
       // Read again from the first commit: what was passed over is here now.
       const db = await opened(ctx);
@@ -175,8 +175,9 @@ export const command: Command = {
     "facts query SQL [PARAM=VALUE ...] [--json]   one SELECT over the tables, read-only; $name in it is a parameter",
     "facts refresh github [WORKFLOW.yml] [--event E] [--runs N]   ask GitHub for the newest completed runs not here yet (30 unless --runs),",
     "                                      their jobs, failed steps and JUnit results, the open pull requests and issues (GITHUB_TOKEN or GH_TOKEN)",
-    "facts refresh register [--commits N]   where the register comes through a provider: run it at the newest trunk commits that could have changed it; in a partial clone: fetch the versions it leaves out",
-    "                                      (50 unless --commits), in throwaway worktrees, and keep what changed from one to the next",
+    "facts refresh register [--commits N | --days N]   where the register comes through a provider: run it at past trunk commits that could have changed it, in throwaway",
+    "                                      worktrees, and keep what changed between them: the newest 50, or where two weeks have more, the last of each day;",
+    "                                      in a partial clone: fetch the versions it leaves out",
   ],
   asks: ["receipt", "reading", "landing", "item_event", "trunk_commit", "ci_run"],
   acts: ["ask GitHub"],

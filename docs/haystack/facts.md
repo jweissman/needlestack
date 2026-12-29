@@ -99,8 +99,10 @@ hs facts report numbers-moved item=NS-674  # the kept numbers its commits moved
 
 - **Changes of state** (`item_event`) come from the register's history in git. Where the register comes through a
   [provider](providers.md), ask for them: `hs facts refresh register` runs the provider at the newest 50 trunk commits that touched its
-  inputs (`--commits N` for more), in throwaway worktrees made as `[adopt] link` and `setup` say, and keeps what changed from
-  one to the next. A commit is asked about once. A change is dated by the first commit read that shows it.
+  inputs, or, where two weeks have more than that, at the last one of each day of them (`--commits N` and `--days N` say which), in
+  throwaway worktrees made as `[adopt] link` and `setup` say, and keeps what changed from one to the next. A commit is asked about
+  once. A change is dated by the first commit read that shows it, and where that one stands for several, its subject is "one of 412
+  commits since 24bc380d6". An item filed and closed between two readings appears closed.
 - **Commits** (`item_commit`) are those on the trunk whose subject names an item, written like `NS-674`.
 - **Files changed** (`file_change`) are every file each trunk commit touched. `added` and `removed` are known for code and tests; for documents,
   data and pictures they are empty, since counting those lines is nearly all the time a first read takes.

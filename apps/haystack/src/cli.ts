@@ -155,7 +155,8 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   let o = options(argv, booleanFlags(COMMANDS));
   // --root means the same after the command as before it. It was accepted there and ignored, so a write went to the repository hs was run in.
   if (o.flags.has("root")) throw new Error("--root needs a directory");
-  root = o.values.get("root")?.at(-1) ?? root;
+  // Whole, since it is also linked to and run in from elsewhere: under --root . a throwaway worktree's node_modules pointed nowhere (NS-1006).
+  root = resolvePath(o.values.get("root")?.at(-1) ?? root);
   // `hs status` is bare `hs`, because people type it first (NS-327); a command of that name would win.
   if (o.words[0] === "status" && !COMMANDS.find("status")) o = { ...o, words: o.words.slice(1) };
   // Register ids print as links to their row on a terminal (NS-442); piped output and --json stay plain.

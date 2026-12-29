@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 import { context } from "./commands/kit.ts";
 import { current } from "./current.ts";
 import { ask, REPORTS } from "./fact-reports.ts";
-import { numbersIn, providedVersions, refreshRegister, registerMirror } from "./item-history.ts";
+import { dayEnds, numbersIn, providedVersions, refreshRegister, registerMirror, spanning } from "./item-history.ts";
 import { warehouse, warehousePath } from "./warehouse.ts";
 
 const top = realpathSync(mkdtempSync(join(tmpdir(), "hs-items-")));
@@ -68,12 +68,59 @@ test("a provider that fails once at a commit is asked again before the commit is
   // It fails the first time it is run anywhere: the mark is outside the checkout.
   writeFileSync(join(at, ".haystack"), CONFIG.replace('command = "bun provider.ts"', `command = "if [ -e ${join(top, "ran")} ]; then bun provider.ts; else touch ${join(top, "ran")}; exit 1; fi"`));
   const { config } = await context(at);
-  expect((await refreshRegister(at, config, 1)).lines).toEqual([expect.stringMatching(/^own: read the register at 1 commit in \d+ s; 1 are kept/)]);
+  expect((await refreshRegister(at, config, { commits: 1 })).lines).toEqual([expect.stringMatching(/^own: read the register at 1 commit in \d+ s; 1 are kept/)]);
 }, 20_000);
+
+test("where many commit, the last commit of each day is read, and a version that stands for several says so (NS-1006)", async () => {
+  const at = (sha: string, when: string) => ({ sha, at: when, subject: `did ${sha}` });
+  // A day is UTC's, as in the tables: half past eight in the evening in New York is the next one.
+  const log = [at("a1", "2026-12-01T09:00:00Z"), at("a2", "2026-12-01T19:00:00-05:00"), at("b1", "2026-12-02T10:00:00Z"), at("c1", "2026-12-03T10:00:00Z"), at("c2", "2026-12-03T11:00:00Z")];
+  expect(dayEnds(log).map((c) => c.sha)).toEqual(["a1", "b1", "c2"]);
+  expect(spanning(log, (s) => ["a1", "b1", "c1", "c2"].includes(s), new Set()).map((c) => c.subject)).toEqual(["did a1", "one of 2 commits since a1", "did c1", "did c2"]);
+  // One that gave no register is no candidate.
+  expect(spanning(log, (s) => ["a1", "b1"].includes(s), new Set(["a2"])).map((c) => c.subject)).toEqual(["did a1", "did b1"]);
+
+  // Read by day first, then finely: what stood for several is told apart, and nothing is said twice.
+  const clone = join(top, "daily");
+  Bun.spawnSync(["git", "clone", "-q", root, clone], { stdin: "ignore" });
+  const { config } = await context(clone);
+  const said = () => providedVersions(clone, "own").map((v) => [v.sha, v.subject, v.changed.map((r) => `${r.id} ${r.state}`)]);
+  await refreshRegister(clone, config, { commits: 1 });
+  await refreshRegister(clone, config, { days: 9999 });
+  expect(said().map((v) => v[0])).toEqual([nth(1), nth(3), nth(4), nth(5)]);
+  expect((await refreshRegister(clone, config, { days: 9999 })).lines).toEqual(["own: the last commit of each of 5 days that could change the register is here already"]);
+}, 60_000);
+
+test("setup is run again at each day's commit, and before a commit is written off (NS-1006)", async () => {
+  // Setup makes a file the provider wants, which suits only the commit it was made at and which git ignores, so it stays when hs moves on.
+  // At the first commit it cannot be run at all: that one gives no register, and the others do.
+  put("../setup.sh", `[ "$(git rev-parse HEAD)" != ${nth(1)} ] && git rev-parse HEAD > made.txt`);
+  put("../own.sh", `[ "$(cat made.txt)" = "$(git rev-parse HEAD)" ] && bun provider.ts`);
+  for (const [name, reach] of [["days", { days: 9999 }], ["commits", { commits: 10 }]] as const) {
+    const at = join(top, `setup-${name}`);
+    Bun.spawnSync(["git", "clone", "-q", root, at], { stdin: "ignore" });
+    mkdirSync(join(at, ".git/info"), { recursive: true });
+    writeFileSync(join(at, ".git/info/exclude"), "made.txt\n");
+    writeFileSync(join(at, ".haystack"), `${CONFIG.replace("bun provider.ts", `sh ${top}/own.sh`)}\n[adopt]\nprovider = "own"\noracle = "true"\nsetup = "sh ${top}/setup.sh"\n`);
+    const { config } = await context(at);
+    expect(await refreshRegister(at, config, reach)).toMatchObject({ ok: true });
+    expect(providedVersions(at, "own").map((v) => v.sha)).toEqual([nth(3), nth(4), nth(5)]);
+  }
+}, 60_000);
+
+test("hs --root . links into a throwaway worktree what is here, not what is beside the worktree (NS-1006)", () => {
+  const at = join(top, "dot");
+  Bun.spawnSync(["git", "clone", "-q", root, at], { stdin: "ignore" });
+  mkdirSync(join(at, "kept"));
+  writeFileSync(join(at, "kept/word"), "x");
+  writeFileSync(join(at, ".haystack"), `${CONFIG}\n[adopt]\nprovider = "own"\noracle = "true"\nlink = ["kept"]\nsetup = "cat kept/word"\n`);
+  const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), "--root", ".", "facts", "refresh", "register", "--commits", "1"], { cwd: at, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  expect(p.stdout.toString()).toMatch(/^own: read the register at 1 commit in /);
+}, 30_000);
 
 test("the provider is asked what its register was at each commit that could have changed it, and only what changed is kept (NS-680)", async () => {
   const { config } = await context(root);
-  const first = await refreshRegister(root, config, 2);
+  const first = await refreshRegister(root, config, { commits: 2 });
   expect(first).toMatchObject({ ok: true });
   expect(first.lines[0]).toMatch(/^own: read the register at 2 commits in \d+ s; 2 are kept, 2026-12-04 to 2026-12-05$/);
   expect(kept()).toEqual([
@@ -81,7 +128,7 @@ test("the provider is asked what its register was at each commit that could have
     { sha: nth(5), changed: ["X-1 open the lamp flickers"], gone: [] },
   ]);
   // Older ones join in front: what the first said whole becomes what it changed. The commit that broke the register is named and passed over.
-  const more = await refreshRegister(root, config, 10);
+  const more = await refreshRegister(root, config, { commits: 10 });
   expect(more.lines[1]).toBe(`own: it gave no register at 1 of them (first ${sha[2]!.slice(0, 9)}); they are not asked again`);
   const whole = [
     { sha: nth(1), changed: ["X-1 open the lamp flickers"], gone: [] },
@@ -90,9 +137,9 @@ test("the provider is asked what its register was at each commit that could have
     { sha: nth(5), changed: ["X-1 open the lamp flickers"], gone: [] },
   ];
   expect(kept()).toEqual(whole);
-  expect((await refreshRegister(root, config, 10)).lines).toEqual(["own: the newest 5 commits that could change the register are here already"]);
+  expect((await refreshRegister(root, config, { commits: 10 })).lines).toEqual(["own: the newest 5 commits that could change the register are here already"]);
   rmSync(registerMirror(root, "own")!);
-  await refreshRegister(root, config, 10);
+  await refreshRegister(root, config, { commits: 10 });
   expect(kept()).toEqual(whole);
   // Nothing is left in the repository.
   expect(git(root, {}, "worktree", "list").split("\n")).toHaveLength(1);

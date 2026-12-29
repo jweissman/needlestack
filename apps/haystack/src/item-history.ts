@@ -109,8 +109,33 @@ function chained(order: { sha: string; at: string; subject: string }[], chain: V
 
 export interface Refreshed { ok: boolean; lines: string[]; /** Versions came that were passed over before: they are to be read again. */ reread?: boolean }
 
-/** Asks each provider of the register what it said at the newest `limit` trunk commits that touched its inputs, those not yet asked about. */
-export async function refreshRegister(root: string, config: HaystackConfig, limit = 50): Promise<Refreshed> {
+interface Read { sha: string; at: string; subject: string }
+/** How far back to ask, and how finely: the newest so many commits, or the last one of each of so many days. */
+export interface Reach { commits?: number; days?: number }
+const COMMITS = 50;
+const DAYS = 14;
+
+/** The last commit of each day, in UTC as the tables have it, of commits given oldest first. */
+export const dayEnds = (log: Read[]): Read[] => log.filter((c, k) => new Date(c.at).toISOString().slice(0, 10) !== (log[k + 1] && new Date(log[k + 1]!.at).toISOString().slice(0, 10)));
+
+/** The versions that are read, of all the commits there were: one that stands for several says so, as what changed in it may be the work of any (NS-1006). */
+export function spanning(log: Read[], read: (sha: string) => boolean, failed: Set<string>): Read[] {
+  let last: string | undefined;
+  let between = 0;
+  return log.flatMap((c) => {
+    if (!failed.has(c.sha)) between++;
+    if (!read(c.sha)) return [];
+    const said = last && between > 1 ? { ...c, subject: `one of ${between} commits since ${last.slice(0, 9)}` } : c;
+    [last, between] = [c.sha, 0];
+    return [said];
+  });
+}
+
+/**
+ * Asks each provider of the register what it said at past trunk commits that touched its inputs, those not yet asked about. Unless it is told how
+ * far: at the newest 50, and where those are less than two weeks, at the last of each day of two weeks. On Kyrie 50 commits were two hours (NS-1006).
+ */
+export async function refreshRegister(root: string, config: HaystackConfig, reach: Reach = {}): Promise<Refreshed> {
   const names = registerProviders(config.register);
   if (!names.length) {
     if (!isPartial(root)) return { ok: true, lines: ["the register is read from files here, so its history is already in git: nothing to refresh"] };
@@ -124,21 +149,30 @@ export async function refreshRegister(root: string, config: HaystackConfig, limi
   for (const [name, p] of providersOf(config).filter(([n]) => names.includes(n))) {
     const path = registerMirror(root, name);
     if (!path) return { ok: false, lines: ["not a git repository, so hs keeps no history here"] };
-    const done = await refreshOne(root, config, name, p, path, limit);
+    const done = await refreshOne(root, config, name, p, path, reach);
     ok &&= done.ok;
     lines.push(...done.lines);
   }
   return { ok, lines };
 }
 
-async function refreshOne(root: string, config: HaystackConfig, name: string, p: ProviderConfig, path: string, limit: number): Promise<Refreshed> {
+async function refreshOne(root: string, config: HaystackConfig, name: string, p: ProviderConfig, path: string, reach: Reach): Promise<Refreshed> {
   const kept = readKept(path);
   const have = new Set([...kept.chain.map((v) => v.sha), ...kept.failed]);
-  const log = await git(root, ["log", "--first-parent", `-n${limit}`, "--format=%H%x09%cI%x09%s", trunkTip(root, config.land?.trunk), ...inputsOf(p)]);
-  if (!log.ok) return { ok: false, lines: [`${name}: git log failed`] };
-  const window = log.out.split("\n").filter(Boolean).reverse().map((l) => { const [sha, at, ...s] = l.split("\t"); return { sha: sha!, at: at!, subject: s.join("\t") }; });
+  const tip = trunkTip(root, config.land?.trunk);
+  const logOf = async (...how: string[]): Promise<Read[] | undefined> => {
+    const log = await git(root, ["log", "--first-parent", "--format=%H%x09%cI%x09%s", ...how, ...inputsOf(p)]);
+    return log.ok ? log.out.split("\n").filter(Boolean).reverse().map((l) => { const [sha, at, ...s] = l.split("\t"); return { sha: sha!, at: at!, subject: s.join("\t") }; }) : undefined;
+  };
+  const days = reach.days ?? (reach.commits ? 0 : DAYS);
+  let log = days ? await logOf(`--since=${new Date(Date.now() - days * 86_400_000).toISOString()}`, tip) : [];
+  const daily = !!log && (!!reach.days || log.length > COMMITS);
+  if (log && !daily) log = await logOf(`-n${reach.commits ?? COMMITS}`, tip);
+  if (!log) return { ok: false, lines: [`${name}: git log failed`] };
+  const window = daily ? dayEnds(log) : log;
+  const reading = daily ? `the last commit of each of ${window.length} days` : `the newest ${window.length} commits`;
   const wanted = window.filter((c) => !have.has(c.sha));
-  if (!wanted.length) return { ok: true, lines: [`${name}: the newest ${window.length} commits that could change the register are here already`] };
+  if (!wanted.length) return { ok: true, lines: [`${name}: ${reading} that could change the register ${daily ? "is" : "are"} here already`] };
   const began = performance.now();
   const read = new Map<string, Map<string, Row>>();
   const failed: string[] = [];
@@ -152,14 +186,21 @@ async function refreshOne(root: string, config: HaystackConfig, name: string, p:
     // One after another: git worktree add reads its siblings, and dies on one that is half written (NS-689).
     for (const { wt, mine } of walks) if (!(await git(root, ["worktree", "add", "--detach", "-q", wt, mine[0]!.sha])).ok) problem = ["could not add a worktree"];
     if (!problem) await Promise.all(walks.map(async ({ wt, mine }) => {
-      const ready = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
-      if (!ready.ok) return void (problem = ready.problem);
+      // What setup made at one commit need not suit one of another day: Kyrie's generated files then failed the provider, or were old. And where setup
+      // cannot be run at an old commit, that one gives no register, and the others still do (NS-1006).
+      let ready = false;
+      const prepare = () => {
+        const did = prepareWorktree(root, wt, { link: config.adopt?.link, setup: config.adopt?.setup });
+        if (!did.ok) problem = did.problem;
+        return (ready = did.ok);
+      };
+      const ask = () => shell(p.command!, wt, p.timeout ?? TIMEOUT_MS);
       const links = (config.adopt?.link ?? []).flatMap((l) => ["-e", l.replace(/\/+$/, "")]);
       for (const c of mine) {
         await git(wt, ["checkout", "-qf", "--detach", c.sha]);
         await git(wt, ["clean", "-fdq", ...links]);
-        // A commit that gives no register is never asked again, so one bad moment (a full machine) is not taken for its answer.
-        const text = (await shell(p.command!, wt, p.timeout ?? TIMEOUT_MS)) ?? (await shell(p.command!, wt, p.timeout ?? TIMEOUT_MS));
+        // A commit that gives no register is never asked again, so one bad moment (a full machine, an old setup) is not taken for its answer.
+        const text = ((ready && !daily) || prepare() ? await ask() : undefined) ?? (prepare() ? await ask() : undefined);
         const items = text === undefined ? undefined : readManifest(name, text, c.sha).items;
         if (!items) failed.push(c.sha);
         else read.set(c.sha, new Map(normalize((await providerRows("", `provider:${name}`, { [name]: items }))!, config.register).items.map((i) => [i.id, rowOf(i)])));
@@ -170,9 +211,14 @@ async function refreshOne(root: string, config: HaystackConfig, name: string, p:
     rmSync(temp, { recursive: true, force: true });
     gitOk(root, "worktree", "prune");
   }
-  if (problem) return { ok: false, lines: [`${name}: a throwaway worktree could not be made ready: ${problem.join("; ")}`] };
-  const inWindow = new Set(window.map((c) => c.sha));
-  const order = [...kept.chain.filter((v) => !inWindow.has(v.sha)).map(({ sha, at, subject }) => ({ sha, at, subject })), ...window.filter((c) => read.has(c.sha) || kept.chain.some((v) => v.sha === c.sha))];
+  if (problem && !read.size) return { ok: false, lines: [`${name}: a throwaway worktree could not be made ready: ${problem.join("; ")}`] };
+  // Every commit since the oldest that is kept, so that each version knows how many it stands for.
+  const oldest = kept.chain[0]?.sha;
+  const since = oldest && !log.some((c) => c.sha === oldest) ? await logOf(`${oldest}..${tip}`) : undefined;
+  const all = since && since.length >= log.length ? [{ sha: oldest!, at: kept.chain[0]!.at, subject: kept.chain[0]!.subject }, ...since] : log;
+  const inLog = new Set(all.map((c) => c.sha));
+  const was = new Set(kept.chain.map((v) => v.sha));
+  const order = [...kept.chain.filter((v) => !inLog.has(v.sha)).map(({ sha, at, subject }) => ({ sha, at, subject })), ...spanning(all, (sha) => read.has(sha) || was.has(sha), new Set([...kept.failed, ...failed]))];
   const chain = chained(order, kept.chain, read);
   mkdirSync(dirname(path), { recursive: true });
   await writeAtomic(path, gzipSync(JSON.stringify({ version: 1, chain, failed: [...kept.failed, ...failed] } satisfies Kept)));
