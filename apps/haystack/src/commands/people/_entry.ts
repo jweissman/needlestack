@@ -10,6 +10,7 @@ import type { RunContext } from "../../run-context.ts";
 import { gitRaw } from "../../git.ts";
 import { GLOSS } from "../../gloss.ts";
 import { allCapabilities, loadAtlas, placer, type Atlas } from "../../atlas.ts";
+import { allPins } from "../../pins.ts";
 import { readRegister, type Item } from "../../register.ts";
 import { SAID_WORDS, saidWord } from "../../said-words.ts";
 import { ideaOf, IDEAS, TOPICS, topicOf } from "../texts.ts";
@@ -94,7 +95,8 @@ const byWant = (a: Item, b: Item) => Number(a.state === "closed") - Number(b.sta
 function commitsNaming(root: string, ids: string[]): Line[] {
   if (!ids.length) return [];
   const want = new Set(ids);
-  const log = gitRaw(root, "log", "-n", "1000", "--format=%h%x09%cs%x09%s") ?? "";
+  // All of them: a thousand commits are two days of a busy repository (NS-1001). git looks for one name faster than we read every subject.
+  const log = gitRaw(root, "log", ...(ids.length === 1 ? ["-F", `--grep=${ids[0]}`] : []), "--format=%h%x09%cs%x09%s") ?? "";
   return log.split("\n").flatMap((l) => {
     const [sha, day, ...subject] = l.split("\t");
     const said = subject.join("\t");
@@ -211,7 +213,9 @@ async function capabilityPins(k: Known, name: string): Promise<Line[]> {
   const { ctx, atlas } = k;
   const opens = pinAt(k);
   const { checkAtlasPins } = await import("../../pins.ts");
-  const pins = (await checkAtlasPins(ctx.root, atlas, ctx.revision)).filter((p) => p.capability === name);
+  const { lastProvided } = await import("../../providers.ts");
+  // Those written in the map, which hs judges, and those a provider gives, as it last said of them (NS-1001).
+  const pins = [...(await checkAtlasPins(ctx.root, atlas, ctx.revision)), ...lastProvided(ctx.root, ctx.config).flatMap((p) => p.pins)].filter((p) => p.capability === name);
   if (!pins.length) return [{ text: "no pin proves anything of it", source: "hs help pin" }];
   const broken = pins.filter((p) => !p.holds);
   return [
@@ -267,7 +271,7 @@ async function instances(k: Known, w: string): Promise<Instances | undefined> {
     register: () => counted(items.length, "items", "the register", "register"),
     epic: () => ({ list: epicsOf(c, items).map((e) => e.name), source: ".haystack and the register", command: "register epics" }),
     capability: () => counted(allCapabilities(atlas).size, "in the feature map", atlas.source ?? "the register", "atlas"),
-    pin: () => counted([...allCapabilities(atlas).values()].reduce((n, x) => n + (x.cap.pins?.length ?? 0), 0) + Object.keys(c.pin ?? {}).length, "declared", atlas.source ?? ".haystack", "pins"),
+    pin: () => counted(allPins(atlas).length + Object.keys(c.pin ?? {}).length, "declared", atlas.source ?? ".haystack", "pins"),
     item: () => counted(items.length, "in the register", "the register", "register"),
     defects: () => facet("defects"),
     features: () => facet("features"),

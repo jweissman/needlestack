@@ -92,3 +92,27 @@ test("in an empty repository a word still has an entry and an id does not", () =
   expect(hs("info", "epic").out).toContain("none here yet");
   expect(hs("info", "A-1")).toMatchObject({ code: 1, out: "" });
 }, 60_000);
+
+test("the pins a provider gives are a capability's proof as those in the map are, and a commit is found however old it is (NS-1001)", () => {
+  const was = root;
+  make();
+  put(".haystack", '[provider.own]\ncommand = "sh own.sh"\ninputs = ["own.json"]\n\n[register]\nsources = ["provider:own"]\n\n[atlas]\nsource = "provider:own"\n\n[gate.verify]\nrequires = ["lint"]\n');
+  const pin = (id: string, claim: string) => ({ id, capability: "lamp", claim, proofs: [{ file: "lamp.test.ts", test: claim }], holds: true });
+  put("own.json", `"items":${JSON.stringify([{ id: "A-1", what: "the lamp smokes", kind: "defect", state: "open", capability: "lamp" }])},"capabilities":${JSON.stringify([{ id: "lamp", title: "The lamp", path: ["House"] }])},"pins":${JSON.stringify([pin("P-1", "it lights"), pin("P-2", "it goes out")])}`);
+  put("own.sh", `printf '{"schema":1,"revision":"%s",%s}' "$(git rev-parse HEAD)" "$(cat own.json)"\n`);
+  put("lamp.test.ts", 'import { test } from "bun:test";\ntest("it lights", () => {});\ntest("it goes out", () => {});\n');
+  git("add", "-A");
+  git("commit", "-qm", "A-1: trim the wick");
+  // A thousand commits later, made in one go.
+  const later = Array.from({ length: 1001 }, (_, i) => `commit refs/heads/main\ncommitter a <a@b> ${1_800_000_000 + i} +0000\ndata 5\nother\n${i ? "" : "from refs/heads/main^0\n"}\n`).join("");
+  expect(Bun.spawnSync(["git", "fast-import", "--quiet"], { cwd: root, stdin: Buffer.from(later) }).exitCode).toBe(0);
+  const passed = hs("verify", "--foreground");
+  expect([passed.code, passed.out + passed.err]).toEqual([0, expect.any(String)]);
+
+  const [lamp] = entry("capability", "lamp");
+  expect(lamp.proof.map((l: any) => [l.text, l.source])).toEqual([["2 pins", "hs readiness lamp pins"], ["it lights", "hs pins P-1"], ["it goes out", "hs pins P-2"]]);
+  expect(entry("word", "pin")[0].stands[0].text).toBe("here: 2 declared");
+  expect(lamp.lately.map((l: any) => l.text.slice(11))).toEqual(["A-1: trim the wick"]);
+  expect(entry("A-1")[0].lately).toHaveLength(1);
+  root = was;
+}, 60_000);
