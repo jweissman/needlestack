@@ -14,7 +14,7 @@ to Kyrie. This page is where that work is resumed from. It runs to the end of m1
 | **One screen** | upkeep notices above answers (NS-997), things said twice (NS-998), lists that run on | the ten everyday questions fit 24 lines at 100 columns, say nothing twice and put nothing above the answer | a test over the ten, on our fixtures; then a reader who does not know hs (NS-944) |
 | **Use to Kyrie** | their builders run no hs by hand; three draft patches unsent | one thing they do daily is faster through hs and offered to them, with the time measured on their clone | their own scripts and CI, read at each sprint's start |
 
-Under all four, **clarity**: a report is a question of the tables (NS-999 is the trial). Less code follows where it works. Up to 50,000 lines is fine.
+Under all four, **clarity**: one place for each thing hs works out, so that two pages cannot disagree (NS-1001). Up to 50,000 lines is fine.
 
 ## The way of working
 
@@ -27,7 +27,7 @@ Under all four, **clarity**: a report is a question of the tables (NS-999 is the
 
 1. NS-997 and NS-998: what a Kyrie builder sees above and twice in every answer.
 2. The ten everyday questions as pages: read each on their clone, set the 24-line test, mend what fails it. This is most of NS-944.
-3. NS-999: entries as questions.
+3. NS-999: entries as questions. *Tried on 29 December and not taken up: slower, and most of an entry is not rows.*
 4. Their `test:small` (15 s) and ratchet update (8.7 s): the drafts in docs/adopt/kyrie-inner-loop, measured again on today's main.
 5. What a landing test costs to set up: the only way left to a shorter suite.
 

@@ -37,4 +37,10 @@ about 80 old texts (1.15 s to 0.25), the parity comparison started hs from sourc
    capabilities. Its helpers go with it or are handed to it. It is the part another project could use alone, and the one whose mistakes cost most, so it should
    be readable and testable by itself. A boundary holds it apart from the day it moves.
 
+## What the trial of point 1 found (29 December)
+
+It stops there, by its own rule. The item entry as one question is slower (107 ms where it was 70 here, 208 where 88 on Kyrie) and lacks its proofs. The capability entry is quicker only
+because no table holds a capability's readiness, what a state means in words, or where a pin is written. Those 312 lines are wording, configuration and judgement more than joins. So a
+question of the tables suits a thing that *is* rows (a landing, a lane, a sprint, a file), and is no framework for every report. Setting both side by side did find a wrong answer (NS-1001).
+
 Neither changes what hs says. Each lands in steps, and each step keeps every test.
