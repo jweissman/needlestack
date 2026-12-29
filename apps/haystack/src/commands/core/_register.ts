@@ -5,6 +5,7 @@ import type { Change, ChangePlan } from "../../adapters.ts";
 import type { HaystackConfig } from "../../../../../packages/protocol/src/index.ts";
 import { closeProblem, noteText, type CloseNote } from "../../close-note.ts";
 import { asReported } from "../../effective.ts";
+import { waiting } from "../../phase.ts";
 import type { RunContext } from "../../run-context.ts";
 import { itemLine, select } from "../../register-item.ts";
 import { readRegister, type Item } from "../../register.ts";
@@ -145,7 +146,7 @@ async function show({ ctx, o, facts, json, words: ids }: Asked): Promise<number>
 async function history({ ctx, json, words: [id] }: Asked): Promise<number> {
   if (!id) throw new Error("hs register history ID [--json]");
   const { registerHistory, renderRegisterHistory } = await import("../../register-history.ts");
-  const h = await registerHistory(ctx.root, ctx.config.register ?? {}, id);
+  const h = await waiting("looking through the history for this item", () => registerHistory(ctx.root, ctx.config.register ?? {}, id));
   if (!h) {
     console.error(`hs: no item ${id}, and nothing in git, landings, lanes or files mentions it`);
     return 1;

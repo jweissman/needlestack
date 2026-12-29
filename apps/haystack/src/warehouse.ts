@@ -13,7 +13,7 @@ import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { providedVersions, putEvents, readTrunk, registerProviders } from "./item-history.ts";
 import { checked, QuestionError } from "./fact-reports.ts";
 import { CURRENT, FACT_TABLES, type Name } from "./fact-tables.ts";
-import { phase } from "./phase.ts";
+import { waiting } from "./phase.ts";
 import { kindOf } from "./source-reads.ts";
 import { haystackDir, isPure } from "./state.ts";
 
@@ -350,10 +350,8 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
     // got to (NS-742). After five times the trunk stays as the others left it: they are busy bringing it up to date.
     const reached = () => db.query("select path, head from source where path glob 'git:*' order by path").all() as { path: string; head: string }[];
     let from = reached();
-    // Said to a person who waits. A script's stderr stays empty, however slow the machine is that day.
-    const watched = process.stderr.isTTY || process.env.HS_PHASES === "all";
     const read = () => readTrunk(root, config as HaystackConfig, new Map(from.map((s) => [s.path, s])));
-    let trunk = config && (await (from.length || !watched ? read() : phase("reading this repository's history for the first time; what it finds is kept", read)));
+    let trunk = config && (await (from.length ? read() : waiting("reading this repository's history for the first time; what it finds is kept", read)));
     const bring = db.transaction((last: boolean): boolean => {
       if (trunk && JSON.stringify(reached()) !== JSON.stringify(from)) {
         if (!last) return false;

@@ -2,6 +2,7 @@
 // It reads evidence only (the mission, boundary, landing receipts, register) and writes nothing.
 
 import { basename } from "node:path";
+import { waiting } from "../../phase.ts";
 import { one, partialWords } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -23,7 +24,7 @@ async function newsRun(call: Call): Promise<number | undefined> {
     from = new Date(Date.now() - n * 86_400_000);
     label = `in ${n} day${n === 1 ? "" : "s"}`;
   }
-  const news = await gatherNews(ctx, { since: from, label });
+  const news = await waiting("reading what moved, and what needs a person", () => gatherNews(ctx, { since: from, label }));
   if (json) console.log(JSON.stringify(news, null, 2));
   else (await import("../../frame.ts")).show(newsFrame(news, `${basename(ctx.root)} · ${label ?? "the last day"}`), command);
   if (news.partial && !json) console.log(`the register is not all here${partialWords(news.partial)}`);

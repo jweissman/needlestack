@@ -10,6 +10,7 @@ import type { Name } from "./fact-tables.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { indexJob, memoScope, prefetch, statusJob } from "./gitmemo.ts";
 import { keepHead } from "./head.ts";
+import { waiting } from "./phase.ts";
 import { worktreesJob } from "./lanes.ts";
 import { entering } from "./observation.ts";
 import type { Cell, Coverage } from "./gold.ts";
@@ -32,7 +33,7 @@ export interface Question {
  * the file is opened, since counting a file's lines keeps them there; the rest when a question comes to them. Undefined where hs keeps no history and one of
  * `sqls` asks for it.
  */
-const reading: typeof read = (...given) => memoScope(() => read(...given)); // one status and one tip of the trunk for all of it (NS-774)
+const reading: typeof read = (...given) => waiting("reading the register, the code and what is on record", () => memoScope(() => read(...given))); // one status and one tip of the trunk for all of it (NS-774)
 async function read<T>(context: RunContext, sqls: string[], first: string[], use: (ask: (q: Question) => Promise<Asked>) => Promise<T>, about?: About): Promise<T | undefined> {
   const ctx = entering(context);
   // git is asked together what the parts below ask it for, and walks the files while the history is brought up to date (NS-780).

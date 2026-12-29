@@ -5,11 +5,11 @@
 
 import { readFileSync } from "node:fs";
 import { join, normalize } from "node:path";
-import { checkBoundary, moduleOf, type BoundaryConfig } from "./boundaries.ts";
+import { boundaryOnce, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { facetOf } from "./facets.ts";
 import { clause, listed, type Frame } from "./frame.ts";
 import type { Item } from "./register.ts";
-import { gitLater } from "./git.ts";
+import { touched } from "./churn.ts";
 
 export const RISK_FORMULA = "pressure = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10";
 /** score >= RISK_AT is `risk`; score >= WATCH_AT is `watch`; below, `ok`. */
@@ -122,15 +122,13 @@ async function filesByModule(root: string, b: BoundaryConfig): Promise<Map<strin
   return out;
 }
 
-/** Commits in the last CHURN_DAYS touching each module's files: one `git log`. */
+/** Commits in the last CHURN_DAYS touching each module's files. */
 export async function churnByModule(root: string, b: BoundaryConfig, days = CHURN_DAYS): Promise<Map<string, number>> {
   const churn = new Map<string, number>(Object.keys(b.modules).map((m) => [m, 0]));
-  const log = await gitLater(root, "log", `--since=${days}.days`, "--name-only", "--no-renames", "--format=%x00");
-  if (log === undefined) return churn;
-  for (const commit of log.split("\0")) {
-    const mods = new Set(commit.split("\n").map((f) => f.trim()).filter(Boolean).map((f) => moduleOf(f, b.modules)).filter((m): m is string => !!m));
-    for (const m of mods) churn.set(m, churn.get(m)! + 1);
-  }
+  // The same few thousand files come in commit after commit: each is placed once.
+  const placed = new Map<string, string | undefined>();
+  const of = (f: string) => (placed.has(f) ? placed.get(f) : (placed.set(f, moduleOf(f, b.modules)), placed.get(f)));
+  for (const files of (await touched(root, days)) ?? []) for (const m of new Set(files.map(of))) if (m) churn.set(m, churn.get(m)! + 1);
   return churn;
 }
 
@@ -145,7 +143,7 @@ export async function domainReport(root: string, name: string, chosen: DomainRep
   const churning = churnByModule(root, b);
   const open = items.filter((i) => (i.state === "open" || i.state === "active") && i.kind !== "initiative");
   const { placed, unplaced } = place(open, b);
-  const result = await checkBoundary(root, name, b);
+  const result = await boundaryOnce(root, name, b);
   const fromViolations = new Map<string, number>();
   const edgeViolations = new Map<string, number>();
   for (const v of result.violations) {
@@ -156,7 +154,7 @@ export async function domainReport(root: string, name: string, chosen: DomainRep
     if (a) fromViolations.set(a, (fromViolations.get(a) ?? 0) + 1);
     if (a && c) edgeViolations.set(`${a}>${c}`, (edgeViolations.get(`${a}>${c}`) ?? 0) + 1);
   }
-  const files = await filesByModule(root, b);
+  const files = sized ? await filesByModule(root, b) : new Map<string, string[]>();
   const churn = await churning;
   const domains: Domain[] = Object.entries(b.modules).map(([module, p]) => {
     const here = (placed.get(module) ?? []).map(({ item, by }) => ({ id: item.id, pri: item.pri, defect: facetOf(item) === "defects", by }));
@@ -170,7 +168,7 @@ export async function domainReport(root: string, name: string, chosen: DomainRep
       urgent: here.filter((i) => i.defect && PRI(i.pri) <= 1).length,
       violations: fromViolations.get(module) ?? 0,
       churn: churn.get(module) ?? 0,
-      lines: (sized ? files.get(module) ?? [] : []).reduce((n, f) => n + readFileSync(join(root, f), "utf8").replace(/\n$/, "").split("\n").length, 0),
+      lines: (files.get(module) ?? []).reduce((n, f) => n + readFileSync(join(root, f), "utf8").replace(/\n$/, "").split("\n").length, 0),
     };
     return { ...d, ...riskOf(d) };
   });

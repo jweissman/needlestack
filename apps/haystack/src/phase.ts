@@ -6,22 +6,44 @@ export interface PhaseOptions {
   /** Milliseconds before a phase announces itself (default 1000; HS_PHASES=all announces every phase). */
   after?: number;
   write?: (line: string) => void;
+  /** Where a person watches, the line is kept to itself and counts the seconds (NS-943): given what to put there, with no end of line. */
+  live?: (text: string) => void;
 }
 
+/** The waits that have spoken, the innermost last: one line shows one of them, and one that has said nothing yet hides none. */
+const waits: string[] = [];
+const TICK = 250;
+
+/** The terminal's own line, written over. One wider than the terminal would leave a line behind each time. */
+const overwrite = process.stderr.isTTY && process.env.TERM !== "dumb" ? (text: string) => void process.stderr.write(`\r\x1b[K${text.slice(0, (process.stderr.columns || 80) - 1)}`) : undefined;
+
+/** A phase for a person who waits. A script's stderr stays empty, however slow the machine is that day. */
+export const waiting = <T>(label: string, work: () => Promise<T>): Promise<T> => (process.stderr.isTTY || process.env.HS_PHASES === "all" ? phase(label, work, process.env.HS_PHASES === "all" ? {} : { after: 750 }) : work()); // hs itself took a moment to start
+
 export async function phase<T>(label: string, work: () => Promise<T> | T, o: PhaseOptions = {}): Promise<T> {
+  const live = o.live ?? (o.write ? undefined : overwrite);
   const write = o.write ?? ((line: string) => process.stderr.write(`${line}\n`));
   const after = o.after ?? (process.env.HS_PHASES === "all" ? 0 : 1000);
   const started = performance.now();
   let said = false;
+  let ticking: ReturnType<typeof setInterval> | undefined;
+  let mine = 0;
+  const show = () => void (waits.length === mine && live!(`hs: ${label}… ${Math.floor((performance.now() - started) / 1000)}s`));
   const say = () => {
     said = true;
-    write(`hs: ${label}…`);
+    if (!live) return write(`hs: ${label}…`);
+    mine = waits.push(label);
+    show();
+    ticking = setInterval(show, TICK);
   };
   const timer = after <= 0 ? (say(), undefined) : setTimeout(say, after);
   try {
     return await work();
   } finally {
     clearTimeout(timer);
+    clearInterval(ticking);
+    if (mine) waits.length = Math.min(waits.length, mine - 1);
+    if (mine) live!("");
     if (said) write(`hs: ${label}: ${((performance.now() - started) / 1000).toFixed(1)}s`);
   }
 }

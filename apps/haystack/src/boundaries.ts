@@ -17,7 +17,7 @@
 // Reading imports is an adapter's job (NS-293): `language = "python"` reads Python's (`import a.b`, `from . import c`),
 // resolved against `roots` (default: the repository and src/). TypeScript and JavaScript are the default.
 
-import { memoized } from "./gitmemo.ts";
+import { idOf, memoized, snap } from "./gitmemo.ts";
 import { readSources } from "./source-reads.ts";
 import { filesOf, plainName } from "./plain-name.ts";
 import { shapeProblems } from "./requirements.ts";
@@ -408,6 +408,9 @@ export function readBaseline(root: string, b: BoundaryConfig): BoundaryBaseline 
   if (!b.baseline || !existsSync(join(root, b.baseline))) return undefined;
   return JSON.parse(readFileSync(join(root, b.baseline), "utf8")) as BoundaryBaseline;
 }
+
+/** `checkBoundary`, for a report of which several parts want the same one: judged once in its snapshot (NS-943). */
+export const boundaryOnce = (root: string, name: string, b: BoundaryConfig): Promise<BoundaryResult> => snap(root, `boundary\0${name}\0${idOf(b)}`, () => checkBoundary(root, name, b));
 
 export async function checkBoundary(root: string, name: string, b: BoundaryConfig): Promise<BoundaryResult> {
   const wrong = shapeProblems({ boundary: { [name]: b } } as unknown as HaystackConfig)[0];

@@ -3,6 +3,8 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { memoScope, snapshotScope, statusLines, statusZ } from "../../gitmemo.ts";
+import { gitLater } from "../../git.ts";
+import { headOf } from "../../head.ts";
 import { readRegister } from "../../register.ts";
 import { show, type Aspect, type Frame } from "../../frame.ts";
 import { counted, one, runCapability } from "../kit.ts";
@@ -17,15 +19,15 @@ function git(root: string, ...args: string[]): { code: number; out: string } {
 }
 
 /** Trunk against its upstream, from local refs only (no network). */
-function trunkOf(root: string, declared?: string) {
-  const branch = git(root, "branch", "--show-current").out || null;
-  const trunk = declared ?? (git(root, "rev-parse", "--verify", "--quiet", "refs/heads/main").code === 0 ? "main" : branch);
-  const upstream = trunk ? git(root, "rev-parse", "--abbrev-ref", `${trunk}@{u}`) : undefined;
-  const up = upstream && upstream.code === 0 ? upstream.out : null;
+async function trunkOf(root: string, declared?: string) {
+  const ask = async (...args: string[]) => (await gitLater(root, ...args))?.trim();
+  const branch = (await ask("branch", "--show-current")) || null;
+  const trunk = declared ?? ((await ask("rev-parse", "--verify", "--quiet", "refs/heads/main")) !== undefined ? "main" : branch);
+  const up = (trunk && (await ask("rev-parse", "--abbrev-ref", `${trunk}@{u}`))) || null;
   let ahead = 0;
   let behind = 0;
   if (up && trunk) {
-    const n = git(root, "rev-list", "--left-right", "--count", `${trunk}...${up}`).out.split(/\s+/).map(Number);
+    const n = ((await ask("rev-list", "--left-right", "--count", `${trunk}...${up}`)) ?? "").split(/\s+/).map(Number);
     ahead = n[0] ?? 0;
     behind = n[1] ?? 0;
   }
@@ -34,6 +36,11 @@ function trunkOf(root: string, declared?: string) {
 
 async function portrait(call: Call) {
   const ctx = await call.context();
+  const trunk = trunkOf(ctx.root, ctx.config.land?.trunk); // git answers while the files are read (NS-943)
+  // What the domains will want, which a first run waits for longest of all: begun beside the history.
+  const D = await import("../../domains.ts");
+  const pick = D.pickBoundary(ctx.config.boundary ?? {}, undefined);
+  if (pick) void (await import("../../churn.ts")).touched(ctx.root, D.CHURN_DAYS);
   const { askedAll, report } = await import("../../asking.ts");
   const days = one(call.o, "days") ? Number(one(call.o, "days")) : 30;
   const FILES = { sql: "select path, kind, lines from file where kind in ('code', 'test') order by lines desc, path" };
@@ -43,13 +50,10 @@ async function portrait(call: Call) {
   const [code, tests] = ["code", "test"].map((k) => files.filter((f) => f.kind === k)) as [typeof files, typeof files];
   // Of the status the tables were filled from: asking again for tracked files alone walked them a second time.
   const dirty = statusLines(statusZ(ctx.root) ?? "").filter((l) => !l.startsWith("??")).length;
-  const head = git(ctx.root, "rev-parse", "--short", "HEAD").out || null;
-  const t = trunkOf(ctx.root, ctx.config.land?.trunk);
+  const head = headOf(ctx.root);
   let domains: { module: string; risk: number; class: string }[] = [];
   const boundaries: { name: string; status: string; violations: number; judged: number; imports: number }[] = [];
   const all = ctx.config.boundary ?? {};
-  const D = await import("../../domains.ts");
-  const pick = D.pickBoundary(all, undefined);
   if (pick) {
     const facts = await readRegister(ctx.root, ctx.config.register);
     const rep = await D.domainReport(ctx.root, pick.name, pick.chosen, all[pick.name]!, facts.items, { sized: false });
@@ -57,9 +61,10 @@ async function portrait(call: Call) {
   }
   const B = await import("../../boundaries.ts");
   for (const [name, b] of Object.entries(all)) {
-    const br = await B.checkBoundary(ctx.root, name, b);
+    const br = await B.boundaryOnce(ctx.root, name, b);
     boundaries.push({ name, status: br.status, violations: br.violations.length, judged: br.edges - br.unjudged.imports, imports: br.edges });
   }
+  const t = await trunk;
   return {
     project: { name: basename(ctx.root), branch: t.branch, head, dirty },
     code: { source_files: code.length, lines: code.reduce((n, f) => n + f.lines, 0) },
@@ -100,7 +105,7 @@ function frame(p: Portrait): Frame {
 
 async function push(call: Call): Promise<number> {
   const ctx = await call.context();
-  const t = trunkOf(ctx.root, ctx.config.land?.trunk);
+  const t = await trunkOf(ctx.root, ctx.config.land?.trunk);
   const refuse = (why: string) => {
     console.error(`hs repo push: ${why}`);
     return 1;

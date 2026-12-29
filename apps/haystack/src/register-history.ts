@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { closedOf, proposedOf } from "./landing-record.ts";
-import { gitRaw } from "./git.ts";
+import { gitLater, gitRaw } from "./git.ts";
 import { blobs, isPartial, type Row } from "./history.ts";
 import { providedVersions, registerProviders } from "./item-history.ts";
 import { landingHistory } from "./landing-history.ts";
@@ -81,7 +81,7 @@ const direct = (root: string, id: string, paths: string[]): string[] =>
   git(root, ["grep", "-I", "-n", "-w", "-F", "-e", id, "--", ...paths]).split("\n").filter(Boolean).map((l) => l.split(":").slice(0, 2).join(":"));
 
 /** The citation index of HEAD's tree for these prefixes: one `git grep` of the committed tree for every id (NS-548), kept in the clone's state. */
-function citationIndex(root: string, prefixes: string[], tree: string): CitationIndex {
+async function citationIndex(root: string, prefixes: string[], tree: string): Promise<CitationIndex> {
   const file = localState(root, INDEX_FILE);
   const use = haystackDir(root) !== undefined;
   if (use && existsSync(file)) {
@@ -94,7 +94,7 @@ function citationIndex(root: string, prefixes: string[], tree: string): Citation
   const known = new Set(prefixes);
   const ids: Record<string, Set<string>> = {};
   const pat = `(${[...known].map(idPattern).join("|")})[-_]?[0-9]+`;
-  for (const l of git(root, ["grep", "-I", "-n", "-w", "-o", "-E", "-e", pat, tree, "--", "."]).split("\n")) {
+  for (const l of ((await gitLater(root, "grep", "-I", "-n", "-w", "-o", "-E", "-e", pat, tree, "--", ".")) ?? "").split("\n")) {
     if (!l.startsWith(`${tree}:`)) continue;
     const m = /^(.*?):(\d+):(.+)$/.exec(l.slice(tree.length + 1));
     if (m) (ids[m[3]!] ??= new Set()).add(`${m[1]}:${m[2]}`);
@@ -119,13 +119,13 @@ function citationIndex(root: string, prefixes: string[], tree: string): Citation
 }
 
 /** The files citing `id` as `file:line`, as `git grep -w -F` over the working tree of tracked files would say, the register's sources excluded. */
-function citations(root: string, config: RegisterConfig, id: string, sources: string[]): string[] {
+async function citations(root: string, config: RegisterConfig, id: string, sources: string[]): Promise<string[]> {
   const excluded = (f: string) => sources.some((s) => f === s || f.startsWith(`${s}/`));
   const everything = () => direct(root, id, [".", ...sources.map((s) => `:(exclude)${s}`)]);
   if (!/^[A-Za-z]+[-_]?\d+$/.test(id)) return everything();
   const tree = git(root, ["rev-parse", "--verify", "-q", "HEAD^{tree}"]).trim();
   if (!tree) return everything();
-  const idx = citationIndex(root, [...new Set([...(config.prefixes ?? []), idPrefix(id)])], tree);
+  const idx = await citationIndex(root, [...new Set([...(config.prefixes ?? []), idPrefix(id)])], tree);
   if (idx.over.includes(id)) return everything();
   // Tracked files that differ from HEAD (edited, staged, added, deleted) are read as they are now; the rest as committed.
   const changed = git(root, ["diff", "--name-only", "--no-renames", "-z", "HEAD"]).split("\0").filter(Boolean);
@@ -142,6 +142,9 @@ const changesOf = (a: Row, b: Row): Change["changes"] =>
 
 export async function registerHistory(root: string, config: RegisterConfig, id: string): Promise<History | undefined> {
   const sources = expandSources(root, config.sources).filter((s) => !s.startsWith("provider:"));
+  // git looks through every message while the rest is read.
+  const bound = `(^|[^A-Za-z0-9-])${idPattern(id)}($|[^A-Za-z0-9-])`;
+  const naming = gitLater(root, "log", "-E", `--grep=${bound}`, "--format=%H%x09%cI%x09%s");
   const log = sources.length
     ? git(root, ["log", `--max-count=${HISTORY_COMMITS}`, "--format=%H%x09%cI%x09%s", "--", ...sources]).split("\n").filter(Boolean)
     : [];
@@ -198,9 +201,8 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
     .map((l) => ({ id: l.id, at: l.at, head: l.head, status: l.status, closed: closedOf(l).includes(id) }));
   const lanes = (await readLanes(root)).filter((l) => l.item === id).map((l) => ({ id: l.id, branch: l.branch, created: l.created, landed: l.landed ? true : undefined }));
 
-  const bound = `(^|[^A-Za-z0-9-])${idPattern(id)}($|[^A-Za-z0-9-])`;
   const re = new RegExp(bound);
-  const cited = git(root, ["log", "-E", `--grep=${bound}`, "--format=%H%x09%cI%x09%s"])
+  const cited = ((await naming) ?? "")
     .split("\n")
     .filter(Boolean)
     .map((l) => {
@@ -209,7 +211,7 @@ export async function registerHistory(root: string, config: RegisterConfig, id: 
     })
     .filter((c) => re.test(c.subject))
     .reverse();
-  const hits = citations(root, config, id, sources);
+  const hits = await citations(root, config, id, sources);
 
   if (!events.length && !landings.length && !lanes.length && !cited.length && !hits.length) return undefined;
   return {
