@@ -22,6 +22,13 @@ test("imports are read from source: static, re-exports, dynamic and type-only; c
   expect(knots(g)).toEqual([["a", "b", "c"]]);
 });
 
+test("comment marks inside a line comment or a string take no import away, and those in a comment are none (NS-996)", () => {
+  const specs = (src: string) => importsOf(src).map((i) => i.spec);
+  expect(specs('// the receipts (landings/*.json)\nimport { a } from "./a.ts";\n/** what follows */\nimport { b } from "./b.ts";\n')).toEqual(["./a.ts", "./b.ts"]);
+  expect(specs('const all = "src/**/*.ts";\nconst one = \'/*\';\nconst it = `/* ${all}`;\nawait import("./c.ts"); /* */\n')).toEqual(["./c.ts"]);
+  expect(specs('const at = "https://a.b/c"; import("./d.ts");\n/* import "./e.ts"; // */ import "./f.ts";\n// it\'s import("./g.ts")\nimport "./h.ts";\n')).toEqual(["./d.ts", "./f.ts", "./h.ts"]);
+});
+
 test("a boundary is a ratchet over the set of violations: known ones hold, a new one fails, fixed ones tighten, cycles count", async () => {
   const b: BoundaryConfig = {
     modules: { app: "apps/app/**", lib: "packages/lib/**", other: "apps/other/**" },

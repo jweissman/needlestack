@@ -131,7 +131,8 @@ export function importsOf(source: string): { spec: string; typeOnly: boolean }[]
 const imported = new Map<string, { spec: string; typeOnly: boolean }[]>();
 
 function scanImports(source: string): { spec: string; typeOnly: boolean }[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  // What comes first decides: a string keeps the comment marks in it, and a comment has no strings or other comments (NS-996).
+  const code = source.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\/.*|\/\*[\s\S]*?\*\//g, (m) => (m[0] === "/" ? "" : m));
   const out: { spec: string; typeOnly: boolean }[] = [];
   for (const m of code.matchAll(IMPORT)) {
     const spec = m[2] ?? m[3] ?? m[4];

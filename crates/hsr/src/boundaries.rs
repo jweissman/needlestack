@@ -228,14 +228,16 @@ fn leads_to(root: &Path, base: &str) -> Option<String> {
 }
 
 fn js_imports(root: &Path, from: &str, source: &str, types: bool) -> Vec<String> {
-    static BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)/\*.*?\*/").unwrap());
-    static COMMENT: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?m)(^|[^:"'`])//.*$"#).unwrap());
+    // What comes first decides: a string keeps the comment marks in it (NS-996). As boundaries.ts reads it.
+    static MARKED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\(?s:.)|[^`\\])*`|//.*|/\*(?s:.*?)\*/"#).unwrap()
+    });
     static IMPORT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?:^|[\s;])(?:import|export)\s+(type\s+)?(?:[^'"`;]*?\s+from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)|require\(\s*["']([^"']+)["']\s*\)"#).unwrap()
     });
-    let stripped = BLOCK.replace_all(source, "");
-    let code = COMMENT.replace_all(&stripped, "$1");
+    let code = MARKED.replace_all(source, |found: &regex::Captures<'_>| {
+        if found[0].starts_with('/') { String::new() } else { found[0].to_string() }
+    });
     let parent = Path::new(from).parent().unwrap_or(Path::new(""));
     IMPORT
         .captures_iter(&code)
@@ -409,4 +411,21 @@ fn cycle<'a>(graph: &'a Graph, component: &[&'a str]) -> Vec<(&'a str, &'a str)>
         }
     }
     Vec::new()
+}
+
+#[cfg(test)]
+mod reads {
+    use super::*;
+
+    /// The same texts as boundaries.test.ts (NS-996).
+    #[test]
+    fn comment_marks_in_a_line_comment_or_a_string_take_no_import_away() {
+        let specs = |source: &str| js_imports(Path::new("/nowhere"), "x.ts", source, true);
+        assert_eq!(specs("// the receipts (landings/*.json)\nimport { a } from \"./a.ts\";\n/** what follows */\nimport { b } from \"./b.ts\";\n"), ["a.ts", "b.ts"]);
+        assert_eq!(specs("const all = \"src/**/*.ts\";\nconst one = '/*';\nconst it = `/* ${all}`;\nawait import(\"./c.ts\"); /* */\n"), ["c.ts"]);
+        assert_eq!(
+            specs("const at = \"https://a.b/c\"; import(\"./d.ts\");\n/* import \"./e.ts\"; // */ import \"./f.ts\";\n// it's import(\"./g.ts\")\nimport \"./h.ts\";\n"),
+            ["d.ts", "f.ts", "h.ts"]
+        );
+    }
 }
