@@ -143,3 +143,4 @@ a note into a register item and marks it `→ ID`.
 - 2026-12-25T01:50:46Z joe: A landing gives the machine's heavy slot back between its suite and its parity step, so a lane's waiting suite starts beside parity and both are slow: a landing should hold the slot for its whole gate. Seen 2026-12-24, load 18
 - 2026-12-25T01:50:46Z joe: hs verify is called the cheap first gate, and in a lane whose files changed it starts the whole suite, because a ratchet is read from it: an agent timing verify held the machine's slot and 12 workers for minutes beside a landing
 - 2026-12-28T22:06:25Z joe: list (×5, last at 22:06)
+- 2026-12-29T17:25:52Z joe: hs verify in a lane says nothing of a close note that hs land will refuse (Left: in words, or 'nothing' for 'none'): twice on 29 Dec it was found only after the whole suite, nine minutes each
