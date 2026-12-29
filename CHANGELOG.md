@@ -2,6 +2,227 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.6.0 (2026-12-29)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.6.0/install.sh | sh`
+
+### Enhancements
+
+- NS-673: Rust fills the warehouse's current-state tables for the questions people really ask, chosen by hs facts…
+- NS-941: Whatever hs names on a screen, an item, a spec, a file, a capability, a lane, a landing, a sprint or a…
+- NS-942: A check that fails says what else hs knows of it: the claim the spec proves, the item and capability that…
+- NS-943: On a full clone of an adopter the everyday questions answer in half a second, the first one after a clone in…
+- NS-967: a data file a module imports is due for every spec that loaded it, whatever the change: in the last 600…
+- NS-969: a static made by code, and data the engine installs as it starts, still make every spec due: of 414 code…
+- NS-971: a question about pins answers within 100 ms: hs facts pin takes 612 ms and hs pins 656, of which about 0.7 s…
+- NS-972: a selector steps from one table to a related one: hs facts item --where "state = open and pin (holds = 0)"…
+- NS-973: measures and boundaries are tables of hs facts, as ratchets, pins and notes are: the last reading of each and…
+- NS-974: a question about pins still takes 176 ms where NS-971 wanted 100: about 30 ms ask git again what recorded…
+- NS-986: scripts/adopter-times.ts also says, for the everyday questions, how long the first one after a clone and its…
+
+### Fixes
+
+- NS-956: What a test file is called is written down in five places that differ (TEST in assess.ts and upkeep.ts, the…
+- NS-958: hs landing queue goes on listing a failed entry after its lane has landed under a newer one and is gone…
+- NS-959: hs landing run says only "hs land: refused" of an entry refused before its gate, and not which refusal or…
+- NS-968: the text "this" in a list is taken for the keyword: src/presentation/ground-words.ts of the largest adopter…
+- NS-975: hs ratchets --update takes a first baseline from a support task that failed: with [support.t] command = "echo…
+- NS-981: with one register file gone, hs register add gives out an id that is taken there, and takes one that is: with…
+- NS-985: hs lane add --from REF records the tip of REF as the base of the lane, so the commits REF has and trunk lacks…
+- NS-989: the line that counts the seconds of a wait can stop before the wait is over: when a wait and one inside it…
+- NS-990: a mission whose targets are both lint and "register: no open in scope" cannot close: its targets are judged…
+- NS-991: nothing opens a mission that is planned: hs mission new writes one, and hs mission advance --revision refuses…
+- NS-994: hs register show takes 10 ms more for each item it is given: 0.07 s for one, 1.1 s for 100, 10.7 s for the…
+- NS-996: hs loses imports of a file whose line comment or string holds /* : those up to the next */, or all where…
+- NS-997: hs opens every answer on Kyrie with one line about its own upkeep: "hs: provider native is stale (inputs…
+- NS-998: hs check says one failed test twice: on Kyrie, map-origin-find.test.ts › "the dead man's map, its cross dug…
+- NS-1001: hs info says "no pin proves anything of it" of a capability whose pins come from a provider: on Kyrie of all…
+- NS-1003: hs defects and hs features count every item ever closed as closed this week once a provider register has some…
+- NS-1004: the tables of now and the pages read two registers where hs verify refused the newest run of a provider: on…
+- NS-1005: main is red since NS-1002: "hs and hsr answer alike" fails in CI with $.snapshot: "5e1be59" ≠…
+- NS-1006: the kept history of a register read through a provider covers hours, not weeks, where many commit: on Kyrie…
+
+### Friction
+
+- NS-966: hs proofs due refuses until ten full isolated runs are recorded, so nobody whose suite takes minutes ever has…
+- NS-970: hs proofs takes nearly 2 s to look up 854 specs on the largest adopter, most of it resolving paths: a CPU…
+- NS-978: a landing gates for 7 minutes and only then finds that it cannot publish: main had one commit that was not…
+- NS-983: two tests each make two landings under one 20 s limit, and failed a verify and a landing for it: `the reverts…
+
+### Other
+
+- NS-962: hs repo at-stake --within picks by nearness alone and does not ask what CI's past reds say. On 91 red runs of…
+- NS-963: A red CI run is known at its first failed job and told at its end: in Kyrie's last 40 red runs (28 December…
+- NS-965: A red test on a branch that carries another branch's unlanded commits is debugged twice: hs names the other…
+- NS-976: execute.ts is one module per job: 45 defects in 180 days came from many jobs in one file and from single…
+- NS-977: gate.ts has one judge for each kind of rule, each returning a verdict over what it read, and passed is worked…
+- NS-979: judging the boundaries scans the disk once for each of the 300 plain file names [boundary.layers] lists…
+- NS-980: the first question about pins after an edit takes 580 ms here where one with nothing changed takes 170: each…
+- NS-982: register.ts holds four jobs in 1,040 lines: the words for states, parsing, reading with what could not be…
+- NS-984: some 30 more tests that land something pass at 12 to 21 s in the whole suite under a 20 s limit, and take one…
+- NS-992: hs register add takes 0.95 s (mean of 264 runs): to say what a new item reads like it sends the embedding…
+- NS-995: the parity comparison (scripts/parity.ts --porcelain) starts hs from its source files some 1,900 times in…
+- NS-1000: hs context, the page read before work starts, does not fit a screen: on Kyrie 36 lines for an item and 66 for…
+- NS-1002: the comparison of hs and hsr takes 56 s of a landing of 237 s: after the build its five parts run one after…
+
+Commits since v0.5.4:
+
+- 8d1b1e1a NS-1007 and NS-1011 under capabilities the feature map has
+- 745701eb S-43's retro is recorded: a sprint ends when its goal is reached, and what is found waits for the next plan
+- f05d2cb0 Five notes triaged: NS-1007 to NS-1010 are filed, for the next plan
+- 07171c28 Baselines after NS-1006: 2205 tests
+- 008c1d95 Land NS-1006: close its register item
+- e7fbc8b7 NS-1006: where many commit, a provider's register is read once for each day of two weeks
+- 9b303bdd NS-1006 is filed, and in S-43: a provider's kept history covers hours, not weeks
+- 8263a075 Baselines after NS-1004: 2202 tests
+- eff68bff Land NS-1004: close its register item
+- 46b9c7ab NS-1004: reads show a provider's newest whole run, accepted or not, and say which
+- 3a262273 Baselines after NS-1005: 2201 tests
+- be239412 Land NS-1005: close its register item
+- d9aa0a70 NS-1005: building hs leaves nothing in the repository while it runs
+- efef0feb Land NS-1003: close its register item
+- de4aa150 NS-1003: a week of a provider's register is what its history shows, and not all that was ever closed
+- 2de69f0f NS-1005 is filed, and in S-43: main is red since NS-1002, a build leaves a file in the tree
+- 246a2252 NS-1004 is filed, and in S-43: tables and pages read two registers after a refused verify
+- 5e1be592 NS-1003 is filed, and in S-43: every item ever closed counted as closed this week
+- 3024adf2 Baselines after NS-1002: 2199 tests
+- e99e163b Land NS-1002: close its register item
+- 3012fb57 NS-1002: the parts of the hsr comparison run side by side
+- e6402bcf NS-1002 is filed, and in S-43: the parts of the hsr comparison run one after another
+- 2d1bdf4d Kyrie's test:small takes 15 s because it is given it: what was tried on 29 December, and does not help
+- 7fe1c056 Baselines after NS-1001: 2198 tests
+- 14d1a7b0 Land NS-1001: close its register item
+- f9edb3af NS-1001: hs info counts the pins a provider gives, and looks at every commit
+- 290cdac4 NS-999 is tried and not taken up: entries as questions are slower, and most of an entry is not rows; NS-1001 is filed
+- 75718059 Baselines after NS-1000: 2197 tests
+- 459bad76 Land NS-1000: close its register item
+- 9cb7348c NS-1000: hs context is one page
+- d5789d36 NS-1000 is filed, and in S-43: hs context does not fit a screen
+- 4d7f255b Baselines after NS-997: 2196 tests
+- cc6c9e5a Land NS-997 NS-998: close their register items
+- 6748781b NS-997: what an answer is as of stands under it, in one short line
+- 42c9837c NS-998: a failed test is told once, whichever of its two names it came by
+- 6af56135 The long goal, to 4 February: speed, one screen, use to Kyrie, clarity; NS-997, NS-998 and NS-999 are filed
+- 1d6bf27a A design note: which parts of hs could stand alone, and what size costs
+- efcafa04 r3 may hold up to 50,000 lines: the owner lifted the stricter target, and asks for clarity and parts that stand alone
+- 13491aaf Baselines after NS-996: 2194 tests
+- 13416a8d Land NS-996: close its register item
+- bbb18cf7 NS-996: comment marks in a line comment or a string take no import away
+- d71f78d9 Baselines after NS-941: 2193 tests
+- e0616eef Land NS-941: close its register item
+- b9d8fa53 NS-941: a file, a lane, a landing, a sprint and a decision open with hs info, by the name a report printed
+- de404b28 NS-996 is filed, and in S-43: imports lost after /* in a comment or a string
+- 6ff95110 Baselines after NS-995: 2190 tests
+- 7ed90219 Land NS-995: close its register item
+- 02e6a254 NS-995: the parity comparison starts the compiled hs, as the suite does
+- ec546669 NS-995 is filed, and in S-43: parity starts hs from source
+- 1289468c Baselines after NS-994: 2190 tests
+- 0ddcc478 Land NS-994: close its register item
+- f546271a NS-994: hs register show reads its files once, however many items it is given
+- 7ddf6c22 NS-994 is filed, and in S-43: showing many items reads everything again for each
+- 3032bfdf Baselines after NS-992: 2189 tests
+- eb47d0cd Land NS-992: close its register item
+- b3e84134 NS-992: hs register add asks the embedding model about the new text alone
+- f7c2cb1d NS-993 is not done: the suite's order costs nothing, its work does
+- 98a04eea m1-alpha-r3 opens; NS-992 and NS-993 are filed, and in S-43
+- 506989ed Land NS-991: close its register item
+- b813d0fe NS-991: hs mission advance opens the next mission where it is planned already
+- e733ea75 NS-991 is filed, and in S-43: nothing opens a planned mission
+- a381f091 Baselines after NS-990: 2186 tests
+- 5eacb4a5 Land NS-990: close its register item
+- 092a4ade NS-990: a mission may ask for lint beside a closed scope
+- 7745508a NS-990 is filed, and in S-43: a mission that asks for lint and a closed scope cannot close
+- 4faf9836 NS-673 is ruled out: Rust does not fill the current-state tables
+- 5e187d2f Baselines after NS-985, 986 and 989: 2185 tests
+- 921b6beb Land NS-986 NS-989: close their register items
+- ff851bcd NS-989: a wait goes on being counted when the one inside it spoke first and ended
+- c4285791 NS-986: adopter-times --first says how long a first question takes, and is silent in a terminal
+- 4283f32d A note: verify in a lane does not say that a close note will be refused
+- 0d21ad63 Land NS-985: close its register item
+- cd58c9f9 NS-985: a lane made from a branch counts what the branch has and the trunk lacks
+- 2366aae6 NS-989 is filed, and in S-43: the line that counts a wait can stop before it is over
+- de24fed6 S-43 takes NS-986
+- 165d5d58 NS-988 is filed: a stacked lane moved by hs lane onto shows its own commits alone
+- c9a9e8d4 S-43 takes NS-985
+- 36a8cfa9 Baselines after NS-969: 2181 tests
+- 203dc5cf Land NS-969: close its register item
+- c7ea6067 NS-969: a changed list that a module makes of other values makes due the specs that have it, not all that loaded it
+- 048e73dc NS-987 is filed: data installed as the engine starts makes every spec due
+- 422538ec Baselines after NS-943: 2,176 tests
+- 5b73235f Land NS-943: close its register item
+- 2bff0ece NS-943: doctor answers in under half a second, and a first run is not silent while it opens every file
+- 49a268e2 NS-943: on a full clone of an adopter the everyday questions answer in half a second, and none is silent for long
+- 6fb8a95e NS-986 is filed: adopter-times does not time a first question, nor silence
+- b4d96090 Baselines after NS-974: 2,171 tests
+- 71371f87 Land NS-974: close its register item
+- 360e33df NS-974: a question about pins is answered in 100 ms
+- 7901cd50 Baselines after NS-984: 2,166 tests; NS-985 is filed: a lane made from another shows nothing to land
+- da0fb09e Land NS-984: close its register item
+- 2c713246 NS-984: a landing asks git each thing once, and lands each lane as it was when it began
+- 04687ca2 Baselines after NS-981 to NS-983: 2,164 tests, five new ids
+- bcf07e87 Land NS-981 NS-983 NS-982: close their register items
+- 714902d7 NS-982: register.ts reads; its words, its items, its text and its changes are modules of their own
+- 039cc179 NS-983: one landing in a test, where two shared one limit
+- b7560836 NS-981: a register that is partly read gives out no id, and says it does not know an item
+- 15a3bf8c NS-983 and NS-984 are filed and join S-43: tests that land something are near their limit
+- c811d4ef NS-982 is filed and joins S-43: register.ts is four jobs
+- 5ab957c9 NS-981 is filed and joins S-43: an id that is taken in a file that is gone is given out again
+- 714c66e2 Land NS-980: close its register item
+- 40f84468 NS-980: a module's shape is kept by its text, so an edit does not have the old ones parsed again
+- 16e51ba8 NS-980 is filed and joins S-43: every edit has the old modules parsed again
+- 6418027d Baselines after NS-971 to NS-979: 2,157 tests, 23 long functions
+- 9b168387 Land NS-975 NS-976 NS-972 NS-973 NS-977 NS-978 NS-979: close their register items
+- d1704c29 NS-979: a plain name is looked up, not scanned for
+- 164f100b NS-978: a landing that could not be published stops before its gate
+- be1ecfb3 NS-977: gate.ts has one judge for each kind of rule
+- e9199159 NS-973: measures and boundaries are tables of facts
+- 15debf28 NS-972: a selector steps to a related table
+- 665389bf NS-975: a task that broke gives a ratchet no first baseline
+- 9df65a3f NS-976: execute.ts is one module per job, and startup loads a check when it is run
+- c09186bb Tests hold the single places: commands under the observation policy, kept passes, the gate's mark, a lost baseline
+- 521de94d execute.ts is one module per job, and what was decided in several places is decided in one
+- 46117b89 Why nine files collect the defects: a cause for each, and which to split next
+- a986d2fe NS-979 is filed and joins S-43: a boundary scans the disk for each name it lists
+- c6e10e11 NS-978 is filed and joins S-43: a landing finds out late that it cannot publish
+- 0c7b7ec1 Land NS-971: close its register item
+- a662cfef NS-971: a question about pins judges only what moved since it was last asked
+- af189a87 NS-975 to NS-977 are filed and join S-43: what the hot files' diagnosis asks for
+- cf2a22c5 NS-974 is filed and joins S-43: what a question about pins still costs
+- 0750a2d1 Land NS-970: close its register item
+- 689c4458 NS-970: a lookup of proofs resolves each folder once, not each file
+- 70cc4815 Questions across tables: decided, and filed into S-43 as NS-971 to NS-973 with NS-969
+- 515c998b NS-970 is filed and joins S-43: a lookup's time goes to resolving paths
+- 6a80e0bb Land NS-967 NS-968: close their register items
+- 1457555f NS-967 NS-968: a data file's change reaches the specs that ran code naming it, and the word this is no keyword
+- d8a87dc2 NS-969 is filed: what still makes every spec due
+- 6d6095b0 NS-967 and NS-968 are filed and join S-43: a data file's change should reach who reads it
+- 85fd219f Baselines after NS-966, and Kyrie's draft as three patches: the everyday loop, the ratchets' reads, a scenario's second proof
+- dff93c05 Land NS-966: close its register item
+- 4ee2e8b4 NS-966: hs proofs due helps from its first run
+- 8dc68628 NS-966 is P2: friction, and nobody is blocked
+- d833a8ff NS-966 is filed and joins S-43: hs proofs due helps from its first run
+- 7ad006c9 Baselines after NS-965, and the draft of Kyrie's inner loop with hs in it
+- 03efabaf Land NS-965: close its register item
+- 92de5a18 NS-965: a red test names the branch that shares its unlanded commits, and the run that passes with them
+- 1dfd3101 NS-965 is filed and joins S-43: a red that another branch shares is debugged twice
+- 1a36dbdf Baselines after NS-962 and NS-963: nine new ids, one long function fewer, fifteen tests more
+- 612230a0 Land NS-963 NS-962: close their register items
+- 7c73cf34 NS-963: a red CI run is told at its first failed job, with its tests and where else they are red
+- 0e08b64d NS-962: what to run first takes in what CI found red lately
+- 42fc8582 NS-962, NS-963 and NS-964 are filed: what Kyrie's red CI runs say of its inner loop
+- 77df23b8 Land NS-956 NS-959 NS-942: close their register items
+- 8ca4c277 The twin test does not judge which of the two was slow: a phase says itself on stderr only past a second
+- 5905121c NS-956: what a test file is called is said in one place
+- d72c30ce NS-959: an entry refused before its gate says in the queue which refusal, and what clears it
+- bb32b27c NS-942: a check that fails says what else hs knows of each failed test
+- 3ec13ecc NS-959 joins S-43
+- b0f83037 NS-961 is filed: the two lists of what changed
+- d9f37305 NS-959 and NS-960 are filed: a refusal the queue does not explain, and failed tests of other runners
+- 59e92026 Land NS-958: close its register item
+- 037b012c NS-958: a failed landing that a later one replaced is over in every view of the queue
+- 7495613a S-42 is closed; S-43: a check that fails says what hs knows of it
+- d8f02d8f The written notes of v0.5.4 in the changelog
+
 ## v0.5.4 (2026-12-25)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.5.4/install.sh | sh`
