@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { cpus, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import spec from "../crates/hsr/native.json";
+import { compiledHs } from "../test/compiled-hs.ts";
 import { synthetic } from "./scale.ts";
 
 /** Requests covering every op, paging, bounds, errors and depths. */
@@ -108,7 +109,7 @@ export async function parity(a: string, b: string, root: string, requests = REQU
 }
 
 const REPO = join(import.meta.dir, "..");
-const HS = [process.execPath, join(REPO, "apps/haystack/src/cli.ts")];
+let HS = [process.execPath, join(REPO, "apps/haystack/src/cli.ts")];
 
 /**
  * An example as an adopter has it: a copy in its own git repository, with the .haystack that hs init proposes
@@ -462,6 +463,9 @@ export async function pooled<T, R>(all: readonly T[], most: number, f: (x: T) =>
 export const SIDE_BY_SIDE = Math.max(1, Math.floor(cpus().length / 2));
 
 export async function porcelain(native: string): Promise<{ name: string; command: string; ms: [number, number]; diffs: string[] }[]> {
+  // The compiled hs, as the suite does (NS-675) and an adopter runs: it is started some 1,900 times (NS-995). From source where it cannot be built.
+  const built = await compiledHs(tmpdir());
+  if (built) HS = [built];
   // This repository first: it takes the longest, and started last it ran on alone (NS-994).
   const roots: [string, string, string[][]?][] = [["needlestack", REPO], ["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ...faultShapes()];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: "off" };
@@ -487,7 +491,7 @@ export async function porcelain(native: string): Promise<{ name: string; command
     };
     for (const command of only ?? (await every())) {
       const a = await go([...HS, "--root", root, ...command], root);
-      const b = await go([native, "--root", root, ...command], root, { HS_FALLBACK: join(REPO, "bin/hs") });
+      const b = await go([native, "--root", root, ...command], root, { HS_FALLBACK: built ?? join(REPO, "bin/hs") });
       const diffs = differences(parse(a.out), parse(b.out));
       if (!diffs.length && a.out !== b.out) diffs.push(`the same values, printed differently (${a.out.length} ≠ ${b.out.length} bytes)`);
       if (a.code !== b.code) diffs.push(`exit ${a.code} ≠ ${b.code}`);
