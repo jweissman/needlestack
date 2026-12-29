@@ -7,6 +7,7 @@ targets:
   - "boundaries"
   - "register: no open P0"
   - "register: no open in scope"
+  - "measure:source_lines < 45621"
 epics: []
 initiatives: []
 target: 2027-02-04
@@ -37,8 +38,8 @@ there is something settled to look at.
   of an old one (NS-901): `hs help` was 293 lines on the day this was written, and is shorter when it ends.
 - *Fast.* On a full clone of an adopter, everyday questions take under half a second, the first after a clone under five, and nothing is silent
   for more than a second in a terminal (NS-943).
-- *Less code.* It ends with fewer lines of shipped TypeScript than on the day it opens, asked for by the owner on 25 December 2026. When it opens,
-  the day's reading becomes a target here (`measure:source_lines <= N`), which hs checks itself. The commands hardly used go or fold first (NS-946), from
+- *Less code.* It ends with fewer lines of shipped TypeScript than on the day it opens, asked for by the owner on 25 December 2026. It opened on
+  29 December at 45,621 lines, and ending below that is a target here, which hs checks itself. The commands hardly used go or fold first (NS-946), from
   a list the owner has seen.
 - *One look.* Someone who has read one report can read them all, tried by a reader who does not know hs (NS-944).
 
