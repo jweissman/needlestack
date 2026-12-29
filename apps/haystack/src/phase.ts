@@ -10,8 +10,8 @@ export interface PhaseOptions {
   live?: (text: string) => void;
 }
 
-/** The waits that have spoken, the innermost last: one line shows one of them, and one that has said nothing yet hides none. */
-const waits: string[] = [];
+/** The waits that go on, the innermost last. One line shows the innermost that has spoken, whichever spoke first (NS-989). */
+const waits: { spoken: boolean }[] = [];
 const TICK = 250;
 
 /** The terminal's own line, written over. One wider than the terminal would leave a line behind each time. */
@@ -27,12 +27,13 @@ export async function phase<T>(label: string, work: () => Promise<T> | T, o: Pha
   const started = performance.now();
   let said = false;
   let ticking: ReturnType<typeof setInterval> | undefined;
-  let mine = 0;
-  const show = () => void (waits.length === mine && live!(`hs: ${label}… ${Math.floor((performance.now() - started) / 1000)}s`));
+  const mine = { spoken: false };
+  waits.push(mine);
+  const show = () => void (waits.findLast((w) => w.spoken) === mine && live!(`hs: ${label}… ${Math.floor((performance.now() - started) / 1000)}s`));
   const say = () => {
     said = true;
     if (!live) return write(`hs: ${label}…`);
-    mine = waits.push(label);
+    mine.spoken = true;
     show();
     ticking = setInterval(show, TICK);
   };
@@ -42,8 +43,8 @@ export async function phase<T>(label: string, work: () => Promise<T> | T, o: Pha
   } finally {
     clearTimeout(timer);
     clearInterval(ticking);
-    if (mine) waits.length = Math.min(waits.length, mine - 1);
-    if (mine) live!("");
+    waits.splice(waits.indexOf(mine), 1);
+    if (mine.spoken) live!("");
     if (said) write(`hs: ${label}: ${((performance.now() - started) / 1000).toFixed(1)}s`);
   }
 }

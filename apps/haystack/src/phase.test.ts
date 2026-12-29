@@ -40,3 +40,17 @@ test("where a person watches, one line counts the seconds, shows the innermost w
   await Bun.sleep(30);
   expect(shown).toEqual([]);
 });
+
+test("the wait goes on being shown when the one inside it spoke first and ended (NS-989)", async () => {
+  const shown: string[] = [];
+  const o = (after: number) => ({ after, write: () => {}, live: (t: string) => shown.push(t) });
+  await phase("the whole", async () => {
+    await phase("a part", () => Bun.sleep(120), o(10));
+    await Bun.sleep(700);
+  }, o(60));
+  expect(shown[0]).toBe("hs: a part… 0s");
+  const after = shown.slice(shown.indexOf("") + 1);
+  expect(after.filter((t) => t.startsWith("hs: the whole… ")).length).toBeGreaterThanOrEqual(2);
+  expect(shown.slice(0, shown.indexOf("")).every((t) => t.startsWith("hs: a part… "))).toBe(true);
+  expect(shown.at(-1)).toBe("");
+});
