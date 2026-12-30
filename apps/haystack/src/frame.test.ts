@@ -131,9 +131,9 @@ test("a report's front page explains each noun of ours that it uses, and every n
   const PLAIN = new Set(["register", "measure", "task", "defect", "defects", "feature", "features", "debt", "claim", "proof", "evidence", "item", "batch", "states", "cold"]);
   const taught = [...[...IDEAS.matchAll(/^ {2}([a-z]+) {2,}\S/gm)].map((m) => m[1]!), ...Object.keys(TOPICS)];
   expect(taught.filter((w) => !PLAIN.has(w) && !GLOSS[w])).toEqual([]);
-  // hs help ideas is the page of these words, and a command's own page (hs help) is not a report.
+  // hs help ideas is the page of these words, and a command's own page (hs help) is not a report. hs db and hs list name tables, which hs facts explains.
   const wrong: string[] = [];
-  const at = await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && c.name !== "ideas" && c.name !== "show" && c.name !== "db").map(async (c) => ({ name: c.name, ...(await hs(typedAs(c).split(" "))) })));
+  const at = await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && c.name !== "ideas" && c.name !== "show" && c.name !== "db" && c.name !== "list").map(async (c) => ({ name: c.name, ...(await hs(typedAs(c).split(" "))) })));
   for (const r of at) if (r.code === 0) wrong.push(...unexplained(r.out).map((w) => `hs ${r.name} uses "${w}" and does not say what it is`));
   expect(at.filter((r) => r.code === 0).length).toBeGreaterThan(15);
   expect(wrong).toEqual([]);

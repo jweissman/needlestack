@@ -69,6 +69,7 @@ work in flight: lanes, their leases, landing them on trunk, CI
 the code and its history, looked at
 
 - [`hs repo`](#hs-repo): the code: size, tests, largest, hotspots, domains, boundaries, trunk; repo tasks; push
+- [`hs list`](#hs-list): the things of any kind that fit: items, pins, files, lanes, commits, CI runs; --ids for the next command, ids in from the last
 - [`hs site`](#hs-site): the docs site: built to a directory, or served live and read-only on this machine
 - [`hs facts`](#hs-facts): the warehouse: receipts, landings, register history and mirrored CI runs in one SQLite file, joined to what is so now
 - [`hs domains`](#hs-domains): a boundary's modules as domains: open work, violations, churn, lines, risk
@@ -246,7 +247,7 @@ hs repo — the code: size, tests, largest, hotspots, domains, boundaries, trunk
   ids       --ids prints the ids alone, one a line (hs repo at-stake); a command that takes ids reads them from stdin as -
   words     tasks, code, largest, hotspots, riskiest (hs facts report code-risk), domains (hs domains), boundaries (hs boundaries), areas, authorship, trunk, nightly, at-stake, push
   see also  hs domains, hs boundaries
-  near      hs site, hs facts, hs upkeep
+  near      hs list, hs site, hs facts, hs upkeep
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the portrait, list or dry run was written, or the push succeeded
             1  push refused (dirty worktree, not on trunk, no upstream) or failed, or nightly or at-stake asked where hs keeps no history
@@ -308,6 +309,29 @@ hs show — look at anything by its name: an item, a file, a lane, a landing, a 
             hs show
   see also  hs set, hs info, hs context
   near      hs register, hs defects, hs features, hs lint, hs bug, hs feature, hs note, hs notes
+  exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
+```
+
+### hs list
+
+```
+hs list — the things of any kind that fit: items, pins, files, lanes, commits, CI runs; --ids for the next command, ids in from the last
+
+  hs list [--json]                         the kinds there are, and the questions that have a name
+  hs list KIND [ID ... | -] [--where S] [--by F[,F]] [--fields F[,F]] [--order [-]F] [--limit N] [--ids] [--json]   those that fit, as hs facts TABLE
+                                           asks; KIND may be one or many (item, items); ID, or - for ids on stdin, keeps to those
+  hs list QUESTION [PARAM=VALUE ...] [--json]   a question with a name, as hs facts report asks it
+
+  family    repo: the code and its history, looked at
+  mode      show: reads only
+  needs     facts receipt, reading, landing, item_event, trunk_commit, ci_run
+
+  examples  hs list items --where "state = open and pri = P1"
+            hs list pins --where "holds = 0" --by capability
+            hs list items --where "pin.holds = 0" --ids | hs show -
+  ids       --ids prints the ids alone, one a line (hs list, hs list TABLE); a command that takes ids reads them from stdin as -
+  see also  hs show, hs facts, hs register
+  near      hs repo, hs site, hs domains, hs upkeep
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -532,7 +556,7 @@ hs site — the docs site: built to a directory, or served live and read-only on
             hs site --serve --port 8080
             hs site --out public
   see also  hs atlas, hs doctor
-  near      hs repo, hs facts, hs domains, hs upkeep
+  near      hs repo, hs list, hs facts, hs domains, hs upkeep
   undo      none: --serve stops with Ctrl-C and the built directory is plain files to delete
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -596,7 +620,7 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
             hs facts report failing-specs workflow=nightly.yml times=3 seconds=5
   ids       --ids prints the ids alone, one a line (hs facts report, hs facts TABLE); a command that takes ids reads them from stdin as -
   see also  hs stats, hs measure, hs landing, hs ci
-  near      hs repo, hs site, hs domains, hs upkeep
+  near      hs repo, hs list, hs site, hs domains, hs upkeep
   undo      none: it is a copy; delete facts.db and the next hs facts rebuilds it
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
@@ -691,7 +715,7 @@ hs domains — a boundary's modules as domains: open work, violations, churn, li
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   words     all
   see also  hs boundaries, hs repo
-  near      hs site, hs facts, hs upkeep
+  near      hs list, hs site, hs facts, hs upkeep
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
@@ -810,7 +834,7 @@ hs upkeep — what Haystack costs to keep: haystack-only edits, pin churn, false
             hs upkeep --days 30 --json
   words     haystack-only (hs upkeep --number haystack-only), keeping, pin-churn (hs upkeep --number pin-churn), false-failures (hs upkeep --number false-failures)
   see also  hs stats, hs measure
-  near      hs repo, hs site, hs facts, hs domains
+  near      hs repo, hs list, hs site, hs facts, hs domains
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

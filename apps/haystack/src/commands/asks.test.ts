@@ -51,8 +51,8 @@ beforeAll(async () => {
 }, 60_000);
 
 test("a command asks the database for the tables it says, and for no other", () => {
-  // hs facts asks for whatever it is told to.
-  const says = COMMANDS.all.filter((c) => c.name !== "facts" && (c.asks?.length || asked.get(c.name)?.size)).map((c) => [c.name, (c.asks ?? []).toSorted()] as const);
+  // hs facts and hs list ask for whatever they are told to.
+  const says = COMMANDS.all.filter((c) => !["facts", "list"].includes(c.name) && (c.asks?.length || asked.get(c.name)?.size)).map((c) => [c.name, (c.asks ?? []).toSorted()] as const);
   expect(Object.fromEntries(says.map(([n]) => [n, [...(asked.get(n) ?? [])].sort()]))).toEqual(Object.fromEntries(says));
   expect(says.length).toBeGreaterThan(4);
 });

@@ -37,6 +37,7 @@ rules a file out. A night with no results, or a time that is not known, makes it
 ## Ask any table
 
 ```sh
+hs list items --where "state = open and pin.holds = 0" --ids | hs show -   # the same under a shorter name, ids out and ids in (hs list says the kinds)
 hs facts item --where "state = open" --by epic                       # the flags of hs register, over any table
 hs facts test_file --where "failed > 0 and at >= -7d" --by file      # spec files that failed in CI this week, by how often
 hs facts receipt --where "status = failed" --fields at,capability --limit 5

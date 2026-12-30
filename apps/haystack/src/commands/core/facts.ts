@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import { memoUntilRun } from "../../gitmemo.ts";
 import { localState } from "../../state.ts";
+import type { Ask } from "../../table-sql.ts";
 import { one } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
@@ -55,8 +56,16 @@ async function answer(call: Call, ctx: Context, sql: string, params: Record<stri
   return 0;
 }
 
-/** hs facts TABLE: the register's own flags over any table (table-sql.ts). */
-async function tableAsked(call: Call, table: string): Promise<number | undefined> {
+/** What may be asked for by name: the tables of what is so now, those of what happened, and the questions. */
+export async function names(call: Call): Promise<{ now: string[]; past: string[]; questions: string[] }> {
+  const { CURRENT } = await import("../../fact-tables.ts");
+  const { FACT_TABLES } = await import("../../warehouse.ts");
+  const { reportsOf } = await import("../../fact-reports.ts");
+  return { now: Object.keys(CURRENT), past: [...FACT_TABLES], questions: Object.keys(reportsOf((await call.context()).config.report)) };
+}
+
+/** hs facts TABLE: the register's own flags over any table (table-sql.ts). `among`: only the rows of these ids, as hs list is given them. */
+export async function tableAsked(call: Call, table: string, said = `hs facts ${table}`, among: string[] = []): Promise<number | undefined> {
   const { o } = call;
   const q = await import("../../fact-reports.ts");
   const { CURRENT } = await import("../../fact-tables.ts");
@@ -76,16 +85,26 @@ async function tableAsked(call: Call, table: string): Promise<number | undefined
     for (const f of ["where", "order", "limit"]) if (o.flags.has(f)) throw new q.QuestionError(`--${f} needs a value`);
     const limit = one(o, "limit");
     if (limit !== undefined && !/^[1-9]\d*$/.test(limit)) throw new q.QuestionError("--limit takes a number from 1");
-    let sql: string;
-    try {
-      sql = askSql(table, (t) => CURRENT[t as keyof typeof CURRENT]?.split(", ") ?? columnsOf(t), { where: one(o, "where"), by: list("by"), fields: list("fields"), order: one(o, "order"), limit: limit ? Number(limit) : undefined, ids: o.flags.has("ids") });
-    } catch (e) {
-      throw e instanceof q.QuestionError ? e : new q.QuestionError((e as Error).message);
+    const ctx = await call.context();
+    const written = (ask: Ask) => {
+      try {
+        return askSql(table, (t) => CURRENT[t as keyof typeof CURRENT]?.split(", ") ?? columnsOf(t), ask);
+      } catch (e) {
+        throw e instanceof q.QuestionError ? e : new q.QuestionError((e as Error).message);
+      }
+    };
+    const sql = written({ where: one(o, "where"), by: list("by"), fields: list("fields"), order: one(o, "order"), limit: limit ? Number(limit) : undefined, ids: o.flags.has("ids"), among });
+    if (among.length) {
+      // An id that names nothing is said: "no rows" would read as an answer about it.
+      const here = new Set((await (await import("../../asking.ts")).asked(ctx, written({ ids: true, among }), {}))?.rows.map((r) => String(r.id)));
+      const lost = among.filter((id) => !here.has(id));
+      if (lost.length) console.error(`${said}: no ${table} ${lost.join(", ")}`);
+      if (lost.length === among.length) return 2;
     }
-    return await answer(call, await call.context(), sql, {}, undefined, !list("fields"));
+    return await answer(call, ctx, sql, {}, undefined, !list("fields"));
   } catch (e) {
     if (!(e instanceof q.QuestionError)) throw e;
-    console.error(`hs facts ${table}: ${e.message}`);
+    console.error(`${said}: ${e.message}`);
     return 2;
   }
 }

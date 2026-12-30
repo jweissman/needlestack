@@ -23,7 +23,7 @@ const ID: Record<string, string> = {
 };
 export const idOf = (table: string): string | undefined => ID[table];
 
-export interface Ask { where?: string; by?: string[]; fields?: string[]; order?: string; limit?: number; ids?: boolean }
+export interface Ask { where?: string; by?: string[]; fields?: string[]; order?: string; limit?: number; ids?: boolean; /** Only the rows of these ids. */ among?: string[] }
 
 const split = (c: string) => `json_each(case when coalesce(${c}, '') = '' then '[]' else '["' || replace(replace(replace(${c}, '\\', '\\\\'), '"', '\\"'), ' ', '","') || '"]' end)`;
 
@@ -64,7 +64,9 @@ export function askSql(table: string, columnsOf: ColumnsOf, q: Ask): string {
   const { names, sets } = cols;
   const real = (f: string) => cols.aliases?.[f] ?? f;
   const from = fromOf(table);
-  const where = q.where ? ` where (${selectorSql(q.where, cols)})` : "";
+  if (q.among?.length && !ID[table]) throw new Error(`${table} has no ids to be asked by: use --where`);
+  const only = [...(q.where ? [`(${selectorSql(q.where, cols)})`] : []), ...(q.among?.length ? [`${column(ID[table]!)} in (${q.among.map((id) => `'${id.replaceAll("'", "''")}'`).join(", ")})`] : [])];
+  const where = only.length ? ` where ${only.join(" and ")}` : "";
   const known = (fields: string[]) => unknownFields(fields, [...names, ...Object.keys(cols.aliases ?? {})]);
   const down = q.order?.startsWith("-") ? " desc" : "";
   const order = q.order?.replace(/^-/, "");

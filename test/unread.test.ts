@@ -19,7 +19,7 @@ const FAULT = "the cellar is flooded";
 
 /** What these say is of the code, of git, of hs itself or of files kept here. */
 const NOT_ITS_BUSINESS = [
-  "repo", "repo hotspots", "repo nightly", "proofs", "ratchets", "boundaries", "domains", "baselines", "facts", "facts changed", "facts report changes-together", "upkeep", "mission", "plan", "notes",
+  "repo", "repo hotspots", "repo nightly", "proofs", "ratchets", "boundaries", "domains", "baselines", "facts", "facts changed", "facts report changes-together", "list", "upkeep", "mission", "plan", "notes",
   "decisions", "initiatives", "lane", "lane ids", "landing", "help ideas", "capabilities", "support", "state", "explain verify",
 ];
 
@@ -50,6 +50,10 @@ test("every reading command names the fault of a provider that gave nothing, or 
   await Promise.all([one(), one(), one()]);
   expect(silent.sort()).toEqual([...NOT_ITS_BUSINESS].sort());
 }, 120_000);
+
+test("hs list of what the provider keeps names the fault, though hs list alone only says the kinds (NS-1044)", async () => {
+  for (const kind of ["items", "pins"]) expect((await hs("list", kind)).said).toContain("provider native exited 1");
+});
 
 test("an item is not filed in a register that was not read, and the fault is named", async () => {
   for (const verb of ["bug", "feature"]) {
