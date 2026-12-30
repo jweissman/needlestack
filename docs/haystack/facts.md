@@ -60,6 +60,8 @@ hs facts file --where "changed.how = M and spec.state = failed"        # specs y
 
 - `pin.holds = 0` is true of an item when **some** pin of it does not hold. `pin (holds = 0 and asks = limit)` asks both of the same pin;
   `pin.holds = 0 and pin.asks = limit` may be answered by two. `not pin (…)` says that there is none.
+- A row of `pin` is one proof of one claim, and `holds`, `held_by` and `fault` are that proof's own (NS-1017). A claim holds where the least of its rows does:
+  `select id, min(holds) from pin group by id`.
 - Steps go on: `pin.spec.state = failed`. After the last one, any condition on that table's fields.
 - `hs facts` lists the steps of each table after its columns (`→`), and a step that is not there is refused with those that are.
 - `hs register --where` reads the register alone. Given a step, it names the `hs facts item` that answers it.

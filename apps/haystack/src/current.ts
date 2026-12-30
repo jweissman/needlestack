@@ -24,7 +24,7 @@ import { entering, observed, observing } from "./observation.ts";
 import { journeys } from "./cold.ts";
 import { asksOf } from "./pin-syntax.ts";
 import { asReported } from "./effective.ts";
-import { checkAtlasPins } from "./pins.ts";
+import { checkAtlasProofs, proofKey } from "./pins.ts";
 import type { ProviderResult } from "./providers.ts";
 import { known, worldOf, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
@@ -97,14 +97,17 @@ async function judgedNow(root: string) {
   return { record, world, judged: known(root, undefined, [], record.store, world).specs };
 }
 
-/** Each pin's holds, held_by and fault: a declared one as hs pins judges it, a provided one as its provider last said. Nothing is run. */
+/** Each proof's own holds, held_by and fault (NS-1017): of a declared claim as hs pins judges it, of a provided one as its provider last said of the claim. Nothing is run. */
 async function holdingOf(root: string, atlas: Atlas, providers: ProviderResult[], revision: string) {
-  const declared = new Map((await checkAtlasPins(root, atlas, revision)).map((r) => [`${r.capability}\0${r.name}`, r]));
+  const declared = await checkAtlasProofs(root, atlas, revision);
   const provided = new Map(providers.flatMap((p) => p.pins).map((r) => [`${r.capability}\0${r.name}`, r]));
-  return (given: number, capability: string, id: string): [number | null, string | null, string | null] => {
-    const r = (given ? provided : declared).get(`${capability}\0${id}`);
-    if (!r) return [null, null, null];
-    return [r.holds ? 1 : 0, !r.holds ? null : given ? "provider" : r.proof === "runner" ? "run" : "name", r.holds ? null : (r.detail[0] ?? null)];
+  return (given: number, capability: string, id: string, spec: string, test: string): [number | null, string | null, string | null] => {
+    if (given) {
+      const r = provided.get(`${capability}\0${id}`);
+      return r ? [r.holds ? 1 : 0, r.holds ? "provider" : null, r.holds ? null : (r.detail[0] ?? null)] : [null, null, null];
+    }
+    const r = declared.get(proofKey(capability, id, spec, test));
+    return !r ? [null, null, null] : r.fault === undefined ? [1, r.ran ? "run" : "name", null] : [0, null, r.fault];
   };
 }
 
@@ -198,7 +201,7 @@ class Reading {
     const holding = this.rows.pin && (this.seen("holds") || this.seen("held_by") || this.seen("fault")) ? await this.status.then(() => holdingOf(this.root, atlas, providers, this.context.revision)) : undefined;
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       this.rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
-      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim), ...(holding?.(given, cap.id, p.id) ?? [null, null, null])]);
+      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim), ...(holding?.(given, cap.id, p.id, f.file, f.test) ?? [null, null, null])]);
     }
     if (this.rows.pin) this.rows.pin = pins;
     if (this.wanted.has("term")) {

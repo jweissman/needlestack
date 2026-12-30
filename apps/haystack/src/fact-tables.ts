@@ -10,8 +10,8 @@ export const CURRENT = {
   item: "id, pri, state, kind, capability, components, stream, facet, epics, tags, needs, initiative, owner, section, source, line, what, disposition, names",
   capability: "id, title, section, status",
   /**
-   * asks: what the claim is about, by its words: limit, agreement, budget, condition or presence. holds: 1 or 0 as hs pins
-   * judges it without running it, empty when a provider has said nothing of it; held_by: run (its tests ran here and
+   * asks: what the claim is about, by its words: limit, agreement, budget, condition or presence. holds: 1 or 0, each proof's own, as hs pins
+   * judges it without running it (the claim holds where the least of its rows does), empty when a provider has said nothing of it; held_by: run (its tests ran here and
    * passed), name (a test of that name is there) or provider (its provider says so); fault: why it does not hold (NS-764).
    */
   pin: "capability, spec, test, provider, claim, id, asks, holds, held_by, fault",

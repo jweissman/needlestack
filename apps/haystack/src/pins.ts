@@ -296,9 +296,17 @@ export async function endings(root: string, revision: string, proofs: PinProof[]
  */
 export async function checkAtlasPins(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
   // One walk of the declarations per request and atlas (NS-609); each asker gets its own list.
-  const done = await snap(root, `pin declarations\0${idOf(atlas)}\0${revision}\0${quarantineFile ?? ""}`, () => checkAtlasPinsNow(root, atlas, revision, quarantineFile));
-  return [...done];
+  return [...(await judgedPins(root, atlas, revision, quarantineFile)).claims];
 }
+
+/** How one proof of a claim stands: why it does not hold, or whether its test ran at these files and passed. */
+export interface ProofHeld { fault?: string; ran: boolean }
+/** Each proof's own verdict, by capability, claim, spec and test, from the walk that judges the claims (NS-1017). */
+export const proofKey = (capability: string, id: string, spec: string, test: string): string => [capability, id, spec, test].join("\0");
+export const checkAtlasProofs = async (root: string, atlas: Atlas, revision: string): Promise<ReadonlyMap<string, ProofHeld>> => (await judgedPins(root, atlas, revision)).proofs;
+
+const judgedPins = (root: string, atlas: Atlas, revision: string, quarantineFile?: string) =>
+  snap(root, `pin declarations\0${idOf(atlas)}\0${revision}\0${quarantineFile ?? ""}`, () => checkAtlasPinsNow(root, atlas, revision, quarantineFile));
 
 /** The tests a proof file declares, read once per request (NS-609). undefined: no such file; null: a language hs cannot read. */
 function declarationsOf(root: string, file: string, kept: DeclaredTests): Promise<Map<string, { disabled: boolean }> | null | undefined> {
@@ -312,13 +320,14 @@ function declarationsOf(root: string, file: string, kept: DeclaredTests): Promis
   });
 }
 
-async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<AtlasPinResult[]> {
+async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<{ claims: AtlasPinResult[]; proofs: Map<string, ProofHeld> }> {
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
   const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
   const held = await quarantined(root, quarantineFile);
   const kept = new DeclaredTests(root);
   const ending = revision ? await endings(root, revision, atlasPins(atlas).flatMap(({ pin }) => pin.proofs)) : () => undefined;
   const out: AtlasPinResult[] = [];
+  const proofs = new Map<string, ProofHeld>();
   for (const { capability, pin } of atlasPins(atlas)) {
     const detail: string[] = [];
     const failed: NonNullable<AtlasPinResult["failed"]> = [];
@@ -336,6 +345,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
       else if (failedNow(ending(proof))) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
       if (detail.length > sound) failed.push({ spec: proof.file, test: proof.test, revision: ending(proof)?.revision ?? revision });
+      proofs.set(proofKey(capability, pin.id, proof.file, proof.test), { ...(detail.length > sound ? { fault: detail[sound] } : {}), ran: passedNow(ending(proof)) });
     }
     const ends = pin.proofs.map(ending);
     const proof = ends.length && ends.every(passedNow) ? "runner" : "reference";
@@ -343,7 +353,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
     out.push({ name: pin.id, capability, claim: pin.claim, holds: !detail.length, detail, ...(failed.length ? { failed } : {}), proof, ...(old ? { stale: old.why ?? `its last recorded passing run was at another revision or against different worktree inputs than ${revision}` } : {}) });
   }
   kept.keep();
-  return out;
+  return { claims: out, proofs };
 }
 
 /**

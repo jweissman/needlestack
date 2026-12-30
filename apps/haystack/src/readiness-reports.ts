@@ -9,12 +9,15 @@ const DEFECT = `facet = 'defects' and state not in ('closed', 'held')`;
 /** Ids in the order a person would take them, in one text. */
 const IDS = (from: string, where = "1") => `(select capability, group_concat(id, ' ') ids from (select capability, id from ${from} where ${where} order by capability, pri, length(id), id) group by capability)`;
 
+/** A claim is held by the least of what its proofs are held by (a name, a provider, a run), and by nothing where one of them fails (NS-1017). */
+const HELD_BY = "case when min(holds) = 1 then min(held_by) end";
+
 export const READINESS_REPORTS: Record<string, ReportConfig> = {
   readiness: {
     description: "each capability of the feature map in one state (failing, urgent, retired, quiet, unstarted, partial, untested or ready, the first that fits), with the counts and ids behind it, the worst first",
     sql: `with asked as (select capability, id, state, coalesce(nullif(upper(pri), ''), 'P9') pri from item where ${ASKED}),
 defect as (select capability, id, coalesce(nullif(upper(pri), ''), 'P9') pri from item where ${DEFECT}),
-one as (select capability, id, min(holds) holds, max(held_by) held_by from pin group by capability, id),
+one as (select capability, id, min(holds) holds, ${HELD_BY} held_by from pin group by capability, id),
 work as (select capability, count(*) asked, sum(state = 'closed') delivered, sum(state <> 'closed') open, min(case when state <> 'closed' then pri end) open_pri from asked group by capability),
 ill as (select capability, sum(pri in ('P0', 'P1')) urgent, sum(pri = 'P0') p0, sum(pri not in ('P0', 'P1')) lesser from defect group by capability),
 held as (select capability, count(*) pins, sum(holds = 0) failing, sum(holds is null) unknown, sum(held_by = 'run') ran, sum(held_by = 'provider') vouched from one group by capability),
@@ -55,6 +58,6 @@ order by coalesce(facet = 'defects', 0) desc, state = 'held', coalesce(nullif(up
   },
   "readiness-pins": {
     description: "the pins of one capability ($id), and by what each holds; the failing first",
-    sql: `select id, claim, min(holds) holds, max(held_by) held_by, max(fault) fault, group_concat(spec || ' › ' || test, ' · ') proofs from pin where capability = $id group by id order by coalesce(min(holds), 0.5), id`,
+    sql: `select id, claim, min(holds) holds, ${HELD_BY} held_by, max(fault) fault, group_concat(spec || ' › ' || test, ' · ') proofs from pin where capability = $id group by id order by coalesce(min(holds), 0.5), id`,
   },
 };
