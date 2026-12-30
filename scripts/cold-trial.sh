@@ -1,17 +1,19 @@
 #!/bin/sh
 # NS-598 cold trial of the released binary: install the latest release from the public installer into a
 # scratch directory and follow the README on a fresh repository. Run at every sprint close, after the release.
-# Usage: sh scripts/cold-trial.sh (it works in a fresh temporary directory and prints where). Every step should exit 0; read the output, not only the exits.
+# Usage: sh scripts/cold-trial.sh (it works in a fresh temporary directory and prints where). It exits 1 when a step does not exit 0,
+# at once where nothing was installed (NS-1025); read the output too, not only the exits.
 set -u
 T=$(mktemp -d "${TMPDIR:-/tmp}/hs-cold.XXXXXX") || exit 2; echo "trial in $T"
 mkdir -p "$T/bin" "$T/repo" "$T/origin.git"
 export HS_DIR="$T/bin"
 step() { echo; echo "=== $*"; }
-t() { s=$(perl -MTime::HiRes=time -e 'print time'); "$@"; c=$?; e=$(perl -MTime::HiRes=time -e 'print time'); printf '[exit %s, %.0f ms]\n' $c "$(echo "($e-$s)*1000" | bc)"; }
+t() { s=$(perl -MTime::HiRes=time -e 'print time'); "$@"; c=$?; e=$(perl -MTime::HiRes=time -e 'print time'); printf '[exit %s, %.0f ms]\n' $c "$(echo "($e-$s)*1000" | bc)"; echo "$c $*" >> "$T/steps"; }
 
 step install
 curl -fsSL https://github.com/jweissman/needlestack/releases/latest/download/install.sh | sh 2>&1 | tail -3
 HS=$(find "$T/bin" -name hs -type f -perm +111 | head -1); [ -z "$HS" ] && HS=$(find "$T/bin" -name hs | head -1)
+[ -n "$HS" ] || { echo "cold trial: failed, nothing was installed"; exit 1; }
 echo "hs at $HS"; t "$HS" --version
 
 cd "$T/repo"
@@ -48,3 +50,8 @@ step "hs landing enqueue"; t "$HS" landing enqueue fix-a,fix-b --batch --apply <
 step "hs landing run"; t "$HS" landing run --apply </dev/null
 step "after"; git log --oneline -4; git -C "$T/origin.git" log --oneline -1 main
 step "hs stats"; t "$HS" stats </dev/null | tail -8
+
+# Counted in a file, since a step in a pipe runs in a shell of its own.
+bad=$(grep -vc '^0 ' "$T/steps"); echo
+[ "$bad" = 0 ] || { echo "cold trial: failed, $bad of $(grep -c . "$T/steps") steps did not exit 0:"; grep -v '^0 ' "$T/steps" | sed 's/^/  exit /'; exit 1; }
+echo "cold trial: all $(grep -c . "$T/steps") steps exit 0"
