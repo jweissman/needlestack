@@ -42,7 +42,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 | [The warehouse](haystack/facts.md) | History and CI in one place, and how to ask about them |
 | [The brief before work](haystack/context.md) | What is known of an item, a path or some words, for people and agents |
 | [Measures and gates](haystack/measures.md) | What is read, and what must hold |
-| [Work](haystack/work.md) | Streams, sprints, the burnzone |
+| [Work](haystack/work.md) | Streams, sprints and unattended work |
 | [Epics](haystack/epics.md) | Named selectors over the register: coverage by effective state, uncovered items, overlaps, `epic` as a field |
 | [Initiatives](haystack/initiatives.md) | Standing deltas per sprint over a measure: judged at sprint close, a forced close needs a reason, two misses running are named |
 | [Missions](haystack/missions.md) | The unit of agentic work: goal, targets as a gate, scope, status and ETA from evidence |
