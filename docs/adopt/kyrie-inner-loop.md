@@ -79,3 +79,13 @@ measurement above was made with that cache shared, and only these 30 of its 49 w
 
 This is one day of one repository, and imports were read from the source, with the data files it names, and not from what a spec was seen to read.
 
+
+## 30 December: a red that a time budget let through, and whether hs would have
+
+`test/small/engine-word-reads.test.ts` stood red on their main overnight. An edit of `src/frame/place-rest.ts` broke it, and the push's budget of 50 s, cheapest first over all of
+`test/small`, had left it out. They now name three such specs by hand to run each time (47ed7449e5).
+
+Asked of hs on a clone where 529 specs have a record of what they read, with that file edited: the spec is due, for that very file; it is the 8th cheapest of the 71 due, and
+`--within 10` on three workers already runs it. hs chooses among the specs the change reaches, and their push among all. So nothing was built for it. Their other two were not on record there, so nothing is said of them.
+
+That a spec lists whole folders (`src/frame/**.ts`) is on record too: 17 of the 360 of `test/small` with a record do, 6 s of the budget together. How many files a spec reads tells nothing, since each starts the engine, which reads 800 or more.
