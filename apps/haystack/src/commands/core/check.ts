@@ -102,10 +102,13 @@ async function answer(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked,
   const C = await import("../../check.ts");
   const behind = await knownOf(ctx, failed, began);
   if (behind.known.length) found.behind = behind.known;
+  const { editedSince, editedWords } = await import("../../edited.ts");
+  const edited = C.broken(found) ? await editedSince(ctx.root, Date.parse(began)) : [];
+  if (edited.length) found.edited = edited;
   const unknown = C.partial(found) || !!found.nothing;
   tell({ verdict: C.broken(found) ? "fails" : unknown ? "unknown" : "holds" });
   if (o.json) console.log(JSON.stringify({ schema: 1, holds: !C.broken(found) && !unknown, ...found }, null, 2));
-  else console.log((await import("../../frame.ts")).draw(C.checkFrame(found, o.again, behind.lines), command));
+  else console.log((await import("../../frame.ts")).draw(C.checkFrame(found, o.again, [...editedWords(edited), ...behind.lines]), command));
   return C.broken(found) || found.nothing || (C.partial(found) && !o.within) ? 1 : 0;
 }
 

@@ -301,6 +301,7 @@ modules = { core = [
   "apps/haystack/src/fact-reports.ts",
   "apps/haystack/src/pulls.ts",
   "apps/haystack/src/worktree.ts",
+  "apps/haystack/src/edited.ts",
   "apps/haystack/src/anatomy.ts",
   "apps/haystack/src/emoji.ts",
   "apps/haystack/src/effective.ts",
@@ -563,6 +564,7 @@ modules = { kernel = ["crates/hsr/**", "apps/haystack/src/kernel.ts"], register 
   "apps/haystack/src/slots.ts",
   "apps/haystack/src/staleness.ts",
   "apps/haystack/src/worktree.ts",
+  "apps/haystack/src/edited.ts",
   "apps/haystack/src/pulls.ts",
   "apps/haystack/src/ci.ts",
 ], planning = [

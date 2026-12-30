@@ -77,6 +77,8 @@ export interface Checked {
   never?: Never;
   /** What else is known of each test that failed (views/behind.ts). */
   behind?: unknown[];
+  /** The files changed while it ran, where something failed (edited.ts). */
+  edited?: string[];
   /** NS-929: set where nothing was checked: what would give the check something to look at. */
   nothing?: string[];
   /** What the specs took, not what they waited for. */

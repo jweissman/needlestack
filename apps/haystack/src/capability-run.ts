@@ -183,7 +183,8 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
   const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version, task)).digest : undefined;
   const said: string[] = [];
   const heard: string[] = [];
-  const told = (report: Record<string, string>, slot?: string) => shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...report, ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
+  let began = 0; // when it starts, and not when it began to wait for a slot
+  const told = (report: Record<string, string>, slot?: string) => (began = Date.now(), shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...report, ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
       event("output", line, { stream });
       heard.push(line);
       if (inputs_digest && said.push(line) > 2 * KEPT_LINES) said.splice(0, KEPT_LINES);
@@ -191,7 +192,7 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
     signal,
     capability.timeout,
     req.args ?? [],
-  );
+  ));
   // NS-841: HAYSTACK_REPORT is emptied where nothing is to be written, so a task never writes into the report of a run around it.
   // NS-883: it is written for a pass that will be kept, too, whoever asked for the run.
   const reported = task?.report !== undefined && (ctx.reports || inputs_digest) ? await import("./spec-report.ts") : undefined;
@@ -209,9 +210,13 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
     keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said));
     for (const report of reports) await reported!.keepReport(ctx.root, inputs_digest, report);
   }
+  const { editedSince, editedWords } = await import("./edited.ts");
+  const edited = r.exitCode !== 0 || r.timedOut ? await editedSince(ctx.root, began) : [];
+  const under = editedWords(edited);
+  for (const line of under) event("output", line);
   // NS-942: the failed tests are named from the whole output, here where they failed; the ledger keeps them.
   const failed = r.exitCode !== 0 && r.fails ? failedTests(heard.join("\n"))?.map(({ file, ...f }) => ({ spec: file, ...f })) : undefined;
-  return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: r.tail, ...(failed ? { failed } : {}), ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
+  return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: [...r.tail, ...under], ...(edited.length ? { edited: edited.slice(0, 20) } : {}), ...(failed ? { failed } : {}), ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
 };
 
 /** A support task run by hs itself (support-run.ts): a declared command, so it needs nothing of the engine (execute.ts). */

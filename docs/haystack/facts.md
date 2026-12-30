@@ -252,6 +252,10 @@ same commits had passed for 4 of them, and 97 passed elsewhere already, with 2 c
 their subject, which a rebase keeps. A run whose commit was never fetched here cannot be compared, so `git fetch` first; hs does not.
 `hs facts report test-runs` gives the runs.
 
+Before it, a run that failed names the files of the repository that were changed while it ran (NS-1023): edited, edited and put back, moved, new or gone.
+Such a red may be no fault of the code, so it is run again with nothing edited meanwhile. A command that writes files of the repository itself is named with them,
+since hs cannot tell who wrote. It is asked only of a failure, of every command `.haystack` declares and of `hs check`.
+
 ### A run of CI, as it goes
 
 `hs ci watch` follows the run of this commit and ends at its first failed job, with the tests that job's report names and what is behind each. In 40 red runs
