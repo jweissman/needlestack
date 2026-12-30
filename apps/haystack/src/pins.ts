@@ -13,8 +13,8 @@ import { readings, recordReading, type Reading } from "./measure.ts";
 
 export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
-export { endOf, namesOf, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
-import { endOf, namesOf, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+export { endOf, namesOf, otherName, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+import { endOf, namesOf, otherName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 
 const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
 /** The forms that take a condition before the name: test.skipIf(!built)("reads it", …). Whether it ran is the run's to say, so it is not disabled. */
@@ -333,11 +333,9 @@ export async function misnamed(root: string, atlas: Atlas): Promise<Misnamed[]> 
   for (const { capability, pin, provided } of allPins(atlas)) {
     for (const { file: spec, test } of provided ? pin.proofs : []) {
       const names = [...((await declarationsOf(root, spec, kept))?.keys() ?? [])];
-      const plain = plainName(test);
       if (namesOf(Object.fromEntries(names.map((n) => [n, "passed" as const])), test).length) continue;
-      const own = (n: string) => n.split(" > ").at(-1)!;
-      const [named] = names.filter((n) => plain === own(n) || plain.endsWith(` ${own(n)}`)).sort((a, b) => own(b).length - own(a).length || a.length - b.length || (a < b ? -1 : 1));
-      if (named) out.push({ id: pin.id, capability, spec, test, named: plainName(named) });
+      const named = otherName(names, test);
+      if (named) out.push({ id: pin.id, capability, spec, test, named });
     }
   }
   kept.keep();

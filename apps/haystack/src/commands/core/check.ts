@@ -87,6 +87,13 @@ async function room(ctx: Awaited<ReturnType<Call["context"]>>, within: string | 
   return { workers, take: <T>(long: boolean, go: (slot?: string) => Promise<T>) => (long && !beside && !slotsOff() ? withSlot({ dir, slots, task: "check", root: ctx.root }, go) : go()) };
 }
 
+/** How long each spec takes: as it last took here, else by the times the repository keeps. */
+async function timesOf(root: string, known: readonly { spec: string; last?: { ms: number } }[], timings: string | undefined): Promise<Map<string, number>> {
+  const ms = new Map(known.flatMap((k) => (k.last?.ms ? [[k.spec, k.last.ms] as const] : [])));
+  for (const [s, sec] of (await (await import("../../lint.ts")).keptTimes(root, timings)).seconds) if (!ms.has(s)) ms.set(s, sec * 1000);
+  return ms;
+}
+
 /** NS-928: nothing here can be read from a .haystack of the wrong shape: that is said, and it is all that is. */
 async function unreadable(ctx: Awaited<ReturnType<Call["context"]>>, json: boolean): Promise<boolean> {
   const wrong = (await import("../../requirements.ts")).shapeProblems(ctx.config).map((p) => `${p.where}: ${p.message}`);
@@ -139,7 +146,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   // Read after verify: what a provider gives is current once verify has judged it.
   const { readRegister } = await import("../../register.ts");
   const { readAtlas } = await import("../../facts.ts");
-  const { allPins, endOf, pinsFor, quarantined } = await import("../../pins.ts");
+  const { allPins, endOf, otherName, pinsFor, quarantined } = await import("../../pins.ts");
   const items = (await readRegister(root, ctx.config.register)).items;
   const { atlas } = await readAtlas(root, ctx.config, items);
   const only = about ? pinsFor(atlas, about, items) : () => true;
@@ -162,8 +169,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const reported = ctx.reports?.length ? (await import("../../spec-report.ts")).settle(root, ctx.reports, testsBySpec(claims, wanted)) : undefined;
   const due = wanted.filter((s) => !reported?.passed.has(s));
   const { workers, take } = await room(ctx, within, say);
-  const ms = new Map(known.flatMap((k) => (k.last?.ms ? [[k.spec, k.last.ms] as const] : [])));
-  for (const [s, sec] of (await (await import("../../lint.ts")).keptTimes(root, ctx.config.assess?.timings)).seconds) if (!ms.has(s)) ms.set(s, sec * 1000);
+  const ms = await timesOf(root, known, ctx.config.assess?.timings);
   const { run, left } = within ? C.fitting(due, ms, new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec)), Number(within), workers) : { run: due, left: [] };
   const expected = Math.max(run.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...run.map((s) => ms.get(s) ?? 0)) / 1000;
   const untimed = run.some((s) => !ms.has(s));
@@ -178,18 +184,19 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const unrun = [...notOurs, ...its.problems.keys()];
   if (within) left.push(...python);
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...[...run, ...its.ends.keys()].map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...unrun.map((s) => [s, "not ours"] as const), ...[...out.keys()].map((s) => [s, "quarantined"] as const)]);
-  const ended = (s: string, t: string) => endOf(its.ends.get(s) ?? reported?.passed.get(s) ?? tests(s), t);
+  const testsOf = (s: string) => its.ends.get(s) ?? reported?.passed.get(s) ?? tests(s);
+  const ended = (s: string, t: string) => endOf(testsOf(s), t);
   await remember(ctx, written, did, ended, before, gadgets);
   const { red, why } = await whatFailed(ran?.said ?? [], run);
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
     gadgets: gadgets.map(({ butForPins: _, bare: __, failed: ___, ...g }) => g), seconds: Math.round(((ran?.ms ?? 0) + its.ms) / 100) / 10,
-    never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : why(s, t))),
+    never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : why(s, t)), (s, t) => otherName(Object.keys(testsOf(s) ?? {}), t)),
     specs: { run: run.length + its.ends.size, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass
-  return answer(ctx, found, [...gadgets.flatMap((g) => g.failed), ...found.parts.flatMap((p) => p.broke.map((b) => ({ spec: b.file, test: b.test }))), ...(found.specs.red ?? [])], began, { json, within, again: `hs check${about ? ` ${about}` : changed ? " --changed" : ""}` });
+  return answer(ctx, found, [...gadgets.flatMap((g) => g.failed), ...found.parts.flatMap((p) => p.broke.flatMap((b) => (b.absent ? [] : [{ spec: b.file, test: b.test }]))), ...(found.specs.red ?? [])], began, { json, within, again: `hs check${about ? ` ${about}` : changed ? " --changed" : ""}` });
 }
 
 export const command: Command = {

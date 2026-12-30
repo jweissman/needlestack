@@ -61,6 +61,11 @@ set` (and needle, and MCP) file changes your way.
   (NS-605). The census notice is computed from identity sets, without running anything.
   Commands documented to collect (`verify`, `land`, `ratchets --update`, `measure`,
   `support`, the gates) carry the *collect* policy.
+- **A name is looked for** (NS-1030). A pin that a provider says holds may name a
+  test its spec does not have. `hs lint` warns of it (`pin-test-name`) where the
+  spec has that test under another group, with the name to give, and `hs pins`
+  counts them; the verdict stays the provider's. A name found nowhere in the
+  spec is not warned of: it may be put together as the spec runs.
 - **Configured means required** (NS-316). A `provider:NAME` source that names
   no declared provider, or whose provider gave no items in this command, is a
   lint error: never an empty register.

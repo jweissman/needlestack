@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { apartIn, byCapability, checkFrame, fitting, never, standing, type Checked, type Claim, type Did } from "./check.ts";
+import { draw } from "./frame.ts";
 import { endOf } from "./pins.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -77,7 +78,8 @@ test("a nested test is the same test however its name is joined, and one that is
   write("bell.test.ts", `import { describe, expect, test } from "bun:test";\ndescribe("it", () => { test("rings", () => { expect(1).toBe(1); }); });\n`);
   const r = hs("check", "bell"); // the map says "it rings", the run "it > rings"; "it stops" is no longer there
   write("bell.test.ts", BELL(1));
-  expect(r.out).toMatch(/1 of 2 proved[\s\S]*the bell stops\n +bell\.test\.ts › it stops\n +the spec ran, and has no test of this name/);
+  expect(r.out).toMatch(/1 of 2 proved[\s\S]*no such test +✗ 1 promise names a test that its spec does not have\n +bell\/the-bell-stops: bell\.test\.ts › it stops\n +the spec ran, and has no test of this name, nor one like it/);
+  expect(r.out).not.toContain("behind it"); // nothing failed, so there is no failure to say more of
   expect(r.code).toBe(1);
   const made = { "works on oak > now": "passed", "works on ash > now": "failed", "works on elm": "passed" } as const;
   expect([endOf(made, "works on ${tree} now"), endOf(made, "works on ${tree}"), endOf({ "works on elm": "passed" }, "works on ${tree}"), endOf({ "works on elm": "passed" }, "works (on) ${tree}")]).toEqual(["failed", "failed", "passed", undefined]);
@@ -271,3 +273,25 @@ test("a Python proof is run through pytest, a failed case fails its claim, and w
     for (const f of ["bin", "test_price.py", "pytest.xml"]) rmSync(join(root, f), { recursive: true, force: true });
   }
 }, 60_000);
+
+// NS-1031: on the largest adopter's clone this was 63 lines, each fault in two places.
+test("a page about many parts is one page: each fault once, a wrong name with the right one, the rest counted", () => {
+  const claims = Array.from({ length: 60 }, (_, k) => ({ capability: `part${k % 12}`, id: `X-${k}`, claim: `claim ${k}`, proofs: [{ file: `s${k % 6}.test.ts`, test: `a group a group t${k}` }] }));
+  const end = (k: number) => (k < 20 ? "absent" : k < 40 ? "failed" : "skipped");
+  const at = (t: string) => Number(t.split(" t")[1]);
+  const parts = byCapability(claims, () => "passed", (_, t) => end(at(t)), () => "error: no", (_, t) => (at(t) ? `a group t${at(t)}` : undefined));
+  const page = (ps: typeof parts) => draw(checkFrame({ about: "x", gadgets: [], parts: ps, seconds: 1, specs: { run: 6, failed: [], proved: 0, left: [], elsewhere: 0 } } as unknown as Checked, "hs check"));
+  const out = page(parts);
+  expect(out.split("\n").length).toBeLessThanOrEqual(37);
+  expect(out).toMatch(/no such test +✗ 20 promises name a test that their spec does not have\n +X-0: s0\.test\.ts › a group a group t0\n +the spec ran, and has no test of this name, nor one like it\n +X-12: s0\.test\.ts › a group a group t12\n +it has: a group t12\n/);
+  expect(out).toContain("… 17 more: --json lists them");
+  expect(out.match(/error: no/g)).toHaveLength(3);
+  expect(out).toMatch(/part\d+ +✗ 2 of 5 do not hold: hs check part\d+\n/);
+  expect(out).toMatch(/skipped +\? 20 promises not proved: its test skipped itself here\n +s\d\.test\.ts · \d promises/);
+  // One part alone says all of its own that a page has room for.
+  const one = byCapability(claims.map((c) => ({ ...c, capability: "p" })).slice(20, 26), () => "failed", () => "failed", () => "error: no");
+  expect(page(one).match(/error: no/g)).toHaveLength(6);
+  // A spec that failed and has nothing like the name may not have loaded: that is a failure, not a wrong name.
+  const [p] = byCapability(claims.slice(0, 1), () => "failed", () => "absent");
+  expect(p!.broke[0]!.absent).toBeUndefined();
+});

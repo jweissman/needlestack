@@ -12,6 +12,14 @@ export function namesOf(tests: Record<string, TestEnd>, test: string): string[] 
   return Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain));
 }
 
+/** For a name that none of these answer to: the one that is the same test under another group, as a pin is to name it (NS-1030). */
+export function otherName(names: readonly string[], test: string): string | undefined {
+  const plain = plainName(test);
+  const own = (n: string) => n.split(" > ").at(-1)!;
+  const [found] = names.filter((n) => plain === own(n) || plain.endsWith(` ${own(n)}`)).sort((a, b) => own(b).length - own(a).length || a.length - b.length || (a < b ? -1 : 1));
+  return found && plainName(found);
+}
+
 /**
  * How the test a pin names ended, by its name however it is joined. One named by its template (`works on ${example}`) is every test made from it. Where
  * several answer to the name, one that did not pass is the answer.

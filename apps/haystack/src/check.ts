@@ -58,10 +58,12 @@ export function fitting(specs: readonly string[], ms: ReadonlyMap<string, number
   return { run, left };
 }
 
-export interface Part { capability: string; claims: number; held: number; broke: { claim: string; file: string; test: string; why: string }[]; unsaid: number; /** Of the unsaid, those whose test skipped itself here (NS-878). */ skipped?: { claim: string; file: string; test: string }[] }
+/** A claim that does not hold. `absent`: its spec ran and has no such test, so nothing of it failed (one that failed with nothing like it may not have loaded); `named` is the name that spec has it under, where it has one (NS-1031). */
+export interface Broke { id: string; claim: string; file: string; test: string; why: string; absent?: true; named?: string }
+export interface Part { capability: string; claims: number; held: number; broke: Broke[]; unsaid: number; /** Of the unsaid, those whose test skipped itself here (NS-878). */ skipped?: { claim: string; file: string; test: string }[] }
 
 /** The claims by capability: those that held, those that did not and why, and those nothing was said of. A claim holds when every test it names passed. Pure. */
-export function byCapability(claims: readonly Claim[], did: (spec: string) => Did, ended: (spec: string, test: string) => string, error: (spec: string, test: string) => string | undefined = () => undefined): Part[] {
+export function byCapability(claims: readonly Claim[], did: (spec: string) => Did, ended: (spec: string, test: string) => string, error: (spec: string, test: string) => string | undefined = () => undefined, other: (spec: string, test: string) => string | undefined = () => undefined): Part[] {
   const parts = new Map<string, Part>();
   for (const c of claims) {
     const p = parts.get(c.capability) ?? { capability: c.capability, claims: 0, held: 0, broke: [], unsaid: 0 };
@@ -74,7 +76,8 @@ export function byCapability(claims: readonly Claim[], did: (spec: string) => Di
     const bad = not.find((x) => out(x.file) || ended(x.file, x.test) !== "skipped");
     if (bad) {
       const end = did(bad.file) === "gone" ? "the spec is gone" : did(bad.file) === "quarantined" ? error(bad.file, bad.test) ?? "its spec is quarantined" : ended(bad.file, bad.test);
-      p.broke.push({ claim: c.claim, ...bad, why: end === "absent" ? "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end });
+      const named = end === "absent" ? other(bad.file, bad.test) : undefined;
+      p.broke.push({ id: c.id, claim: c.claim, ...bad, ...(end === "absent" && (named || did(bad.file) !== "failed") ? { absent: true as const } : {}), ...(named ? { named } : {}), why: end === "absent" ? "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end });
     } else if (not[0]) p.unsaid++, (p.skipped ??= []).push({ claim: c.claim, ...not[0] });
     else if (c.proofs.length && c.proofs.every((x) => ran(x.file))) p.held++;
     else p.unsaid++;
@@ -146,14 +149,47 @@ export const wouldCheck = (changed: boolean): string[] => [
 ];
 
 const SHOWN = 8;
+/** On a page about many parts: enough to begin with, and what lists the rest (NS-1031). */
+const FEW = 3;
+
+/** The parts with a test that failed, their first few claims between them; a part alone has the page to itself. */
+function failing(parts: readonly Part[]): Aspect[] {
+  const bad = parts.map((p) => ({ ...p, broke: p.broke.filter((b) => !b.absent) })).filter((p) => p.broke.length);
+  const most = parts.length > 1 ? FEW : SHOWN;
+  let room = most;
+  const rows = bad.slice(0, SHOWN).map((p): Aspect => {
+    const shown = p.broke.slice(0, bad.length > 1 ? Math.min(room, Math.max(1, Math.floor(most / bad.length))) : most);
+    room -= shown.length;
+    const rest = p.broke.length - shown.length;
+    const says = `${p.broke.length} of ${p.claims} do not hold`;
+    if (!shown.length) return { name: p.capability, mark: "✗", value: `${says}: hs check ${p.capability}` };
+    return { name: p.capability, mark: "✗", value: says, lines: [...shown.flatMap((b) => [b.claim, `  ${b.file} › ${b.test}`, `  ${b.why}`]), ...(rest ? [`… ${rest} more: ${parts.length > 1 ? `hs check ${p.capability}` : "--json lists them"}`] : [])] };
+  });
+  return bad.length > SHOWN ? [...rows, { name: "more", mark: "✗", value: `${bad.length - SHOWN} more capabilities with claims that do not hold: --json lists them` }] : rows;
+}
+
+/** The claims that name a test their spec has not: a fault of the name, said once and apart from what failed. */
+function unnamed(parts: readonly Part[]): Aspect[] {
+  const all = parts.flatMap((p) => p.broke.filter((b) => b.absent));
+  if (!all.length) return [];
+  const shown = all.slice(0, FEW).flatMap((b) => [`${b.id}: ${b.file} › ${b.test}`, `  ${b.named ? `it has: ${b.named}` : `${b.why}, nor one like it`}`]);
+  return [{ name: "no such test", mark: "✗", value: `${many(all.length, "promise")} name${all.length === 1 ? "s" : ""} a test that ${all.length === 1 ? "its" : "their"} spec does not have`, lines: [...shown, ...(all.length > FEW ? [`… ${all.length - FEW} more: --json lists them`] : [])] }];
+}
+
+/** The promises whose test skipped itself: each where they are few, else by spec. */
+function skips(all: readonly { claim: string; file: string; test: string }[]): Aspect[] {
+  if (!all.length) return [];
+  const by = [...Map.groupBy(all, (x) => x.file)].sort((a, b) => b[1].length - a[1].length);
+  const lines = all.length < FEW ? all.flatMap((x) => [x.claim, `  ${x.file} › ${x.test}`]) : [...by.slice(0, FEW).map(([file, xs]) => `${file} · ${many(xs.length, "promise")}`), ...(by.length > FEW ? [`… ${by.length - FEW} more specs: --json lists them`] : [])];
+  return [{ name: "skipped", mark: "?", value: `${many(all.length, "promise")} not proved: its test skipped itself here`, lines }];
+}
 
 export function checkFrame(c: Checked, again: string, behind: readonly string[] = []): Frame {
   const claims = sum(c.parts, (p) => p.claims);
   const held = sum(c.parts, (p) => p.held);
   const bad = c.parts.filter((p) => p.broke.length);
-  const lines = (p: Part) => p.broke.slice(0, SHOWN).flatMap((b) => [`${b.claim}`, `  ${b.file} › ${b.test}`, `  ${b.why}`]);
   const skipped = c.parts.flatMap((p) => p.skipped ?? []);
-  const named = new Set(c.parts.flatMap((p) => p.broke.map((b) => b.file)));
+  const named = new Set(c.parts.flatMap((p) => p.broke.flatMap((b) => (b.absent ? [] : [b.file]))));
   const others = c.specs.failed.filter((s) => !named.has(s)); // red in a test that no promise names
   const unpromised = (s: string) => {
     const red = (c.specs.red ?? []).filter((r) => r.spec === s);
@@ -163,12 +199,13 @@ export function checkFrame(c: Checked, again: string, behind: readonly string[] 
     ...(c.nothing ? [{ name: "nothing", mark: "?", value: "was checked, so nothing passed. Any of these gives it something to check:", lines: c.nothing } as Aspect] : []),
     ...c.gadgets.map((g): Aspect => ({ name: g.name, mark: g.ok ? "✓" : "✗", value: g.says[0] ?? "", ...(g.says.length > 1 ? { lines: g.says.slice(1) } : {}) })),
     ...(claims ? [{ name: "promises", mark: bad.length ? "✗" : partial(c) ? "?" : "✓", value: [`${held} of ${claims} proved`, `in ${many(c.parts.length, "capability").replace("capabilitys", "capabilities")}`] } as Aspect] : []),
-    ...bad.map((p): Aspect => ({ name: p.capability, mark: "✗", value: `${p.broke.length} of ${p.claims} do not hold`, lines: lines(p) })),
+    ...failing(c.parts),
+    ...unnamed(c.parts),
     { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.apart ? [`${c.specs.apart.specs} of them for something other than these files: ${c.specs.apart.why}`] : []), ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, ${c.specs.reported.at ? `which passed on these same files ${since(c.specs.reported.at)}` : "run just now"}, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
     ...(behind.length ? [{ name: "behind it", value: "what hs knows of each test that failed", lines: [...behind] } as Aspect] : []),
     ...(c.specs.reported?.unread.length ? [{ name: "report", value: "not taken, so its specs were run or are proved as before", lines: c.specs.reported.unread } as Aspect] : []),
     ...(c.specs.reported?.misread?.length ? [{ name: "names", mark: "?", value: `${many(c.specs.reported.misread.length, "test")} hs reads in a spec, and the suite had none of that name: a pin on one proves nothing`, lines: [...c.specs.reported.misread.slice(0, SHOWN), ...(c.specs.reported.misread.length > SHOWN ? [`and ${c.specs.reported.misread.length - SHOWN} more: --json has them all`] : [])] } as Aspect] : []),
-    ...(skipped.length ? [{ name: "skipped", mark: "?", value: `${many(skipped.length, "promise")} not proved: its test skipped itself here`, lines: skipped.slice(0, SHOWN).flatMap((x) => [x.claim, `  ${x.file} › ${x.test}`]) } as Aspect] : []),
+    ...skips(skipped),
     ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid) - skipped.length} promises were not looked at: ${again} runs them all` } as Aspect] : []),
     // Most of them, or it is not worth a line: nobody opened hs proofs for the weeks that it was all of ours (NS-879).
     ...(c.never && c.never.specs * 2 >= c.never.of && c.never.specs > 3 ? [{ name: "reuse", value: `${c.never.specs} of ${c.never.of} specs run every time, whatever changed, since hs cannot see all they use. The dearest reason, in ${c.never.reasons[0]!.specs}: ${c.never.reasons[0]!.why}. hs proofs lists them` } as Aspect] : []),
