@@ -6,7 +6,7 @@
 import { dayOf, daysBetween } from "./calendar.ts";
 import { existsSync, readdirSync } from "node:fs";
 import type { HaystackConfig, RegisterConfig } from "../../../packages/protocol/src/index.ts";
-import { indexJob, indexZ, prefetch } from "./gitmemo.ts";
+import { indexJob, indexZ, memoized, prefetch } from "./gitmemo.ts";
 import { type Item } from "./register.ts";
 
 export interface Question {
@@ -100,6 +100,31 @@ export async function documents(root: string, config: HaystackConfig): Promise<{
   const read = await Promise.all(paths.sort().map(async (path) => ({ path, text: await Bun.file(`${root}/${path}`).text().catch(() => undefined) })));
   return read.flatMap(({ path, text }) => (text === undefined ? [] : [{ path, lines: text.split("\n") }]));
 }
+
+const digit = (c: number) => c >= 48 && c <= 57;
+const letter = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+/** Every word that is shaped like an id, once each, as /[A-Za-z]\w*-\d+/g finds them; looked for from the dash, since a text has fewer of those than of words (NS-1022). */
+export function idsNamed(text: string): string[] {
+  const out = new Set<string>();
+  for (let dash = text.indexOf("-"); dash >= 0; dash = text.indexOf("-", dash + 1)) {
+    if (!digit(text.charCodeAt(dash + 1))) continue;
+    let from = -1;
+    for (let at = dash - 1, c = 0; at >= 0 && (letter((c = text.charCodeAt(at))) || digit(c) || c === 95); at--) if (letter(c)) from = at;
+    if (from < 0) continue;
+    let end = dash + 2;
+    while (digit(text.charCodeAt(end))) end++;
+    out.add(text.slice(from, end));
+  }
+  return [...out];
+}
+
+/** Each document as the facts have it. Once in a command: it is read while git is still walking the files, and used after (NS-1022). */
+export const documentFacts = (root: string, config: HaystackConfig) =>
+  memoized(root, "documents", async () =>
+    (await documents(root, config)).map(({ path, lines }) => {
+      const text = lines.join("\n");
+      return { path, title: titleOf(lines, path), date: dateIn(path), proposed: proposedLine(lines) >= 0, names: idsNamed(text), text };
+    }));
 
 /** What a person must rule on, in source order; what nobody waits for comes last. Reads only. */
 export async function questions(root: string, _config: RegisterConfig, items: Item[], notes: { at: string; triaged?: string }[], now = new Date()): Promise<Question[]> {

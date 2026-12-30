@@ -2,7 +2,7 @@
 // they cannot show out. hs facts prints what this returns; any other command that shows a fact asks here too, and adds words.
 // askPlan (NS-770) answers reports that feed one another.
 
-import { currentOf, type About } from "./current.ts";
+import { currentOf, wordsOfFiles, type About } from "./current.ts";
 import { ABOUT } from "./context-reports.ts";
 import type { RunContext } from "./run-context.ts";
 import { caveats, parametersOf, QuestionError, reader, reportsOf, type Answer, type Value } from "./fact-reports.ts";
@@ -47,7 +47,9 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
       ...(history ? trunkRefJob(trunkOf(ctx.root, ctx.config.land?.trunk)) : {}),
     });
   // What is so now is said of a revision, which wants the status: waited for, where asking for it would start a second one (NS-971).
-  if (now.length) await prefetch(ctx.root, statusJob);
+  // The documents and the words of the files' names are read meanwhile, which need nothing of it (NS-1022).
+  const papers = now.some((t) => t === "doc" || t === "term") ? import("./decide.ts").then((d) => d.documentFacts(ctx.root, ctx.config)) : undefined;
+  if (now.length) await Promise.all([prefetch(ctx.root, statusJob), papers, now.includes("term") ? wordsOfFiles(ctx.root) : undefined]);
   let path = ":memory:";
   // Only a question of what happened brings the warehouse up to date.
   if (history) {

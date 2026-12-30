@@ -119,6 +119,14 @@ export const current = (context: RunContext, ...questions: string[]): Promise<Cu
 /** The words a question is about: those of an item, or these. */
 export type About = { item: string } | { words: string[] };
 
+const nameWords = (path: string) => termsOf(path.split("/").slice(-2).join(" "));
+/** The words of each file's name and folder. Once in a command: they are cut while git is still walking the files (NS-1022). */
+export const wordsOfFiles = (root: string): Promise<Map<string, string[]>> =>
+  memoized(root, "words of files", async () => (await prefetch(root, indexJob), new Map(indexZ(root).map(([path]) => [path, nameWords(path)]))));
+
+/** A question without its texts and comments: 'names' in quotes is a label, and asks for no column of that name (NS-1022). */
+export const namesOnly = (sql: string) => sql.replace(/"[^"]*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, (m) => (m[0] === '"' ? m : " "));
+
 /** One reading of what is so now: the rows of each table wanted and what they cannot show, filled by one method for each source. */
 class Reading {
   readonly rows: Record<Name, unknown[][]>;
@@ -137,7 +145,7 @@ class Reading {
   constructor(private readonly context: RunContext, questions: string[], private readonly wanted: Set<Name>, private readonly about?: About) {
     this.root = context.root;
     this.config = context.config;
-    this.sql = questions.join("\n");
+    this.sql = questions.map(namesOnly).join("\n");
     this.rows = Object.fromEntries([...wanted].map((t) => [t, [] as unknown[][]])) as Record<Name, unknown[][]>;
     this.ctx = entering(context); // a command that said it only observes starts no provider here either
     this.asked = about && "words" in about ? new Set(about.words) : undefined;
@@ -150,18 +158,17 @@ class Reading {
     this.coverage.push({ scope: "checkout", of, missing, says });
   }
 
-  /** Whether the question can see this column: what is dear to read is read only then. A star sees them all. A name that is no column would leave one empty unseen. */
+  /** Whether the question can see this column: what is dear to read is read only then. A star sees them all, and so does a natural join. A name that is no column would leave one empty unseen. */
   private seen(column: string): boolean {
     if (!Object.values(CURRENT).some((columns) => columns.split(/\W+/).includes(column))) throw new Error(`no table has a column ${column}`);
-    return new RegExp(`\\b${column}\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(this.sql);
+    return new RegExp(`\\b${column}\\b|\\bnatural\\b|(?:select|distinct|,|\\.)\\s*\\*`, "i").test(this.sql);
   }
 
-  private found(kind: string, id: string, text: string): void {
+  private found(kind: string, id: string, text: string | string[]): void {
     if (!this.rows.term) return;
     const k = this.kinds.get(kind) ?? { things: new Set<string>(), having: new Map<string, number>(), said: [] };
     this.kinds.set(kind, k);
-    // In the words' own order, so a sum over one thing's rows adds them the same way each time.
-    const words = termsOf(text).sort();
+    const words = typeof text === "string" ? termsOf(text) : text;
     if (words.length) k.things.add(id);
     if (this.about && "item" in this.about && kind === "item" && id === this.about.item) this.asked = new Set(words);
     k.said.push([id, words]);
@@ -183,7 +190,8 @@ class Reading {
     const many = (i: (typeof register.items)[number], f: string) => valuesOf(i, f, view).join(" ") || null;
     const items = asReported(register.items);
     const naming = this.rows.item && this.seen("names") ? namesIn(register.items.map((i) => i.id)) : undefined;
-    if (this.rows.item) this.rows.item = items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), many(i, "stream"), many(i, "facet"), many(i, "epic"), many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition, naming?.(i) ?? null]);
+    const [stream, facet, epics, tags] = ["stream", "facet", "epics", "tags"].map((c) => (this.rows.item && this.seen(c)) || null);
+    if (this.rows.item) this.rows.item = items.map((i) => [i.id, i.pri, i.state, i.kind, place(i.capability)?.cap ?? i.capability, component.get(i.id)?.join(" "), stream && many(i, "stream"), facet && many(i, "facet"), epics && many(i, "epic"), tags && many(i, "tag"), i.needs.join(" "), i.initiative, i.owner, i.section, i.source, i.line, i.what, i.disposition, naming?.(i) ?? null]);
     return { register, atlas, providers };
   }
 
@@ -199,9 +207,10 @@ class Reading {
     const pins: unknown[][] = [];
     // Whether each holds is read only when asked: it opens every proof file the atlas names (NS-764).
     const holding = this.rows.pin && (this.seen("holds") || this.seen("held_by") || this.seen("fault")) ? await this.status.then(() => holdingOf(this.root, atlas, providers, this.context.revision)) : undefined;
+    const asks = this.rows.pin && this.seen("asks");
     for (const { cap, trail } of allCapabilities(atlas).values()) {
       this.rows.capability?.push([cap.id, cap.title, trail.map((n) => n.title).join(" / "), cap.status]);
-      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asksOf(p.claim), ...(holding?.(given, cap.id, p.id, f.file, f.test) ?? [null, null, null])]);
+      for (const [given, list] of [[0, cap.pins], [1, cap.provided]] as const) for (const p of list ?? []) for (const f of p.proofs) pins.push([cap.id, f.file, f.test, given, p.claim, p.id, asks ? asksOf(p.claim) : null, ...(holding?.(given, cap.id, p.id, f.file, f.test) ?? [null, null, null])]);
     }
     if (this.rows.pin) this.rows.pin = pins;
     if (this.wanted.has("term")) {
@@ -297,15 +306,15 @@ class Reading {
       this.rows.finding.push(...[...said.errors, ...said.warnings].map((f) => [f.level, f.rule, f.where, f.message]));
     }
     if (this.wanted.has("question") || this.wanted.has("doc") || this.wanted.has("term")) {
-      const { questions, documents, proposedLine, titleOf, dateIn } = await import("./decide.ts");
+      const { questions, documentFacts } = await import("./decide.ts");
       const { items } = await readRegister(this.root, this.config.register);
       if (this.wanted.has("question")) this.rows.question.push(...(await questions(this.root, this.config.register ?? {}, items, await readNotes(this.root, this.config.register))).filter((q) => !q.idle).map((q) => [q.id, q.kind, q.question, q.where, q.age_days, q.holds.join(" ")]));
       const ids = new Set(items.map((i) => i.id));
-      for (const d of this.wanted.has("doc") || this.wanted.has("term") ? await documents(this.root, this.config) : []) {
-        this.found("document", d.path, titleOf(d.lines, d.path));
+      const whole = this.seen("text");
+      for (const d of this.wanted.has("doc") || this.wanted.has("term") ? await documentFacts(this.root, this.config) : []) {
+        this.found("document", d.path, d.title);
         if (!this.wanted.has("doc")) continue;
-        const text = d.lines.join("\n");
-        this.rows.doc.push([d.path, titleOf(d.lines, d.path), dateIn(d.path), proposedLine(d.lines) >= 0 ? 1 : 0, [...new Set(text.match(/[A-Za-z][\w]*-\d+/g) ?? [])].filter((w) => ids.has(w)).join(" "), text]);
+        this.rows.doc.push([d.path, d.title, d.date, d.proposed ? 1 : 0, d.names.filter((w) => ids.has(w)).join(" "), whole ? d.text : null]);
       }
     }
     if (this.wanted.has("lease")) {
@@ -320,14 +329,15 @@ class Reading {
   /** The files git has, and the held numbers that moved since trunk. */
   async files(): Promise<void> {
     if (this.wanted.has("file") || this.wanted.has("term")) {
-      const parts = componentsOf(this.config);
+      const parts = this.wanted.has("file") && this.seen("component") ? componentsOf(this.config) : undefined;
+      const words = this.wanted.has("term") ? await wordsOfFiles(this.root) : undefined;
       await prefetch(this.root, indexJob);
       if (this.wanted.has("file")) await this.status; // asked once: `tracked` reads what it found
       const listing = this.wanted.has("file") ? tracked(this.root) : undefined;
       const lines = listing && this.seen("lines") ? lineCounter(this.root, listing) : undefined;
       const pause = pauses();
       for (const path of listing?.paths ?? indexZ(this.root).map(([p]) => p)) {
-        this.found("file", path, path.split("/").slice(-2).join(" "));
+        if (words) this.found("file", path, words.get(path) ?? nameWords(path));
         if (!this.wanted.has("file")) continue;
         const kind = kindOf(path);
         let counted: number | null = null;
@@ -363,6 +373,8 @@ class Reading {
     if (this.rows.term) for (const [kind, { things, having, said }] of this.kinds) for (const [id, words] of said) {
       const its = this.asked ? words.filter((t) => this.asked!.has(t)) : words;
       if (!its.length) continue;
+      // In the words' own order, so a sum over one thing's rows adds them the same way each time.
+      words.sort(), its.sort();
       let sum = 0;
       for (const t of words) sum += Math.log(things.size / having.get(t)!) ** 2;
       for (const t of its) this.rows.term.push([kind, id, t, having.get(t), things.size, Math.sqrt(sum)]);
