@@ -299,6 +299,16 @@ export function headShaFromFiles(root: string): string | undefined {
   }
 }
 
+/** The branch checked out, from HEAD's own file: "" where none is, undefined where the file does not say. */
+export function branchFromFiles(root: string): string | undefined {
+  try {
+    const head = readFileSync(join(dirsOf(root)!.git, "HEAD"), "utf8").trim();
+    return /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? (/^[0-9a-f]{40,64}$/.test(head) ? "" : undefined);
+  } catch {
+    return undefined;
+  }
+}
+
 /** A ref's full sha from the same files; undefined when they do not hold it. */
 export function refShaFromFiles(root: string, ref: string): string | undefined {
   const dirs = dirsOf(root);

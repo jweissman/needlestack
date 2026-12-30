@@ -11,8 +11,7 @@ import { pinNext } from "./pin-verdict.ts";
 import { expandSources, type Item } from "./register.ts";
 import { normalize, parseRegister } from "./register-parse.ts";
 import { gitRaw } from "./git.ts";
-import { changesSince, treesJob } from "./git-trunk.ts";
-import { headShaFromFiles, indexJob, memoized, prefetch, statusJob } from "./gitmemo.ts";
+import { changesSince, leftAt } from "./git-trunk.ts";
 
 /** Marks the comment so the workflow edits its last one instead of piling up new ones. */
 export const MARKER = "<!-- haystack:ci -->";
@@ -48,7 +47,7 @@ const git = gitRaw;
 
 /** The merge base of REF and HEAD, so the report covers only this branch's work. */
 export function mergeBase(root: string, ref: string): string {
-  const sha = memoized(root, `mergeBase\0${ref}`, () => git(root, "merge-base", ref, "HEAD") ?? null)?.trim();
+  const sha = leftAt(root, ref);
   if (!sha) throw new Error(`cannot find a merge base with ${ref}; fetch it first (actions/checkout fetch-depth: 0)`);
   return sha;
 }
@@ -56,18 +55,6 @@ export function mergeBase(root: string, ref: string): string {
 /** The files changed since BASE, by name: a moved one by the name that is gone and by its new one. */
 export const changedFiles = (root: string, base: string): string[] => [...changesSince(root, base).keys()].sort();
 
-/** What a report on a change asks git, asked at once (NS-814): how things stand, where the branch left REF, and what changed since. */
-export async function askOfChange(root: string, ref: string): Promise<void> {
-  const text = (o: string) => o;
-  await prefetch(root, { ...statusJob, ...indexJob, [`mergeBase\0${ref}`]: { args: ["merge-base", ref, "HEAD"], parse: text } });
-  let base: string;
-  try {
-    base = mergeBase(root, ref);
-  } catch {
-    return; // whoever asks for it says so
-  }
-  if (base !== headShaFromFiles(root)) await prefetch(root, treesJob(base));
-}
 /** What REF is where none is given. */
 export const baseRef = (given?: string): string => given ?? process.env.HAYSTACK_CI_BASE ?? "origin/main";
 

@@ -13,6 +13,7 @@ import type { Atlas } from "./atlas.ts";
 import { readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
 import { gitText } from "./git.ts";
+import { headShaFromFiles } from "./gitmemo.ts";
 import { isSpec } from "./check.ts";
 import { waiting } from "./phase.ts";
 import { clause, listed } from "./frame.ts";
@@ -392,20 +393,21 @@ export const gather = (ctx: import("./run-context.ts").RunContext, opts: { base?
 
 async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean }): Promise<Assessment> {
   const { existsSync } = await import("node:fs");
-  const { askOfChange, baseRef, mergeBase } = await import("./ci.ts");
+  const { baseRef, mergeBase } = await import("./ci.ts");
   // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.
-  const { changesSince, noBase, trunkTip } = await import("./git-trunk.ts");
-  const ref = opts.base || process.env.HAYSTACK_CI_BASE ? baseRef(opts.base) : trunkTip(ctx.root, ctx.config.land?.trunk);
-  await askOfChange(ctx.root, ref);
+  const { askOfChange, askOfTrunk, changesSince, noBase } = await import("./git-trunk.ts");
+  const given = opts.base || process.env.HAYSTACK_CI_BASE ? baseRef(opts.base) : undefined;
+  const ref = given ?? (await askOfTrunk(ctx.root, ctx.config.land?.trunk));
+  if (given) await askOfChange(ctx.root, given);
   const { readAtlas } = await import("./facts.ts");
   const { unreadProviders } = await import("./register-unread.ts");
   const { readRegister } = await import("./register.ts");
   const { leadsOf } = await import("./leads.ts");
   const { endings, passedNow, runAtlasPins } = await import("./pins.ts");
   // Compared with HEAD instead, what was committed would be passed over in silence.
-  const no = opts.base || process.env.HAYSTACK_CI_BASE ? undefined : noBase(ctx.root, ref);
+  const no = given ? undefined : noBase(ctx.root, ref);
   if (no) throw new Error(`${no}, or --base REF; --base HEAD asks of what is not committed`);
-  const base = gitText(ctx.root, "rev-parse", "--verify", "--quiet", "HEAD") ? mergeBase(ctx.root, ref) : "HEAD";
+  const base = (headShaFromFiles(ctx.root) ?? gitText(ctx.root, "rev-parse", "--verify", "--quiet", "HEAD")) ? mergeBase(ctx.root, ref) : "HEAD";
   const changes = changesSince(ctx.root, base);
   const changed = [...changes.keys()].sort();
   const items = (await readRegister(ctx.root, ctx.config.register)).items;

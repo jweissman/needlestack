@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
 import { notePlace, SHOWN } from "./anatomy.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
-import { headShaFromFiles } from "./gitmemo.ts";
+import { forget, headShaFromFiles, memoized } from "./gitmemo.ts";
 import { haystackDir, localState } from "./ledger.ts";
 import { cached, ruleKey } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
@@ -116,6 +116,10 @@ function checkSummary(name: string, summary: unknown, items: unknown, pins: unkn
   return out;
 }
 
+/** What the last text read says: the register, the atlas and the pins are each read from the same one, and it can be 3 MB. */
+const printed = (text: string): object => (lastPrinted?.text === text ? lastPrinted : (lastPrinted = { text, says: JSON.parse(text.slice(text.indexOf("{"))) })).says;
+let lastPrinted: { text: string; says: object } | undefined;
+
 /**
  * Reads a manifest against the atlas; every problem is a fault, never a silent drop. Without an atlas only the header
  * and the items are read: the register needs a provider's items before the atlas can be loaded (facts.ts).
@@ -131,7 +135,7 @@ export function readManifest(name: string, text: string, revision: string, atlas
     } catch {}
   }
   try {
-    m = JSON.parse(text.slice(text.indexOf("{")));
+    m = { ...printed(text) };
   } catch {
     return { ...base, faults: [`provider ${name} printed no JSON manifest`] };
   }
@@ -273,13 +277,19 @@ export function readAcceptedManifest(root: string): AcceptedManifest | undefined
   }
 }
 
+/** A kept result, read once for one question while its file is the same one: a brief asked for the same 3 MB sixteen times. Whoever is given it changes nothing in it. */
+function keptResult(root: string, path: string): ProviderResult {
+  const at = statSync(path, { bigint: true });
+  return memoized(root, `kept\0${path}\0${at.size}\0${at.mtimeNs}\0${at.ino}`, () => JSON.parse(readFileSync(path, "utf8")) as ProviderResult);
+}
+
 /** Every accepted result of one generation: the manifest is opened once. A file it names that cannot be read leaves that provider out. */
 export function acceptedResults(root: string, m = readAcceptedManifest(root)): Map<string, ProviderResult> {
   const out = new Map<string, ProviderResult>();
   if (!m) return out;
   for (const [name, file] of Object.entries(m.providers)) {
     try {
-      out.set(name, JSON.parse(readFileSync(localState(root, "providers", file), "utf8")) as ProviderResult);
+      out.set(name, keptResult(root, localState(root, "providers", file)));
     } catch {}
   }
   return out;
@@ -329,7 +339,7 @@ export function sweepGenerations(root: string, grace = 60_000): void {
 /** The last attempt a provider made, for saying why the accepted result is older. */
 export function lastAttempt(root: string, name: string): ProviderResult | undefined {
   try {
-    return JSON.parse(readFileSync(attemptPath(providerSavedPath(root, name)), "utf8")) as ProviderResult;
+    return keptResult(root, attemptPath(providerSavedPath(root, name)));
   } catch {
     return undefined;
   }
@@ -486,7 +496,10 @@ export function judgeProviders(
     try {
       const path = providerSavedPath(root, r.name);
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(attemptPath(path), JSON.stringify(done));
+      if (!saidBefore(root, r, done)) {
+        writeFileSync(attemptPath(path), JSON.stringify(done));
+        forget(root, "register"); // read before this ran, it has the items of the run before
+      }
       if (accept && !done.faults.length) {
         publishAccepted(root, [done]);
       }
@@ -495,6 +508,12 @@ export function judgeProviders(
     }
     return done;
   });
+}
+
+/** Whether nothing ran and what is kept says all this already: a question then writes nothing, where it wrote 3 MB each time, and the run keeps the time it was made. */
+function saidBefore(root: string, output: ProviderOutput, done: ProviderResult): boolean {
+  const kept = output.reused ? lastAttempt(root, output.name) : undefined;
+  return !!kept && kept.input === done.input && Bun.deepEquals({ ...kept, at: "" }, { ...done, at: "" });
 }
 
 /**

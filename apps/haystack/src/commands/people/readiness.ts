@@ -122,12 +122,12 @@ async function debtView(r: Readiness, about: string, whole: boolean): Promise<Fr
 
 /** One snapshot per report (NS-609), and git status read while the register is, so that a big repository answers in a second. */
 async function run(call: Call): Promise<number | undefined> {
-  const { memoScope, prefetch, snapshotScope, statusJob } = await import("../../gitmemo.ts");
+  const { indexJob, memoScope, prefetch, snapshotScope, statusJob } = await import("../../gitmemo.ts");
   return snapshotScope(() =>
     memoScope(async () => {
       const ctx = await call.context();
       const { readRegister } = await import("../../register.ts");
-      await Promise.all([prefetch(ctx.root, statusJob), readRegister(ctx.root, ctx.config.register)]);
+      await Promise.all([prefetch(ctx.root, { ...statusJob, ...indexJob }), readRegister(ctx.root, ctx.config.register)]);
       return report(call, ctx);
     }),
   );
@@ -139,13 +139,14 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   const { draw, only } = await import("../../frame.ts");
   const { colourOn } = await import("../../style.ts");
   const { gitText } = await import("../../git.ts");
+  const { branchFromFiles } = await import("../../gitmemo.ts");
   const [word, part] = o.words.slice(1);
   const whole = o.flags.has("all");
   const r = await R.readiness(ctx);
   const { unreadProviders } = await import("../../register-unread.ts");
   // No share of nothing: a register that could not be read is not one that is not there (NS-797). The measures shown need none (NS-798).
   if (word !== "measures" && !r.items && unreadProviders().length) return console.error(`hs: the register was not read, so there is no readiness to give: ${unreadProviders()[0]}\n  hs verify runs the provider`), 2;
-  const branch = gitText(ctx.root, "branch", "--show-current");
+  const branch = branchFromFiles(ctx.root) ?? gitText(ctx.root, "branch", "--show-current");
   const revision = ctx.revision.replace(/^(\w{9})\w+/, "$1");
   const about = `${basename(ctx.root)} · ${branch || "detached"} @ ${revision}`;
 

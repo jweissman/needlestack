@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { headShaFromFiles, memoized, refExistsFromFiles, refShaFromFiles, statusZ } from "./gitmemo.ts";
+import { headShaFromFiles, indexJob, memoized, prefetch, refExistsFromFiles, refShaFromFiles, statusJob, statusZ } from "./gitmemo.ts";
 import { gitOk as ok, gitRaw as tryGit } from "./git.ts";
 import { haystackDir } from "./state.ts";
 
@@ -42,10 +42,24 @@ export function trunkTip(root: string, trunk?: string): string {
   });
 }
 
+/** The job for `prefetch` that asks where HEAD left REF; `leftAt` finds it. None where both are one commit by git's own files: nothing is asked then. */
+export const leftJob = (root: string, ref: string) =>
+  (same(root, ref) ? {} : { [`mergeBase\0${ref}`]: { args: ["merge-base", ref, "HEAD"], parse: (o: string) => o } });
+/** The commit HEAD left REF at; undefined where they share none, or there is no REF. */
+export const leftAt = (root: string, ref: string): string | undefined =>
+  same(root, ref) ?? (memoized(root, `mergeBase\0${ref}`, () => tryGit(root, "merge-base", ref, "HEAD") ?? null)?.trim() || undefined);
+
+/** HEAD's commit, where REF is a branch, here or a remote's, that is at it too. */
+function same(root: string, ref: string): string | undefined {
+  const head = headShaFromFiles(root);
+  if (ref === "HEAD") return head;
+  return head !== undefined && head === (refShaFromFiles(root, `refs/heads/${ref}`) ?? refShaFromFiles(root, `refs/remotes/${ref}`)) ? head : undefined;
+}
+
 /** The job for `prefetch` that asks what is committed since this branch left BASE; `treesSaid` finds it. Two trees are compared: no file is opened. */
 export const treesJob = (base: string) => ({ [`trees\0${base}`]: { args: ["diff", "--name-status", "--no-renames", "-z", "--merge-base", base, "HEAD"], parse: (o: string) => o } });
 /** Its answer; null where git has none, for want of BASE or of a commit both share. */
-export const treesSaid = (root: string, base: string): string | null => memoized(root, `trees\0${base}`, () => tryGit(root, ...treesJob(base)[`trees\0${base}`]!.args) ?? null);
+const treesSaid = (root: string, base: string): string | null => memoized(root, `trees\0${base}`, () => tryGit(root, ...treesJob(base)[`trees\0${base}`]!.args) ?? null);
 
 /**
  * Files changed since this branch left BASE, committed or not, each with how: A new, D gone, M changed (NS-961). The trees say what is committed and the one
@@ -65,6 +79,23 @@ export function changesSince(root: string, base: string): Map<string, string> {
   return how;
 }
 
+/** What a report on a change asks git, asked at once (NS-814): how things stand, where the branch left REF, and what changed since. */
+export async function askOfChange(root: string, ref: string): Promise<void> {
+  const standing = prefetch(root, { ...statusJob, ...indexJob });
+  await prefetch(root, leftJob(root, ref));
+  const base = leftAt(root, ref); // where there is none, whoever asks for it says so
+  await Promise.all([standing, base && base !== headShaFromFiles(root) ? prefetch(root, treesJob(base)) : undefined]);
+}
+
+/** The same of a change since the trunk, whose place is asked while git walks the files. Where that is, to measure from. */
+export async function askOfTrunk(root: string, trunk?: string): Promise<string> {
+  const standing = prefetch(root, { ...statusJob, ...indexJob });
+  await prefetch(root, trunkRefJob(trunkOf(root, trunk)));
+  const tip = trunkTip(root, trunk);
+  await Promise.all([standing, askOfChange(root, tip)]);
+  return tip;
+}
+
 /**
  * Why nothing here can say what changed since the trunk; undefined where git can. A shallow checkout of a pull request has no trunk in it, and compared with
  * HEAD all that was committed would be passed over: a check would be green about nothing. Someone on the only branch there is stands on the trunk.
@@ -72,7 +103,7 @@ export function changesSince(root: string, base: string): Map<string, string> {
 export function noBase(root: string, tip: string): string | undefined {
   if (headShaFromFiles(root) === undefined && !ok(root, "rev-parse", "--verify", "--quiet", "HEAD")) return undefined; // nothing is committed yet
   if (tip !== "HEAD") {
-    if (memoized(root, `mergeBase\0${tip}`, () => tryGit(root, "merge-base", tip, "HEAD") ?? null)) return undefined;
+    if (leftAt(root, tip)) return undefined;
     if (!ok(root, "rev-parse", "--verify", "--quiet", `${tip}^{commit}`)) return `this clone has no ${tip} and no origin/${tip} to compare with: fetch it`;
     return `git finds no commit that ${tip} and this checkout share: fetch more of its history (actions/checkout: fetch-depth: 0)`;
   }

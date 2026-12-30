@@ -7,7 +7,7 @@ import type { RunContext } from "./run-context.ts";
 import { clause, draw, wrap, type Surface } from "./frame.ts";
 import { gitRaw } from "./git.ts";
 import { trunkOf, trunkRefJob } from "./git-trunk.ts";
-import { indexJob, indexZ, memoScope, prefetch, statusJob } from "./gitmemo.ts";
+import { indexJob, indexZ, memoScope, prefetch, snapshotScope, statusJob } from "./gitmemo.ts";
 import { leading } from "./item-history.ts";
 import { laneHere, readLanes, trunkTip } from "./lanes.ts";
 import { readRegister } from "./register.ts";
@@ -59,7 +59,7 @@ async function subjectOf(ctx: RunContext, words: string[]): Promise<{ about: Con
 const quoted = (v: Value) => (/^[\w./:-]+$/.test(String(v)) ? String(v) : `'${String(v).replaceAll("'", "'\\''")}'`);
 
 /** The brief for these words; undefined where hs keeps no history (no git repository). */
-export const contextOf = (...given: Parameters<typeof brief>): ReturnType<typeof brief> => memoScope(() => brief(...given));
+export const contextOf = (...given: Parameters<typeof brief>): ReturnType<typeof brief> => snapshotScope(() => memoScope(() => brief(...given)));
 async function brief(ctx: RunContext, words: string[], top?: number): Promise<Context | undefined> {
   // Every brief needs these, whatever the words turn out to be: git starts on them while that is found out (NS-787).
   void prefetch(ctx.root, { ...statusJob, ...indexJob, ...trunkRefJob(trunkOf(ctx.root, ctx.config.land?.trunk)) });

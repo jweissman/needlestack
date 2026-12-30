@@ -117,8 +117,15 @@ const WRITTEN: Record<string, string[]> = { ".js": [".ts", ".tsx"], ".jsx": [".t
 /** The file an import of `base` leads to, as bun and tsc find it: the file itself, the TypeScript it was compiled from, the name with an ending, or a folder's index (NS-813). */
 function leadsTo(base: string, is: (path: string) => boolean): string | undefined {
   const end = /\.(?:[mc]?js|jsx)$/.exec(base)?.[0];
-  const names = [base, ...(end ? WRITTEN[end]!.map((e) => base.slice(0, -end.length) + e) : []), ...ENDS.map((e) => base + e), ...ENDS.map((e) => join(base, `index${e}`))];
-  return names.find(is);
+  // Each name is made only when those before it are no file: an adopter has 30,000 imports, and nearly all are what they say.
+  if (is(base)) return base;
+  const other = end && WRITTEN[end]!.find((e) => is(base.slice(0, -end.length) + e));
+  if (other) return base.slice(0, -end.length) + other;
+  const ending = ENDS.find((e) => is(base + e));
+  if (ending) return base + ending;
+  const within = base === "." ? "index" : `${base}/index`;
+  const index = ENDS.find((e) => is(within + e));
+  return index && within + index;
 }
 
 /** The relative imports in a source file: [specifier, type-only]. Comments are skipped; bare packages are not ours. */

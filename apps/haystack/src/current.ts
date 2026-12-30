@@ -17,7 +17,7 @@ import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
 import { numberFiles, numbersIn } from "./item-history.ts";
 import { counted, indexJob, indexZ, memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
-import { changesSince, noBase, treesJob, treesSaid, trunkOf, trunkRefJob } from "./git-trunk.ts";
+import { askOfChange, changesSince, leftAt, noBase, trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { entering, observed, observing } from "./observation.ts";
@@ -140,7 +140,7 @@ class Reading {
     this.asked = about && "words" in about ? new Set(about.words) : undefined;
     // git answers while the rest is read (NS-774): its status with the trunk's place, then what the two trees differ in.
     this.status = prefetch(this.root, { ...statusJob, ...(wanted.has("changed") ? trunkRefJob(trunkOf(this.root, this.config.land?.trunk)) : {}) });
-    this.trees = this.status.then(() => (wanted.has("changed") ? prefetch(this.root, treesJob(trunkTip(this.root, this.config.land?.trunk))) : undefined));
+    if (wanted.has("changed")) this.trees = this.status.then(() => askOfChange(this.root, trunkTip(this.root, this.config.land?.trunk)));
   }
 
   private say(of: string, says: string, missing = true): void {
@@ -244,8 +244,9 @@ class Reading {
     if (this.wanted.has("changed")) {
       await this.trees;
       const tip = trunkTip(this.root, this.config.land?.trunk);
-      const how = changesSince(this.root, tip);
-      const no = treesSaid(this.root, tip) == null || tip === "HEAD" ? noBase(this.root, tip) : undefined;
+      const base = leftAt(this.root, tip);
+      const how = changesSince(this.root, base ?? "HEAD");
+      const no = !base || tip === "HEAD" ? noBase(this.root, tip) : undefined;
       if (no) this.say("changed", `only what is not committed: ${no}`);
       this.rows.changed.push(...how);
     }
@@ -340,7 +341,7 @@ class Reading {
       lines?.keep();
     }
     if (this.wanted.has("moved")) {
-      const base = gitRaw(this.root, "merge-base", trunkTip(this.root, this.config.land?.trunk), "HEAD")?.trim();
+      const base = leftAt(this.root, trunkTip(this.root, this.config.land?.trunk));
       const read = (text: () => string | undefined) => { try { return numbersIn(JSON.parse(text() ?? "")); } catch { return new Map<string, number>(); } };
       for (const file of base ? numberFiles(this.config) : []) {
         const was = read(() => gitRaw(this.root, "show", `${base}:${file}`));
