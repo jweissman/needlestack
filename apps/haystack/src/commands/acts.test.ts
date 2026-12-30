@@ -165,7 +165,7 @@ const RUNS: Record<string, Run[]> = {
   pin: [r("pin claim --run"), r("pin add other --command true --apply"), r("pin remove claim --apply")],
   pins: [r("pins --run"), r("pins claim --run"), r("pins add other --command true --apply"), r("pins remove claim --apply")],
   plan: [r("plan lamp")],
-  proofs: [r("proofs run all")],
+  proofs: [r("proofs run all"), r("proofs blame src/lamp.test.ts --base HEAD~1", { before: commit })],
   provider: [r("provider check --command provider-fixture")],
   ratchet: [r("ratchet count --run"), r("ratchet count --update"), r("ratchet count --adopt"), r("ratchet add other --command true --apply"), r("ratchet remove count --apply")],
   ratchets: [r("ratchets --run"), r("ratchets --update"), r("ratchets count --run"), r("ratchets count --update"), r("ratchets add other --command true --apply"), r("ratchets remove count --apply")],

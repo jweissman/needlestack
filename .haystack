@@ -290,6 +290,7 @@ modules = { core = [
   "apps/haystack/src/table-sql.ts",
   "apps/haystack/src/proofs.ts",
   "apps/haystack/src/proofs-due.ts",
+  "apps/haystack/src/culprit.ts",
   "apps/haystack/src/check.ts",
   "apps/haystack/src/spec-reads.ts",
   "apps/haystack/src/spec-report.ts",

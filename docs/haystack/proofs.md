@@ -50,6 +50,19 @@ many. It is faster, and each spec adds what it was seen to use to the record it 
 Recording has a cost, so after a change that every spec is due for, one run takes longer than the plain suite would (on Kyrie,
 90 s against 54 s). The runs after it are short again.
 
+## hs proofs blame: which commit did it?
+
+When a branch of several commits is red, `hs proofs blame SPEC ...` says which commit turned each failing test. It runs the specs at the tip, then the tests that
+failed at the base (where the branch left the trunk), then between the two by halves, up to four specs side by side, each in a throwaway worktree made ready by
+`[land]` or `[adopt]` `link` and `setup`. A commit that is found is asked first for the next failure, since failures share their cause.
+
+- `--tip REF` asks about a branch that is not checked out; `--base REF` says where the stack begins. A lane that was merged in is one commit, the merge.
+- What was red at the base is said to be so, and laid at nobody's door.
+- The commit that is named was red, and the one before it was not, in two runs each. Where the two differ the test comes and goes, and no commit is named.
+- It looks at commits only: what is not committed has no part in it, and nothing it runs is recorded as a proof of your files.
+
+It exits 1 when something fails at the tip. `hs ci watch` gives the command to type when a branch of several commits is red.
+
 ## hs check: is every promise true?
 
 `hs verify` asks whether the test a pin names is there. `hs check` runs it. It runs what verify judges, then the repository's own `[support.check]` task if there is

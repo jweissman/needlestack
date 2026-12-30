@@ -1,0 +1,207 @@
+// Which commit of a stack turned a test red (NS-1013). It is found by running: at the tip, at the base, then between them by halves. Which commit stands
+// nearest by imports was measured first, and names the wrong one four times in five (docs/adopt/kyrie-inner-loop.md, NS-964).
+
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gitOk, gitStrict as git } from "./git.ts";
+import { specResults, type TestEnd } from "./test-ends.ts";
+import { prepareWorktree, type WorktreeSetup } from "./worktree.ts";
+
+/** How a test ended at a commit. absent: it, or its file, is not there yet. unknown: the run says nothing of it (the file did not load, or took too long). */
+export type At = "failed" | "passed" | "absent" | "unknown";
+export interface Turned { /** The first red one, counted from the oldest of the stack; `after` is how the test stood one commit earlier. */ commit: number; after: At }
+/** `before`: it was red at the base too. `passes`: red on the first run at the tip, and not on the next. `wavers`: run again, the commit found or the one before it said something else. `between`: the last commit where it was not red and the first where it was, where none between them can be judged. */
+export type Verdict = Turned | "before" | "passes" | "wavers" | "unknown" | { between: [number, number] };
+
+/**
+ * The commit that turned one test. `at` says how it ended at commit k, 0 to n - 1, and -1 is the base. A commit in `suspects` is asked first: failures share
+ * their cause. What is named was seen red there and not red just before, whatever happens elsewhere in the stack.
+ */
+export async function turned(n: number, at: (k: number) => Promise<At>, suspects: readonly number[] = []): Promise<Verdict> {
+  const tip = await at(n - 1);
+  if (tip !== "failed") return tip === "unknown" ? "unknown" : "passes";
+  let was = await at(-1);
+  if (was === "failed") return "before";
+  if (was === "unknown") return "unknown";
+  let [lo, hi] = [-1, n - 1];
+  const dark = new Set<number>();
+  const ask = async (k: number) => {
+    const said = await at(k);
+    if (said === "unknown") dark.add(k);
+    else if (said === "failed") hi = k;
+    else [lo, was] = [k, said];
+  };
+  for (const s of suspects) for (const k of [s, s - 1]) if (k > lo && k < hi) await ask(k);
+  while (hi - lo > 1) {
+    const mid = (lo + hi) / 2;
+    const next = Array.from({ length: hi - lo - 1 }, (_, i) => lo + 1 + i).filter((k) => !dark.has(k)).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0];
+    if (next === undefined) return { between: [lo, hi] };
+    await ask(next);
+  }
+  return { commit: hi, after: was };
+}
+
+export interface Commit { sha: string; subject: string }
+export interface Failure { spec: string; /** Absent: the file fails as a whole, and names no test. */ test?: string; verdict: Verdict }
+export interface Blame { base: string; commits: Commit[]; failures: Failure[]; passing: string[]; runs: number; ms: number }
+
+/** The commits of a stack, oldest first. A lane that was merged in is one commit: the merge. */
+export const stackOf = (root: string, base: string, tip: string): Commit[] =>
+  git(root, "log", "--first-parent", "--reverse", "--format=%H%x09%s", `${base}..${tip}`).split("\n").filter(Boolean).map((l) => ({ sha: l.slice(0, 40), subject: l.slice(41) }));
+
+interface Ended { ok: boolean; there: boolean; tests: Record<string, TestEnd>; late?: boolean }
+const WHOLE = undefined;
+/** How one test ended in a run of its file. Pure. */
+export function endedAs(r: Ended, test: string | undefined): At {
+  if (!r.there) return "absent";
+  if (r.late) return "unknown";
+  if (test === WHOLE) return r.ok ? "passed" : "failed";
+  const said = Object.hasOwn(r.tests, test) ? r.tests[test]! : undefined;
+  if (said) return said === "failed" ? "failed" : "passed";
+  // A file that did not load names no test: that is not the test being absent.
+  return r.ok || Object.values(r.tests).includes("failed") ? "absent" : "unknown";
+}
+
+/** What `bun test -t` is given to run these tests alone: a name there is its describes and its own, a space between. */
+export const onlyThese = (tests: readonly string[]): string => `^ ?(${tests.map((t) => t.split(" > ").join(" ").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`;
+
+/** The test runs under way, which end with the command. */
+const under = new Set<{ kill(signal: "SIGKILL"): void }>();
+
+async function runSpec(wt: string, spec: string, out: string, ms: number, only?: string): Promise<Ended> {
+  const none = { ok: false, there: true, tests: {} };
+  if (!existsSync(join(wt, spec))) return { ...none, there: false };
+  rmSync(out, { force: true });
+  const p = Bun.spawn(["bun", "test", `./${spec}`, ...(only ? ["-t", only] : []), "--reporter=junit", `--reporter-outfile=${out}`], { cwd: wt, stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: ms, killSignal: "SIGKILL", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+  under.add(p);
+  const code = await p.exited;
+  under.delete(p);
+  if (p.signalCode) return { ...none, late: true };
+  return { ok: code === 0, there: true, tests: existsSync(out) ? Object.assign({}, ...[...specResults(readFileSync(out, "utf8")).values()].map((f) => f.tests)) : {} };
+}
+
+export interface BlameOptions { workers: number; setup?: WorktreeSetup; section?: string; timeout?: number; say?: (line: string) => void }
+
+/** Runs the specs over the stack, each worker in a throwaway worktree of its own. Nothing is recorded: the runs are of other commits than this one. */
+export async function blame(root: string, base: string, commits: Commit[], specs: string[], o: BlameOptions): Promise<Blame> {
+  const began = performance.now();
+  const temp = mkdtempSync(join(tmpdir(), "hs-blame-"));
+  const found: Blame = { base, commits, failures: [], passing: [], runs: 0, ms: 0 };
+  const suspects: number[] = [];
+  const left = [...specs];
+  const trees = Array.from({ length: Math.min(o.workers, specs.length) }, (_, k) => join(temp, String(k)));
+  const keep = (o.setup?.link ?? []).flatMap((l) => ["-e", l.replace(/\/+$/, "")]);
+  const work = async (wt: string) => {
+    let here = "";
+    const go = (sha: string) => {
+      if (here === sha) return;
+      git(wt, "checkout", "-qf", "--detach", sha);
+      git(wt, "clean", "-fdq", ...keep);
+      const ready = prepareWorktree(root, wt, o.setup, o.section);
+      if (!ready.ok) throw new Error(`a throwaway worktree could not be made ready at ${sha.slice(0, 9)}: ${ready.problem?.join("; ")}`);
+      here = sha;
+    };
+    for (let spec = left.shift(); spec; spec = left.shift()) {
+      const file = spec;
+      const ran = new Map<number, Ended>();
+      const again = new Map<number, Ended>();
+      let only: string | undefined;
+      const runAt = async (k: number, kept = ran) => {
+        const had = kept.get(k);
+        if (had) return had;
+        go(k < 0 ? base : commits[k]!.sha);
+        found.runs++;
+        const r = await runSpec(wt, file, `${wt}.xml`, o.timeout ?? 120_000, only);
+        kept.set(k, r);
+        return r;
+      };
+      const tip = await runAt(commits.length - 1);
+      const red = Object.entries(tip.tests).filter(([, e]) => e === "failed").map(([t]) => t);
+      if (tip.ok) {
+        found.passing.push(file);
+        continue;
+      }
+      if (red.length) {
+        // The rest of the file is most of its time. But a test may fail only after the others: then the file is run whole at every commit.
+        only = onlyThese(red);
+        const alone = await runAt(commits.length - 1, new Map());
+        if (red.every((t) => endedAs(alone, t) === "failed")) ran.set(commits.length - 1, alone);
+        else {
+          only = undefined;
+          ran.set(commits.length - 1, await runAt(commits.length - 1, new Map()));
+        }
+      }
+      for (const test of red.length ? red : [WHOLE]) {
+        let verdict = await turned(commits.length, async (k) => endedAs(await runAt(k), test), suspects);
+        // A test that comes and goes would name any commit: the pair that is named is run a second time.
+        if (isTurned(verdict) && (endedAs(await runAt(verdict.commit, again), test) !== "failed" || endedAs(await runAt(verdict.commit - 1, again), test) !== verdict.after)) verdict = "wavers";
+        if (isTurned(verdict) && !suspects.includes(verdict.commit)) suspects.unshift(verdict.commit);
+        found.failures.push({ spec: file, ...(test === WHOLE ? {} : { test }), verdict });
+      }
+      o.say?.(`${specs.length - left.length} of ${specs.length} asked, ${found.runs} runs`);
+    }
+  };
+  const away = () => {
+    for (const wt of trees) gitOk(root, "worktree", "remove", "--force", wt);
+    rmSync(temp, { recursive: true, force: true });
+    gitOk(root, "worktree", "prune");
+  };
+  // It takes minutes, so it is stopped by hand: the clone then keeps no worktree of it.
+  const stopped = () => {
+    for (const p of under) p.kill("SIGKILL");
+    away();
+    process.exit(130);
+  };
+  for (const s of ["SIGINT", "SIGTERM"] as const) process.once(s, stopped);
+  try {
+    // One after another: git worktree add reads its siblings (NS-689).
+    for (const wt of trees) git(root, "worktree", "add", "--detach", "-q", wt, commits.at(-1)!.sha);
+    await Promise.all(trees.map(work));
+  } finally {
+    for (const s of ["SIGINT", "SIGTERM"] as const) process.off(s, stopped);
+    away();
+  }
+  return { ...found, ms: Math.round(performance.now() - began) };
+}
+
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const isTurned = (v: Verdict): v is Turned => typeof v === "object" && "commit" in v;
+const nameOf = (f: Failure) => (f.test === undefined ? `${f.spec} (the whole file)` : `${f.spec} › ${f.test}`);
+
+/** The commits that turned something, the one that turned most first. */
+export function culprits(b: Blame): { commit: Commit; failures: (Failure & { verdict: Turned })[] }[] {
+  const by = new Map<number, (Failure & { verdict: Turned })[]>();
+  for (const f of b.failures) if (isTurned(f.verdict)) by.set(f.verdict.commit, [...(by.get(f.verdict.commit) ?? []), { ...f, verdict: f.verdict }]);
+  return [...by].sort(([a, x], [c, y]) => y.length - x.length || a - c).map(([k, failures]) => ({ commit: b.commits[k]!, failures }));
+}
+
+/** What was found, for a person. */
+export function blameLines(b: Blame, most = 5): string[] {
+  const some = (all: Failure[]) => [...all.slice(0, most).map((f) => `      ${nameOf(f)}${isTurned(f.verdict) && f.verdict.after === "absent" ? "  (new there, and red from its first run)" : ""}`), ...(all.length > most ? [`      … ${all.length - most} more: --json has all`] : [])];
+  const part = (all: Failure[], says: string) => (all.length ? [`  ${many(all.length, "failure")} ${says}`, ...some(all)] : []);
+  const sha = (k: number) => (k < 0 ? "the base" : b.commits[k]!.sha.slice(0, 9));
+  const gaps = b.failures.filter((f) => typeof f.verdict === "object" && "between" in f.verdict);
+  return [
+    `BLAME  ${many(b.commits.length, "commit")}, ${b.base.slice(0, 9)}..${b.commits.at(-1)!.sha.slice(0, 9)} · ${b.failures.length ? many(b.failures.length, "failure") : "nothing fails at the tip here"}`,
+    ...culprits(b).flatMap(({ commit, failures }) => [`  ✗ ${commit.sha.slice(0, 9)} ${commit.subject}`, `    turned ${many(failures.length, "test")} red`, ...some(failures)]),
+    ...part(b.failures.filter((f) => f.verdict === "before"), "red before these commits too: not theirs"),
+    ...gaps.flatMap((f) => { const [lo, hi] = (f.verdict as { between: [number, number] }).between; return [`  ? ${nameOf(f)}`, `      turned after ${sha(lo)} and by ${sha(hi)}: the file does not run at the commits between them`]; }),
+    ...part(b.failures.filter((f) => f.verdict === "unknown"), "that cannot be told: the file does not run at the base, or takes too long"),
+    ...part(b.failures.filter((f) => ["wavers", "passes"].includes(f.verdict as string)), "that came and went: two runs of one commit differed, so no commit is named"),
+    ...(b.passing.length ? [`  ${many(b.passing.length, "file")} passed at the tip here: ${b.passing.slice(0, most).join(", ")}${b.passing.length > most ? ", …" : ""}`] : []),
+    `  ${many(b.runs, "run")} of one file at one commit, in ${(b.ms / 1000).toFixed(0)} s`,
+  ];
+}
+
+/** The same for a program. */
+export const blameJson = (b: Blame) => ({
+  schema: 1, base: b.base, tip: b.commits.at(-1)!.sha, commits: b.commits.length,
+  failures: b.failures.map((f) => {
+    const v = f.verdict;
+    const says = isTurned(v) ? { verdict: "turned", commit: b.commits[v.commit]!.sha, subject: b.commits[v.commit]!.subject, new_test: v.after === "absent" }
+      : typeof v === "object" ? { verdict: "between", after: v.between[0] < 0 ? b.base : b.commits[v.between[0]]!.sha, by: b.commits[v.between[1]]!.sha } : { verdict: v };
+    return { spec: f.spec, test: f.test ?? null, ...says };
+  }),
+  passing: b.passing, runs: b.runs, ms: b.ms,
+});

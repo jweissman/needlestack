@@ -6,7 +6,38 @@ import type { Call, Command } from "../registry.ts";
 
 const SHOWN = 6;
 
+/** hs proofs blame: which commit of the stack turned each failing test (NS-1013). */
+async function blameRun(call: Call): Promise<number | undefined> {
+  const { isSpec, workersHere } = await import("../../check.ts");
+  const { blame, blameJson, blameLines, stackOf } = await import("../../culprit.ts");
+  const { gitText } = await import("../../git.ts");
+  const { trunkTip } = await import("../../git-trunk.ts");
+  const ctx = await call.context();
+  const specs = [...new Set(call.o.words.slice(2).map((w) => w.replace(/^\.\//, "")))];
+  if (!specs.length) return undefined;
+  const refuse = (why: string) => (console.error(`hs proofs blame: ${why}`), 2);
+  const bad = specs.filter((s) => !isSpec(s) || /^(\.\.)?\//.test(s));
+  if (bad.length) return refuse(`not a spec file under the root that bun can run: ${bad.slice(0, 3).join(", ")}`);
+  const sha = (ref: string) => gitText(ctx.root, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`);
+  const [asked, from] = [one(call.o, "tip") ?? "HEAD", one(call.o, "base") ?? trunkTip(ctx.root, ctx.config.land?.trunk)];
+  const [tip, trunk] = [sha(asked), sha(from)];
+  if (!tip || !trunk) return refuse(`no commit ${tip ? from : asked} here; git fetch brings a branch in`);
+  const base = gitText(ctx.root, "merge-base", trunk, tip);
+  if (!base) return refuse(`${asked} and ${from} have no commit in common here`);
+  const commits = stackOf(ctx.root, base, tip);
+  if (!commits.length) return refuse(`${asked} has no commit that ${from} lacks: --base REF says where the stack begins`);
+  const none = specs.filter((s) => gitText(ctx.root, "cat-file", "-e", `${tip}:${s}`) === undefined);
+  if (none.length) return refuse(`no such file at ${asked}: ${none.slice(0, 3).join(", ")}`);
+  const { land, adopt } = ctx.config;
+  const own = land?.link || land?.setup ? { setup: land, section: "land" } : { setup: adopt, section: "adopt" };
+  const workers = Math.min(4, workersHere());
+  const found = await blame(ctx.root, base, commits, specs, { workers, setup: { link: own.setup?.link, setup: own.setup?.setup }, section: own.section, say: (l) => process.stderr.isTTY && process.stderr.write(`  ${l}\n`) });
+  console.log(call.json ? JSON.stringify(blameJson(found), null, 2) : blameLines(found).join("\n"));
+  return found.failures.length ? 1 : 0;
+}
+
 async function proofsRun(call: Call): Promise<number | undefined> {
+  if (call.action === "blame") return blameRun(call);
   const { lookup, predictions, run } = await import("../../proofs.ts");
   const { isSpec, never } = await import("../../check.ts");
   const ctx = await call.context();
@@ -122,12 +153,14 @@ export const command: Command = {
     "                                      and says which a lookup would have skipped, and whether that would have been wrong",
     "proofs due SPEC ...|all [--json]      run those not proved, for a person's inner loop, never in CI; the others run after them until 10 such",
     "                                      runs here have all been right, and from then on are left out (one wrong: 30 days more)",
+    "proofs blame SPEC ... [--base REF] [--tip REF] [--json]   which commit of a stack turned their failing tests red: run in throwaway worktrees at the",
+    "                                      tip, at the base (where it left the trunk), then between them by halves",
     "    --shared [--workers N]            in a few processes the specs share, not one each: for a suite that is run so (bun test --no-isolate)",
   ],
   reads: ["pins"],
   facts: ["spec", "reads", "changed"],
-  acts: ["run what .haystack declares"],
-  examples: ["proofs", "proofs run all", "proofs due all"],
+  acts: ["run what .haystack declares", "make worktrees"],
+  examples: ["proofs", "proofs run all", "proofs blame src/lamp.test.ts --base main"],
   see: ["pins", "validate", "verify"],
   run: proofsRun,
 };

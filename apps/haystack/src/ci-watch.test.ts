@@ -57,6 +57,9 @@ test("it stops at the first failed job, names its tests, and says how many jobs 
   expect([...failedLines(w.failed, ["behind"]), ...endLines(w)]).toEqual([
     "3:20  failed  one  (Run tests)", "    behind", "CI 7 on b at abc: still going, 1 of 3 jobs to come: hs ci watch 7 --all follows it to the end", "  1 failed test in 1 file: a.test.ts",
   ]);
+  // One commit is the culprit already; of several, the command that finds it is given (NS-1013).
+  expect(endLines(w, 1)).toHaveLength(2);
+  expect(endLines(w, 12)[2]).toBe("  which of its 12 commits did it: hs proofs blame a.test.ts --tip abc");
   // Nothing is downloaded before a job fails, and never what is no report.
   expect(calls.filter((c) => c.includes("/zip"))).toEqual(["/actions/artifacts/0/zip"]);
 });

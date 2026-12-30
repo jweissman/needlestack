@@ -460,17 +460,19 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
                                            and says which a lookup would have skipped, and whether that would have been wrong
   hs proofs due SPEC ...|all [--json]      run those not proved, for a person's inner loop, never in CI; the others run after them until 10 such
                                            runs here have all been right, and from then on are left out (one wrong: 30 days more)
+  hs proofs blame SPEC ... [--base REF] [--tip REF] [--json]   which commit of a stack turned their failing tests red: run in throwaway worktrees at the
+                                           tip, at the base (where it left the trunk), then between them by halves
          --shared [--workers N]            in a few processes the specs share, not one each: for a suite that is run so (bun test --no-isolate)
 
   family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
   mode      check: reads, runs checks, and exits 1 when one fails
   needs     kernel pins
   tables    spec, reads, changed: hs facts TABLE gives the same; this command reads them itself
-  does      run what .haystack declares
+  does      run what .haystack declares, make worktrees
 
   examples  hs proofs
             hs proofs run all
-            hs proofs due all
+            hs proofs blame src/lamp.test.ts --base main
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs pins, hs validate, hs verify
   near      hs check, hs assess, hs atlas, hs ratchets, hs measure, hs gate, hs boundaries

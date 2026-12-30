@@ -26,7 +26,10 @@ async function ciWatch(call: Call): Promise<Report | number> {
   });
   await recorded;
   if ("problem" in w) return (console.error(`hs ci watch: ${w.problem}`), 2);
-  return { data: w, page: [...page, ...endLines(w)].join("\n"), exit: w.conclusion === "success" && !w.failed.length ? 0 : 1 };
+  // Unknown where the run's commit is not here: then nothing is offered that could not be run.
+  const { trunkTip } = await import("../../git-trunk.ts");
+  const stack = w.tests.length ? Number(gitText(root, "rev-list", "--count", "--first-parent", w.run.sha, `^${trunkTip(root, ctx.config.land?.trunk)}`) ?? 0) : 0;
+  return { data: w, page: [...page, ...endLines(w, stack)].join("\n"), exit: w.conclusion === "success" && !w.failed.length ? 0 : 1 };
 }
 
 async function ciRun(call: Call): Promise<Report | number | undefined> {

@@ -102,12 +102,13 @@ export const failedLines = (failed: readonly FailedJob[], known: readonly string
   ...known.map((l) => `    ${l}`),
 ];
 
-/** How the run stands where the watch ended, and which files to run here. */
-export function endLines(w: Watched): string[] {
+/** How the run stands where the watch ended, and which files to run here; of a branch of several commits (`stack`), also what says which of them did it (NS-1013). */
+export function endLines(w: Watched, stack = 0): string[] {
   const specs = [...new Set(w.tests.map((t) => t.spec))];
   return [
     `${w.run.workflow} ${w.run.id} on ${w.run.branch} at ${w.run.sha.slice(0, 9)}: ${w.conclusion || `still going, ${w.jobs.of - w.jobs.done} of ${many(w.jobs.of, "job")} to come: hs ci watch ${w.run.id} --all follows it to the end`}`,
     ...(w.failed.length && !specs.length ? [`  no report of a failed job names a test: gh run view --job ${w.failed[0]!.id} --log-failed`] : []),
     ...(specs.length ? [`  ${many(w.tests.length, "failed test")} in ${many(specs.length, "file")}: ${specs.join(" ")}`] : []),
+    ...(specs.length && stack > 1 ? [`  which of its ${stack} commits did it: hs proofs blame ${specs.join(" ")} --tip ${w.run.sha.slice(0, 9)}`] : []),
   ];
 }
