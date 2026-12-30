@@ -31,6 +31,8 @@ Under all four, **clarity**: one place for each thing hs works out, so that two 
 4. Their `test:small` (15 s) and ratchet update (8.7 s): the drafts in docs/adopt/kyrie-inner-loop, measured again on today's main.
 5. What a landing test costs to set up: the only way left to a shorter suite.
 
+From S-49 on, the order is in [the next sprints](2026-12-30-the-next-sprints.md).
+
 ## What it does not do
 
 It sends nothing to Kyrie or its people by itself: patches and notes are drafts for the owner. It removes no command before the owner has seen the list ([NS-946](2026-12-29-commands-hardly-used.md)). It does not make the affected-tests engine a
