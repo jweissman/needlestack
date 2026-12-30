@@ -83,6 +83,54 @@ async function runSpec(wt: string, spec: string, out: string, ms: number, only?:
 
 export interface BlameOptions { workers: number; setup?: WorktreeSetup; section?: string; timeout?: number; say?: (line: string) => void }
 
+/** A throwaway worktree that goes from commit to commit, made ready afresh at each. What was built at one is gone at the next; the dependencies stay. */
+function walker(root: string, wt: string, o: BlameOptions): (sha: string) => void {
+  const keep = ["node_modules", ...(o.setup?.link ?? [])].flatMap((l) => ["-e", l.replace(/\/+$/, "")]);
+  let here = "";
+  return (sha) => {
+    if (here === sha) return;
+    git(wt, "checkout", "-qf", "--detach", sha);
+    git(wt, "clean", "-xfdq", ...keep);
+    const ready = prepareWorktree(root, wt, o.setup, o.section);
+    if (!ready.ok) throw new Error(`a throwaway worktree could not be made ready at ${sha.slice(0, 9)}: ${ready.problem?.join("; ")}`);
+    here = sha;
+  };
+}
+
+/** One spec: what fails in it at the tip, and the commit that turned each. `run` runs it at a commit of the stack, of the tests in `only` where given. */
+async function askSpec(spec: string, n: number, suspects: number[], run: (k: number, only?: string) => Promise<Ended>): Promise<Failure[]> {
+  const [ran, again] = [new Map<number, Ended>(), new Map<number, Ended>()];
+  let only: string | undefined;
+  const runAt = async (k: number, kept = ran) => {
+    const r = kept.get(k) ?? (await run(k, only));
+    kept.set(k, r);
+    return r;
+  };
+  const tip = await runAt(n - 1);
+  if (tip.ok) return [];
+  const red = Object.entries(tip.tests).filter(([, e]) => e === "failed").map(([t]) => t);
+  if (red.length) {
+    // The rest of the file is most of its time. But a test may fail only after the others: then the file is run whole at every commit.
+    only = onlyThese(red);
+    const alone = await run(n - 1, only);
+    if (!red.every((t) => endedAs(alone, t) === "failed")) only = undefined;
+    ran.set(n - 1, only ? alone : await run(n - 1));
+  }
+  const names = red.length ? red : [WHOLE];
+  // Red at the base clears the whole stack, so one run is not taken for it: a slow test on a busy machine runs out of time. The second look decides.
+  const atBase = await runAt(-1);
+  if (names.some((t) => endedAs(atBase, t) === "failed")) ran.set(-1, await runAt(-1, again));
+  const out: Failure[] = [];
+  for (const test of names) {
+    let verdict = await turned(n, async (k) => endedAs(await runAt(k), test), suspects);
+    // A test that comes and goes would name any commit: the pair that is named is run a second time.
+    if (isTurned(verdict) && (endedAs(await runAt(verdict.commit, again), test) !== "failed" || endedAs(await runAt(verdict.commit - 1, again), test) !== verdict.after)) verdict = "wavers";
+    if (isTurned(verdict) && !suspects.includes(verdict.commit)) suspects.unshift(verdict.commit);
+    out.push({ spec, ...(test === WHOLE ? {} : { test }), verdict });
+  }
+  return out;
+}
+
 /** Runs the specs over the stack, each worker in a throwaway worktree of its own. Nothing is recorded: the runs are of other commits than this one. */
 export async function blame(root: string, base: string, commits: Commit[], specs: string[], o: BlameOptions): Promise<Blame> {
   const began = performance.now();
@@ -91,59 +139,17 @@ export async function blame(root: string, base: string, commits: Commit[], specs
   const suspects: number[] = [];
   const left = [...specs];
   const trees = Array.from({ length: Math.min(o.workers, specs.length) }, (_, k) => join(temp, String(k)));
-  // What was built at one commit is gone at the next, ignored by git or not; the dependencies stay.
-  const keep = ["node_modules", ...(o.setup?.link ?? [])].flatMap((l) => ["-e", l.replace(/\/+$/, "")]);
   const work = async (wt: string) => {
-    let here = "";
-    const go = (sha: string) => {
-      if (here === sha) return;
-      git(wt, "checkout", "-qf", "--detach", sha);
-      git(wt, "clean", "-xfdq", ...keep);
-      const ready = prepareWorktree(root, wt, o.setup, o.section);
-      if (!ready.ok) throw new Error(`a throwaway worktree could not be made ready at ${sha.slice(0, 9)}: ${ready.problem?.join("; ")}`);
-      here = sha;
-    };
+    const go = walker(root, wt, o);
     for (let spec = left.shift(); spec; spec = left.shift()) {
       const file = spec;
-      const ran = new Map<number, Ended>();
-      const again = new Map<number, Ended>();
-      let only: string | undefined;
-      const runAt = async (k: number, kept = ran) => {
-        const had = kept.get(k);
-        if (had) return had;
+      const failures = await askSpec(file, commits.length, suspects, (k, only) => {
         go(k < 0 ? base : commits[k]!.sha);
         found.runs++;
-        const r = await runSpec(wt, file, `${wt}.xml`, o.timeout ?? 120_000, only);
-        kept.set(k, r);
-        return r;
-      };
-      const tip = await runAt(commits.length - 1);
-      const red = Object.entries(tip.tests).filter(([, e]) => e === "failed").map(([t]) => t);
-      if (tip.ok) {
-        found.passing.push(file);
-        continue;
-      }
-      if (red.length) {
-        // The rest of the file is most of its time. But a test may fail only after the others: then the file is run whole at every commit.
-        only = onlyThese(red);
-        const alone = await runAt(commits.length - 1, new Map());
-        if (red.every((t) => endedAs(alone, t) === "failed")) ran.set(commits.length - 1, alone);
-        else {
-          only = undefined;
-          ran.set(commits.length - 1, await runAt(commits.length - 1, new Map()));
-        }
-      }
-      const names = red.length ? red : [WHOLE];
-      const atBase = await runAt(-1);
-      // Red at the base clears the whole stack, so one run is not taken for it: a slow test on a busy machine runs out of time. The second look decides.
-      if (names.some((t) => endedAs(atBase, t) === "failed")) ran.set(-1, await runAt(-1, again));
-      for (const test of names) {
-        let verdict = await turned(commits.length, async (k) => endedAs(await runAt(k), test), suspects);
-        // A test that comes and goes would name any commit: the pair that is named is run a second time.
-        if (isTurned(verdict) && (endedAs(await runAt(verdict.commit, again), test) !== "failed" || endedAs(await runAt(verdict.commit - 1, again), test) !== verdict.after)) verdict = "wavers";
-        if (isTurned(verdict) && !suspects.includes(verdict.commit)) suspects.unshift(verdict.commit);
-        found.failures.push({ spec: file, ...(test === WHOLE ? {} : { test }), verdict });
-      }
+        return runSpec(wt, file, `${wt}.xml`, o.timeout ?? 120_000, only);
+      });
+      found.failures.push(...failures);
+      if (!failures.length) found.passing.push(file);
       o.say?.(`${specs.length - left.length} of ${specs.length} asked, ${found.runs} runs`);
     }
   };
@@ -152,7 +158,7 @@ export async function blame(root: string, base: string, commits: Commit[], specs
     rmSync(temp, { recursive: true, force: true });
     gitOk(root, "worktree", "prune");
   };
-  // It takes minutes, so it is stopped by hand: the clone then keeps no worktree of it.
+  // It takes minutes, so it is stopped by hand: the clone then keeps no worktree of it, and no test goes on.
   const stopped = () => {
     for (const p of under) p.kill("SIGKILL");
     away();
