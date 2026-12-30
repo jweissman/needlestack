@@ -497,3 +497,12 @@ control plane stays as it was.
   repository already runs, and there is no "run any command" path.
 - **It won't make edits without a dry run.** `register add` and `register set`
   show the patch, and `--apply` writes it.
+
+## When you update
+
+What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
+
+- **0.7.1**: a selector (`--where`, a stream, an epic) compares like with like. A date is that whole day in UTC, so `at > 2026-12-01` begins the day after.
+  `what = b` no longer picks the sentence "a/b"; a path is still found by its last word. `1e2` is a word and no number.
+  In `hs facts pin`, `holds`, `held_by` and `fault` are each proof's own: a claim holds where the least of its rows does.
+- **0.7.0**: ten old names of commands are gone, and each says what to type instead ([which](decisions/2026-12-29-ten-old-names-go.md)).
