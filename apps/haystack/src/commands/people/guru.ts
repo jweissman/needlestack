@@ -9,7 +9,7 @@ async function guruRun(call: Call): Promise<number | undefined> {
   const ctx = await call.context();
   // The project lead (guru.ts): critical paths for free; --sketch asks a frontier model for a plan over them.
   const all = call.action === "all" && !o.flags.has("sketch");
-  if (o.words.length > 1 && !o.flags.has("sketch") && !all) return console.error("hs guru: a question is asked with --sketch (a frontier model answers it)"), 2;
+  if (o.words.length > 1 && !o.flags.has("sketch") && !all) return console.error("hs register paths: a question is asked with --sketch (a frontier model answers it)"), 2;
   const { criticalPaths, guruFrame, renderPaths, sketch } = await import("../../guru.ts");
   const facts = await readRegister(ctx.root, ctx.config.register);
   const paths = criticalPaths(facts.items, counted(o, "limit") ?? 5);
@@ -45,7 +45,8 @@ export const command: Command = {
   /** Flags that take no value (NS-407): the parser must know them before it knows the command. */
   booleans: ["sketch"],
   words: ["[QUESTION]"], // after --sketch
-  hidden: true, // folded (NS-839)
+  hidden: true,
+  gone: "register paths",
   summary: "critical paths through the register (--sketch asks a frontier model: experimental)",
   flags: ["limit"],
   aspects: { all: "here" },

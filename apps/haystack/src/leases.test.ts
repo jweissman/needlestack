@@ -67,11 +67,11 @@ describe("item-id leases (NS-438)", () => {
     const l = await leaseIds(ctx.root, ctx.config.register, { lane: "a" });
     expect(l.from).toBe(50);
     expect(existsSync(join(ctx.root, ".git/haystack/id-leases.ndjson"))).toBe(false);
-    const r = hs(ctx.root, "lease", "ids", "--lane", "a");
+    const r = hs(ctx.root, "lane", "ids", "--lane", "a");
     expect(r.out).toContain("dry run: would lease NS-50..NS-99 to a");
     expect(existsSync(join(ctx.root, ".git/haystack/id-leases.ndjson"))).toBe(false);
-    expect(hs(ctx.root, "lease", "ids", "--lane", "a", "--apply").out).toContain("leased NS-50..NS-99 to a");
-    expect(hs(ctx.root, "lease", "list").out).toMatch(/a +NS-50\.\.NS-99 +0\/50 used +live/);
+    expect(hs(ctx.root, "lane", "ids", "--lane", "a", "--apply").out).toContain("leased NS-50..NS-99 to a");
+    expect(hs(ctx.root, "lane", "ids").out).toMatch(/a +NS-50\.\.NS-99 +0\/50 used +live/);
   });
 
   for (const cloneUnderMb of [10, 0]) {

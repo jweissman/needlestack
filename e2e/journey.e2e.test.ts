@@ -28,7 +28,7 @@ describe("journeys", () => {
     // Asked something with no mind to think with, it says so and keeps its findings.
     expect((await f.hs("doctor", "what first?")).stdout).toContain("I can't think just now");
     // The guru: the season calendar is a person's decision at the head of the longest chain.
-    const guru = await f.hs("guru");
+    const guru = await f.hs("register", "paths");
     expect(guru.stdout).toMatch(/OR-1 .* 3 steps, 1 a person's decision/);
     expect(guru.stdout).toMatch(/▶ OR-3 +P1 +person/);
     // The tutor: every widget but the sprint and the pals is in use, and it teaches the sprint next.
@@ -119,17 +119,5 @@ describe("journeys", () => {
     const bad = await f.hs("register", "--where", "pri <=");
     expect(bad.code).not.toBe(0);
     expect(bad.stderr).toContain("ends too soon");
-  });
-  test("a burnzone says what may run unattended, and grooming a file into an item moves it in", async () => {
-    // As written, the P1 defect says how to tell but not where: it is near, and the burnzone says why.
-    let z = await f.hs("burnzone", "--json");
-    const zone = () => JSON.parse(z.stdout) as { in: { id: string }[]; near: { id: string; out: string }[] };
-    expect(zone().near.find((n) => n.id === "OR-5")?.out).toContain("says not where");
-    expect(zone().near.find((n) => n.id === "OR-3")?.out).toBe("a decision, not work");
-    // Grooming names the file: now an agent may take it with nobody watching.
-    await f.write("docs/register.md", (await f.read("docs/register.md")).replace('Loading "apple:x" makes a basket with NaN apples', 'load in src/store/save.ts turns "apple:x" into a basket with NaN apples; it should refuse it'));
-    z = await f.hs("burnzone", "--json");
-    expect(zone().in.map((b) => b.id)).toContain("OR-5");
-    f.git("commit", "-qam", "groom OR-5");
   });
 });

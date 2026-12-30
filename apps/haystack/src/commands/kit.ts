@@ -372,7 +372,7 @@ export async function check(ctx: RunContext, kind: "pin" | "ratchet" | "measure"
       return 0;
     }
   }
-  if (!def) throw new Error(`no ${kind} ${name} in .haystack; define it with \`haystack ${kind} ${name} --command ...\``);
+  if (!def) throw new Error(`no ${kind} ${name} in .haystack; define it with \`hs ${kind === "measure" ? kind : `${kind}s`} add ${name} --command ...\``);
   if (verb === "tighten") {
     if (kind !== "ratchet") throw new Error("only a ratchet has a baseline to tighten");
     const { tightenRatchets } = await import("../ratchet-tighten.ts");

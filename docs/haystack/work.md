@@ -1,4 +1,4 @@
-# Work: streams, sprints, the burnzone and the fire warden
+# Work: streams, sprints and unattended work
 
 How the register becomes motion, without a project manager in the loop and
 without splitting the world into flags.
@@ -95,28 +95,9 @@ A live P0 defect anywhere in the register is urgent and is offered before the qu
 (P0)"); `urgent` adds phrases, matched case-insensitively in a defect's text, and the pick names the one it matched. Within
 a queue, entries that unblock the most open rows (by `needs`) come first, then rows citing `asks/YYYY-MM-DD-*.md`, newest first.
 
-## The burnzone
-
-`hs register burnzone` counts (and `ready` and `near` list) the tranche an agent may work **with nobody watching**. An item
-is in it when:
-- an agent owns it, and it is ready (its needs are closed, no lane works it);
-- it is not a P0 (stop-the-line items get a person's eye) and not a decision;
-- its capability is not protected (`[burnzone] protect`, default `security`);
-- it says **where** (it names a file, or a judge waits for it) and **how to tell**
-  (an example, or its capability has pins);
-- it is one change, not several.
-
-Everything else is **near**, with the one thing that keeps it out:
-- "says not where: name the file it changes";
-- "waits on NS-123";
-- "too big for one lane: split it".
-
-That makes the burnzone a grooming tool too: on needlestack, 58 items were one
-sentence away from it.
-
 ## Guidelines for long-horizon, unattended work
 
-- **No flags for the burnzone.** An item lands behind the same gates as any
+- **No flags.** An item lands behind the same gates as any
   change, or not at all. There is one trunk.
 - **Small and checkable beats big and clever.** If it doesn't fit one lane, split
   it in the register first. That is grooming, and it is the person's lever.
@@ -128,4 +109,4 @@ sentence away from it.
 - **People decide, agents work:** directions, P0s, protected capabilities and
   stale lanes are always a person's call.
 - **Measure the hand-offs.** A note each time a person steps in (`hs notes handoffs`)
-  is how we learn what the burnzone can safely hold.
+  is how we learn what can safely be left to agents.

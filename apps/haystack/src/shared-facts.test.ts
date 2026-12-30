@@ -422,7 +422,7 @@ test("a register listing reads an item its initiative holds as held, and registe
 }, 60_000);
 
 // How whole an answer is is a fact too: with a register file gone, each report that reads the register says which one.
-const PARTIAL = ["stats", "atlas", "epics", "kanban", "streams", "sprint", "sprint streams", "sprint retro", "readiness", "readiness capabilities", "punchlist", "mission", "mission path", "news", "next", "attention", "doctor", "decide", "register", "register --by state", "tidy", "burnzone"];
+const PARTIAL = ["stats", "atlas", "epics", "kanban", "streams", "sprint", "sprint streams", "sprint retro", "readiness", "readiness capabilities", "punchlist", "mission", "mission path", "news", "next", "attention", "doctor", "decide", "register", "register --by state", "tidy"];
 
 test("a register file that is gone is named by every report that reads the register (NS-854)", async () => {
   rmSync(join(root, "docs/later.md"));

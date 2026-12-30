@@ -39,7 +39,8 @@ export const command: Command = {
   family: "landing",
   order: 125,
   mode: "plan",
-  hidden: true, // folded (NS-839)
+  hidden: true,
+  gone: "lane ids",
   summary: "item-id ranges for lanes: parallel lanes never allocate the same id",
   usage: [
     "lease ids --lane L [--count N] [--prefix P] [--apply]",

@@ -11,7 +11,7 @@ import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags,
 import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
-const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate burnzone gate mcp kernel init verify".split(" ");
+const OLD = "profile support capabilities explain run ratchets land lane register note notes handoffs lint atlas tidy punchlist recon stats boundaries boundary sprint sprints streams kanban board doctor tutor guru ideas concepts health measure attention assess state upkeep offboard shadow ci trend pins pin ratchet metric baselines validate gate mcp kernel init verify".split(" ");
 
 test("one registry: every command has a group, a mode, a summary and help lines, and a word routes to one command (NS-295)", () => {
   for (const c of COMMANDS.all) {
@@ -368,7 +368,8 @@ test("NS-746: every hs command named in hs's own text and docs exists: a command
   const prose = new Set("and cannot catches counterpart did does failed fails has holds is it itself keeps never on passed proposes reads reuses runs servers sorts stricter tried was watches writes".split(" "));
   // Aliases and extensions that the docs make up to explain [alias] and extensions.
   const example = new Set(["morning", "open", "colours", "acme", "ruby"]);
-  const known = (w: string) => !!COMMANDS.find(w) || !!topicOf(w) || prose.has(w) || ["help", "version", "status", "test"].includes(w) || example.has(w);
+  // A dropped name is not one to type, though an idea may have its word (NS-1016).
+  const known = (w: string) => (COMMANDS.find(w)?.gone === undefined && !!COMMANDS.find(w)) || !!topicOf(w) || prose.has(w) || ["help", "version", "status", "test"].includes(w) || example.has(w);
   const ghosts: string[] = [];
   let read = 0;
   const look = async (glob: string, named: RegExp) => {

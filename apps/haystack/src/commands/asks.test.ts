@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { READS } from "../../../../scripts/adopter-times.ts";
 import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 import { COMMANDS } from "./index.ts";
+import { moveOf } from "./moves.ts";
 
 const SRC = join(import.meta.dir, "..");
 const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-asks-")));
@@ -17,8 +18,15 @@ const TABLES = [...Object.keys(CURRENT), ...FACT_TABLES] as string[];
 const tablesOf = (sql: string) => TABLES.filter((t) => new RegExp(`\\b(?:from|join|in)\\s+${t}\\b|\\bfrom\\s[^()]*?,\\s*${t}\\b`, "i").test(sql.replace(/'[^']*'/g, "''")) && !new RegExp(`(?:\\bwith|,)\\s*${t}\\s*(?:\\([^)]*\\))?\\s+as\\s`, "i").test(sql));
 
 /** Every way a command is run here: the reads an adopter's clone is timed with, and those that ask only when told more. */
-const RUNS = [...READS.map((r) => r.replace("ITEM", "A-1").replace("FILE", "src/lamp.ts").replace("WORDS", "lamp flickers often")), "sprint plan", "health", "trend", "site", "metric", "shadow", "offboard", "pin", "ratchet", "guru", "profile", "handoffs", "lease", "recon", "ideas", "info capability lamp"]
+const RUNS = [...READS.map((r) => r.replace("ITEM", "A-1").replace("FILE", "src/lamp.ts").replace("WORDS", "lamp flickers often")), "sprint plan", "health", "measure --trend", "site", "shadow", "offboard", "pins --grep it", "ratchets --grep it", "register paths", "capabilities profile", "lane ids", "repo areas", "info capability lamp"]
   .filter((r) => r && !r.startsWith("facts"));
+/** The command whose code runs: a moved word's is not the one typed. */
+const ranAs = (line: string): string => {
+  const words = line.split(" ");
+  const flags = new Set(words.filter((w) => w.startsWith("--")).map((w) => w.slice(2)));
+  const c = COMMANDS.find(words[0]!);
+  return (c && moveOf(c.name, { words: words.filter((w) => !w.startsWith("--")), flags, values: new Map() })?.target) ?? c?.name ?? line;
+};
 const asked = new Map<string, Set<string>>();
 
 beforeAll(async () => {
@@ -34,7 +42,7 @@ beforeAll(async () => {
       const out = join(root, `.git/asked-${k}`);
       rmSync(out, { force: true });
       await Bun.spawn(["bun", "--preload", join(SRC, "ask-spy.preload.ts"), join(SRC, "cli.ts"), ...r.split(" ")], { cwd: root, env: { ...process.env, HS_SPY_OUT: out, HAYSTACK_OFFLINE: "1" }, stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited;
-      const name = COMMANDS.find(r.split(" ")[0]!)?.name ?? r;
+      const name = ranAs(r);
       const said = asked.get(name) ?? new Set<string>();
       asked.set(name, said);
       if (existsSync(out)) for (const l of readFileSync(out, "utf8").split("\n").filter(Boolean)) for (const t of tablesOf(JSON.parse(l) as string)) said.add(t);
@@ -58,8 +66,9 @@ test("no table is both asked for and read by the command's own code, and fewer c
 
 // NS-758: a command hidden from help is still one hs sends people to by name, so it is held to the same account as a listed one.
 test("hidden commands are counted and watched as listed ones are: each is run here, and the porcelain gaps count it", async () => {
-  const run = new Set(RUNS.map((r) => COMMANDS.find(r.split(" ")[0]!)?.name));
-  expect(COMMANDS.all.filter((c) => c.hidden && !run.has(c.name)).map((c) => c.name)).toEqual([]);
+  const run = new Set(RUNS.map(ranAs));
+  // Two dropped names have no code of their own (NS-1016).
+  expect(COMMANDS.all.filter((c) => c.hidden && !run.has(c.name)).map((c) => c.name).sort()).toEqual(["ideas", "metric"]);
   const gaps = await new Response(Bun.spawn(["bun", join(SRC, "../../../scripts/porcelain-gaps.ts"), "--list"], { stdout: "pipe" }).stdout).text();
   expect(gaps.trim().split("\n").map((l) => l.split(/[ :]/)[0]!).sort()).toEqual(COMMANDS.all.filter((c) => c.beyond?.length).map((c) => c.name).sort());
   // Lower this when a hidden command's gap closes; the listed ones are the porcelain_gaps ratchet's.

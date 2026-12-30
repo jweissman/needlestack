@@ -76,16 +76,13 @@ test("an epic, a stream and a column open by name, and a name there is none of i
   }
 });
 
-test("held numbers and unattended work are counted on the front page and listed behind their word (NS-766)", () => {
+test("held numbers are counted on the front page and listed behind their word (NS-766)", () => {
   const held = hs("baselines");
   expect(held.out).toContain("10 files of numbers that may not get worse");
   expect(held.out).toMatch(/held\/part10\.baseline\.json · 10 numbers\n/);
   expect(held.out).toContain("… 4 more: hs baselines unchecked --all");
   expect(hs("baselines", "unchecked", "--all").out).toContain("held/part1.baseline.json · 1 number");
   expect(hs("baselines", "--all").out).toContain("held but not gated");
-  expect(hs("burnzone").out).toContain("20 kept out, by why");
-  const near = hs("burnzone", "near", "--all").out;
-  for (const id of ids(1, 20)) expect(near).toContain(id);
   expect(hs("tidy", "--json", "partly").code).toBe(2);
 });
 

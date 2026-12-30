@@ -1,4 +1,3 @@
-import { pinlikeRun } from "./_pinlike.ts";
 import type { Command } from "../registry.ts";
 
 export const command: Command = {
@@ -7,12 +6,12 @@ export const command: Command = {
   family: "proof",
   order: 110,
   mode: "plan",
+  reads: ["config"],
   summary: "the old name for measure NAME: [metric.NAME] and metric add still work",
   booleans: ["adopt", "update", "run"],
-  usage: ["metric NAME ...", "metric add NAME --command C [--apply]"],
-  reads: ["config", "readings"],
+  usage: ["metric NAME"],
   hidden: true,
-  now: "measure NAME",
-  acts: ["write files"],
-  run: pinlikeRun,
+  gone: "measure",
+  // Never reached: the name is refused, and hs measure has the code.
+  run: async () => 2,
 };

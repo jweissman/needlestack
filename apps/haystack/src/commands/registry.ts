@@ -115,6 +115,11 @@ export interface Command {
   context?: boolean;
   /** An old name, kept working, not listed. */
   hidden?: boolean;
+  /**
+   * The name is dropped (NS-1016): typed first it is refused with what to type instead, which this says, the words that followed it at the end or at …. What it did runs under
+   * that name (moves.ts), and a repository may use the word for a task or an alias of its own.
+   */
+  gone?: string;
   /** Where an old name lives now, where the moves do not say it (moves.ts): "pins [NAME]". */
   now?: string;
   /** Its flags that take no value (NS-407). The parser runs before the command is known, so it takes the union of every command's. */
@@ -223,15 +228,29 @@ export function unknownFlag(c: Command, o: Options): string | undefined {
   const bad = [...o.flags, ...o.values.keys()].find((k) => !known.has(k));
   if (bad === undefined) return undefined;
   const near = nearest(bad, [...known]);
-  return `hs: ${c.name} does not take --${bad}${near ? ` (did you mean --${near}?)` : ""}`;
+  return `hs: ${typedAs(c)} does not take --${bad}${near ? ` (did you mean --${near}?)` : ""}`;
 }
+
+/** What is typed for a command and the words after it: its own name, or what took a dropped name's place (NS-1016). `lease ids` is `lane ids`: the word is said once. */
+export function typedAs(c: Pick<Command, "name" | "gone">, words: string[] = []): string {
+  if (!c.gone) return [c.name, ...words].join(" ");
+  const [head, tail = ""] = c.gone.split("…");
+  const rest = head!.endsWith(` ${words[0]}`) ? words.slice(1) : words;
+  return [head!.trim(), ...rest, tail.trim()].filter(Boolean).join(" ");
+}
+
+/** The refusal of a dropped name. */
+export const isGone = (c: Command, typed: string, words: string[] = []): string => `hs: hs ${typed} is gone; type hs ${typedAs(c, words)}`;
+
+/** The command whose help page shows this one. */
+export const pageOf = (c: Command): string => (c.gone ?? c.name).split(" ")[0]!;
 
 /** The refusal for a flag given without the value it takes, which was dropped without a word; `none` are the flags that take none. */
 export function valueless(c: Command, o: Options, none: Set<string>): string | undefined {
   // One that means something alone for this command is shown so in its usage: [--json|--count].
   const alone = (k: string) => c.usage.some((l) => new RegExp(`--${k}(?=[\\]|]|\\s{2}|$)`).test(l));
   const bad = [...o.flags].find((k) => !none.has(k) && !alone(k));
-  return bad && `hs: --${bad} needs a value; hs help ${c.name} shows which`;
+  return bad && `hs: --${bad} needs a value; hs help ${pageOf(c)} shows which`;
 }
 
 /**

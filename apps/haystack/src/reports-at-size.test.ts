@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { COMMANDS } from "./commands/index.ts";
+import { typedAs } from "./commands/registry.ts";
 import { context, options } from "./commands/kit.ts";
 import { booleanFlags, unknownFlag } from "./commands/registry.ts";
 import { topicOf } from "./commands/texts.ts";
@@ -135,7 +136,7 @@ const TOO_LONG: string[] = [];
 const NOT_A_PAGE = ["ideas", "facts", "db", "kernel", "mcp", "site"];
 
 /** Every command that only reads and answers with a page; hs repo, which also runs the repository's tasks, reads when asked bare. */
-const READING = [...COMMANDS.all.filter((c) => c.mode === "show" && !NOT_A_PAGE.includes(c.name)).map((c) => c.name), "repo"];
+const READING = [...COMMANDS.all.filter((c) => c.mode === "show" && !NOT_A_PAGE.includes(c.name)).map((c) => typedAs(c)), "repo"];
 /** After "hs", words that are about the program and name no command: "parts of hs in use", "that hs can run here". */
 const PROSE = ["in", "can"];
 
@@ -226,7 +227,7 @@ test("with nothing declared every reading command answers and exits 0, and unkno
   const dir = small({ ".haystack": "" });
   try {
     // Bare, and every word of its report: hs repo domains is as much a reading as hs domains. push is the one that writes.
-    const runs = READING.flatMap((n) => [n, ...Object.keys(COMMANDS.find(n)!.aspects ?? {}).filter((w) => w !== "push").map((w) => `${n} ${w}`)]);
+    const runs = READING.flatMap((n) => [n, ...Object.keys(COMMANDS.find(n)?.aspects ?? {}).filter((w) => w !== "push").map((w) => `${n} ${w}`)]);
     const wrong: string[] = [];
     await pages(dir, runs, (run, out, code) => {
       if (code && !CHECKS.includes(run)) wrong.push(`${run}: exit ${code}`);

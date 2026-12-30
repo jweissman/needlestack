@@ -110,7 +110,7 @@ export function whereOf(src: string | undefined, view: View = {}): (i: Item) => 
   return (i) => pick(itemFields(i, view.health, view.which, view.epics));
 }
 
-/** The same, from a config (hs burnzone --where). */
+/** The same, from a config (as itemSelector reads one). */
 export function itemPicker(src: string, config: HaystackConfig): (i: Item) => boolean {
   return whereOf(src, viewOf(config));
 }

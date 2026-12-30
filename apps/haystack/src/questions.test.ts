@@ -162,11 +162,9 @@ test("questions.md: where things stand: states, open work by priority, urgent, s
   expect(mine.code, mine.err).toBe(0);
   expect(mine.out).toContain("T-3");
   expect(mine.out).not.toContain("T-2");
-  for (const l of [lineOf(7, 0), lineOf(7, 1)]) {
-    const r = hs(l);
-    expect(r.code, `${l}: ${r.err}`).toBe(0);
-    expect(r.out).toContain("T-");
-  }
+  const punch = hs(lineOf(7));
+  expect(punch.code, punch.err).toBe(0);
+  expect(punch.out).toContain("T-");
 });
 
 test("questions.md: tracing: an issue number, a word, a few items, history, a look-alike, the next ID and the capabilities", () => {

@@ -55,8 +55,8 @@ test("a measure without a command is said to have none, and a name that is nothi
   const all = hs("measure");
   expect(all.out).toContain("no command in .haystack [measure.m]");
   expect(all.out).not.toMatch(ENGINE);
-  expect(hs("trend", "zzqx")).toMatchObject({ code: 2, out: expect.stringContaining("no ratchet or measure zzqx") });
-  expect(hs("trend", "m")).toMatchObject({ code: 0, out: expect.stringContaining("no readings for m yet") });
+  expect(hs("measure", "zzqx", "--trend")).toMatchObject({ code: 2, out: expect.stringContaining("no ratchet or measure zzqx") });
+  expect(hs("measure", "m", "--trend")).toMatchObject({ code: 0, out: expect.stringContaining("no readings for m yet") });
   expect(hs("proofs", "zzqx")).toMatchObject({ code: 2, out: expect.stringContaining("no file zzqx here") });
   expect(hs("proofs", "src/a.ts").code).toBe(0);
 }, 60_000);

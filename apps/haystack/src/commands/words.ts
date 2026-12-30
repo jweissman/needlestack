@@ -3,7 +3,7 @@
 
 import { nearest } from "../requirements.ts";
 import type { Options } from "./kit.ts";
-import type { Command } from "./registry.ts";
+import { pageOf, typedAs, type Command } from "./registry.ts";
 
 /** One place in a synopsis: the words it may be, or any word where it is a NAME. `rest`: it takes all that follow (free text, or ...). */
 interface Slot {
@@ -90,8 +90,8 @@ export function unknownWord(c: Command, words: string[]): string | undefined {
   const near = nearest(bad, known);
   // A condition typed bare (NS-685).
   const asked = /[=<>]/.test(bad) && c.usage.some((l) => l.includes("--where")) ? '\n  a condition is --where "FIELD = VALUE"' : "";
-  const said = ["hs", c.name, ...before].join(" ");
-  return `hs: ${said} does not take "${bad}"${near ? ` (did you mean ${near}?)` : ""}\n  ${known.length ? `it takes: ${known.join(" · ")}` : "it takes no more words"}${asked}\n  hs help ${c.name} is its page`;
+  const said = `hs ${typedAs(c, before)}`;
+  return `hs: ${said} does not take "${bad}"${near ? ` (did you mean ${near}?)` : ""}\n  ${known.length ? `it takes: ${known.join(" · ")}` : "it takes no more words"}${asked}\n  hs help ${pageOf(c)} is its page`;
 }
 
 /** The words of its own that a command takes right after its name: its verbs, and those of its report (`repo hotspots`). */

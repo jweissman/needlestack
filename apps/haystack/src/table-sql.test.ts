@@ -149,7 +149,7 @@ test("what lint says, what needs a ruling, the design documents and the id lease
     ]);
     expect(rows("doc", "--where", "items = A-1 and text ~ inwards", "--fields", "path")).toEqual([{ path: "docs/decisions/2026-12-02-doors.md" }]);
     expect(rows("lease")).toEqual([]);
-    expect(hs("lease", "ids", "--lane", "attic", "--count", "3", "--apply").code).toBe(0);
+    expect(hs("lane", "ids", "--lane", "attic", "--count", "3", "--apply").code).toBe(0);
     expect(rows("lease")).toEqual([{ lane: "attic", prefix: "A", first: 12, last: 14, used: 0, live: 1, at: expect.any(String) }]);
   } finally {
     rmSync(join(root, "docs"), { recursive: true });

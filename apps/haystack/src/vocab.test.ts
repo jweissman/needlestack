@@ -45,11 +45,11 @@ command = "true"
 test("pin, ratchet and measure remove: a dry run unless --apply, the reverse of add", () => {
   const root = repo(CHECKS);
   for (const [kind, name] of [["pin", "p1"], ["ratchet", "r1"], ["measure", "m1"]] as const) {
-    const dry = hs(root, kind, "remove", name);
+    const dry = hs(root, kind === "measure" ? kind : `${kind}s`, "remove", name);
     expect(dry.code).toBe(0);
     expect(dry.out).toContain(`dry run: remove ${kind} ${name}`);
     expect(haystack(root)).toContain(`[${kind}.${name}]`);
-    const done = hs(root, kind, "remove", name, "--apply");
+    const done = hs(root, kind === "measure" ? kind : `${kind}s`, "remove", name, "--apply");
     expect(done.code).toBe(0);
     expect(haystack(root)).not.toContain(`[${kind}.${name}]`);
   }
@@ -59,20 +59,20 @@ test("pin, ratchet and measure remove: a dry run unless --apply, the reverse of 
 
 test("a ratchet's baseline file is left and named", () => {
   const root = repo(CHECKS, { "ratchets/r1.json": "{}" });
-  expect(hs(root, "ratchet", "remove", "r1").out).toContain("ratchets/r1.json is left in place");
-  hs(root, "ratchet", "remove", "r1", "--apply");
+  expect(hs(root, "ratchets", "remove", "r1").out).toContain("ratchets/r1.json is left in place");
+  hs(root, "ratchets", "remove", "r1", "--apply");
   expect(readFileSync(join(root, "ratchets/r1.json"), "utf8")).toBe("{}");
 });
 
 test("remove refuses what a gate requires by name, and names the gate", () => {
   const root = repo(`${CHECKS}\n[gate.ship]\nrequires = ["pin:p1", "ratchet:r1", "measure:m1 < 5"]\n`);
   for (const [kind, name] of [["pin", "p1"], ["ratchet", "r1"], ["measure", "m1"]] as const) {
-    const r = hs(root, kind, "remove", name, "--apply");
+    const r = hs(root, kind === "measure" ? kind : `${kind}s`, "remove", name, "--apply");
     expect(r.code).toBe(2);
     expect(r.err).toContain("gate ship requires");
     expect(haystack(root)).toContain(`[${kind}.${name}]`);
   }
-  expect(hs(root, "pin", "remove", "nope").err).toContain("no pin nope");
+  expect(hs(root, "pins", "remove", "nope").err).toContain("no pin nope");
 });
 
 test("hs status is bare hs; the old and new words for lanes both run", () => {
@@ -157,7 +157,7 @@ test("--grep filters the lists, and --match is its synonym", () => {
   expect(JSON.parse(hs(root, "register", "--grep", "APPLE", "--json").out).items.map((i: { id: string }) => i.id)).toEqual(["T-1"]);
   expect(JSON.parse(hs(root, "register", "--match", "T-2", "--json").out).items.map((i: { id: string }) => i.id)).toEqual(["T-2"]);
   expect(hs(root, "register", "--grep", "pears", "--where", "pri = P1", "--json").out).toContain('"items": []');
-  expect(hs(root, "pin", "--match", "zzz").code).toBe(0);
+  expect(hs(root, "pins", "--match", "zzz").code).toBe(0);
 });
 
 test("a search of the pins reads their claims, and one that finds nothing does not say that there are none", () => {

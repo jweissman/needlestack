@@ -22,7 +22,7 @@ test("a flag that lost its value is refused by every command, one that means som
   expect(refused("register --grep")).toBe("hs: --grep needs a value; hs help register shows which");
   expect(refused("register --pri --json")).toContain("--pri needs a value");
   expect(refused("register --pri P1 --json")).toBeUndefined();
-  expect(refused("handoffs --count")).toBeUndefined();
+  expect(refused("notes handoffs --count")).toBeUndefined();
   expect(options(["bug", "--pri", "P1", "--", "--new", "does nothing"], none)).toMatchObject({ words: ["bug", "--new", "does nothing"], flags: new Set() });
   // Each flag the usage of a command gives a value is refused without one, but where another command has made it one that takes none.
   for (const c of COMMANDS.all) for (const [, flag] of c.usage.join("\n").matchAll(/\[--([a-z][a-z0-9-]*) [A-Z]+\]/g)) if (!none.has(flag!)) expect([c.name, flag, valueless(c, options([c.name, `--${flag}`], none), none)]).toEqual([c.name, flag, expect.stringContaining(`--${flag} needs a value`)]);

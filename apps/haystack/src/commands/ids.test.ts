@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { idsAt, withIds } from "./ids.ts";
 import { COMMANDS } from "./index.ts";
-import { manPage } from "./registry.ts";
+import { manPage, typedAs } from "./registry.ts";
 
 let root = "";
 const CLI = join(import.meta.dir, "../cli.ts");
@@ -74,7 +74,7 @@ test("every command that lists things with ids says where they are, and the plac
   const missing: string[] = [];
   await Promise.all(listings.flatMap((c) => Object.entries(c.ids ?? { "": "" }).map(async ([word, path]) => {
     if (["add", "similar"].includes(word)) return;
-    const p = Bun.spawn([process.execPath, CLI, "--root", root, c.name, ...(word === "TABLE" ? ["item"] : word ? [word] : []), "--json"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    const p = Bun.spawn([process.execPath, CLI, "--root", root, ...typedAs(c, word === "TABLE" ? ["item"] : word ? [word] : []).split(" "), "--json"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
     const said = await new Response(p.stdout).json().catch(() => undefined);
     // `ids` names a place in the command's own answer: a list is under `rows` (NS-845).
     const answer = said && Object.keys(said).join() === "hs,rows" ? said.rows : said;

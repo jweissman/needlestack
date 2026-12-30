@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { COMMANDS } from "../apps/haystack/src/commands/index.ts";
+import { typedAs } from "../apps/haystack/src/commands/registry.ts";
 import { fixture, type Fixture, type Result } from "./harness.ts";
 
 const SKIPPED = new Set(["guru", "tutor", "recon", "ideas", "serve", "mcp"]);
@@ -27,7 +28,7 @@ async function each<T, R>(all: T[], work: (t: T) => Promise<R>): Promise<R[]> {
 }
 
 async function refusedOn(f: Fixture, more: string[]): Promise<{ refused: string[]; followed: number }> {
-  const reads = COMMANDS.all.filter((c) => ["show", "check", "plan"].includes(c.mode) && !SKIPPED.has(c.name) && !ACTS.test(c.name)).map((c) => c.name);
+  const reads = COMMANDS.all.filter((c) => ["show", "check", "plan"].includes(c.mode) && !SKIPPED.has(c.name) && !ACTS.test(c.name)).map((c) => typedAs(c));
   const asked = await each([...reads, ...more], async (step) => [step, await f.hs(...words(step))] as [string, Result]);
   const from = new Map<string, string>();
   for (const [step, r] of asked) for (const s of stepsIn(`${r.stdout}\n${r.stderr}`)) if (s !== step && !from.has(s)) from.set(s, step);
@@ -37,7 +38,7 @@ async function refusedOn(f: Fixture, more: string[]): Promise<{ refused: string[
 }
 
 for (const [example, more] of [
-  ["provided", ["verify", "register show LA-1", "register history LA-1", "pin LA-1", "readiness lamps", "readiness urgent", "context LA-1", "context src/lamp.ts", "stats all", "doctor all", "mission path", "ci --base HEAD"]],
+  ["provided", ["verify", "register show LA-1", "register history LA-1", "pins LA-1", "readiness lamps", "readiness urgent", "context LA-1", "context src/lamp.ts", "stats all", "doctor all", "mission path", "ci --base HEAD"]],
   ["widget-repo", ["verify", "stats all", "doctor all", "readiness urgent", "ci --base HEAD"]],
 ] as const)
   test(`every step hs advises on ${example} is one it takes (NS-808)`, async () => {

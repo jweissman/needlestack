@@ -15,7 +15,7 @@ import type { Call, Command } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability, GLOBAL_BOOLEAN } from "./commands/kit.ts";
-import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, porcelainLine, unknownFlag, valueless } from "./commands/registry.ts";
+import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, isGone, porcelainLine, unknownFlag, valueless } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
 import { unreadProviders, unreadSources } from "./register-unread.ts";
@@ -70,10 +70,11 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   // hs help COMMAND WORD is that command's page where WORD is one of its own; any other word is refused and not dropped (NS-763).
   const more = first === "help" ? words.slice(2) : [];
   const about = COMMANDS.find(topic);
+  if (about?.name === "ideas") return { text: IDEAS, code: 0 };
+  if (about?.gone) return topicOf(topic) ? { text: `${topicOf(topic)}\n\n  ${isGone(about, topic)}`, code: 0 } : { text: isGone(about, topic), code: 2 };
   const stray = more.length ? (about ? unknownWord(about, more) : `hs: hs help ${topic} does not take "${more[0]}"`) : undefined;
   if (stray) return { text: stray, code: 2 };
   if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };
-  if (topic === "ideas" && first === "help") return { text: IDEAS, code: 0 };
   const c = COMMANDS.find(topic);
   // hs defects and hs features are commands, and their words are still explained: the definition, then the page (NS-938).
   const idea = c && !TOPICS[c.name] ? undefined : topicOf(topic);
@@ -187,6 +188,10 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     return 0;
   }
   let command = COMMANDS.find(subject);
+  if (command?.gone) { // the word is free again: the repository's own task or alias of that name runs
+    if (!(await readHaystackConfig(root).then((c) => c.support?.[subject] ?? c.alias?.[subject], () => undefined))) return console.error(isGone(command, subject, argv.slice(argv.indexOf(subject) + 1))), 2;
+    command = undefined;
+  }
   // The synonyms, once, for every command (NS-327): rm, ls, new and --match, where the command teaches the long form.
   if (command) {
     o = applySynonyms(command, o);
@@ -254,7 +259,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   }
   const c = await call.context();
   // A repository alias (NS-327): the target is hs argv, run with the user's own words after it. It cannot point at another alias.
-  if (expandingAliases && !COMMANDS.find(subject) && !c.config.support?.[subject]) {
+  if (expandingAliases && !command && !c.config.support?.[subject]) {
     const expanded = expandAlias(c.config, argv, subject);
     if (expanded) return main(["--root", root, ...expanded], false);
   }

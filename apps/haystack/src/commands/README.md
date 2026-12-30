@@ -11,7 +11,7 @@ The registry is the directory: each command is one file, `commands/<group>/<name
 2. Run `bun scripts/gen-commands.ts`. It rewrites `commands/index.gen.ts`, one static import per file.
    A command with a word that makes or holds something (`add`, `new`, `adopt`, `enqueue`, `hold`) gives its other half in
    `undo: { add: "lane remove: removes the working copy" }`, or `"none: why"`; the generator's check and a test refuse one without (NS-662).
-3. That is all: help, `hs help NAME`, dispatch, the steward's and the warden's checks read the registry.
+3. That is all: help, `hs help NAME`, dispatch, the steward's checks read the registry.
    `registry.test.ts` fails when the index is stale (it says to run the generator) and when a file is not registered.
 
 Flags: the parser runs before the command is known, so it needs every boolean flag up front. A command declares its own

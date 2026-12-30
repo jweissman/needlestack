@@ -73,7 +73,7 @@ export const STORES: Store[] = [
   { path: "integration", class: "personal", version: 1, what: "throwaway copies where landings are checked" },
   { path: "steward.json", class: "personal", version: 1, what: "the steward's cursor" },
   { path: "locks", class: "personal", version: 1, what: "one file for each write under way; one left by a program that is gone is broken by the next (lock.ts)" },
-  { path: "judges", class: "personal", version: 1, what: "the warden's judges" },
+  { path: "judges", class: "personal", version: 1, what: "judges of hs burnzone, which is gone since 0.7.0" },
   { path: "shadow.ndjson", class: "history", version: 1, what: "shadow observations of a repository not yet adopted" },
 ];
 

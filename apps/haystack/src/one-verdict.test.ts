@@ -32,11 +32,11 @@ for (const [name, mark, word, outcome] of [["ok", "✓", "", "holds"], ["worse",
     const gate = hs("gate", name, "--json");
     const verdict = last(gate.out).outputs.evidence.verdicts[0].outcome;
     expect(verdict).toBe(outcome);
-    const one = hs("ratchet", name, "--run");
+    const one = hs("ratchets", name, "--run");
     expect(one.out).toStartWith(`${mark} ratchet ${name}`);
     if (word) expect(one.out).toContain(`· ${word}`);
     expect(one.code).toBe(outcome === "holds" ? 0 : 1);
-    const json = JSON.parse(hs("ratchet", name, "--run", "--json").out);
+    const json = JSON.parse(hs("ratchets", name, "--run", "--json").out);
     expect(json.verdict).toBe(outcome);
     // measure runs every ratchet, so its exit follows the worst; its line for this one carries the same mark and word.
     const m = hs("measure");

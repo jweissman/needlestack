@@ -182,8 +182,8 @@ unit = "× per 10×"
 inputs = ["apps/haystack/src/**/*.ts", "packages/**/*.ts", "scripts/scale.ts"]
 
 [measure.handoffs]
-description = "Times a person nudged, re-briefed, corrected or rewrote an agent's work (NS-122; hs handoffs breaks it down)"
-command = "bun bin/hs handoffs --count"
+description = "Times a person nudged, re-briefed, corrected or rewrote an agent's work (NS-122; hs notes handoffs breaks it down)"
+command = "bun bin/hs notes handoffs --count"
 inputs = ["docs/notes.md", "docs/register.md"]
 
 [atlas]
@@ -461,7 +461,6 @@ modules = { core = [
   "apps/haystack/src/kanban.ts",
   "apps/haystack/src/telemetry.ts",
   "apps/haystack/src/guru.ts",
-  "apps/haystack/src/warden.ts",
   "apps/haystack/src/explain.ts",
   "apps/haystack/src/decisions.ts",
   "apps/haystack/src/stats-cache.ts",
@@ -576,7 +575,6 @@ modules = { kernel = ["crates/hsr/**", "apps/haystack/src/kernel.ts"], register 
   "apps/haystack/src/decide.ts",
   "apps/haystack/src/decisions.ts",
   "apps/haystack/src/kanban.ts",
-  "apps/haystack/src/warden.ts",
   "apps/haystack/src/phase.ts",
 ], adoption = [
   "apps/haystack/src/adopt*.ts",

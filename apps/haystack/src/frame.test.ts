@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { COMMANDS } from "./commands/index.ts";
+import { typedAs } from "./commands/registry.ts";
 import { MOVES } from "./commands/moves.ts";
 import { IDEAS, TOPICS } from "./commands/texts.ts";
 import { GLOSS, unexplained } from "./gloss.ts";
@@ -115,7 +116,7 @@ test("every title is NAME, then the repository, then the rest (NS-844)", async (
   const place = basename(root);
   const wrong: string[] = [];
   await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && !APART.has(c.name)).map(async (c) => {
-    for (const words of [[c.name], ...Object.entries(c.aspects ?? {}).filter(([, to]) => to === "here" || to === "").map(([w]) => [c.name, w])]) {
+    for (const words of [typedAs(c), ...Object.entries(c.aspects ?? {}).filter(([, to]) => to === "here" || to === "").map(([w]) => typedAs(c, [w]))].map((l) => l.split(" "))) {
       const { out, code } = await hs(words);
       const [title = "", ...rest] = out.trimEnd().split("\n");
       if (code !== 0 || !rest.length) continue;
@@ -132,7 +133,7 @@ test("a report's front page explains each noun of ours that it uses, and every n
   expect(taught.filter((w) => !PLAIN.has(w) && !GLOSS[w])).toEqual([]);
   // hs help ideas is the page of these words, and a command's own page (hs help) is not a report.
   const wrong: string[] = [];
-  const at = await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && c.name !== "ideas" && c.name !== "show" && c.name !== "db").map(async (c) => ({ name: c.name, ...(await hs([c.name])) })));
+  const at = await Promise.all(COMMANDS.all.filter((c) => c.mode === "show" && c.name !== "ideas" && c.name !== "show" && c.name !== "db").map(async (c) => ({ name: c.name, ...(await hs(typedAs(c).split(" "))) })));
   for (const r of at) if (r.code === 0) wrong.push(...unexplained(r.out).map((w) => `hs ${r.name} uses "${w}" and does not say what it is`));
   expect(at.filter((r) => r.code === 0).length).toBeGreaterThan(15);
   expect(wrong).toEqual([]);
@@ -153,13 +154,13 @@ test("a bar is full only when all is done, and empty only when nothing is", () =
 });
 
 test("every aspect a report shows can be typed after it", async () => {
-  const framed = ["stats", "next", "repo", "sprint", "mission", "recon", "upkeep", "landing", "readiness", "capabilities", "context", "domains", "explain", "guru", "handoffs", "plan", "profile", "state", "support", "tutor", "atlas", "punchlist", "tidy", "kanban", "decisions", "epics", "streams", "trend", "baselines", "burnzone", "initiatives"];
+  const framed = ["stats", "next", "repo", "sprint", "mission", "upkeep", "landing", "readiness", "capabilities", "context", "domains", "explain", "plan", "state", "support", "tutor", "atlas", "punchlist", "tidy", "kanban", "decisions", "epics", "streams", "baselines", "initiatives"];
   const typed = await Promise.all(
     framed.map(async (name) => {
       const r = await hs([name]);
       expect({ name, code: r.code, err: r.err }).toMatchObject({ name, code: 0 });
       // A piped next is its steps alone (NS-491).
-      if (name !== "next") expect(r.out).toMatch(new RegExp(`^${name === "guru" ? "PATHS" : name.toUpperCase()}(?: S-1)? {2}\\S`));
+      if (name !== "next") expect(r.out).toMatch(new RegExp(`^${name.toUpperCase()}(?: S-1)? {2}\\S`));
       const aspects = [...r.out.split("\n\n")[0]!.matchAll(/^ {2}(?:\p{Emoji_Presentation} )?([a-z][a-z-]*) +\S/gmu)].map((m) => m[1]!);
       return aspects.filter((w) => w !== "more").map((w) => [name, w]);
     }),

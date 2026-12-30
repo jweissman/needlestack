@@ -14,7 +14,6 @@ import type { Punch } from "./punchlist.ts";
 import { defectsLabel, isWork } from "./register-item.ts";
 import type { Item } from "./register.ts";
 import type { Tidy } from "./tidy.ts";
-import type { Burnable, Near } from "./warden.ts";
 
 /** A title as one line: without its Markdown, and short enough to stay on an 80-column screen beside its id. */
 const title = (text: string, width = 62) => clause(text.replace(/\*\*|`/g, "").replace(/\s+/g, " ").trim(), width);
@@ -308,7 +307,7 @@ export function trendFrame(root: string, all: Series[]): Frame {
   if (!all.length) return { name: "TREND", about: "nothing to trend: no ratchet (a number that may only get better) and no measure is declared", aspects: [] };
   const read = all.filter((s) => s.values.length);
   const unread = all.filter((s) => !s.values.length).map((s) => s.name);
-  const [shown, more] = rows(read, "trend --all", 10);
+  const [shown, more] = rows(read, "measure --trend --all", 10);
   return frame("TREND", root, read.length ? `${read.length} of ${count(all.length, "ratchet or measure", "ratchets and measures")} read` : "no reading taken yet", {
     wide: Math.max(...shown.map((s) => s.name.length), 0),
     aspects: [...shown.map((s) => ({ name: s.name, theirs: true, value: `${s.spark}  now ${s.values.at(-1)}, ${count(s.values.length, "reading")}` })), way("hs measure NAME --trend shows its readings by revision")],
@@ -345,36 +344,6 @@ export function baselinesFrame(root: string, files: HeldFile[]): Frame {
 export function baselinesWord(root: string, word: string, files: HeldFile[], whole: boolean): Frame {
   const all = groups(files)[word as "checked"];
   return frame(`BASELINES ${word}`, root, `${count(all.length, "file")}: ${MEANS[word]}`, { after: listed(all, (f) => (f.valid ? fileLine(f) : f.path), `baselines ${word} --all`, { whole, most: 12 }) });
-}
-
-// --- burnzone ---------------------------------------------------------------
-
-/** What keeps items out, without the ids it names, most common first. */
-function reasons(near: Near[]): [string, string[]][] {
-  const by = new Map<string, string[]>();
-  for (const n of near) {
-    const why = n.out.replace(/ [A-Z]+-\d+.*$/, "").replace(/waits on .*/, "waits on other items");
-    (by.get(why) ?? by.set(why, []).get(why)!).push(n.id);
-  }
-  return [...by].sort((a, b) => b[1].length - a[1].length);
-}
-const ready = (b: Burnable) => `${b.id} ${b.pri}${b.inSprint ? " in the sprint" : ""} · ${title(b.what, 48)}`;
-const keptOut = ([why, ids]: [string, string[]]) => `${String(ids.length).padStart(4)}  ${title(why, 50)}  (${few(ids, 2)})`;
-
-export function burnzoneFrame(root: string, z: { in: Burnable[]; near: Near[] }): Frame {
-  return frame("BURNZONE", root, `${z.in.length ? count(z.in.length, "item") : "no item"} an agent may take with nobody watching`, {
-    aspects: [
-      ...(z.in.length ? [{ name: "ready", value: `${z.in.length}`, lines: listed(z.in, ready, "burnzone ready --all", { most: 5 }) }] : []),
-      ...(z.near.length ? [{ name: "near", value: `${z.near.length} kept out, by why`, lines: listed(reasons(z.near), keptOut, "burnzone near --all", { most: 4 }) }] : []),
-      way("hs burnzone --all gives every id"),
-    ],
-    after: [],
-  });
-}
-
-export function burnzoneWord(root: string, word: string, z: { in: Burnable[]; near: Near[] }, whole: boolean): Frame {
-  if (word === "ready") return frame("BURNZONE ready", root, `${count(z.in.length, "item")} to take`, { after: listed(z.in, (b) => `${ready(b)} · ${b.checkable.join(", ")}`, "burnzone ready --all", { whole, most: 12 }) });
-  return frame("BURNZONE near", root, `${count(z.near.length, "item")} kept out`, { after: listed(reasons(z.near), ([why, ids]) => (whole ? `${why}: ${ids.join(" ")}` : keptOut([why, ids])), "burnzone near --all", { whole, most: 12 }) });
 }
 
 // --- initiatives ------------------------------------------------------------

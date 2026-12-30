@@ -7,7 +7,7 @@ export const FLOW_REPORTS = {
    * An item was filed on the day the register's history saw it appear. Two things are bounds and not days (NS-751): being there when that history begins
    * (a register just adopted, moved, or cut short by a shallow clone), and a commit on the trunk that names the item before it was filed, or where
    * no filing is known. There `opened` is the latest day it can have been, and the age is at least that.
-   * `around` is a guess, and no bound: the first sign of a higher number of its series. Numbers can be handed out in blocks (hs lease ids).
+   * `around` is a guess, and no bound: the first sign of a higher number of its series. Numbers can be handed out in blocks (hs lane ids).
    */
   "item-ages": {
     description: "open items, oldest first: the day each was opened (how: filed), or the latest day it can have been: it was there when the register's history begins (present), or a commit names it (named). around: a guess from the higher numbers of its series, where nothing else is known",

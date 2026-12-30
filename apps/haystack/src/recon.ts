@@ -27,7 +27,7 @@ const sizeOf = (text: string): [lines: number, todo: number, fixme: number] => [
 export async function recon(ctx: RunContext, windowDays = 30): Promise<Recon> {
   const { root } = ctx;
   const tracked = git(root, "ls-files").split("\n").filter(Boolean);
-  // What a file is for is the file table's to say, so hs repo and hs recon count the same (NS-816).
+  // What a file is for is the file table's to say, so hs repo and hs repo areas count the same (NS-816).
   const kinds = new Map(tracked.map((p) => [p, kindOf(p)]));
   const areas = new Map<string, { files: number; tests: number }>();
   const ext: Record<string, number> = {};

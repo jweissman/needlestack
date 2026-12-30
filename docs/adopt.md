@@ -222,7 +222,7 @@ None of these is needed on day one:
   [ontology](ontology.md).
 - **Ratchets:** numbers that may only improve, such as TODO count, bundle size
   or a p95 from your baseline files:
-  `hs ratchet add p95 --command "…" --compare nonincreasing --apply`.
+  `hs ratchets add p95 --command "…" --compare nonincreasing --apply`.
 - **Boundaries:** which parts of the code may import which, held like a
   ratchet over the set of crossings: `[boundary.layers] modules = {…}
   allow = {…}`, then `hs boundaries --adopt` keeps today's crossings as the
@@ -233,7 +233,7 @@ None of these is needed on day one:
   `hs sprint plan --apply`, and `hs sprint cycle` at the end.
 
 `hs tutor` says which of these this repository uses, and gives the next as a
-snippet made from your repository. `hs ideas` explains them in one screen.
+snippet made from your repository. `hs help ideas` explains them in one screen.
 - **needle:** a project front door with orientation, reports, schedules and
   agents working in lanes. It needs a `Needlefile`, and `hs` never does.
 - **pals:** read-only companions, retired ([decision](decisions/2026-12-17-retire-pals.md)). needle is frozen

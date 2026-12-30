@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { ALL } from "../apps/haystack/src/commands/index.gen.ts";
 import { changed, firsts, longestWait, NOT_ASKED, READS, reads, report } from "../scripts/adopter-times.ts";
+import { typedAs } from "../apps/haystack/src/commands/registry.ts";
 
 const t = (command: string, ms: number, code = 0, out = "") => ({ command, ms, code, lines: 3, said: code ? "hs: no such thing" : "", out });
 
@@ -12,10 +13,11 @@ test("the slow reports are named slowest first, and each that failed with what i
 
 test("every command is asked, with each word its report offers, or is listed with why it is not, and none is told to write (NS-809)", () => {
   const all = reads(ALL);
-  const known = new Set(ALL.map((c) => c.name));
+  const known = new Set([...ALL.map((c) => c.name), "help"]); // hs help ideas
   const asked = new Set([...all, ...READS].map((r) => r.split(" ")[0]!));
   expect([...asked].filter((n) => n && !known.has(n))).toEqual([]);
-  expect(ALL.map((c) => c.name).filter((n) => !asked.has(n) && !NOT_ASKED[n])).toEqual([]);
+  const typed = new Set([...all, ...READS]);
+  expect(ALL.filter((c) => !typed.has(typedAs(c)) && !asked.has(typedAs(c)) && !NOT_ASKED[c.name]).map((c) => c.name)).toEqual([]);
   expect(Object.keys(NOT_ASKED).filter((n) => !known.has(n))).toEqual([]);
   expect(all).toEqual(expect.arrayContaining(["ci", "assess", "news", "doctor", "readiness", "readiness urgent", "mission path", "register history ITEM"]));
   expect(all.filter((r) => /--apply|--update|refresh|run\b|--add|\badd\b|\bset\b|\bpush\b/.test(r))).toEqual([]);

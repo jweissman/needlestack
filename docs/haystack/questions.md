@@ -22,7 +22,7 @@ Every list reads the same selector everywhere: `--where` on the command line, `w
 | 4 | How big is each workstream? | `hs register streams` | none |
 | 5 | What is in one stream, or in none? | `hs register --where "stream = landing"`, `"stream = unsorted"` | none |
 | 6 | What needs me, a person, now? | `hs stats attention`, or `hs register --where "owner = human and state = open"` | none |
-| 7 | What should be worked next? | `hs register punchlist --why`, `hs register burnzone` | none |
+| 7 | What should be worked next? | `hs register punchlist --why` | none |
 
 ## Tracing
 

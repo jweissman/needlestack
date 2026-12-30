@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "./index.ts";
-import { manPage, type Command } from "./registry.ts";
+import { manPage, typedAs, type Command } from "./registry.ts";
 
 const CLI = join(import.meta.dir, "../cli.ts");
 const SRC = join(import.meta.dir, "..");
@@ -71,7 +71,7 @@ test("the registry declares plumbing: a schema number and exits for each, and a 
 test("each plumbing command's --json carries its schema number, and it exits with a declared code", () => {
   for (const c of plumbing) {
     const p = c.plumbing!;
-    const r = hs(...(p.probe ?? [c.name]), "--json");
+    const r = hs(...(p.probe ?? typedAs(c).split(" ")), "--json");
     expect(Object.keys(p.exits).map(Number)).toContain(r.code!);
     const lines = r.out.split("\n").filter((l) => l.trim());
     // An object is one document; a stream's schema is on its final line, the receipt.

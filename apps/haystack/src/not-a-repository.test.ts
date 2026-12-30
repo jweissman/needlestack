@@ -35,5 +35,5 @@ test("what reads a repository refuses a folder that is none, says what to do, an
 test("a repository with no .haystack is read, also from a folder within it; hs, help and init answer anywhere", () => {
   expect(hs(join(root, "one"), "stats").out).toContain("1 open");
   expect(hs(join(root, "one/src"), "stats").out).toContain("1 open");
-  for (const words of [[], ["help"], ["init"], ["ideas"], ["--version"]]) expect({ words, code: hs(root, ...words).code }).toEqual({ words, code: 0 });
+  for (const words of [[], ["help"], ["init"], ["help", "ideas"], ["--version"]]) expect({ words, code: hs(root, ...words).code }).toEqual({ words, code: 0 });
 });

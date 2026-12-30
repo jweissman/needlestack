@@ -13,7 +13,7 @@ hs verify           # the cheap first gate: register, pins, ratchets
 hs kanban           # the register as a board (--by owner|initiative|stream, --sprint)
 hs sprint plan      # a sprint per work stream, by severity × prevalence; hs sprint cycle closes it
 hs doctor           # the health manager: checks on hs and the project; ask it "what first?"
-hs guru             # critical paths; --sketch asks a frontier model for a plan
+hs register paths   # critical paths; --sketch asks a frontier model for a plan
 hs tutor            # the next widget worth adopting here
 ```
 

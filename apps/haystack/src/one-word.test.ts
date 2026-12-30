@@ -72,10 +72,10 @@ test("a held item is still looked at for a twin, and nothing else is asked of it
   expect(tidy([item("A-1", "open"), item("A-2", "held"), item("A-3", "closed")])).toMatchObject({ lookalikes: [{ a: "A-1", b: "A-2" }], ownerless: ["A-1"], unplaced: ["A-1"] });
 });
 
-test("hs recon and hs repo count the same source and test files: a data file kept beside tests is not a test (NS-816)", () => {
-  const [recon, repo] = [JSON.parse(hs("recon", "--json")), JSON.parse(hs("repo", "--json"))];
-  expect(recon.tests).toEqual(repo.tests);
-  expect(recon.tests).toMatchObject({ files: 1, source_files: 2 });
+test("hs repo and hs repo areas count the same source and test files: a data file kept beside tests is not a test (NS-816)", () => {
+  const [areas, repo] = [JSON.parse(hs("repo", "areas", "--json")), JSON.parse(hs("repo", "--json"))];
+  expect(areas.tests).toEqual(repo.tests);
+  expect(areas.tests).toMatchObject({ files: 1, source_files: 2 });
 });
 
 test("a provider's pins count wherever pins do: what leans on one test, what has no pin, and what tutor teaches (NS-817)", () => {

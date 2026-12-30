@@ -11,7 +11,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "./index.ts";
-import { ACTS, type Command } from "./registry.ts";
+import { ACTS, typedAs, type Command } from "./registry.ts";
 
 type Act = (typeof ACTS)[number];
 const CLI = join(import.meta.dir, "..", "cli.ts");
@@ -151,10 +151,9 @@ const RUNS: Record<string, Run[]> = {
   land: [r("land one", { before: lane }), r("land one --dry-run", { before: lane })],
   landing: [r("landing enqueue lane/one --apply", { before: lane }), r("landing run --apply", { before: queued })],
   lane: [r("lane add two"), r("lane ids --lane one --apply"), r("lane onto main one --apply", { before: lane }), r("lane remove one", { before: lane })],
-  lease: [r("lease ids --lane one --apply")],
+  lease: [r("lane ids --lane one --apply")],
   mcp: [r("mcp setup --apply"), { words: ["mcp"], stdin: call("run_capability", { name: "verify" }) }, { words: ["mcp", "--grant", "read,note"], stdin: call("note", { text: "it hums" }), before: noted }],
   measure: [r("measure size"), r("measure --run"), r("measure add other --command true --apply"), r("measure remove size --apply")],
-  metric: [r("metric size"), r("metric add other --command true --apply")],
   mission: [r("mission new 2 --apply"), r("mission advance --apply"), r("mission advance --force --reason now --apply")],
   // Without a notes file it writes hs's own state and no file of the checkout.
   note: [r("note -m hums", { before: noted })],
@@ -162,12 +161,12 @@ const RUNS: Record<string, Run[]> = {
   feature: [r("feature let it hum")],
   notes: [r("notes triage --grep hums --new --apply", { before: noted })],
   offboard: [r("offboard --apply")],
-  pin: [r("pin claim --run"), r("pin add other --command true --apply"), r("pin remove claim --apply")],
+  pin: [r("pins claim --run"), r("pins add other --command true --apply"), r("pins remove claim --apply")],
   pins: [r("pins --run"), r("pins claim --run"), r("pins add other --command true --apply"), r("pins remove claim --apply")],
   plan: [r("plan lamp")],
   proofs: [r("proofs run all"), r("proofs blame src/lamp.test.ts --base HEAD~1", { before: commit })],
   provider: [r("provider check --command provider-fixture")],
-  ratchet: [r("ratchet count --run"), r("ratchet count --update"), r("ratchet count --adopt"), r("ratchet add other --command true --apply"), r("ratchet remove count --apply")],
+  ratchet: [r("ratchets count --run"), r("ratchets count --update"), r("ratchets count --adopt"), r("ratchets add other --command true --apply"), r("ratchets remove count --apply")],
   ratchets: [r("ratchets --run"), r("ratchets --update"), r("ratchets count --run"), r("ratchets count --update"), r("ratchets add other --command true --apply"), r("ratchets remove count --apply")],
   register: [r("register add --what hums --capability lamp"), r("register set A-1 --state closed --reason done --apply"), r("register issues --refresh")],
   release: [r("release status"), r("release --apply"), r("release --gate")],
@@ -241,7 +240,8 @@ async function watch(c: Command, { words, before, stdin }: Run, k: number) {
 
 beforeAll(async () => {
   repository();
-  const waiting = COMMANDS.all.flatMap((c) => [{ c, run: { words: [c.name] } as Run }, ...(RUNS[c.name] ?? []).map((run) => ({ c, run }))]);
+  // Two dropped names have no code of their own (NS-1016).
+  const waiting = COMMANDS.all.filter((c) => !["ideas", "metric"].includes(c.name)).flatMap((c) => [{ c, run: { words: typedAs(c).split(" ") } as Run }, ...(RUNS[c.name] ?? []).map((run) => ({ c, run }))]);
   let k = 0;
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) await watch(next.c, next.run, k++);

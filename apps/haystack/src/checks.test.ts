@@ -27,11 +27,11 @@ test("per-name verbs define, show, re-run and tighten one ratchet", async () => 
     const count = "grep -c TODO todos.txt || true";
 
     // define: a dry run, then applied
-    expect(hs(root, "ratchet", "todos", "--command", count).out).toContain("dry run: add ratchet todos");
-    expect(hs(root, "ratchet", "todos", "--command", count, "--apply").code).toBe(0);
+    expect(hs(root, "ratchets", "todos", "--command", count).out).toContain("dry run: add ratchet todos");
+    expect(hs(root, "ratchets", "todos", "--command", count, "--apply").code).toBe(0);
 
     // show, before any reading
-    let r = hs(root, "ratchet", "todos");
+    let r = hs(root, "ratchets", "todos");
     expect(r.out).toContain(`command   ${count}`);
     expect(r.out).toContain("baseline  none");
     expect(r.out).toContain("never measured");
@@ -43,21 +43,21 @@ test("per-name verbs define, show, re-run and tighten one ratchet", async () => 
     expect(hs(root, "measure", "files").out).toContain("· measure files 3");
 
     // tighten to zero: the ratchet becomes an existence test
-    expect(hs(root, "ratchet", "todos", "--update").out).toContain("todos: none → 1");
+    expect(hs(root, "ratchets", "todos", "--update").out).toContain("todos: none → 1");
     await Bun.write(join(root, "todos.txt"), "done\n");
-    expect(hs(root, "ratchet", "todos", "--update").out).toContain("todos: 1 → 0 (now an existence test)");
-    r = hs(root, "ratchet", "todos");
+    expect(hs(root, "ratchets", "todos", "--update").out).toContain("todos: 1 → 0 (now an existence test)");
+    r = hs(root, "ratchets", "todos");
     expect(r.out).toContain("existence test: any reading above zero fails");
     expect(r.out).toMatch(/last {6}0 at /);
 
     // anything reappearing fails, and verify says why
     await Bun.write(join(root, "todos.txt"), "TODO again\n");
-    r = hs(root, "ratchet", "todos", "--run");
+    r = hs(root, "ratchets", "todos", "--run");
     expect(r.code).toBe(1);
     expect(r.out).toContain("regressed · existence test");
     expect(hs(root, "verify").out).toContain("todos must stay at zero, found 1");
 
-    expect(hs(root, "pin", "nope").out).toContain("no pin nope in .haystack");
+    expect(hs(root, "pins", "nope").out).toContain("no pin nope in .haystack");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -95,7 +95,7 @@ test("measure add defines [measure.NAME]; [metric.NAME] and metric add are accep
     expect(r.out).toContain("dry run: add measure lines");
     expect(r.out).not.toContain("does not take");
     expect(hs(root, "measure", "add", "lines", "--command", "echo 5", "--apply").code).toBe(0);
-    expect(hs(root, "metric", "add", "files", "--command", "echo 7", "--apply").code).toBe(0);
+    expect(hs(root, "measure", "add", "files", "--command", "echo 7", "--apply").code).toBe(0);
     expect(await Bun.file(join(root, ".haystack")).text()).toContain("[measure.files]");
     expect(hs(root, "measure", "add", "old", "--command", "echo 1").out).toContain("measure old already exists");
 
@@ -103,7 +103,7 @@ test("measure add defines [measure.NAME]; [metric.NAME] and metric add are accep
     expect(r.out).toMatch(/· measure\s+old\s+2/);
     expect(r.out).toMatch(/· measure\s+lines\s+5/);
     expect(r.out).toMatch(/· measure\s+files\s+7/);
-    expect(hs(root, "metric", "old").out).toContain("measure old");
+    expect(hs(root, "measure", "old").out).toContain("measure old");
     expect(hs(root, "stats", "all").out).toMatch(/measure\s+lines\s+5/);
   } finally {
     await rm(root, { recursive: true, force: true });

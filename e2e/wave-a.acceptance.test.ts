@@ -108,18 +108,18 @@ describe("NS-487: the porcelain is obvious", () => {
 describe("NS-488: every bare command does something", () => {
   const { root } = repo();
 
-  for (const cmd of ["pin", "ratchet", "trend", "validate", "adopt", "provider", "explain", "support", "mission"]) {
+  for (const cmd of ["measure --trend", "validate", "adopt", "provider", "explain", "support", "mission"]) {
     test(`bare hs ${cmd} shows an overview`, async () => {
-      const r = await hs(root, cmd);
+      const r = await hs(root, ...cmd.split(" "));
       expect(r.all).not.toContain("not a use of");
       expect(r.code).toBe(0);
       expect(r.out.trim().length).toBeGreaterThan(0);
     });
   }
 
-  for (const cmd of ["profile"]) {
+  for (const cmd of ["capabilities profile"]) {
     test(`bare hs ${cmd} says what it is`, async () => {
-      const r = await hs(root, cmd);
+      const r = await hs(root, ...cmd.split(" "));
       expect(r.all).not.toContain("not a use of");
       expect(r.code).toBe(0);
       expect(r.out.trim().split(/\s+/).length).toBeGreaterThan(1);
@@ -131,13 +131,13 @@ describe("NS-488: every bare command does something", () => {
     expect(r.out).toContain("test");
   });
 
-  test("hs pin lists the pins", async () => {
-    const r = await hs(root, "pin");
+  test("hs pins --grep lists the pins that match", async () => {
+    const r = await hs(root, "pins", "--grep", "basket");
     expect(r.out).toContain("basket/a-basket-counts-what-is-added");
   });
 
   test("a gate inventory: the porcelain reading commands run bare on every example, never refusing", async () => {
-    const cmds = ["stats", "next", "repo", "register", "atlas", "lane", "mission", "pin", "ratchet", "support", "adopt"];
+    const cmds = ["stats", "next", "repo", "register", "atlas", "lane", "mission", "support", "adopt"];
     for (const ex of ["orchard", "kestrel", "ledger", "magpie", "widget-repo"]) {
       const base = mkdtempSync(join(tmpdir(), "wave-a-inv-"));
       made.push(base);

@@ -185,7 +185,7 @@ test("a pass says how pins hold: by reference until run, then ran; json carries 
     expect(ran.out).toMatch(/^✓ pins hold: 5 ran and passed  at /);
     expect(ran.out).not.toContain("by reference");
     expect(ran.out).not.toContain("receipt →");
-    expect(hs(root, "pin", "basket/adding-nothing-is-refused").out).toMatch(/proof +runner: ran and passed/);
+    expect(hs(root, "pins", "basket/adding-nothing-is-refused").out).toMatch(/proof +runner: ran and passed/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -194,7 +194,7 @@ test("a pass says how pins hold: by reference until run, then ran; json carries 
 test("a pin held only by a reference says so on hs pin NAME, and a spool write leaves no receipt line (NS-300)", async () => {
   const root = await orchard();
   try {
-    expect(hs(root, "pin", "price/a-dozen-is-a-tenth-off").out).toMatch(/proof +reference: declared and present, no recorded run/);
+    expect(hs(root, "pins", "price/a-dozen-is-a-tenth-off").out).toMatch(/proof +reference: declared and present, no recorded run/);
     await Bun.write(join(root, ".needle/keep"), "");
     const r = Bun.spawnSync(["bun", BIN, "--root", root, "pins"], { cwd: root, env: { ...process.env, HAYSTACK_TELEMETRY: "", HAYSTACK_RUNNER: "local:scene", NO_COLOR: "1" } });
     const out = r.stdout.toString();

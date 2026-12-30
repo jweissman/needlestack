@@ -184,7 +184,7 @@ describe("hs measure", () => {
     const add = ["measure", "add", "src_lines", "--command", "cat src/*.ts | wc -l", "--unit", "lines", "--inputs", "src/**/*.ts"];
     expect((await f.hs(...add)).stdout).toContain("dry run: add measure src_lines");
     await f.hs(...add, "--apply");
-    expect((await f.hs("metric", "add", "src_lines", "--command", "x")).stderr).toContain("already exists");
+    expect((await f.hs("measure", "add", "src_lines", "--command", "x")).stderr).toContain("already exists");
     f.git("commit", "-qam", "measure");
 
     const first = await f.hs("measure");
@@ -197,7 +197,7 @@ describe("hs measure", () => {
     f.git("add", "-A");
     f.git("commit", "-qm", "grow");
     expect((await f.hs("measure")).stdout).toMatch(/src_lines\s+\d+ lines\s+\(\+2\)/);
-    const trend = (await f.hs("trend", "src_lines", "--json")).json();
+    const trend = (await f.hs("measure", "src_lines", "--trend", "--json")).json();
     expect(trend.rows).toHaveLength(2);
     expect(trend.rows[1].value - trend.rows[0].value).toBe(2);
   });

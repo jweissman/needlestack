@@ -86,8 +86,8 @@ test("hs doctor shows only what is not well, counts the rest, and lists every ch
 });
 
 test("an empty report is one line that says how to start (NS-749)", () => {
-  for (const [name, start] of [["handoffs", "hs note -m"], ["support", "[support.NAME]"], ["plan", 'hs plan "what you mean to do"']] as const) {
-    const out = hs(name).out;
+  for (const [name, start] of [["notes handoffs", "hs note -m"], ["support", "[support.NAME]"], ["plan", 'hs plan "what you mean to do"']] as const) {
+    const out = hs(...name.split(" ")).out;
     expect({ name, lines: out.split("\n").length }).toEqual({ name, lines: 1 });
     expect(out).toContain(start);
   }

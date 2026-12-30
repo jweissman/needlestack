@@ -4,12 +4,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { COMMANDS } from "./index.ts";
+import { typedAs } from "./registry.ts";
 
 const made: string[] = [];
 afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const HS = join(import.meta.dir, "../../../../bin/hs");
-/** These serve until stopped, ask GitHub, or need a word to do anything. */
-const APART = new Set(["kernel", "mcp", "site", "update"]);
+/** These serve until stopped, ask GitHub, need a word to do anything, or are a page of help. */
+const APART = new Set(["kernel", "mcp", "site", "update", "ideas"]);
 const SMALL = {
   ".haystack": '[register]\nsources = ["r.md"]\n[atlas]\nsource = "atlas.md"\n[support.hello]\ncommand = "true"\npermissions = ["repository:read"]\n[ratchet.n]\ncommand = "echo 1"\nbaseline = "ratchets/n.json"\ncompare = "nonincreasing"\n[pin.p]\ncommand = "true"\n',
   "r.md": "# R\n\n| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| T-1 | a thing | defect | open | P1 | lamp |\n",
@@ -42,14 +43,15 @@ async function proseIn(files: Record<string, string>): Promise<string[]> {
   const wrong: string[] = [];
   const head = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: root }).stdout.toString().trim();
   await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let c; (c = todo.shift()); ) {
-      const { out, err, code } = await hs(root, c.name, "--json");
+    for (let next; (next = todo.shift()); ) {
+      const c = typedAs(next);
+      const { out, err, code } = await hs(root, ...c.split(" "), "--json");
       if (out.trim() && parses(out)) {
         const d = JSON.parse(out);
-        if (Array.isArray(d) || d.hs?.report !== c.name || d.hs.about?.[0] !== basename(root) || d.hs.at?.revision !== head) wrong.push(`hs ${c.name} --json has no envelope: ${out.slice(0, 80)}`);
+        if (Array.isArray(d) || d.hs?.report !== c || d.hs.about?.[0] !== basename(root) || d.hs.at?.revision !== head) wrong.push(`hs ${c} --json has no envelope: ${out.slice(0, 80)}`);
       }
       const json = out.trim() ? parses(out) || out.trim().split("\n").every(parses) : code !== 0 && !!err.trim();
-      if (!json) wrong.push(`hs ${c.name} --json: exit ${code}, ${JSON.stringify((out || err).slice(0, 80))}`);
+      if (!json) wrong.push(`hs ${c} --json: exit ${code}, ${JSON.stringify((out || err).slice(0, 80))}`);
     }
   }));
   return wrong;
@@ -65,15 +67,15 @@ test("--json is JSON or is refused, for every command, in a small repository (NS
 
 test("a listing of nothing is an empty one, and what has no JSON says so and exits 2 (NS-843)", async () => {
   const root = repo({ ".haystack": "" });
-  for (const c of ["boundaries", "trend", "pin", "ratchet", "provider"]) {
-    const { out, code } = await hs(root, c, "--json");
+  for (const c of ["boundaries", "measure --trend", "pins --grep x", "ratchets --grep x", "provider"]) {
+    const { out, code } = await hs(root, ...c.split(" "), "--json");
     expect({ c, code, rows: JSON.parse(out).rows }).toEqual({ c, code: 0, rows: [] });
   }
   expect(JSON.parse((await hs(root, "support", "--json")).out)).toMatchObject({ schema: 1, tasks: [] });
-  expect(await hs(root, "ideas", "--json")).toMatchObject({ out: "", code: 2, err: expect.stringContaining("there is no JSON for this") });
+  expect(await hs(root, "plan", "--json")).toMatchObject({ out: "", code: 2, err: expect.stringContaining("there is no JSON for this") });
   const small = repo(SMALL);
-  expect(JSON.parse((await hs(small, "pin", "--json")).out).rows.map((p: { name: string; holds: boolean | null }) => [p.name, p.holds])).toEqual([["p", null], ["lamp/it-lights", true]]);
-  expect(JSON.parse((await hs(small, "ratchet", "--json")).out).rows).toEqual([{ name: "n", compare: "nonincreasing", value: null, at: null, baseline: null }]);
+  expect(JSON.parse((await hs(small, "pins", "--grep", ".", "--json")).out).rows.map((p: { name: string; holds: boolean | null }) => [p.name, p.holds])).toEqual([["p", null], ["lamp/it-lights", true]]);
+  expect(JSON.parse((await hs(small, "ratchets", "--grep", "n", "--json")).out).rows).toEqual([{ name: "n", compare: "nonincreasing", value: null, at: null, baseline: null }]);
 }, 60_000);
 
 test("the envelope says what to type again, the verdict of a report that judges and what to run next, and changes nothing else (NS-845)", async () => {

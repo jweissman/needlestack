@@ -66,7 +66,7 @@ last event of any kind, so an edit today is not "unchanged for 38 days".
 (dependencies), owner (`agent` or a person) and tags. From those come:
 - the plan (`needle next`, `hs stats`): next best, with reasons;
 - the three maps ([maps](maps.md));
-- streams, sprints and the burnzone ([work](work.md)).
+- streams and sprints ([work](work.md)).
 
 **What a priority means.** The same rubric for every kind; a feature starts at P2.
 

@@ -11,7 +11,7 @@ async function reconRun(call: Call): Promise<number | undefined> {
   if (json) console.log(JSON.stringify(r, null, 2));
   else {
     // A long list shows its first few; its word, or --all, the rest (NS-749).
-    const few = <T,>(name: string, all: T[], line: (x: T) => string, most: number) => listed(all, line, "recon --all", { most, whole: o.flags.has("all") || action === name });
+    const few = <T,>(name: string, all: T[], line: (x: T) => string, most: number) => listed(all, line, `repo ${name}`, { most, whole: o.flags.has("all") || action === name });
     return show({
       name: "RECON",
       about: `${basename(ctx.root)} · last ${r.window_days}d`,
@@ -34,8 +34,8 @@ export const command: Command = {
   family: "repo",
   order: 50,
   mode: "show",
-  hidden: true, // folded (NS-839)
-  now: "repo, with its words areas and authorship",
+  hidden: true,
+  gone: "repo",
   summary: "a repository portrait: areas, tests, hotspots, largest, authorship",
   usage: ["recon [--all]                         --all: every list in full", "recon [--days N] [--json]             repository portrait: areas, tests, hotspots, largest, authorship"],
   asks: ["trunk_commit", "file_change"],

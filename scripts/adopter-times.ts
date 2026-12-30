@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { haystackDir } from "../apps/haystack/src/state.ts";
 import { COMMANDS } from "../apps/haystack/src/commands/index.ts";
-import type { Command } from "../apps/haystack/src/commands/registry.ts";
+import { typedAs, type Command } from "../apps/haystack/src/commands/registry.ts";
 
 /** Reports that want a word the registry does not give. ITEM, FILE and WORDS are filled in from the clone. */
 const ASKED = [
@@ -36,12 +36,12 @@ export const NOT_ASKED: Record<string, string> = {
 const ACTS = new Set(["repo push", "landing run"]);
 
 /** Every report: each command alone, those that want a word, and each word a report offers. Pure. */
-export function reads(commands: readonly Pick<Command, "name" | "aspects">[]): string[] {
+export function reads(commands: readonly Pick<Command, "name" | "aspects" | "gone">[]): string[] {
   const asked = commands.filter((c) => !NOT_ASKED[c.name]);
-  const words = asked.flatMap((c) => Object.entries(c.aspects ?? {}).map(([word, by]) => (by === "here" || by === "" ? `${c.name} ${word}` : by)));
+  const words = asked.flatMap((c) => Object.entries(c.aspects ?? {}).map(([word, by]) => (by === "here" || by === "" ? typedAs(c, [word]) : by)));
   return [...new Set([...alone(asked), ...words])].filter((c) => !ACTS.has(c) && !NOT_ASKED[c]);
 }
-const alone = (asked: readonly { name: string }[]) => ["", ...asked.map((c) => c.name), ...ASKED];
+const alone = (asked: readonly Pick<Command, "name" | "gone">[]) => [...new Set(["", ...asked.map((c) => typedAs(c)), ...ASKED])];
 /** One run or more of each command that reads, without every word of every report: what a test can afford. */
 export const READS = alone(COMMANDS.all.filter((c) => !NOT_ASKED[c.name]));
 

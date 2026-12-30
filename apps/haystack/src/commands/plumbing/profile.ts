@@ -14,7 +14,8 @@ export const command: Command = {
   family: "programs",
   order: 80,
   mode: "show",
-  hidden: true, // folded (NS-839)
+  hidden: true,
+  gone: "capabilities profile",
   summary: "the repository's profile",
   usage: ["profile [--json]"],
   plumbing: { schema: 1, json: "object", exits: { 0: "the profile is shown, or null where none is set", 2: "not a use of the command" } },

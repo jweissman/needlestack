@@ -115,6 +115,6 @@ that the exit code is one of the declared ones. A plumbing-group command that ad
 no schema number and exits fails the same test, so a new one cannot be added without them.
 
 The same file guards the other half: hs's own porcelain never parses another hs command's prose. The files
-that start hs as a child (`cold.ts`, the steward, the warden, and `land.ts`'s git merge driver) are a known list;
+that start hs as a child (`cold.ts`, the steward, and `land.ts`'s git merge driver) are a known list;
 the first two only pass output on to a person or read the exit code. Anything that needs a value from another
 command calls the function, or reads that command's `--json`.

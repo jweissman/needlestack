@@ -468,7 +468,7 @@ export interface HaystackConfig {
   cold_dir?: string;
   /** The limits hs doctor holds, and where its model answers. */
   doctor?: { initiatives?: number; review_days?: number; open_budget?: number; endpoint?: string; model?: string };
-  /** Capabilities no agent takes unattended (default security). */
+  /** Read by nothing since 0.7.0, which has no hs burnzone (NS-1016); a repository that still says it is not refused. */
   burnzone?: { protect?: string[] };
   /** The file that lists specs held out on purpose (default test/quarantine.json). */
   pins?: { quarantine?: string };

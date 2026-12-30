@@ -1,5 +1,5 @@
 // NS-500: commands that moved under another (docs/design/2026-12-11-command-audit.md §4). The old top-level name stays
-// runnable as a hidden alias for one release; the new home dispatches to the same command, so flags, output and exit
+// runnable as a hidden alias, until it is dropped (gone, NS-1016); the new home dispatches to the same command, so flags, output and exit
 // code are the same either way. A move names the host command, the word after it (or a flag), and the command it runs.
 
 import type { Options } from "./kit.ts";
@@ -21,7 +21,7 @@ export interface Move {
 export const MOVES: Move[] = [
   // NS-764: hs health became hs readiness, and both of its old names still run it.
   ...["news", "attention", "readiness", "health", "doctor"].map((t) => ({ host: "stats", word: t, target: t === "health" ? "readiness" : t })),
-  ...["kanban", "punchlist", "streams", "epics", "tidy", "burnzone"].map((t) => ({ host: "register", word: t, target: t })),
+  ...["kanban", "punchlist", "streams", "epics", "tidy"].map((t) => ({ host: "register", word: t, target: t })),
   ...["initiatives"].map((t) => ({ host: "sprint", word: t, target: t })),
   ...["ratchet", "ratchets", "measure"].map((host) => ({ host, flag: "trend", target: "trend" })),
   { host: "ratchets", flag: "baselines", target: "baselines" },
