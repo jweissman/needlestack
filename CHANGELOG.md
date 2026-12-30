@@ -2,6 +2,46 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.3 (2026-12-30)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.3/install.sh | sh`
+
+### Enhancements
+
+- NS-1032: hs check --changed says which of its reds were there before the change. With a comment added to one file of…
+
+### Fixes
+
+- NS-1030: A promise whose named test is not there is said to hold where a provider vouches for it. Of the largest…
+- NS-1033: hs calls a test missing that is there, where a promise names it by the end of its full name. The largest…
+- NS-1034: main is red since NS-1030 (runs 52812678070 and 52812685381): native lint hands over wherever a provider is…
+
+### Friction
+
+- NS-1031: hs check is 63 lines on the largest adopter's clone (--changed --within 60, one file edited, 2026-12-30), and…
+
+Commits since v0.7.2:
+
+- f76a4660 S-48: the retro
+- 0d3b3c29 Land NS-1033: close its register item
+- 47e0e64f NS-1033: a pin may name a test by the end of its full name, as an adopter's own runner does
+- 5450f3cf Baselines after NS-1032: 2264 tests
+- c86d3a0c Land NS-1032: close its register item
+- e0a1c077 The test of moved commands says what the two wrote, where it differs (NS-1035)
+- 6550c9da NS-1032: hs check --changed says which reds were there before the change
+- 0ebd857d File NS-1035: two forms of one command once wrote different things to stderr
+- 9e4c8c1e Baselines after NS-1031: 2259 tests
+- ccacc960 Land NS-1031: close its register item
+- 3ae91b82 NS-1031: hs check is one page, and a name that no test has is told apart from a test that failed
+- 208aa52b Baselines after NS-1034: 2258 tests
+- f611c717 Land NS-1034: close its register item
+- 31931d2e NS-1034: native lint looks for a provider's wrong names itself, and hands nothing over for them
+- 3c6691f1 File NS-1033 and NS-1034, both of S-48's own making
+- 1a42d4e8 Baselines after NS-1030: 2257 tests
+- 1c3c29b9 Land NS-1030: close its register item
+- 906e819e NS-1030: hs lint names the vouched proofs whose test is not there, and the test to name
+- f6cfd1aa Close S-47 and open S-48: a red about your change, and a promise that names a test
+
 ## v0.7.2 (2026-12-30)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.2/install.sh | sh`
