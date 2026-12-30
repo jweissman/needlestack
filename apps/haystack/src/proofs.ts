@@ -464,7 +464,7 @@ class Changes {
     const pair = (() => {
       try {
         const old = this.shape(path, was);
-        const now = old && this.apart.of(readFileSync(this.world.at(path), "utf8"), path);
+        const now = old && this.apart.of(this.world.text(path), path);
         return old && now ? { old, now, change: changeOf(old, now) } : undefined;
       } catch {
         return undefined;

@@ -78,6 +78,9 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
   `hs assess` gives the same answer without running anything, and `hs ci` repeats it on a pull request. A spec with a whole record is judged by what
   it read when it last ran, so an edit to a function it never called does not reach it. One without is judged by its imports, which reach far more; the
   last line says how many were judged each way. On Kyrie an edit to one method in `items.ts` reaches 226 specs, and 204 of those are still proved.
+- Its line `your change` says which reds were there before it (NS-1032). Nothing is run again for that: a spec that failed has just recorded what it read and
+  ran, and where none of that is otherwise at the base, it fails there too. A red that cannot be told apart so *may* be the change's: its spec read something
+  the change touched, listed files while one came or went, asked git, or left no whole record.
 - What changed is counted from the trunk: `[land] trunk`, else `main`, else `master`, here or on origin; `--base REF` names another. Where this clone has none of
   them, or not the history that joins it to your commits, `check --changed`, `assess` and `repo at-stake` refuse with exit 2: compared with `HEAD` they would pass over
   everything that is committed. A pull request's checkout is such a clone unless it is fetched whole (`actions/checkout` with `fetch-depth: 0`).

@@ -3,7 +3,7 @@ import { tell } from "../../envelope.ts";
 import { failedIn, knownOf, one, verdictsOf } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 import type { Checked, Claim, Did } from "../../check.ts";
-import type { TestEnd } from "../../pins.ts";
+import { plainName, type TestEnd } from "../../test-ends.ts";
 
 /** What hs verify, or the repository's own check task, found: its word, what it judged (a gate of the repository's own can leave out a ratchet), and what broke. */
 async function gadget(ctx: Awaited<ReturnType<Call["context"]>>, name: string, capability: string): Promise<Checked["gadgets"][number] & { butForPins?: string; bare?: boolean; failed: { spec: string; test: string }[] }> {
@@ -51,7 +51,9 @@ async function whatFailed(said: string[], ran: readonly string[]) {
   const { plainName } = await import("../../pins.ts");
   const red = said.flatMap((t) => failedTests(t, new Set(ran)) ?? []);
   const by = new Map(red.flatMap((f) => (f.why ? [[`${f.file} › ${plainName(f.test)}`, f.why] as const] : [])));
-  return { red, why: (spec: string, test: string) => by.get(`${spec} › ${plainName(test)}`) };
+  const { unloaded } = await import("../../check.ts");
+  const loads = new Map(said.flatMap((t) => [...unloaded(t, ran)]));
+  return { red, why: (spec: string, test: string) => by.get(`${spec} › ${plainName(test)}`) ?? loads.get(spec) };
 }
 
 /** The Python proofs, one after another, through pytest: how the tests of each ended, or why there is nothing to say of it (NS-901). */
@@ -104,11 +106,29 @@ async function unreadable(ctx: Awaited<ReturnType<Call["context"]>>, json: boole
   return true;
 }
 
+/** Each red of a change, and whether it was there before it (NS-1032). A wrong name is as old as the map that gives it, so where that changed it is not known. */
+async function redsOf(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked, base: string): Promise<Checked["reds"]> {
+  const broke = found.parts.flatMap((p) => p.broke.map((b) => ({ spec: b.file, test: b.test, absent: !!b.absent })));
+  const all = [...new Map([...broke, ...(found.specs.red ?? []).map((r) => ({ spec: r.spec, test: r.test, absent: false }))].map((r) => [`${r.spec}\0${plainName(r.test)}`, r])).values()];
+  // One that failed and names no test did not load, or was stopped.
+  for (const spec of found.specs.failed) if (!all.some((r) => r.spec === spec && !r.absent)) all.push({ spec, test: "the file as a whole", absent: false });
+  if (!all.length) return undefined;
+  const { changesSince } = await import("../../git-trunk.ts");
+  const changed = changesSince(ctx.root, base);
+  const when = await (await import("../../at-base.ts")).redAtBase(ctx.root, base, changed, all);
+  const { providersOf } = await import("../../providers.ts");
+  const makes = providersOf(ctx.config).map(([, p]) => p.inputs?.map((g) => new Bun.Glob(g.replace(/^!/, ""))));
+  const map = [...changed.keys()].some((f) => f === ctx.config.atlas?.source || f === ".haystack" || makes.some((globs) => !globs || globs.some((g) => g.match(f))));
+  return all.map(({ spec, test, absent }) => ({ spec, test, when: absent && map ? "unknown" : when(spec, test) }));
+}
+
 /** Says what was found, with what else is known of the tests that failed (NS-942), and gives the exit code. */
-async function answer(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked, failed: { spec: string; test: string }[], began: string, o: { json: boolean; within?: string; again: string }): Promise<number> {
+async function answer(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked, failed: { spec: string; test: string }[], began: string, o: { json: boolean; within?: string; again: string; base?: string }): Promise<number> {
   const C = await import("../../check.ts");
   const behind = await knownOf(ctx, failed, began);
   if (behind.known.length) found.behind = behind.known;
+  const reds = o.base === undefined ? undefined : await redsOf(ctx, found, o.base);
+  if (reds) found.reds = reds;
   const { editedSince, editedWords } = await import("../../edited.ts");
   const edited = C.broken(found) ? await editedSince(ctx.root, Date.parse(began)) : [];
   if (edited.length) found.edited = edited;
@@ -196,7 +216,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     specs: { run: run.length + its.ends.size, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass
-  return answer(ctx, found, [...gadgets.flatMap((g) => g.failed), ...found.parts.flatMap((p) => p.broke.flatMap((b) => (b.absent ? [] : [{ spec: b.file, test: b.test }]))), ...(found.specs.red ?? [])], began, { json, within, again: `hs check${about ? ` ${about}` : changed ? " --changed" : ""}` });
+  return answer(ctx, found, [...gadgets.flatMap((g) => g.failed), ...found.parts.flatMap((p) => p.broke.flatMap((b) => (b.absent ? [] : [{ spec: b.file, test: b.test }]))), ...(found.specs.red ?? [])], began, { json, within, base: change?.base, again: `hs check${about ? ` ${about}` : changed ? " --changed" : ""}` });
 }
 
 export const command: Command = {

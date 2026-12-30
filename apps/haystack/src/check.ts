@@ -58,6 +58,19 @@ export function fitting(specs: readonly string[], ms: ReadonlyMap<string, number
   return { run, left };
 }
 
+/** The specs that bun could not load, or that threw outside a test, with the first error of each: they have no test to say it of. Pure. */
+export function unloaded(said: string, ran: readonly string[]): Map<string, string> {
+  const [out, specs] = [new Map<string, string>(), new Set(ran)];
+  let [spec, outside]: [string | undefined, boolean] = [undefined, false];
+  for (const line of Bun.stripANSI(said).split("\n")) {
+    const head = line.endsWith(":") ? line.slice(0, -1).replace(/^(::group::)?(\.\/)?/, "") : ""; // as GitHub Actions is told it
+    if (specs.has(head)) [spec, outside] = [head, false];
+    else if (line.startsWith("# Unhandled error between tests")) outside = true;
+    else if (spec && outside && !out.has(spec) && /^\s*(error|\w*Error)\b.*: /.test(line)) out.set(spec, `the spec did not load: ${line.trim().slice(0, 160)}`);
+  }
+  return out;
+}
+
 /** A claim that does not hold. `absent`: its spec ran and has no such test, so nothing of it failed (one that failed with nothing like it may not have loaded); `named` is the name that spec has it under, where it has one (NS-1031). */
 export interface Broke { id: string; claim: string; file: string; test: string; why: string; absent?: true; named?: string }
 export interface Part { capability: string; claims: number; held: number; broke: Broke[]; unsaid: number; /** Of the unsaid, those whose test skipped itself here (NS-878). */ skipped?: { claim: string; file: string; test: string }[] }
@@ -77,7 +90,7 @@ export function byCapability(claims: readonly Claim[], did: (spec: string) => Di
     if (bad) {
       const end = did(bad.file) === "gone" ? "the spec is gone" : did(bad.file) === "quarantined" ? error(bad.file, bad.test) ?? "its spec is quarantined" : ended(bad.file, bad.test);
       const named = end === "absent" ? other(bad.file, bad.test) : undefined;
-      p.broke.push({ id: c.id, claim: c.claim, ...bad, ...(end === "absent" && (named || did(bad.file) !== "failed") ? { absent: true as const } : {}), ...(named ? { named } : {}), why: end === "absent" ? "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end });
+      p.broke.push({ id: c.id, claim: c.claim, ...bad, ...(end === "absent" && (named || did(bad.file) !== "failed") ? { absent: true as const } : {}), ...(named ? { named } : {}), why: end === "absent" ? (did(bad.file) === "failed" && !named && error(bad.file, bad.test)) || "the spec ran, and has no test of this name" : end === "failed" ? error(bad.file, bad.test) ?? "it failed" : end });
     } else if (not[0]) p.unsaid++, (p.skipped ??= []).push({ claim: c.claim, ...not[0] });
     else if (c.proofs.length && c.proofs.every((x) => ran(x.file))) p.held++;
     else p.unsaid++;
@@ -99,6 +112,8 @@ export interface Checked {
   behind?: unknown[];
   /** The files changed while it ran, where something failed (edited.ts). */
   edited?: string[];
+  /** For a change: each red, and whether it was there before it (at-base.ts). */
+  reds?: { spec: string; test: string; when: "before" | "since" | "unknown" }[];
   /** NS-929: set where nothing was checked: what would give the check something to look at. */
   nothing?: string[];
   /** What the specs took, not what they waited for. */
@@ -184,6 +199,15 @@ function skips(all: readonly { claim: string; file: string; test: string }[]): A
   return [{ name: "skipped", mark: "?", value: `${many(all.length, "promise")} not proved: its test skipped itself here`, lines }];
 }
 
+/** Whose the reds are, said before they are: those the change has no part in, and those it may have (NS-1032). */
+function whose(reds: NonNullable<Checked["reds"]>): Aspect[] {
+  if (!reds.length) return [];
+  const [before, mine] = [reds.filter((r) => r.when === "before").length, reds.filter((r) => r.when !== "before").sort((a, b) => a.when.localeCompare(b.when))];
+  const stood = `there before it: nothing ${before === 1 ? "its spec" : "their specs"} ran is changed`;
+  const value = !mine.length ? `${reds.length === 1 ? "the one red was" : `all ${reds.length} reds were`} ${stood}` : `${mine.length} of ${many(reds.length, "red")} may be its doing${before ? `; ${before === 1 ? "the other was" : `the other ${before} were`} ${stood}` : ""}`;
+  return [{ name: "your change", mark: mine.length ? "?" : "✓", value, lines: [...mine.slice(0, FEW).map((r) => `${r.spec} › ${r.test}${r.when === "since" ? "  (not so before it)" : ""}`), ...(mine.length > FEW ? [`… ${mine.length - FEW} more: --json lists them`] : [])] }];
+}
+
 export function checkFrame(c: Checked, again: string, behind: readonly string[] = []): Frame {
   const claims = sum(c.parts, (p) => p.claims);
   const held = sum(c.parts, (p) => p.held);
@@ -199,6 +223,7 @@ export function checkFrame(c: Checked, again: string, behind: readonly string[] 
     ...(c.nothing ? [{ name: "nothing", mark: "?", value: "was checked, so nothing passed. Any of these gives it something to check:", lines: c.nothing } as Aspect] : []),
     ...c.gadgets.map((g): Aspect => ({ name: g.name, mark: g.ok ? "✓" : "✗", value: g.says[0] ?? "", ...(g.says.length > 1 ? { lines: g.says.slice(1) } : {}) })),
     ...(claims ? [{ name: "promises", mark: bad.length ? "✗" : partial(c) ? "?" : "✓", value: [`${held} of ${claims} proved`, `in ${many(c.parts.length, "capability").replace("capabilitys", "capabilities")}`] } as Aspect] : []),
+    ...whose(c.reds ?? []),
     ...failing(c.parts),
     ...unnamed(c.parts),
     { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.apart ? [`${c.specs.apart.specs} of them for something other than these files: ${c.specs.apart.why}`] : []), ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, ${c.specs.reported.at ? `which passed on these same files ${since(c.specs.reported.at)}` : "run just now"}, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },

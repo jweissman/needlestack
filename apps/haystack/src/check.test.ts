@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { apartIn, byCapability, checkFrame, fitting, never, standing, type Checked, type Claim, type Did } from "./check.ts";
+import { apartIn, byCapability, checkFrame, fitting, never, standing, unloaded, type Checked, type Claim, type Did } from "./check.ts";
 import { draw } from "./frame.ts";
 import { endOf } from "./pins.ts";
 
@@ -294,4 +294,23 @@ test("a page about many parts is one page: each fault once, a wrong name with th
   // A spec that failed and has nothing like the name may not have loaded: that is a failure, not a wrong name.
   const [p] = byCapability(claims.slice(0, 1), () => "failed", () => "absent");
   expect(p!.broke[0]!.absent).toBeUndefined();
+});
+
+test("a spec that did not load is said not to have, with its error, and not to lack the test", () => {
+  const lamp = LAMP;
+  write("lamp.test.ts", 'import { test } from "bun:test";\nthrow new Error("no such lamp");\ntest("it lights", () => {});\n');
+  const r = hs("check", "lamp");
+  write("lamp.test.ts", lamp);
+  expect(r.out).toMatch(/lamp\.test\.ts › it lights\n +the spec did not load: error: no such lamp/);
+  expect(r.out).not.toContain("no test of this name");
+  const said = "a.test.ts:\n(pass) x\n\n::group::b.test.ts:\n\n# Unhandled error between tests\n-----\nTypeError: undefined is not a lamp\nerror: second\n-----\n\n::group::c.test.ts:\nerror: in a test\n(fail) y\n";
+  expect([...unloaded(said, ["a.test.ts", "b.test.ts", "c.test.ts"])]).toEqual([["b.test.ts", "the spec did not load: TypeError: undefined is not a lamp"]]);
+});
+
+test("whose the reds are is said before they are, and the change's own are named (NS-1032)", () => {
+  const page = (reds: Checked["reds"]) => draw(checkFrame({ about: "x", gadgets: [], parts: [], seconds: 1, reds, specs: { run: 2, failed: ["a"], proved: 0, left: [], elsewhere: 0 } } as unknown as Checked, "hs check"));
+  const red = (test: string, when: "before" | "since" | "unknown") => ({ spec: "a.test.ts", test, when });
+  expect(page([red("x", "before")])).toContain("your change ✓ the one red was there before it: nothing its spec ran is changed");
+  expect(page([red("x", "before"), red("y", "unknown"), red("z", "since")])).toMatch(/your change \? 2 of 3 reds may be its doing; the other was there before it: nothing its spec ran is changed\n +a\.test\.ts › z  \(not so before it\)\n +a\.test\.ts › y\n/);
+  expect(page(undefined)).not.toContain("your change");
 });

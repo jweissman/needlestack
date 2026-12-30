@@ -96,6 +96,9 @@ export async function inputsKey(root: string, command: string, inputs: string[])
  * they were is not read. As git does, one written in the last two seconds is hashed and not kept: an edit within the
  * clock's grain would look the same. `keep` writes what was learned.
  */
+/** What stands for a file's content wherever hs compares two states of it. */
+export const hashOf = (content: string | Uint8Array): string => new Bun.CryptoHasher("sha256").update(content).digest("hex").slice(0, 32);
+
 export function fileHashes(root: string): { of(path: string, st: BigIntStats): string; keep(): void } {
   const memo = readMemo<{ version?: number; files?: Record<string, [string, string]> }>(root, "inputs-files.json");
   const known = memo.version === FILE_MEMO_VERSION && memo.files ? memo.files : {};
@@ -105,7 +108,7 @@ export function fileHashes(root: string): { of(path: string, st: BigIntStats): s
       const stamp = `${st.size}\0${st.mtimeNs}\0${st.ino}`;
       const was = Object.hasOwn(known, path) ? known[path] : undefined;
       if (was?.[0] === stamp) return was[1];
-      const sum = new Bun.CryptoHasher("sha256").update(readFileSync(isAbsolute(path) ? path : join(root, path))).digest("hex").slice(0, 32);
+      const sum = hashOf(readFileSync(isAbsolute(path) ? path : join(root, path)));
       if (Date.now() - Number(st.mtimeMs) > 2000) (known[path] = [stamp, sum]), (learned = true);
       return sum;
     },
