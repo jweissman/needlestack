@@ -41,7 +41,6 @@ the evidence: the atlas and its pins, ratchets, measures, boundaries, and the ga
 - [`hs proofs`](#hs-proofs): which specs and pins are proved at the files as they are now, and which must run, and why
 - [`hs ratchets`](#hs-ratchets): numbers that may only get better; --update tightens improved baselines
 - [`hs measure`](#hs-measure): pins, ratchets and measures with trends (cached by inputs)
-- [`hs validate`](#hs-validate): run the proofs the pins about an item, capability or aspect claim, and record them
 - [`hs gate`](#hs-gate): list the gates, or run one (verify is the default gate)
 - [`hs boundaries`](#hs-boundaries): module boundaries: imports crossing a line, cycles, the largest knot
 
@@ -115,7 +114,7 @@ hs verify — the cheap first gate: register, pins, ratchets, boundaries (CI run
   examples  hs verify
             hs verify --pure --json
   see also  hs gate, hs pins, hs ratchets, hs lint
-  near      hs check, hs assess, hs atlas, hs proofs, hs measure, hs validate, hs boundaries
+  near      hs check, hs assess, hs atlas, hs proofs, hs measure, hs boundaries
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -142,7 +141,7 @@ hs check — is everything we promise true? verify, then every spec the feature 
             hs check --changed
             hs check --within 60
   see also  hs verify, hs assess, hs proofs
-  near      hs atlas, hs pins, hs ratchets, hs measure, hs validate, hs gate, hs boundaries
+  near      hs atlas, hs pins, hs ratchets, hs measure, hs gate, hs boundaries
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -189,7 +188,7 @@ hs assess — which promises a change reaches, which of them are to prove again,
             hs assess --run --json
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   see also  hs check, hs ci, hs pins
-  near      hs verify, hs atlas, hs proofs, hs ratchets, hs measure, hs validate, hs gate, hs boundaries
+  near      hs verify, hs atlas, hs proofs, hs ratchets, hs measure, hs gate, hs boundaries
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -415,7 +414,7 @@ hs atlas — the feature map with the register rolled up onto it
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
   words     unfiled, unpinned, unmapped
   see also  hs pins, hs register, hs lint
-  near      hs verify, hs check, hs assess, hs proofs, hs ratchets, hs measure, hs validate, hs gate, hs boundaries
+  near      hs verify, hs check, hs assess, hs proofs, hs ratchets, hs measure, hs gate, hs boundaries
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  the map was written
             2  not a use of the command, or hs failed (a message on stderr)
@@ -441,7 +440,7 @@ hs pins — the atlas pins: whether each claim's proof holds (--run runs them)
   examples  hs pins
             hs pins NAME
             hs pins --run
-  see also  hs check, hs validate, hs atlas
+  see also  hs check, hs atlas
   near      hs verify, hs assess, hs proofs, hs ratchets, hs measure, hs gate, hs boundaries
   undo      add ↔ hs pins remove: takes it out of .haystack; refused while a gate requires it
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
@@ -474,8 +473,8 @@ hs proofs — which specs and pins are proved at the files as they are now, and 
             hs proofs run all
             hs proofs blame src/lamp.test.ts --base main
   ids       --ids prints the ids alone, one a line; a command that takes ids reads them from stdin as -
-  see also  hs pins, hs validate, hs verify
-  near      hs check, hs assess, hs atlas, hs ratchets, hs measure, hs gate, hs boundaries
+  see also  hs pins, hs check, hs verify
+  near      hs assess, hs atlas, hs ratchets, hs measure, hs gate, hs boundaries
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```
 
@@ -504,7 +503,7 @@ hs ratchets — numbers that may only get better; --update tightens improved bas
             hs ratchets tests_haystack --trend
             hs ratchets --update
   see also  hs verify, hs measure
-  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs validate, hs gate, hs boundaries
+  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs gate, hs boundaries
   undo      add ↔ hs ratchets remove: takes it out of .haystack; its baseline file stays, and is named
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
@@ -555,7 +554,7 @@ hs measure — pins, ratchets and measures with trends (cached by inputs)
   examples  hs measure
             hs measure source_lines
   see also  hs ratchets, hs gate, hs verify
-  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs validate, hs boundaries
+  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs boundaries
   undo      add ↔ hs measure remove: takes it out of .haystack; refused while a gate requires it
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
@@ -599,28 +598,6 @@ hs facts — the warehouse: receipts, landings, register history and mirrored CI
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 
-### hs validate
-
-```
-hs validate — run the proofs the pins about an item, capability or aspect claim, and record them
-
-  hs validate ITEM|CAPABILITY|ASPECT|all [--json]
-                                           run the proofs those pins claim (dynamic truth) and record the results,
-                                           which the next hs verify reads; a quarantined spec's proofs do not hold
-
-  family    proof: the evidence: the atlas and its pins, ratchets, measures, boundaries, and the gates that judge them
-  mode      check: reads, runs checks, and exits 1 when one fails
-  needs     kernel pins
-  tables    spec: hs facts TABLE gives the same; this command reads them itself
-  does      run what .haystack declares
-
-  examples  hs validate NS-326
-            hs validate all --json
-  see also  hs pins, hs check, hs verify
-  near      hs assess, hs atlas, hs proofs, hs ratchets, hs measure, hs gate, hs boundaries
-  exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
-```
-
 ### hs gate
 
 ```
@@ -636,7 +613,7 @@ hs gate — list the gates, or run one (verify is the default gate)
   examples  hs gate
             hs gate land
   see also  hs verify, hs land, hs release
-  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs ratchets, hs measure, hs validate, hs boundaries
+  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs ratchets, hs measure, hs boundaries
   surface   plumbing: --json carries "schema": 1 on its final line (the receipt)
   exits     0  the receipt's status is passed: every check holds
             1  the receipt's status is failed, unknown or refused: a check fails, could not be run, or was not allowed to run
@@ -663,7 +640,7 @@ hs boundaries — module boundaries: imports crossing a line, cycles, the larges
             hs boundaries layers --json
             hs boundaries layers --mermaid
   see also  hs domains, hs verify, hs lint
-  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs ratchets, hs measure, hs validate, hs gate
+  near      hs check, hs assess, hs atlas, hs pins, hs proofs, hs ratchets, hs measure, hs gate
   aliases   boundary
   exits     0  done · 1  a check failed · 2  not a use of the command, or hs itself failed
 ```

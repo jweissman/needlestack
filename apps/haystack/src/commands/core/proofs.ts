@@ -161,6 +161,6 @@ export const command: Command = {
   facts: ["spec", "reads", "changed"],
   acts: ["run what .haystack declares", "make worktrees"],
   examples: ["proofs", "proofs run all", "proofs blame src/lamp.test.ts --base main"],
-  see: ["pins", "validate", "verify"],
+  see: ["pins", "check", "verify"],
   run: proofsRun,
 };

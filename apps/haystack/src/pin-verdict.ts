@@ -28,7 +28,7 @@ export const pinReason = (p: PinResult) => p.error ? `${p.name} was not judged: 
 
 /** The smallest command that re-runs one pin: its capability's proofs, its own command, or the provider. A pin a provider vouches for is opened: that says what proves it (NS-805). */
 export const pinNext = (p: Pick<PinResult, "name" | "proof">): string =>
-  p.proof === "provider" ? `hs pins ${p.name}` : p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs validate ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pins ${p.name} --run --fresh`;
+  p.proof === "provider" ? `hs pins ${p.name}` : p.name.startsWith("provider:") ? "hs verify" : p.name.includes("/") ? `hs check ${p.name.slice(0, p.name.lastIndexOf("/"))}` : `hs pins ${p.name} --run --fresh`;
 
 /** What a set of pins comes to: one that could not run is unknown, not failed (NS-393). */
 export const pinsOutcome = (pins: Pick<PinResult, "holds" | "error">[]): Outcome => (pins.every((p) => p.holds) ? "holds" : pins.every((p) => p.holds || p.error) ? "unknown" : "fails");

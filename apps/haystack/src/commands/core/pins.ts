@@ -35,6 +35,6 @@ export const command: Command = {
   facts: ["spec"],
   acts: ["write files", "run what .haystack declares"],
   examples: ["pins", "pins NAME", "pins --run"],
-  see: ["check", "validate", "atlas"],
+  see: ["check", "atlas"],
   run: pinsRun,
 };

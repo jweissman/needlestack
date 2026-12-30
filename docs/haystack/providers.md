@@ -199,7 +199,7 @@ otherwise its attempt is a fault and is not accepted. `summary` may also count
 
 **One pin relation.** Provided pins sit on their capabilities beside the
 atlas's own. `hs atlas --all` counts both ("2/3 pinned (2 pins)", "(1 provided)").
-Health, publish, MCP, `hs validate` and `hs ci`'s touched-pin report read the
+Health, publish, MCP, `hs check` and `hs ci`'s touched-pin report read the
 same relation; a changed file named as a proof touches a provided pin. Views
 that read the accepted result say so when it is older than HEAD, or when the
 last attempt failed.

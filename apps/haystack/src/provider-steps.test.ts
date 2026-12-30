@@ -38,7 +38,8 @@ test("the step hs verify and hs next give for a provider's pin opens it, and run
   expect(hs("next").out).toMatch(/fix +hs pins OR-1 /);
   expect(hs("pins", "OR-1")).toMatchObject({ code: 0, out: expect.stringContaining("proved by lamp.test.ts") });
   expect(hs("pins", "OR-1", "--run")).toMatchObject({ code: 2, err: expect.stringContaining("`hs verify` asks its provider again, `hs proofs run lamp.test.ts` runs what proves it") });
-  expect(hs("validate", "lamps")).toMatchObject({ code: 2, err: expect.stringContaining("so nothing ran: `hs verify` asks it; `hs proofs run lamp.test.ts` runs what proves it") });
+  // The spec is one hs can run, so it is run; the provider's no is hs verify's to say. validate is a name for it (NS-901).
+  for (const name of ["check", "validate"]) expect(hs(name, "lamps")).toMatchObject({ code: 0, out: expect.stringMatching(/1 of 1 proved[\s\S]*1 run/) });
 }, 60_000);
 
 test("an item's past is what the provider's kept versions say, or is said not to be known (NS-803)", () => {

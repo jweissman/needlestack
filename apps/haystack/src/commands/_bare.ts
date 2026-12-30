@@ -69,19 +69,6 @@ export async function ratchetOverview(ctx: RunContext, grep?: RegExp): Promise<v
   say([`${list.length} ratchets`, ...capped(lines, "hs ratchets lists all"), "hs ratchets NAME shows one; hs ratchets runs them"]);
 }
 
-/** hs validate: what can be validated, and the usage. */
-export async function validateOverview(ctx: RunContext): Promise<void> {
-  const { atlasPins } = await import("../pins.ts");
-  const { atlas, items } = await atlasOf(ctx);
-  const pins = atlasPins(atlas);
-  const caps = new Map<string, number>();
-  for (const p of pins) caps.set(p.capability, (caps.get(p.capability) ?? 0) + 1);
-  const withPins = items.filter((i) => i.capability && caps.has(i.capability)).length;
-  if (!pins.length) return say(["nothing to validate: no atlas pin claims anything yet", "hs validate ITEM|CAPABILITY|ASPECT|all runs the proofs the pins claim"]);
-  const lines = [...caps].map(([c, n]) => `${c.padEnd(24)} ${n} pin${n === 1 ? "" : "s"}`);
-  say([`${pins.length} pins over ${caps.size} capabilities${withPins ? `, ${withPins} register items reach them` : ""}`, ...capped(lines, "hs atlas --all shows all"), "hs validate ITEM|CAPABILITY|ASPECT|all runs those proofs and records them for hs verify"]);
-}
-
 /** hs adopt: where adoption stands, and the next step. */
 export async function adoptOverview(ctx: RunContext): Promise<void> {
   const A = await import("../adopt.ts");

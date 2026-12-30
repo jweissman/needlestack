@@ -414,7 +414,7 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
 }
 
 /**
- * The pins a validate target names (the gists' dynamic truth): an item (the pins of its capability, and any pin
+ * The pins a target of hs check names (the gists' dynamic truth): an item (the pins of its capability, and any pin
  * that names it), a capability, an aspect (its label "I" or its title), or "all".
  */
 export function pinsFor(atlas: Atlas, target: string, items: { id: string; capability?: string }[]): ((capability: string, pin: AtlasPin) => boolean) | string {

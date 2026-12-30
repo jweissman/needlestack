@@ -166,7 +166,7 @@ describe("a recorded run counts only at its revision (NS-394)", () => {
     const v = pinsVerdict("pins:ran", [{ name: works!.name, holds: works!.holds, detail: works!.detail, proof: works!.proof, stale: works!.stale }], "new", "t", "", true);
     expect(v.verdict.outcome).toBe("unknown");
     expect(v.verdict.causes).toContain("stale");
-    expect(v.verdict.next?.join(" ")).toContain("hs validate");
+    expect(v.verdict.next?.join(" ")).toContain("hs check");
   });
 
   test("a failing run from an older revision does not fail the pin at HEAD", async () => {

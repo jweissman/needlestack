@@ -253,7 +253,7 @@ const FACTS: Record<string, Reader[]> = {
     ask("stats", (j) => j.evidence.age.pins),
     ask("proofs", (j) => j.pins.claims),
     ask("readiness", (j) => sum(j.capabilities, (c) => c.pins)),
-    ask("validate all", (j) => j.rows.length),
+    ask("check all", (j) => sum(j.parts, (p) => p.claims)),
     findings("pins", (all) => all.length),
     kernel("summary", (r) => r.pins),
     kernel("pins", (r) => r.total),
@@ -261,14 +261,14 @@ const FACTS: Record<string, Reader[]> = {
   ],
   "pins that hold": [
     ask("readiness", (j) => sum(j.capabilities, (c) => c.pins - c.failing - c.unknown)),
-    ask("validate all", (j) => j.rows.filter((r: Json) => r.holds).length),
+    ask("check all", (j) => sum(j.parts, (p) => p.held)),
     findings("pins", (all) => all.filter((p) => p.holds).length),
     sql(`select count(*) n from ${PIN_SQL} where holds = 1`),
   ],
   "pins that do not hold": [
     ask("stats", (j) => j.evidence.gone.count),
     ask("readiness", (j) => sum(j.capabilities, (c) => c.failing)),
-    ask("validate all", (j) => j.rows.filter((r: Json) => !r.holds).length),
+    ask("check all", (j) => sum(j.parts, (p) => p.broke.length)),
     findings("pins", (all) => all.filter((p) => !p.holds).length),
     sql(`select count(*) n from ${PIN_SQL} where holds = 0`),
   ],
@@ -372,10 +372,13 @@ async function answer(argv: string[]) {
 
 beforeAll(async () => {
   await build();
-  const left = [...new Map(Object.values(FACTS).flat().map(([argv]) => [argv.join("\0"), argv])).values()];
+  const [last, left] = [[] as string[][], [] as string[][]];
+  for (const argv of new Map(Object.values(FACTS).flat().map(([argv]) => [argv.join("\0"), argv])).values()) (argv[0] === "check" ? last : left).push(argv);
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let argv = left.shift(); argv; argv = left.shift()) answers.set(argv.join("\0"), await answer(argv));
   }));
+  // It runs the specs, and so changes what the others say of them: asked when they have answered.
+  for (const argv of last) answers.set(argv.join("\0"), await answer(argv));
 }, 60_000);
 afterAll(() => rmSync(top, { recursive: true, force: true }));
 

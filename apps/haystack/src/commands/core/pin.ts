@@ -17,6 +17,6 @@ export const command: Command = {
   reads: ["config", "readings"],
   acts: ["write files", "run what .haystack declares"],
   examples: ["pin NAME", "pin add NAME --command \"bun test x.test.ts\""],
-  see: ["pins", "validate", "atlas"],
+  see: ["pins", "check", "atlas"],
   run: pinlikeRun,
 };

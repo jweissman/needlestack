@@ -239,7 +239,7 @@ export async function proofOf(o: { root: string; item: Item; atlas?: Atlas; /** 
 
 /** The one line a closing says when nothing on record proves it. */
 export const noProofLine = (id: string, closed = "closed") =>
-  `${closed} ${id} with no proof on record: add "- pin: CLAIM → FILE › TEST (${id})" under its capability in the atlas, then run hs validate ${id}`;
+  `${closed} ${id} with no proof on record: add "- pin: CLAIM → FILE › TEST (${id})" under its capability in the atlas, then run hs check ${id}`;
 
 const cut = (s: string, n = 100) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 

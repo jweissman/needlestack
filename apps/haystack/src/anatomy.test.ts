@@ -37,7 +37,7 @@ test("a failing verify leads with a count, then the claim, a reason clause and t
     expect(r.out).not.toContain("why:");
     expect(r.out).not.toContain("› verify");
     expect(r.out).not.toContain("does not hold");
-    expect(r.out).toContain("  next: hs validate price");
+    expect(r.out).toContain("  next: hs check price");
     // The trailer is one line, last, and the digest is not on the terminal.
     expect(lines.at(-1)).toMatch(/^at \S+ on local:scene · hs \S+ · \d+\.\ds$/);
     expect(r.out.match(/^at /gm)?.length).toBe(1);

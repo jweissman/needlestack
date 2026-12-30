@@ -46,9 +46,9 @@ test("nothing pending prints one line", () => {
 test("a failing pin receipt gives a fix naming that pin", () => {
   receipt({ capability: "pins", status: "failed", digest: { pins: [{ name: "price/a-dozen", holds: false }] } });
   const o = options();
-  expect(o[0]).toMatchObject({ intent: "fix", command: "hs validate price" });
+  expect(o[0]).toMatchObject({ intent: "fix", command: "hs check price" });
   expect(o[0]!.why).toContain("price/a-dozen");
-  expect(hs("next").out).toMatch(/^ {2}fix {5}hs validate price {4}a claim no longer holds/);
+  expect(hs("next").out).toMatch(/^ {2}fix {5}hs check price {4}a claim no longer holds/);
 });
 
 test("a failing ratchet receipt gives a fix naming the ratchet", () => {
