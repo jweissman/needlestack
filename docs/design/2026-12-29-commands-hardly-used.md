@@ -1,12 +1,12 @@
-# The commands hardly used, for the owner to decide (29 December 2026)
+# The commands hardly used, as the owner decided (29 December 2026)
 
-NS-946. Nothing is removed or folded before the owner has answered. It follows the [inventory of 24 December](2026-12-24-command-inventory.md).
+NS-946. It follows the [inventory of 24 December](2026-12-24-command-inventory.md).
 
 ## In short
 
 - hs answers to 77 names. Help lists 54; the other 23 are old names, or commands found inside another one.
 - **Removing commands would not make hs small or fast.** The code that only the candidates below reach is under 800 lines of 46,000. The gain is fewer words to learn.
-- Proposed: drop ten old names, fold one command, remove one. Help would list 53, and hs would answer to 65.
+- **The owner answered on 29 December: drop the ten old names and `burnzone`, keep `plan`.** hs then answers to 66 names, and help still lists 54 (NS-1016).
 
 ## What the log can and cannot say
 
@@ -23,10 +23,10 @@ It holds 10,474 runs on 7 days, 22 to 30 December (UTC), in this clone alone. Ne
 | What | Names | Uses | Lines | Why |
 | --- | --- | ---: | ---: | --- |
 | **Drop the old name**; what it did stays under the new one | `pin` → `pins NAME`, `ratchet` → `ratchets NAME`, `trend` → `measure NAME --trend`, `metric` → `measure NAME`, `guru` → `register paths`, `handoffs` → `notes handoffs`, `lease` → `lane ids`, `recon` → `repo areas`, `profile` → `capabilities profile`, `ideas` → `help ideas` | cannot be told | few: the code serves the new names | They were folded on 24 December and kept so that nothing broke. `pin` and `pins` differ by one letter |
-| **Fold** | `validate` → `check NAME` | 1 | 51 | Both run the proofs of one item. `check` has recorded them where `verify` looks since NS-876 |
+| **Fold later** | `validate` → `check NAME` | 1 | 51 | Not yet: `validate` also runs Python proofs through pytest, and `check` does not (NS-901). This page first said that it could be folded now, which was wrong |
 | **Remove** | `burnzone` | 7, all on 23 December | 164 | The work an agent may take with nobody watching. Lanes and the sprint are how that is done now |
 
-These change what people type, so they would go together in 0.7.0, with the old words answering with the new one for one release.
+These change what people type, so they go together in 0.7.0. A dropped name is refused with the name that took its place.
 
 ## Little used, and proposed to stay
 
@@ -39,9 +39,8 @@ These change what people type, so they would go together in 0.7.0, with the old 
 | `site` | 1 | 46 lines; it serves the documents |
 | `baselines`, `initiatives`, `tidy`, `doctor`, `epics`, `streams`, `kanban`, `news`, `attention` | 4 to 154 | out of help already: each is a page inside another command |
 | `tutor` | 8 | for somebody new, and nobody new has come yet. Look again when somebody has |
-| `plan` | 9 | 400 lines, the most of any here: sizes a piece of work and finds its rows. **The one to doubt**: say if you never want it |
+| `plan` | 9 | 400 lines, the most of any here: sizes a piece of work and finds its rows. The owner keeps it |
 
-## What is asked of the owner
+## What was asked of the owner, and the answer
 
-1. Drop the ten old names, fold `validate` and remove `burnzone`: yes, or which not?
-2. Does `plan` stay?
+Drop the ten old names and `burnzone`? Yes. Does `plan` stay? Yes. `validate` was not asked about again: its fold waits for NS-901.
