@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { gitOk } from "./git.ts";
-import { commonDirOf, prefetch, refShaFromFiles } from "./gitmemo.ts";
+import { commonDirOf, prefetch, recordsIn, refShaFromFiles } from "./gitmemo.ts";
 import { allCapabilities, parseAtlas } from "./atlas.ts";
 import { blobs, fetchVersions, git, isPartial, openOf, registerKey, registerVersions, replay, rowOf, sameRow, transitions, versionsTo, type Row, type Version } from "./history.ts";
 import { trunkOf, trunkRefJob, trunkTip } from "./git-trunk.ts";
@@ -26,7 +26,7 @@ interface Kept { version: 1; chain: Version[]; /** Commits at which the provider
 
 export const registerMirror = (root: string, name: string): string | undefined => {
   const common = commonDirOf(root);
-  return common && join(common, "haystack", "mirror", "register", `${name}.json.gz`);
+  return common && join(recordsIn(common, root), "mirror", "register", `${name}.json.gz`);
 };
 const readKept = (path: string): Kept => {
   try {

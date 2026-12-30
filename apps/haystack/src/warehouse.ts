@@ -7,7 +7,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { commonDirOf } from "./gitmemo.ts";
+import { commonDirOf, recordsIn } from "./gitmemo.ts";
 import { EARLIER, INVOCATIONS } from "./invocations.ts";
 import { mirrorDir, readRuns, readTests, testsFile } from "./mirror.ts";
 import { providedVersions, putEvents, readTrunk, registerProviders } from "./item-history.ts";
@@ -126,7 +126,7 @@ export function makeTables(db: Database): void {
 
 export const warehousePath = (root: string): string | undefined => {
   const common = isPure() ? undefined : commonDirOf(root);
-  return common && join(common, "haystack", FILE);
+  return common && join(recordsIn(common, root), FILE);
 };
 
 function open(path: string): Database {
@@ -362,7 +362,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
       const keep = db.prepare("insert or replace into source values (?, ?, ?, ?, ?)");
       const f: Filling = { db, known, now, keep: (path, bytes, head, stat) => void keep.run(path, bytes, head, now, stat), forget: (table, source) => void db.run(`delete from ${table} where source = ?`, [source]) };
       fillLogs(f, new Set([shared, own]));
-      fillLandings(f, join(shared, "landings"));
+      fillLandings(f, join(commonDirOf(root)!, "haystack", "landings")); // of the whole clone
       fillRuns(f, mirrorDir(root)!);
       fillProvided(f, root, config?.register);
       trunk?.(db, now);

@@ -11,14 +11,14 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { commonDirOf, gitDirOf } from "./gitmemo.ts";
+import { commonDirOf, gitDirOf, recordsIn } from "./gitmemo.ts";
 import { haystackDir } from "./state.ts";
 
 export const TTL_MS = 30_000;
 const FILE = "stats-cache.json";
 const SCHEMA = 4;
 /** Local state that changes with every run and is not something the report reads. */
-const SKIP = new Set([FILE, INVOCATIONS, EARLIER, RUNNING, "facts.db", "facts.db-journal", "mirror", "receipts-archive.ndjson", "proofs.json.gz", "proofs.json.zst", "looks.json", "source-reads.json", "code-only.attributes", "later", "behind.txt", "proofs.ndjson", "cache.json", "reports", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json"]);
+const SKIP = new Set([FILE, INVOCATIONS, EARLIER, RUNNING, "facts.db", "facts.db-journal", "mirror", "receipts-archive.ndjson", "proofs.json.gz", "proofs.json.zst", "looks.json", "source-reads.json", "code-only.attributes", "later", "behind.txt", "proofs.ndjson", "cache.json", "reports", "history.json", "durations.json", "locks", "integration", "lanes", "judges", "evolution", "state.json", "within"]);
 
 function stamp(path: string): string {
   try {
@@ -61,8 +61,8 @@ export function statsKey(root: string, config: HaystackConfig, extra: string): s
   tree(join(root, "docs"), parts);
   tree(join(root, "ratchets"), parts);
   // The past of a provider's register is part of the report (NS-811); the rest of the mirror is not.
-  tree(join(common, "haystack", "mirror", "register"), parts);
-  for (const dir of new Set([join(git, "haystack"), join(common, "haystack")])) tree(dir, parts, SKIP);
+  tree(join(recordsIn(common, root), "mirror", "register"), parts);
+  for (const dir of new Set([recordsIn(git, root), recordsIn(common, root), join(common, "haystack")])) tree(dir, parts, SKIP);
   return createHash("sha1").update(parts.join("\n")).digest("hex");
 }
 

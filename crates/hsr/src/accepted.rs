@@ -104,7 +104,7 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
     // One git call for the git dir, HEAD and its short name; the same answer serves the rest of this process.
     let both = git(root, &["rev-parse", "--git-dir", "HEAD", "--short", "HEAD"]).ok()?;
     let mut lines = both.lines();
-    let state = root.join(lines.next()?).join("haystack");
+    let state = crate::state::records_in(&root.join(lines.next()?), root);
     let head = lines.next()?.to_owned();
     let short = lines.next()?.to_owned();
     crate::state::remember(root, &state);

@@ -2,7 +2,7 @@
 // none of it and writes none of it.
 
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromRows, inventory, STORES, type StoreRow } from "./state.ts";
@@ -57,3 +57,36 @@ test("hs verify --pure reuses nothing and leaves nothing: no local state, no spo
   // Every store has a class and a schema; no two declare the same path.
   expect(new Set(STORES.map((s) => s.path)).size).toBe(STORES.length);
 });
+
+test("a project in a folder of a larger repository keeps records of its own, from every worktree, and the two share none (NS-957)", () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "hs-within-")));
+  try {
+    const sh = (cwd: string, ...argv: string[]) => Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_TELEMETRY: undefined, HAYSTACK_TASK_OF: undefined } });
+    const hs = (cwd: string, ...a: string[]) => sh(cwd, process.execPath, HS, ...a);
+    // One name for a task and a measure in both: at the top the task fails and the measure is 1, in the folder it passes and is 2.
+    const config = (task: string, n: number) => `[support.look]\ncommand = "${task}"\n\n[ratchet.size]\ndescription = "size"\ncommand = "echo ${n}"\n`;
+    mkdirSync(join(top, "ex/inner"), { recursive: true });
+    writeFileSync(join(top, ".haystack"), config("false", 1));
+    writeFileSync(join(top, "ex/inner/.haystack"), config("true", 2));
+    sh(top, "git", "init", "-q", "-b", "main");
+    sh(top, "git", "add", "-A");
+    sh(top, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "start");
+    sh(top, "git", "worktree", "add", "-q", "--detach", join(top, "wt"));
+    const both = (at: string) => [at, join(at, "ex/inner")].map((d) => (hs(d, "ratchets", "size", "--run"), hs(d, "support", "look").exitCode));
+    expect(both(top)).toEqual([1, 0]);
+    expect(both(join(top, "wt"))).toEqual([1, 0]);
+    const lines = (dir: string, file: string) => readFileSync(join(dir, file), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    for (const git of [join(top, ".git"), join(top, ".git/worktrees/wt")]) {
+      const [outer, inner] = [join(git, "haystack"), join(git, "haystack/within/ex/inner")];
+      expect([...new Set(lines(outer, "readings.ndjson").map((r) => r.value))]).toEqual([1]);
+      expect([...new Set(lines(inner, "readings.ndjson").map((r) => r.value))]).toEqual([2]);
+      expect(lines(outer, "receipts.ndjson").length).toBe(lines(inner, "receipts.ndjson").length);
+    }
+    // The command log is the clone's, so both worktrees write to one; the folder's has its own.
+    expect(existsSync(join(top, ".git/haystack/within/ex/inner/invocations.ndjson"))).toBe(true);
+    expect(inventory(join(top, "ex/inner")).dir).toBe(join(top, ".git/haystack/within/ex/inner"));
+    expect(inventory(top).undeclared).toEqual([]);
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
+}, 60_000);

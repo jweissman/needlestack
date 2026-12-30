@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RequirementResult } from "./gate-rules.ts";
-import { commonDirOf } from "./gitmemo.ts";
+import { commonDirOf, recordsIn } from "./gitmemo.ts";
 import { isPure } from "./state.ts";
 
 /** Minutes and seconds, for a progress line. */
@@ -38,7 +38,7 @@ export function timesPath(root: string): string | undefined {
   if (isPure()) return undefined;
   // NS-596: read from .git's files (gitmemo), not a `git rev-parse` process; the same directory git names.
   const common = commonDirOf(root);
-  return common ? join(common, "haystack", "durations.json") : undefined;
+  return common ? join(recordsIn(common, root), "durations.json") : undefined;
 }
 
 const TIMES = "gate:";

@@ -173,6 +173,10 @@ Whoever joins a relation needs more than its name. For those that hs's own [plan
 what one row is, its key, whose record it is, and how it says that it is incomplete. A table above is of this checkout; any other is
 history, the same from every worktree of the clone.
 
+**A project in a folder of a larger repository (NS-957).** A folder with its own `.haystack`, as `examples/orchard` here, keeps its records apart: receipts, readings,
+kept passes, provider results and the command log are in `<git-dir>/haystack/within/FOLDER`, and neither project reads the other's. What belongs to the whole clone is
+shared: lanes, landings, the notes log and what was fetched from GitHub. What such a folder recorded before this was with the larger project's records, and stays there.
+
 ```sh
 hs facts report at-stake                            # the specs that read what you changed, and the pins they prove
 hs facts report capability id=tokenizer             # its unclosed items, its pins, and what is known of each proof

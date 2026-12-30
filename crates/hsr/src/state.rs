@@ -10,7 +10,17 @@ use std::{
 
 static DIRECTORIES: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
 
-/// <git-dir>/haystack. One git call per root and process: whoever learns the git dir first (see `remember`) saves the rest.
+/// Where a project's own records are in a git directory: `haystack`, and `haystack/within/FOLDER` for a project that is a folder of a larger
+/// repository (NS-957; recordsIn in apps/haystack/src/gitmemo.ts says the same).
+pub fn records_in(git_dir: &Path, root: &Path) -> PathBuf {
+    let own = git_dir.join("haystack");
+    match root.ancestors().find(|top| top.join(".git").exists()).and_then(|top| root.strip_prefix(top).ok()) {
+        Some(below) if !below.as_os_str().is_empty() => own.join("within").join(below),
+        _ => own,
+    }
+}
+
+/// Where this checkout keeps hs's records. One git call per root and process: whoever learns the git dir first (see `remember`) saves the rest.
 pub fn directory(root: &Path) -> Result<PathBuf> {
     if let Ok(known) = DIRECTORIES.lock()
         && let Some((_, found)) = known.iter().find(|(at, _)| at == root)
@@ -18,7 +28,7 @@ pub fn directory(root: &Path) -> Result<PathBuf> {
         return Ok(found.clone());
     }
     let git_dir = git(root, &["rev-parse", "--git-dir"])?;
-    let found = root.join(git_dir).join("haystack");
+    let found = records_in(&root.join(git_dir), root);
     remember(root, &found);
     Ok(found)
 }
@@ -64,4 +74,25 @@ pub fn save(root: &Path, digest: &str, manifests: &Manifests) -> Result<()> {
         let _ = fs::remove_file(temporary);
     }
     written
+}
+
+#[cfg(test)]
+mod tests {
+    use super::records_in;
+    use std::fs;
+
+    #[test]
+    fn a_project_in_a_folder_of_a_larger_repository_has_records_of_its_own() {
+        let top = std::env::temp_dir().join(format!("hsr-records-{}", std::process::id()));
+        let inner = top.join("examples/inner");
+        fs::create_dir_all(top.join(".git")).unwrap();
+        fs::create_dir_all(&inner).unwrap();
+        let git = top.join(".git");
+        let (outer_at, inner_at) = (records_in(&git, &top), records_in(&git, &inner));
+        let notes = crate::intake::notes_path(&inner, &serde_json::json!({}));
+        fs::remove_dir_all(&top).unwrap();
+        assert_eq!(outer_at, git.join("haystack"));
+        assert_eq!(inner_at, git.join("haystack/within/examples/inner"));
+        assert_eq!(notes, git.join("haystack/notes.md")); // the notes log is the whole clone's
+    }
 }

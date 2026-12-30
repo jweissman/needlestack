@@ -8,7 +8,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commonDirOf } from "./gitmemo.ts";
+import { commonDirOf, recordsIn } from "./gitmemo.ts";
 import { isPure } from "./state.ts";
 
 export const INVOCATIONS = "invocations.ndjson";
@@ -38,7 +38,7 @@ function stateHere(root: string): string | undefined {
   const common = commonDirOf(root);
   const of = process.env.HAYSTACK_TASK_OF;
   if (!common || (of && same(of, common))) return undefined;
-  const dir = join(common, "haystack");
+  const dir = recordsIn(common, root);
   return existsSync(dir) ? dir : undefined;
 }
 

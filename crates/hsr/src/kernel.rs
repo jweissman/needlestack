@@ -41,6 +41,8 @@ struct Warm {
     stamp: String,
     snapshot: Snapshot,
     git_dirs: Vec<PathBuf>,
+    /// Where hs keeps this project's records.
+    records: Option<PathBuf>,
     marks: Marks,
 }
 
@@ -69,13 +71,10 @@ impl Warm {
             revision: inputs.revision,
             stamp,
             snapshot,
+            records: git_dirs.first().map(|dir| crate::state::records_in(dir, root)),
             git_dirs,
             marks,
         })
-    }
-
-    fn state_dir(&self) -> Option<PathBuf> {
-        self.git_dirs.first().map(|dir| dir.join("haystack"))
     }
 
     fn unchanged(&self, root: &Path) -> bool {
@@ -414,7 +413,8 @@ fn readings(warm: &Warm, args: &Value) -> Result<Value> {
     let kind = text(args, "kind");
     let limit = number(args, "limit", 30).min(MAX);
     let data = warm
-        .state_dir()
+        .records
+        .as_ref()
         .map(|dir| crate::intake::read_optional(&dir.join("readings.ndjson")))
         .transpose()?
         .unwrap_or_default();

@@ -11,7 +11,7 @@
 //   projection  derived from the others for a view; rebuilt when missing
 
 import type { Frame } from "./frame.ts";
-import { gitDirOf } from "./gitmemo.ts";
+import { gitDirOf, recordsIn } from "./gitmemo.ts";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
@@ -67,6 +67,7 @@ export const STORES: Store[] = [
   { path: "evolution.ndjson", class: "history", version: 1, what: "evolution runs" },
   { path: "evolution", class: "personal", version: 1, what: "evolution run logs" },
   { path: "notes.md", class: "history", version: 1, what: "what hs note wrote down, where the repository has no notes file of its own; nothing else holds it" },
+  { path: "within", class: "history", version: 1, what: "the records of each project that is a folder of this repository with its own .haystack: the same files, by its path (NS-957)" },
   { path: "lanes.json", class: "personal", version: 1, what: "this clone's lanes" },
   { path: "lanes", class: "personal", version: 1, what: "lane working copies" },
   { path: "integration", class: "personal", version: 1, what: "throwaway copies where landings are checked" },
@@ -85,7 +86,7 @@ export const setPure = (on: boolean) => void (pure = on);
 export const isPure = () => pure;
 
 /**
- * Where this clone keeps Haystack's local state: <git-dir>/haystack, resolved by git. In a linked worktree `.git` is a
+ * Where this clone keeps Haystack's local state: <git-dir>/haystack (and there within/FOLDER, for a project in a folder: recordsIn), resolved by git. In a linked worktree `.git` is a
  * pointer file, so `root/.git/haystack` cannot be created; every per-clone store goes through here (PR #2, N0).
  * Undefined outside a git repository, and in a pure run: every writer skips and every reader finds nothing.
  */
@@ -97,7 +98,7 @@ export function haystackDir(root: string): string | undefined {
   if (known) return known;
   const dir = gitDirOf(root);
   if (!dir) return undefined;
-  const found = join(dir, "haystack");
+  const found = recordsIn(dir, root);
   gitDirs.set(root, found);
   return found;
 }

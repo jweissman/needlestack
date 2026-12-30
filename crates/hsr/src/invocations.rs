@@ -17,14 +17,15 @@ pub fn handed_over() {
     HANDED.store(true, Ordering::Relaxed);
 }
 
-/// <git common dir>, the same from every worktree, from git's own files, without starting git.
+/// <git common dir>, the same from every worktree and from a project in a folder of the repository, from git's own files, without starting git.
 pub(crate) fn common_directory(root: &Path) -> Option<PathBuf> {
-    let dot = root.join(".git");
+    let top = root.ancestors().find(|top| top.join(".git").exists())?;
+    let dot = top.join(".git");
     Some(if dot.is_dir() {
         dot
     } else {
         let text = fs::read_to_string(&dot).ok()?;
-        let git = root.join(text.strip_prefix("gitdir:")?.trim());
+        let git = top.join(text.strip_prefix("gitdir:")?.trim());
         match fs::read_to_string(git.join("commondir")) {
             Ok(pointer) => git.join(pointer.trim()),
             Err(_) => git,
@@ -32,9 +33,9 @@ pub(crate) fn common_directory(root: &Path) -> Option<PathBuf> {
     })
 }
 
-/// <git common dir>/haystack; None when hs keeps no state there yet.
+/// Where this project's records are in the common directory; None when hs keeps no state there yet.
 fn directory(root: &Path) -> Option<PathBuf> {
-    let found = common_directory(root)?.join("haystack");
+    let found = crate::state::records_in(&common_directory(root)?, root);
     found.is_dir().then_some(found)
 }
 

@@ -5,14 +5,14 @@
 // whole register again. Committed versions never change, so they are kept in a cache under git's directory and a
 // command parses only commits it has not seen; before, every command re-read and re-parsed 200 copies of the register.
 
-import { counted, snap } from "./gitmemo.ts";
+import { counted, gitDirOf, snap } from "./gitmemo.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { phase } from "./phase.ts";
 import { closingText, normalize, parseRegister } from "./register-parse.ts";
 import { expandSources, type Item } from "./register.ts";
-import { haystackDir, localState } from "./state.ts";
+import { haystackDir, isPure, localState } from "./state.ts";
 
 /** What history keeps of a row: enough to tell a material edit from a prose-only commit (NS-428). */
 export type Row = Pick<Item, "id" | "state" | "what" | "kind"> & Partial<Pick<Item, "pri" | "owner" | "capability" | "severity" | "impact" | "disposition">> & {
@@ -232,7 +232,7 @@ function writeCache(root: string, c: Cache): void {
 
 /** HEAD's full sha, read from git's files (no process); undefined when it cannot be read that way. */
 function headOf(root: string): string | undefined {
-  const dir = haystackDir(root)?.replace(/\/haystack$/, "");
+  const dir = isPure() ? undefined : gitDirOf(root);
   if (!dir) return undefined;
   try {
     const head = readFileSync(`${dir}/HEAD`, "utf8").trim();

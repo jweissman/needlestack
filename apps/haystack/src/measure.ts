@@ -7,7 +7,7 @@
 // without inputs always runs — Haystack will not guess what it depends on.
 
 import { counted, forget, snap } from "./gitmemo.ts";
-import { commonDirOf } from "./gitmemo.ts";
+import { commonDirOf, recordsIn } from "./gitmemo.ts";
 import { type BigIntStats, appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { stat } from "node:fs/promises";
@@ -312,7 +312,7 @@ export async function cached<T>(
 export function sharedDir(root: string): string | undefined {
   if (!dir(root)) return undefined; // --pure: no local state
   const d = commonDirOf(root);
-  return d ? join(d, "haystack") : undefined;
+  return d ? recordsIn(d, root) : undefined;
 }
 
 export interface PassRecord {

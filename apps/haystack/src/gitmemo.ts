@@ -8,7 +8,7 @@
 // `hs stats` opens around its one look at the repository; a long-running process never sees a stale HEAD.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 const isFile = (p: string): boolean => {
   try {
@@ -61,6 +61,25 @@ export const gitDirOf = (root: string): string | undefined => dirsOf(root)?.git;
 
 /** The shared git directory, the same from the main checkout and every worktree (absolute); undefined outside a repository. */
 export const commonDirOf = (root: string): string | undefined => dirsOf(root)?.common;
+
+/** Where this project is below the top of its checkout: "" for the top itself. */
+function below(root: string): string {
+  let top = root;
+  while (!existsSync(join(top, ".git"))) {
+    if (dirname(top) === top) return "";
+    top = dirname(top);
+  }
+  return relative(top, root);
+}
+
+/**
+ * Where a project's own records are in a git directory. A project that is a folder of a larger one has its own, for src/a.ts and a task named test are others
+ * there than at the top (NS-949, NS-957). What is the whole clone's (lanes, landings, notes, GitHub's mirror) is in `haystack` itself. hsr says the same: crates/hsr/src/state.rs.
+ */
+export const recordsIn = (git: string, root: string): string => {
+  const at = below(root);
+  return join(git, "haystack", ...(at ? ["within", at] : []));
+};
 
 let scope: Map<string, unknown> | undefined;
 

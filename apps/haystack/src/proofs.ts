@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirS
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { commonDirOf, inScope, ranSomething, statusZ } from "./gitmemo.ts";
+import { commonDirOf, inScope, ranSomething, recordsIn, statusZ } from "./gitmemo.ts";
 import { headOf } from "./head.ts";
 import { taskOf } from "./invocations.ts";
 import { withLock, writeAtomic } from "./lock.ts";
@@ -76,18 +76,7 @@ export interface Known {
   last?: { at: string; revision: string; ended: "passed" | "failed"; ms: number };
 }
 
-/** Where this project is below the top of its checkout: "" for the top itself. */
-function below(root: string): string {
-  let top = root;
-  while (!existsSync(join(top, ".git"))) {
-    if (dirname(top) === top) return "";
-    top = dirname(top);
-  }
-  return relative(top, root);
-}
-
-/** The records of a project that is a folder of a larger one are its own: src/a.ts there is another file than src/a.ts at the top (NS-949). */
-const dirOf = (root: string): string | undefined => (isPure() || !commonDirOf(root) ? undefined : join(commonDirOf(root)!, "haystack", ...(below(root) ? ["within", below(root)] : [])));
+const dirOf = (root: string): string | undefined => { const common = isPure() ? undefined : commonDirOf(root); return common && recordsIn(common, root); };
 
 type Read = Omit<Kept, "inputs"> & { inputs: Marks | string | number[] };
 
