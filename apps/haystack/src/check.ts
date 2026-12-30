@@ -72,7 +72,7 @@ export interface Checked {
   /** hs verify's own word, and the repository's check task's; absent when one capability was asked about. */
   gadgets: { name: string; ok: boolean; says: string[] }[];
   parts: Part[];
-  specs: { run: number; /** Of those, the ones no changed file accounts for, and what does for the most of them (NS-884). */ apart?: { specs: number; why: string }; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number };
+  specs: { run: number; /** Of those, the ones no changed file accounts for, and what does for the most of them (NS-884). */ apart?: { specs: number; why: string }; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number; /** Why a Python proof said nothing: pytest is not here, say. */ problems?: string[]; };
   /** Those of the specs asked about that must run every time. */
   never?: Never;
   /** What else is known of each test that failed (views/behind.ts). */
@@ -153,14 +153,19 @@ export function checkFrame(c: Checked, again: string, behind: readonly string[] 
     ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} did not fit, so ${sum(c.parts, (p) => p.unsaid) - skipped.length} promises were not looked at: ${again} runs them all` } as Aspect] : []),
     // Most of them, or it is not worth a line: nobody opened hs proofs for the weeks that it was all of ours (NS-879).
     ...(c.never && c.never.specs * 2 >= c.never.of && c.never.specs > 3 ? [{ name: "reuse", value: `${c.never.specs} of ${c.never.of} specs run every time, whatever changed, since hs cannot see all they use. The dearest reason, in ${c.never.reasons[0]!.specs}: ${c.never.reasons[0]!.why}. hs proofs lists them` } as Aspect] : []),
-    ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run: not a spec of bun's` } as Aspect] : []),
+    ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run${c.specs.problems ? "" : ": not a spec of bun's or pytest's"}`, ...(c.specs.problems ? { lines: c.specs.problems.slice(0, SHOWN) } : {}) } as Aspect] : []),
   ];
   return { name: "CHECK", mark: broken(c) ? "✗" : partial(c) || c.nothing ? "?" : "✓", about: c.about, ...(c.rests && !claims && !c.nothing ? { lede: ["No promise's proof is reached by this change."] } : {}), aspects, ...(c.rests ? { after: [c.rests] } : {}) };
 }
 
-/** The specs that are there, those that are not, those in quarantine with why, and those hs has no runner for. */
-export function sorted(root: string, specs: readonly string[], quarantine: ReadonlyMap<string, string> = new Map()) {
+/**
+ * The specs that are there, pytest's among them apart, those that are not there, those in quarantine with why, and those hs has no runner for: what only a
+ * provider names in Python (not in `written`) is run its way, which hs does not know.
+ */
+export function sorted(root: string, specs: readonly string[], quarantine: ReadonlyMap<string, string> = new Map(), written: ReadonlySet<string> = new Set(specs)) {
   const out = new Map(specs.flatMap((s) => (quarantine.has(s) ? [[s, quarantine.get(s)!] as const] : [])));
-  const ours = specs.filter((s) => isSpec(s) && !quarantine.has(s));
-  return { there: ours.filter((s) => existsSync(join(root, s))), gone: ours.filter((s) => !existsSync(join(root, s))), notOurs: specs.filter((s) => !isSpec(s) && !quarantine.has(s)), out };
+  const py = (s: string) => s.endsWith(".py") && written.has(s);
+  const ours = specs.filter((s) => (isSpec(s) || py(s)) && !quarantine.has(s));
+  const there = ours.filter((s) => existsSync(join(root, s)));
+  return { there: there.filter((s) => !py(s)), python: there.filter(py), gone: ours.filter((s) => !there.includes(s)), notOurs: specs.filter((s) => !isSpec(s) && !py(s) && !quarantine.has(s)), out };
 }

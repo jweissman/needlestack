@@ -54,6 +54,21 @@ async function whatFailed(said: string[], ran: readonly string[]) {
   return { red, why: (spec: string, test: string) => by.get(`${spec} › ${plainName(test)}`) };
 }
 
+/** The Python proofs, one after another, through pytest: how the tests of each ended, or why there is nothing to say of it (NS-901). */
+async function pytest(root: string, files: readonly string[], say: (s: string) => unknown) {
+  const { runProof } = await import("../../pins.ts");
+  const [ends, problems] = [new Map<string, Record<string, TestEnd>>(), new Map<string, string>()];
+  const began = performance.now();
+  if (files.length) say(`  › ${files.length} Python proof${files.length === 1 ? "" : "s"}, through pytest`);
+  for (const file of files) {
+    const { tests, problem } = await runProof(root, file);
+    if (tests) ends.set(file, tests);
+    else problems.set(file, problem);
+  }
+  const red = [...ends].flatMap(([spec, tests]) => Object.entries(tests).flatMap(([test, end]) => (end === "failed" ? [{ file: spec, test, why: undefined }] : [])));
+  return { ends, problems, red, failed: new Set(red.map((r) => r.file)), ms: performance.now() - began };
+}
+
 /** Each of these specs with the tests that promises name in it. */
 const testsBySpec = (claims: readonly Claim[], specs: readonly string[]): Map<string, string[]> =>
   new Map(specs.map((s) => [s, claims.flatMap((c) => c.proofs.filter((p) => p.file === s).map((p) => p.test))]));
@@ -135,7 +150,8 @@ async function checkRun(call: Call): Promise<number | undefined> {
   if (about && !claims.length) return console.error(`hs check: no test proves anything about ${about}: hs atlas ${about} shows what is claimed`), 1;
 
   const proofs = await import("../../proofs.ts");
-  const { there, gone, notOurs, out } = C.sorted(root, C.specsOf(claims), await quarantined(root, ctx.config.pins?.quarantine));
+  const written = asked.flatMap(({ pin, provided }) => (provided ? [] : pin.proofs));
+  const { there, python, gone, notOurs, out } = C.sorted(root, C.specsOf(claims), await quarantined(root, ctx.config.pins?.quarantine), new Set(written.map((p) => p.file)));
   const known = (await proofs.lookup(root, there)).specs;
   const proved = new Set(known.filter((k) => k.state === "proved").map((k) => k.spec));
   const skip = change ? C.standing(there, claims, proved, new Set(change.affected.flatMap((x) => (x.state === "proved" ? [x.id] : [])))) : o.flags.has("all") || proofs.notEarned(root) ? [] : [...proved];
@@ -154,17 +170,20 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const before = (await import("../../worktree.ts")).dirtyProofInputs(root, ctx.revision);
   const ran = run.length ? await take(long, go) : undefined;
   const { specs: now, tests } = await proofs.lookup(root, there);
-  const failed = new Set(ran?.failed);
-  const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...run.map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...notOurs.map((s) => [s, "not ours"] as const), ...[...out.keys()].map((s) => [s, "quarantined"] as const)]);
-  const ended = (s: string, t: string) => endOf(reported?.passed.get(s) ?? tests(s), t);
-  await remember(ctx, asked.flatMap(({ pin, provided }) => (provided ? [] : pin.proofs)), did, ended, before, gadgets);
+  const its = await pytest(root, within ? [] : python, say); // a budget holds only what has a time kept, and these have none
+  const failed = new Set([...(ran?.failed ?? []), ...its.failed]);
+  const unrun = [...notOurs, ...its.problems.keys()];
+  if (within) left.push(...python);
+  const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...[...run, ...its.ends.keys()].map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...unrun.map((s) => [s, "not ours"] as const), ...[...out.keys()].map((s) => [s, "quarantined"] as const)]);
+  const ended = (s: string, t: string) => endOf(its.ends.get(s) ?? reported?.passed.get(s) ?? tests(s), t);
+  await remember(ctx, written, did, ended, before, gadgets);
   const { red, why } = await whatFailed(ran?.said ?? [], run);
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
-    gadgets: gadgets.map(({ butForPins: _, bare: __, failed: ___, ...g }) => g), seconds: Math.round((ran?.ms ?? 0) / 100) / 10,
+    gadgets: gadgets.map(({ butForPins: _, bare: __, failed: ___, ...g }) => g), seconds: Math.round(((ran?.ms ?? 0) + its.ms) / 100) / 10,
     never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : why(s, t))),
-    specs: { run: run.length, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: red.map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: notOurs.length, ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
+    specs: { run: run.length + its.ends.size, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass
   return answer(ctx, found, [...gadgets.flatMap((g) => g.failed), ...found.parts.flatMap((p) => p.broke.map((b) => ({ spec: b.file, test: b.test }))), ...(found.specs.red ?? [])], began, { json, within, again: `hs check${about ? ` ${about}` : changed ? " --changed" : ""}` });

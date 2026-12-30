@@ -67,12 +67,14 @@ end
   expect(declaredTestsIn("Spec.hs", "main = pure ()")).toBeUndefined();
 });
 
-test("pytest's JUnit report: passed, failed, skipped left out, parametrized cases by their function", () => {
+test("pytest's JUnit report: passed, failed, skipped, and a parametrized one that is as its worst case", () => {
   const xml = `<testsuites><testsuite name="pytest">
 <testcase classname="tests.test_price" name="test_a_dozen_is_a_tenth_off" time="0.01"/>
 <testcase classname="tests.test_price.TestUnknownFish" name="test_is_refused" time="0.01"><failure message="boom">x</failure></testcase>
 <testcase classname="tests.test_price" name="test_mackerel" time="0"><skipped message="later"/></testcase>
 <testcase classname="tests.test_price" name="test_each[cod]" time="0"/>
+<testcase classname="tests.test_price" name="test_some[cod]" time="0"><failure message="boom">x</failure></testcase>
+<testcase classname="tests.test_price" name="test_some[eel]" time="0"/>
 </testsuite></testsuites>`;
-  expect([...pytestResults(xml)]).toEqual([["test_a_dozen_is_a_tenth_off", true], ["TestUnknownFish > test_is_refused", false], ["test_each", true]]);
+  expect(pytestResults(xml)).toEqual({ test_a_dozen_is_a_tenth_off: "passed", "TestUnknownFish > test_is_refused": "failed", test_mackerel: "skipped", test_each: "passed", test_some: "failed" });
 });

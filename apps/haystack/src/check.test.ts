@@ -1,6 +1,6 @@
 // NS-833: hs check runs what verify judges and then the specs the feature map names, and never calls a promise kept that it did not look at.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { apartIn, byCapability, checkFrame, fitting, never, standing, type Checked, type Claim, type Did } from "./check.ts";
@@ -239,4 +239,35 @@ test("a test that skipped itself neither keeps its promise nor breaks it, and is
   // Beside a test that failed, it is the failure that is said.
   const [p] = byCapability([{ capability: "bell", id: "x", claim: "x", proofs: [{ file: "a.test.ts", test: "s" }, { file: "a.test.ts", test: "f" }] }], () => "failed", (_, t) => (t === "s" ? "skipped" : "failed"));
   expect(p).toMatchObject({ held: 0, unsaid: 0, broke: [{ test: "f", why: "it failed" }] });
+}, 60_000);
+
+test("a Python proof is run through pytest, a failed case fails its claim, and where pytest says nothing neither does hs check (NS-901)", () => {
+  // A python3 that answers as pytest does, or, with no report to copy, as one that has no pytest: none is needed to test this.
+  write("bin/python3", '#!/bin/sh\nfor a in "$@"; do case "$a" in --junitxml=*) out="${a#--junitxml=}";; esac; done\n[ -f pytest.xml ] || exit 1\ncp pytest.xml "$out"\n');
+  chmodSync(join(root, "bin/python3"), 0o755);
+  const map = readFileSync(join(root, "a.md"), "utf8");
+  write("a.md", `${map}- \`price\` Price\n  - pin: a dozen is a tenth off → test_price.py › test_dozen\n  - pin: every fish has a price → test_price.py › test_each\n`);
+  write("test_price.py", "def test_dozen(): pass\ndef test_each(): pass\n");
+  const PATH = process.env.PATH;
+  process.env.PATH = `${join(root, "bin")}:${PATH}`;
+  const report = (eel: string) => write("pytest.xml", `<testsuites><testsuite name="pytest"><testcase classname="test_price" name="test_dozen"/><testcase classname="test_price" name="test_each[eel]">${eel}</testcase><testcase classname="test_price" name="test_each[cod]"></testcase></testsuite></testsuites>`);
+  try {
+    report("");
+    const good = hs("check", "price");
+    expect([good.code, /2 of 2 proved/.test(good.out)]).toEqual([0, true]);
+    expect(JSON.parse(hs("db", "query", "select held_by from pin where capability = 'price'", "--json").out).rows).toEqual([{ held_by: "run" }, { held_by: "run" }]); // and kept, for hs pins and hs verify to read
+    report("<failure>no price</failure>");
+    const bad = hs("check", "price");
+    expect(bad.out).toMatch(/1 of 2 proved[\s\S]*every fish has a price\n +test_price\.py › test_each/);
+    expect(bad.code).toBe(1);
+    expect(JSON.parse(hs("check", "price", "--within", "5", "--json").out)).toMatchObject({ holds: false, specs: { run: 0, left: ["test_price.py"] } });
+    rmSync(join(root, "pytest.xml"));
+    const none = hs("check", "price");
+    expect(none.out).toContain("pytest left no report for test_price.py (exit 1): the tests did not run");
+    expect([none.code, none.out.startsWith("? CHECK")]).toEqual([1, true]);
+  } finally {
+    process.env.PATH = PATH;
+    write("a.md", map);
+    for (const f of ["bin", "test_price.py", "pytest.xml"]) rmSync(join(root, f), { recursive: true, force: true });
+  }
 }, 60_000);

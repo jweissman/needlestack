@@ -374,32 +374,34 @@ export function recordPinRuns(root: string, revision: string, before: string | u
   for (const [name, r] of new Map(ran.map((r) => [runName(r.proof), r]))) if (r.ended !== "skipped") recordReading(root, { kind: "pin", name, at, revision, ...inputs, holds: r.ended === "passed", cached: !!r.cached });
 }
 
+/**
+ * One file of tests, run by the runner of its language (NS-288): pytest for Python, bun for the rest. A runner that ended without writing its report (a syntax
+ * error, a missing interpreter) has said nothing about the tests: that is the problem, and nothing is recorded (NS-393).
+ */
+export async function runProof(root: string, file: string): Promise<{ tests: Record<string, TestEnd>; problem?: undefined } | { tests?: undefined; problem: string }> {
+  const py = file.endsWith(".py");
+  const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Bun.randomUUIDv7()}.xml`);
+  const argv = py ? ["python3", "-m", "pytest", file, "-q", `--junitxml=${tmp}`] : ["bun", "test", `./${file}`, "--reporter=junit", `--reporter-outfile=${tmp}`];
+  const code = await Bun.spawn(argv, { cwd: root, stdout: "ignore", stderr: "ignore" }).exited.catch(() => undefined);
+  const report = Bun.file(tmp);
+  if (!(await report.exists())) return { problem: `${py ? "pytest" : "bun test"} left no report for ${file} (exit ${code}): the tests did not run` };
+  const said = await report.text();
+  await report.delete().catch(() => {});
+  return { tests: py ? pytestResults(said) : Object.assign({}, ...[...specResults(said).values()].map((f) => f.tests)) };
+}
+
 /** Runs every pinned test file once and records each pinned test's result. */
 export async function runAtlasPins(root: string, atlas: Atlas, revision: string, only?: (capability: string, pin: AtlasPin) => boolean, quarantineFile?: string): Promise<AtlasPinResult[]> {
   const chosen = atlasPins(atlas).filter(({ capability, pin }) => !only || only(capability, pin));
   const proofs = chosen.flatMap(({ pin }) => pin.proofs);
   const noReport = new Map<string, string>();
-  const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Date.now()}.xml`);
   for (const file of new Set(proofs.map((p) => p.file))) {
-    if (!(await Bun.file(join(root, file)).exists())) continue;
-    // A runner per language (NS-288): bun for JS/TS, pytest for Python; others are checked quasi-statically only.
-    const py = file.endsWith(".py");
-    if (!py && !/\.(m?[jt]sx?|cjs|mts|cts)$/.test(file)) continue;
-    const argv = py ? ["python3", "-m", "pytest", file, "-q", `--junitxml=${tmp}`] : ["bun", "test", `./${file}`, "--reporter=junit", `--reporter-outfile=${tmp}`];
+    if (!/\.(m?[jt]sx?|cjs|mts|cts|py)$/.test(file) || !(await Bun.file(join(root, file)).exists())) continue;
     const inputs = dirtyProofInputs(root, revision);
-    const proc = Bun.spawn(argv, { cwd: root, stdout: "ignore", stderr: "ignore" });
-    await proc.exited;
+    const { tests, problem } = await runProof(root, file);
     ranSomething();
-    const report = Bun.file(tmp);
-    // A runner that exited without writing its report (a syntax error, a missing interpreter) has said nothing about the tests: record nothing, say so (NS-393).
-    if (!(await report.exists())) {
-      noReport.set(file, `${py ? "pytest" : "bun test"} left no report for ${file} (exit ${proc.exitCode}): the tests did not run`);
-      continue;
-    }
-    const said = await report.text();
-    await report.delete().catch(() => {});
-    const tests: Record<string, TestEnd> = py ? Object.fromEntries([...pytestResults(said)].map(([n, ok]) => [n, ok ? "passed" : "failed"])) : Object.assign({}, ...[...specResults(said).values()].map((f) => f.tests));
-    recordPinRuns(root, revision, inputs, proofs.filter((p) => p.file === file).map((proof) => ({ proof, ended: endOf(tests, proof.test) })));
+    if (tests) recordPinRuns(root, revision, inputs, proofs.filter((p) => p.file === file).map((proof) => ({ proof, ended: endOf(tests, proof.test) })));
+    else noReport.set(file, problem);
   }
   const ids = new Set(chosen.map(({ pin }) => pin.id));
   const pinFiles = new Map(chosen.map(({ pin }) => [pin.id, pin.proofs.map((p) => p.file)]));

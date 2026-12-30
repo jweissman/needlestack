@@ -24,6 +24,10 @@ export function endOf(tests: Record<string, TestEnd>, test: string): TestEnd | u
 
 const unescape = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#10);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&", "#10": "\n" })[e]!);
 
+/** Two tests may share a name: the name passed only when each of them did. */
+const RANK: TestEnd[] = ["passed", "skipped", "failed"];
+const worse = (a: TestEnd, b: TestEnd): TestEnd => (RANK.indexOf(a) > RANK.indexOf(b) ? a : b);
+
 /** Each spec's tests from a bun JUnit report: describes outermost first, joined by " > ", as a pin names them. `twice` is told the names two tests share. */
 export function specResults(xml: string, twice?: Set<string>): Map<string, { ms: number; tests: Record<string, TestEnd> }> {
   const out = new Map<string, { ms: number; tests: Record<string, TestEnd> }>();
@@ -31,13 +35,11 @@ export function specResults(xml: string, twice?: Set<string>): Map<string, { ms:
   let file: { ms: number; tests: Record<string, TestEnd> } | undefined;
   let at = "";
   let test: { name: string; ended: TestEnd } | undefined;
-  // Two tests may share a name: the name passed only when each of them did.
-  const RANK: TestEnd[] = ["passed", "skipped", "failed"];
   const close = () => {
     if (test && file) {
       if (Object.hasOwn(file.tests, test.name)) twice?.add(`${at}\0${test.name}`);
       const had = Object.hasOwn(file.tests, test.name) ? file.tests[test.name]! : "passed";
-      file.tests[test.name] = RANK.indexOf(had) > RANK.indexOf(test.ended) ? had : test.ended;
+      file.tests[test.name] = worse(had, test.ended);
     }
     test = undefined;
   };
@@ -58,16 +60,16 @@ export function specResults(xml: string, twice?: Set<string>): Map<string, { ms:
   return out;
 }
 
-/** pytest's JUnit report: "Class > test" for a method of a Test class, else the function's name → passed. */
-export function pytestResults(xml: string): Map<string, boolean> {
-  const out = new Map<string, boolean>();
+/** pytest's JUnit report, how each ended: "Class > test" for a method of a Test class, else the function's name. A parametrized one is all its cases. */
+export function pytestResults(xml: string): Record<string, TestEnd> {
+  const out: Record<string, TestEnd> = {};
   for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
     const attr = (k: string) => unescape(new RegExp(`\\b${k}="([^"]*)"`).exec(m[1]!)?.[1] ?? "");
     const cls = attr("classname").split(".").at(-1) ?? "";
-    const name = attr("name").replace(/\[.*\]$/, "");
-    const body = m[3] ?? "";
-    if (/<skipped\b/.test(body)) continue;
-    out.set(/^Test/.test(cls) ? `${cls} > ${name}` : name, !/<(failure|error)\b/.test(body));
+    const short = attr("name").replace(/\[.*\]$/, "");
+    const name = /^Test/.test(cls) ? `${cls} > ${short}` : short;
+    const ended = /<(failure|error)\b/.test(m[3] ?? "") ? "failed" : /<skipped\b/.test(m[3] ?? "") ? "skipped" : "passed";
+    out[name] = Object.hasOwn(out, name) ? worse(out[name]!, ended) : ended;
   }
   return out;
 }
