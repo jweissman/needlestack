@@ -45,7 +45,9 @@ hs facts item --where "component = landing and pri <= P1" --ids | hs register sh
 
 - `--where` takes a selector, as `hs register --where` does, and it means the same: `=`, `!=`, `~` (contains), `<` to `>=`, `in (…)`, `and`,
   `or`, `not`. Letter case never matters, and the last part of a path is enough (`file = lamp.test.ts`).
-- A time (`at`, or a name ending in `_at`) compares with a date (`2026-12-01`) or an age (`-7d`, `-12h`, `-2w`).
+  In a sentence it is not: `what = b` does not pick "a/b" (NS-1018).
+- A time (`at`, or a name ending in `_at`) compares with a date (`2026-12-01`), an instant (`2026-12-01T17:00:00Z`, in any time zone) or an age
+  (`-7d`, `-12h`, `-2w`). A date is that whole day in UTC: `at > 2026-12-01` begins the day after, and `at >= 2026-12-01` that morning.
 - `--by F,F` counts by one field or more; `--fields F,F` picks columns; `--order F` sorts, and `--order -F` turns it round; `--limit N` cuts.
 - Rows of tests, CI jobs and landings also carry when they happened, and tests and jobs their workflow, branch and commit.
 
@@ -64,6 +66,7 @@ hs facts file --where "changed.how = M and spec.state = failed"        # specs y
   `select id, min(holds) from pin group by id`.
 - Steps go on: `pin.spec.state = failed`. After the last one, any condition on that table's fields.
 - `hs facts` lists the steps of each table after its columns (`→`), and a step that is not there is refused with those that are.
+- `not pin (holds = 0)` is also true of what has no pin at all, and of a pin nobody has judged. For what is known to hold, ask `pin (holds = 1)`.
 - `hs register --where` reads the register alone. Given a step, it names the `hs facts item` that answers it.
 
 For sums, or columns of two tables side by side, write SQL: `hs facts query`. A question asked twice deserves a name: `[report.NAME]`, below.

@@ -13,7 +13,7 @@
 //   value := word | "quoted words"
 //
 // Priorities order as urgency: P0 < P1 < P2 < P3, so `pri <= P1` is P0 or P1. A field with several values (tags,
-// needs) matches when any of them does. A selector is data: it is parsed, never evaluated as code.
+// needs) matches when any of them does. The last word of a path stands for it, but not in a sentence (`what`, `claim`). A selector is data: it is parsed, never evaluated as code.
 //
 // Where the things are rows of related tables (select-sql.ts), a selector may also step to them (NS-972):
 //
@@ -115,16 +115,24 @@ export function parseSelector(src: string, steps = false): Node {
 const PRI = /^p(\d)$/i;
 const norm = (s: string) => s.toLowerCase().replace(/^#/, "");
 
-function compare(have: string, cmp: string, want: string): boolean {
+/** Fields that hold sentences. In any other the last word of a path stands for it (`spec = lamp.test.ts`); in a sentence "a/b" is not b (NS-1018). */
+export const PROSE: ReadonlySet<string> = new Set(["what", "said", "claim", "title", "subject", "text", "says", "why", "fault", "description"]);
+
+/** A number as a selector reads one, written in decimal: 1e2 and 0x10 are words, here and in SQL. */
+export const decimal = (s: string): number | undefined => (/^-?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : undefined);
+/** What a value is ordered by: P1 is 1, a number is itself, nothing is 0; undefined for a word. */
+export const ordinalOf = (s: string): number | undefined => (PRI.test(s) ? Number(PRI.exec(s)![1]) : s === "" ? 0 : decimal(s));
+
+function compare(field: string, have: string, cmp: string, want: string): boolean {
   const h = norm(have);
   const w = norm(want);
   if (cmp === "~") return h.includes(w);
-  if (cmp === "=") return h === w || (h.includes("/") && h.split("/").pop() === w);
-  if (cmp === "!=") return !(h === w || (h.includes("/") && h.split("/").pop() === w));
-  // Ordered: priorities by number, numbers as numbers, else words.
-  const num = (s: string) => (PRI.test(s) ? Number(PRI.exec(s)![1]) : Number(s));
-  const [a, b] = [num(h), num(w)];
-  const d = Number.isFinite(a) && Number.isFinite(b) ? a - b : h.localeCompare(w);
+  const same = () => h === w || (!PROSE.has(field) && h.includes("/") && h.split("/").pop() === w);
+  if (cmp === "=") return same();
+  if (cmp === "!=") return !same();
+  // Ordered: priorities by number, numbers as numbers, else words, by their characters and not by the machine's language.
+  const [a, b] = [ordinalOf(h), ordinalOf(w)];
+  const d = a !== undefined && b !== undefined ? a - b : h < w ? -1 : h > w ? 1 : 0;
   return cmp === "<" ? d < 0 : cmp === "<=" ? d <= 0 : cmp === ">" ? d > 0 : d >= 0;
 }
 
@@ -141,14 +149,14 @@ export function matches(node: Node, get: Fields): boolean {
     case "in": {
       const v = get(node.field);
       const have = (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(norm);
-      return node.values.some((x) => have.some((h) => compare(h, "=", x)));
+      return node.values.some((x) => have.some((h) => compare(node.field, h, "=", x)));
     }
     case "cmp": {
       const v = get(node.field);
       const have = Array.isArray(v) ? v : v === undefined ? [] : [v];
       // "!=" on a missing field is true; on a list it means none of them is the value.
-      if (node.cmp === "!=") return have.every((h) => compare(h, "!=", node.value));
-      return have.some((h) => compare(h, node.cmp, node.value));
+      if (node.cmp === "!=") return have.every((h) => compare(node.field, h, "!=", node.value));
+      return have.some((h) => compare(node.field, h, node.cmp, node.value));
     }
   }
 }

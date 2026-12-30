@@ -18,9 +18,9 @@ const put = (r: Row) => {
 const COLUMNS: Record<string, (string | number | null)[]> = {
   pri: ["P0", "p1", "P2", "P10", "", null],
   state: ["open", "Open", "#open", "closed", null],
-  what: ["it's a \"lamp\"", "50% of a_b", "", "#x", null],
-  path: ["src/lamp.ts", "lamp.ts", "xlamp.ts", "a/b/", "src/50", null],
-  tags: ["retro ux", "ux/deep retro", "retros", "", null],
+  what: ["it's a \"lamp\"", "50% of a_b", "", "#x", "a/b", "Éclair au café", "1e2", "0x10", null],
+  path: ["src/lamp.ts", "lamp.ts", "xlamp.ts", "a/b/", "src/50", "Été/ÉTÉ.ts", null],
+  tags: ["retro ux", "ux/deep retro", "retros", "Été ux", "", null],
   n: [0, 5, -2, 2.5, 50, null],
 };
 let seed = 7;
@@ -37,7 +37,7 @@ const inMemory = (src: string) =>
   ).map((r) => String(r.id));
 const inSql = (src: string) => (db.query(`select id from t where ${selectorSql(src, COLS)} order by rowid`).all() as { id: string }[]).map((r) => r.id);
 
-const VALUES = ["P1", "p0", "open", "#open", "OPEN", "lamp.ts", "src/lamp.ts", "5", "50", "-2", "2.5", "retro", "ux", "deep", '"it\'s"', '"50%"', "a_b", '""', "x", '"retro ux"'];
+const VALUES = ["P1", "p0", "open", "#open", "OPEN", "lamp.ts", "src/lamp.ts", "5", "50", "-2", "2.5", "retro", "ux", "deep", '"it\'s"', '"50%"', "a_b", '""', "x", '"retro ux"', "b", "a/b", "éclair", "CAFÉ", "été.ts", "été", "1e2", "20", "0x10"];
 const FIELDS = ["pri", "state", "what", "path", "n", "tag", "id"];
 
 test("one comparison picks the same rows in SQL as in memory, for every field, operator and awkward value", () => {
@@ -46,13 +46,12 @@ test("one comparison picks the same rows in SQL as in memory, for every field, o
     for (const op of ["=", "!=", "~", "<", "<=", ">", ">="])
       for (const v of VALUES) {
         const ordered = op.startsWith("<") || op.startsWith(">");
-        // A set has no order; words are ordered by their bytes here and by a dictionary in memory, which part only over punctuation.
-        if (ordered && ["tag", "what", "path", "id"].includes(f)) continue;
+        if (ordered && f === "tag") continue; // a set has no order
         const src = `${f} ${op} ${v}`;
         expect({ src, ids: inSql(src) }).toEqual({ src, ids: inMemory(src) });
         asked++;
       }
-  expect(asked).toBeGreaterThan(600);
+  expect(asked).toBeGreaterThan(1200);
 });
 
 test("and, or, not, in and brackets pick the same rows, and a field that is not set is never lost between them", () => {
@@ -78,6 +77,36 @@ test("a time compares as a time: a date, another zone, or an age; anything else 
   expect(asked("at >= -7d")).toContain("T-3");
   expect(asked("at >= -24h")).not.toContain("T-3");
   for (const bad of ["yesterday", "7", "-3x"]) expect(() => inSql(`at > ${bad}`)).toThrow(`selector: at is a time: compare it with a date (2026-12-01) or an age (-7d, -12h, -2w), not "${bad}"`);
+});
+
+test("a time is before a date, in it or after it, and one instant is itself however it is written (NS-1018)", () => {
+  put({ id: "D-1", at: "2026-11-30T23:59:59Z" });
+  put({ id: "D-2", at: "2026-12-01T00:00:00Z" });
+  put({ id: "D-3", at: "2026-12-01T17:00:00Z" });
+  put({ id: "D-4", at: "2026-12-02T00:00:00Z" });
+  put({ id: "D-5" });
+  const asked = (s: string) => inSql(`(${s}) and id ~ D-`);
+  expect([asked("at < 2026-12-01"), asked("at = 2026-12-01"), asked("at > 2026-12-01")]).toEqual([["D-1"], ["D-2", "D-3"], ["D-4"]]);
+  expect([asked("at <= 2026-12-01"), asked("at >= 2026-12-01")]).toEqual([["D-1", "D-2", "D-3"], ["D-2", "D-3", "D-4"]]);
+  for (const same of ["2026-12-01T17:00:00Z", "2026-12-01T12:00:00-05:00", "2026-12-01T17:00:00.000Z"]) {
+    expect([same, asked(`at = ${same}`), asked(`at in (${same})`), asked(`at >= ${same} and at <= ${same}`)]).toEqual([same, ["D-3"], ["D-3"], ["D-3"]]);
+    expect(asked(`at != ${same}`)).toEqual(["D-1", "D-2", "D-4", "D-5"]); // what has no time is not at any
+  }
+  expect(() => inSql("at = lamp")).toThrow("at is a time");
+});
+
+test("the last word of a path stands for it, and not of a sentence; a capital is its small letter in every alphabet; 1e2 is a word (NS-1018)", () => {
+  const has = (field: string, value: string, src: string) => matches(parseSelector(src), (f) => (f === field ? value : undefined));
+  const both = (field: string, value: string, src: string) => {
+    const id = `N-${ROWS.length}`;
+    put({ id, [field]: value });
+    const said = has(field, value, src);
+    expect([src, inSql(`${src} and id = ${id}`).length === 1]).toEqual([src, said]);
+    return said;
+  };
+  expect([both("what", "a/b", "what = b"), both("what", "a/b", "what = a/b"), both("path", "a/b", "path = b")]).toEqual([false, true, true]);
+  expect([both("what", "Éclair", "what ~ éclair"), both("what", "ÉCLAIR", "what = éclair"), both("tags", "Été", "tags = été")]).toEqual([true, true, true]);
+  expect([both("what", "1e2", "what > 20"), both("what", "100", "what > 20"), both("what", "0x10", "what < 20")]).toEqual([false, true, true]);
 });
 
 test("a value is never SQL, a field must be the table's own, and a set of words has no order", () => {

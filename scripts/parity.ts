@@ -382,6 +382,8 @@ export function faultShapes(): [string, string, string[][]][] {
     ["read register marked", { "register.md": `\ufeff${REG}` }, [atlas, items, show]],
     ["read checklist windows", { "register.md": crlf("# Todo\n\n## Parser\n\n- [ ] T-1 A thing P1\n- [x] T-3 Another @me\n") }, [lint, items]],
     ["read columns moved", { "register.md": moved }, [lint, items, show]],
+    // A stream picks alike in both: the last word of a path, never of a sentence, and a letter outside A to Z (NS-1018).
+    ["read stream picks", { ".haystack": `${CONFIG}[stream.sentence]\nwhere = "what = b"\n[stream.letters]\nwhere = "what ~ éclair"\n[stream.path]\nwhere = "capability = b"\n`, "register.md": `${row("P-1", "a/b", "defect", "open", "P1", "cap-one", "", "")}| P-2 | b | defect | open | P1 | cap-one | | |\n| P-3 | Éclair | defect | open | P1 | cap-one | | |\n| P-4 | A thing | defect | open | P1 | lamp/b | | |\n` }, [["register", "show", "P-1", "P-2", "P-3", "P-4"]]],
     // What lint says of items and tables is no fault of the reader's, and hsr words it itself.
     ["read lint findings", { "register.md": `${REG}| T-4 | | defect | open | high | nowhere | | |\n| T-5 | No state | defect | | | | | |\n| I-2 | Inner aim | initiative | open | P1 | cap-one | I-1 | |\n\n| id | what | stat | severity | impact |\n| --- | --- | --- | --- | --- |\n| V-1 | Thing | open | awful | vast |\n` }, [lint]],
   ];

@@ -245,7 +245,7 @@ fn number(text: &str) -> Parsed<Option<f64>> {
     if t.is_empty() {
         return Ok(Some(0.0));
     }
-    if t.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'+')) {
+    if t.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-')) {
         return Ok(t.parse::<f64>().ok());
     }
     if t.bytes().any(|b| b.is_ascii_digit()) {
@@ -259,9 +259,12 @@ fn priority(s: &str) -> Option<f64> {
     (b.len() == 2 && (b[0] == b'p' || b[0] == b'P') && b[1].is_ascii_digit()).then(|| f64::from(b[1] - b'0'))
 }
 
-fn compare(have: &str, cmp: &str, want: &str) -> Parsed<bool> {
+/// select.ts PROSE: fields that hold sentences, where the last word of "a/b" does not stand for it.
+const PROSE: [&str; 10] = ["what", "said", "claim", "title", "subject", "text", "says", "why", "fault", "description"];
+
+fn compare(field: &str, have: &str, cmp: &str, want: &str) -> Parsed<bool> {
     let (h, w) = (norm(have), norm(want));
-    let equal = || h == w || (h.contains('/') && h.rsplit('/').next() == Some(w.as_str()));
+    let equal = || h == w || (!PROSE.contains(&field) && h.contains('/') && h.rsplit('/').next() == Some(w.as_str()));
     Ok(match cmp {
         "~" => h.contains(&w),
         "=" => equal(),
@@ -298,7 +301,7 @@ pub fn matches(node: &Node, get: &dyn Fn(&str) -> Field) -> Parsed<bool> {
             let held: Vec<String> = have(field).iter().map(|h| norm(h)).collect();
             for x in values {
                 for h in &held {
-                    if compare(h, "=", x)? {
+                    if compare(field, h, "=", x)? {
                         return Ok(true);
                     }
                 }
@@ -309,14 +312,14 @@ pub fn matches(node: &Node, get: &dyn Fn(&str) -> Field) -> Parsed<bool> {
             let held = have(field);
             if cmp == "!=" {
                 for h in &held {
-                    if !compare(h, "!=", value)? {
+                    if !compare(field, h, "!=", value)? {
                         return Ok(false);
                     }
                 }
                 true
             } else {
                 for h in &held {
-                    if compare(h, cmp, value)? {
+                    if compare(field, h, cmp, value)? {
                         return Ok(true);
                     }
                 }
