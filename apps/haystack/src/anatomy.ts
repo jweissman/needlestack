@@ -184,27 +184,28 @@ export function failureLines(fs: Failure[]): string[] {
 }
 
 /** How the pins that hold hold (NS-300): a static presence never reads like a passing run. */
-export function proofWords(pins: { holds?: boolean; proof?: string; stale?: string }[]): string {
+export function proofWords(pins: { holds?: boolean; proof?: string; stale?: string; misnamed?: boolean }[]): string {
   const held = pins.filter((p) => p.holds !== false);
   const n = (f: (p: (typeof held)[number]) => boolean) => held.filter(f).length;
   const ran = n((p) => p.proof === "runner");
   const stale = n((p) => p.proof === "reference" && !!p.stale);
   const ref = n((p) => p.proof === "reference" && !p.stale);
   const prov = n((p) => p.proof === "provider");
+  const wrong = n((p) => !!p.misnamed);
   return [
     ran ? `${ran} ran and passed` : "",
     ref ? `${ref} by reference (named tests exist, not run here)` : "",
     stale ? `${stale} stale (last ran on other files)` : "",
-    prov ? `${prov} vouched by providers` : "",
+    prov ? `${prov} vouched by providers${wrong ? `, ${wrong} of them by a test that is not there (hs lint --json names each)` : ""}` : "",
     ref + stale ? "hs pins --run runs them" : "",
   ].filter(Boolean).join(" · ");
 }
 
 /** The pins a receipt judged, with their proof: a pins run's results, or the pin observations of a verify or gate. */
-export function pinsOfReceipt(outputs: unknown): { holds: boolean; proof?: string; stale?: string }[] {
-  const o = outputs as { pins?: { holds?: boolean; proof?: string; stale?: string }[]; evidence?: { observations?: Obs[] }; requirements?: { observations?: Obs[] }[] } | undefined;
+export function pinsOfReceipt(outputs: unknown): { holds: boolean; proof?: string; stale?: string; misnamed?: boolean }[] {
+  const o = outputs as { pins?: { holds?: boolean; proof?: string; stale?: string; misnamed?: boolean }[]; evidence?: { observations?: Obs[] }; requirements?: { observations?: Obs[] }[] } | undefined;
   type Obs = { id: string; value?: unknown; proof?: string; stale?: string };
-  if (o?.pins?.some((p) => p.proof)) return o.pins.map((p) => ({ holds: p.holds !== false, proof: p.proof, stale: p.stale }));
+  if (o?.pins?.some((p) => p.proof)) return o.pins.map((p) => ({ holds: p.holds !== false, proof: p.proof, stale: p.stale, ...(p.misnamed ? { misnamed: true } : {}) }));
   const seen = new Map<string, Obs>();
   for (const x of [...(o?.evidence?.observations ?? []), ...(o?.requirements ?? []).flatMap((q) => q.observations ?? [])]) if (x.id.startsWith("pin:") && x.proof) seen.set(x.id, x);
   return [...seen.values()].map((x) => ({ holds: x.value === true, proof: x.proof, stale: x.stale }));

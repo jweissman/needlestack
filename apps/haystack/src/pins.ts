@@ -14,7 +14,7 @@ import { readings, recordReading, type Reading } from "./measure.ts";
 export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
 export { endOf, namesOf, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
-import { endOf, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+import { endOf, namesOf, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 
 const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
 /** The forms that take a condition before the name: test.skipIf(!built)("reads it", …). Whether it ran is the run's to say, so it is not disabled. */
@@ -318,6 +318,30 @@ function declarationsOf(root: string, file: string, kept: DeclaredTests): Promis
     const text = await f.text();
     return JS.test(file) ? kept.of(text, declaredTests) : (declaredTestsIn(file, text) ?? null);
   });
+}
+
+/** A proof that names no test of its spec, and the one its spec has under another group: `named`, as a proof is to name it. */
+export interface Misnamed { id: string; capability: string; spec: string; test: string; named: string }
+
+/**
+ * The proofs a provider vouches for whose test is not there (NS-1030): its word is taken that they hold, and only a run would tell. Called wrong only where the
+ * spec has the test under another group: a name found nowhere may be put together as the spec runs.
+ */
+export async function misnamed(root: string, atlas: Atlas): Promise<Misnamed[]> {
+  const kept = new DeclaredTests(root);
+  const out: Misnamed[] = [];
+  for (const { capability, pin, provided } of allPins(atlas)) {
+    for (const { file: spec, test } of provided ? pin.proofs : []) {
+      const names = [...((await declarationsOf(root, spec, kept))?.keys() ?? [])];
+      const plain = plainName(test);
+      if (namesOf(Object.fromEntries(names.map((n) => [n, "passed" as const])), test).length) continue;
+      const own = (n: string) => n.split(" > ").at(-1)!;
+      const [named] = names.filter((n) => plain === own(n) || plain.endsWith(` ${own(n)}`)).sort((a, b) => own(b).length - own(a).length || a.length - b.length);
+      if (named) out.push({ id: pin.id, capability, spec, test, named: plainName(named) });
+    }
+  }
+  kept.keep();
+  return out;
 }
 
 async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<{ claims: AtlasPinResult[]; proofs: Map<string, ProofHeld> }> {

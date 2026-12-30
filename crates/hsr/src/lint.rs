@@ -509,7 +509,8 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
             })
         })
     };
-    if ["missions", "support", "alias", "assess", "initiative", "gate"]
+    // What a provider vouches for may name a test that is not there, which the TypeScript hs looks for (NS-1030).
+    if ["missions", "support", "alias", "assess", "initiative", "gate", "provider"]
         .iter()
         .any(|name| table(name).is_some())
         || any_with("land", &["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout"])

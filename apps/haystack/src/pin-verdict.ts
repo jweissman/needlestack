@@ -19,6 +19,8 @@ export interface PinResult {
   sources?: string[];
   /** How it was proved (NS-300): reference (declared and present, no recorded run), runner (it ran and passed) or provider (vouched). */
   proof?: "reference" | "runner" | "provider";
+  /** Vouched for by a provider, and its proof names a test that its spec has under another group (NS-1030). */
+  misnamed?: boolean;
   /** Held by reference, with a recorded passing run only from another revision (NS-394): unknown to `pins:ran`, cause stale. */
   stale?: string;
 }

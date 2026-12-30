@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { normalizeHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { type Atlas, withProvided } from "./atlas.ts";
 import { lint, renderLint } from "./lint.ts";
+import { misnamed } from "./pins.ts";
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), "hs-lint-"))));
@@ -83,6 +85,24 @@ test("lint names a pin whose test name was cut short, and hints at backticks", a
   expect(bad.length).toBe(1);
   expect(bad[0]!.message).toContain('declares no test named "does x (a); then z"');
   expect(bad[0]!.message).toContain("backticks");
+});
+
+// NS-1030: what a provider vouches for is not judged by its names, so a wrong one is only said, and only where it is surely wrong.
+test("a provider's proof that names a test its spec has under another group is warned of, with the name to give; one found nowhere is not", async () => {
+  writeFileSync(join(root, "v.test.ts"), [
+    'import { describe, test } from "bun:test";', 'const at = { x: "made up" };',
+    'describe("a lamp", () => {', '  test("is lit at dusk", () => {});', "  test(`burns ${1} hours`, () => {});", "});",
+    'describe("a lantern", () => {', '  test("is lit at dusk", () => {});', "});", "test(at.x, () => {});", "",
+  ].join("\n"));
+  const proof = (test: string) => [{ file: "v.test.ts", test }];
+  const names = ["a lamp › is lit at dusk", "a lamp a lamp is lit at dusk", "is lit at dusk", "a lamp burns 3 hours", "made up", "a lamp is dusk"];
+  const pins = names.map((test, i) => ({ name: `p${i}`, capability: "cap", claim: test, holds: true, proofs: proof(test) }));
+  const atlas = withProvided({ source: "provider:own", roots: [{ title: "T", path: "I", level: 2, line: 1, children: [], capabilities: [{ id: "cap", title: "Cap" }] }] } as unknown as Atlas, pins);
+  expect((await misnamed(root, atlas)).map((m) => [m.id, m.named])).toEqual([["p1", "a lamp is lit at dusk"], ["p2", "a lamp is lit at dusk"]]);
+  writeFileSync(join(root, "r.md"), "| id | what | status | pri |\n|---|---|---|---|\n| A-1 | One | open | P2 |\n");
+  const r = await lint(root, { register: { sources: ["r.md"] }, atlas: { source: "provider:own" }, provider: { own: { command: "true" } } } as never, undefined, atlas);
+  expect(r.warnings.filter((w) => w.rule === "pin-test-name").map((w) => w.message)[0]).toBe('pin p1: v.test.ts has no test "a lamp a lamp is lit at dusk"; it has "a lamp is lit at dusk"');
+  expect(r.errors.filter((e) => e.rule === "pin-test-name")).toEqual([]);
 });
 
 test("lint (NS-299): shell syntax without shell = true warns, naming the table; shell = true, argv and plain commands are clean", async () => {

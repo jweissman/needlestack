@@ -7,7 +7,7 @@ import { notRun } from "./evidence.ts";
 import { cached, readings, recordedResult, recordReading } from "./measure.ts";
 import { collector, notObserved, observing } from "./observation.ts";
 import { pinNext, type PinResult } from "./pin-verdict.ts";
-import { atlasPins, checkAtlasPins, runAtlasPins } from "./pins.ts";
+import { atlasPins, checkAtlasPins, misnamed, runAtlasPins } from "./pins.ts";
 import { named, type RunContext } from "./run-context.ts";
 import { factsOf } from "./run-facts.ts";
 import { endedBy, why } from "./shell.ts";
@@ -57,9 +57,10 @@ export async function checkPins(ctx: RunContext, only?: string, run = false): Pr
     const vouched = new Map([...given].map(([name, ps]) => [name, files(ps)] as const));
     // A provider says that a pin does not hold, not which of its proofs: with one, it is that one.
     const single = (p: { name: string; holds: boolean }) => (!p.holds && given.get(p.name)?.length === 1 ? { failed: given.get(p.name)!.map((x) => ({ spec: x.file, test: x.test, revision: ctx.revision })) } : {});
+    const wrong = new Set((await misnamed(ctx.root, atlas)).map((m) => m.id));
     for (const p of asPins(facts.providers).filter((p) => !only || p.name === only)) {
       const error = p.name.startsWith("provider:") ? p.detail.find(notRun) : undefined;
-      out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, ...single(p), sources: vouched.get(p.name) ?? [], proof: "provider", ...(error ? { error } : {}) });
+      out.push({ name: p.name, description: p.claim, holds: p.holds, detail: p.detail, ...single(p), sources: vouched.get(p.name) ?? [], proof: "provider", ...(wrong.has(p.name) ? { misnamed: true } : {}), ...(error ? { error } : {}) });
     }
   }
   notePins(out);

@@ -10,7 +10,7 @@ import { allCapabilities, parseAtlas, placer, type Atlas } from "./atlas.ts";
 import { baseFields, epicMembership, uncoveredText } from "./epics.ts";
 import { initiativeProblems } from "./initiatives.ts";
 import { judgeIdentities, type Identities } from "./identities.ts";
-import { atlasPins, checkAtlasPins } from "./pins.ts";
+import { atlasPins, checkAtlasPins, misnamed } from "./pins.ts";
 import { declared, gateProblems, goneBaseline, mapUnread, registerNames, requirementFault, shapeProblems } from "./requirements.ts";
 import { closesSay, closesSayProblem, saysBoth } from "./close-note.ts";
 import { currentSprint } from "./sprint-file.ts";
@@ -414,6 +414,7 @@ async function lintPinNames(root: string, atlas: Atlas, atlasSource: string | nu
       add("warning", atlasSource ?? "atlas", "pin-test-name", `pin ${r.name}: ${m[1]} declares no test named "${m[2]}"${odd ? "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole" : ""}`);
     }
   }
+  for (const m of await misnamed(root, atlas)) add("warning", atlasSource ?? "atlas", "pin-test-name", `pin ${m.id}: ${m.spec} has no test "${m.test}"; it has "${m.named}"`);
 }
 
 function lintCensus(root: string, config: HaystackConfig, items: Items, atlas: Atlas | null, issues: LintIssue[], add: Add): Identities | undefined {
