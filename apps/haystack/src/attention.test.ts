@@ -85,6 +85,20 @@ test("a person's items are named up to five, and the rest counted, never dropped
   expect(needs[5]).toEqual({ says: "3 more questions need a ruling", next: "hs decide" });
 });
 
+test("the heading agrees with what is under it: a check grown old is said once, where it is watched, and a step that is next is no nothing (NS-1029)", () => {
+  const next = (rule: string, command: string) => ({ next: { rule, says: `do ${rule}`, command, because: [] }, trunk: { state: "green", line: "" }, lanes: [], queue: { counts: {}, faults: 0 } }) as unknown as NonNullable<Attention["briefing"]>;
+  const page = (rule: string, command: string, watching: Attention["watching"] = []) => drawn({ needs: [], watching, briefing: next(rule, command) });
+  const old = page("stale-gate", "hs verify", [{ says: "The newest change is not checked yet", next: "hs verify" }]);
+  expect(old).toStartWith("ATTENTION  travel · nothing needs you");
+  expect([old.includes("do stale-gate"), old.match(/hs verify/g)?.length]).toEqual([false, 1]);
+  // One that nothing else speaks of is still the next step, and so is a red trunk.
+  for (const [rule, command] of [["stale-gate", "hs gate land"], ["red-trunk", "hs landing resume Q-1"]] as const) {
+    expect(page(rule, command)).toStartWith("ATTENTION  travel · one step is next");
+    expect(page(rule, command)).toContain(`do ${rule}  → ${command}`);
+  }
+  expect(page("ranked-work", "hs show X-1")).toStartWith("ATTENTION  travel · nothing needs you"); // an offer, as what is ready is
+});
+
 test("a named owner, a category and no owner stay apart", () => {
   const owners = ownersOf([{ owner: "ana" }, { owner: "ana" }, { owner: "agent" }, { owner: "human" }, { owner: undefined }, { owner: "—" }, { owner: " " }]);
   expect(owners).toEqual({ named: { ana: 2 }, agent: 1, human: 1, unassigned: 3 });

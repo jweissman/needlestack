@@ -171,8 +171,9 @@ export function attentionFrame(a: Attention, about: string): Frame {
   const aspects: Aspect[] = [];
   const add = (name: string, value: string | string[] | false | undefined, lines: string[] = []) => value && value.length && aspects.push({ name, value, lines });
   if (n) add("needs", line(a.needs[0]!), listed(a.needs.slice(1), line, "attention needs", { most: 4 }));
-  // What the needs already say first is not said again.
-  if (b && b.next.rule !== "stop-the-line" && b.next.rule !== "quiet") add("next", `${clause(b.next.says, 96)}${b.next.command ? `  → ${b.next.command}` : ""}`);
+  // What the needs already say first is not said again, nor a check grown old that is watched below with the same command (NS-1029).
+  const step = b && b.next.rule !== "stop-the-line" && b.next.rule !== "quiet" && !(b.next.rule === "stale-gate" && a.watching.some((w) => w.next === b.next.command));
+  if (step) add("next", `${clause(b.next.says, 96)}${b.next.command ? `  → ${b.next.command}` : ""}`);
   if (b && b.trunk.state === "red") add("trunk", b.trunk.line);
   const lanes = b?.lanes.length ? count(b.lanes.map((l) => l.state)) : [];
   if (lanes.length) add("lanes", lanes);
@@ -183,7 +184,7 @@ export function attentionFrame(a: Attention, about: string): Frame {
   if (ready.length) add("ready", clause(ready[0]!.says, 96), ready.slice(1).map((r) => clause(r.says, 96)));
   if (a.landed?.length) add("landed", clause(a.landed[0]!.says, 96), a.landed.slice(1).map((l) => clause(l.says, 96)));
   if (a.watching.length) add("watching", line(a.watching[0]!), a.watching.slice(1).map(line));
-  return { name: "ATTENTION", about: `${about} · ${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : "nothing needs you"}`, aspects };
+  return { name: "ATTENTION", about: `${about} · ${n ? `${n} ${n === 1 ? "thing needs" : "things need"} you` : step && b.next.rule !== "ranked-work" ? "one step is next" : "nothing needs you"}`, aspects };
 }
 
 const count = (all: string[]) => Object.entries(all.reduce<Record<string, number>>((n, x) => ({ ...n, [x]: (n[x] ?? 0) + 1 }), {})).map(([k, c]) => `${c} ${k}`);
