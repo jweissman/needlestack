@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 import { registerDriver } from "./land-batch.ts";
 import { readQueue } from "./landing-queue.ts";
-import { commonDir, readLanes, setBases, type Lane } from "./lanes.ts";
+import { commonDir, readLanes, setBases, trunkOf, type Lane } from "./lanes.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 
 export interface Moving {
@@ -57,7 +57,7 @@ function standing(root: string, lanes: Tip[]): Map<string, { on: Tip; at: string
       if (p === c) return [];
       const at = parting(root, `refs/heads/${p.branch}`, c.tip);
       // Its base is not its own work, and two lanes that hold each other's (one was rebased by hand) are told apart by which was made first.
-      if (!at || holds(root, at, p.base) || (c.base && j > k && !holds(root, at, c.base))) return [];
+      if (!at || holds(root, at, p.on ?? p.base) || (c.base && j > k && !holds(root, at, c.on ?? c.base))) return [];
       return [{ on: p, at, far: between(root, at, c.tip) }];
     }).sort((a, b) => a.far - b.far)[0];
     if (on) found.set(c.id, on);
@@ -129,7 +129,7 @@ export async function moveOnto(root: string, config: HaystackConfig, plan: OntoP
     bases.set(l.id, base);
     return { ...l, moved: true, now };
   });
-  if (bases.size) await setBases(root, bases);
+  if (bases.size) await setBases(root, bases, trunkOf(root, config.land?.trunk));
   return done;
 }
 

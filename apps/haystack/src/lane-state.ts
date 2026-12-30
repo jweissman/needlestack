@@ -12,6 +12,8 @@ export interface Lane {
   branch: string;
   path: string;
   base: string;
+  /** The commit it was put on, where that is not the trunk's: the tip then of the lane it stands on (NS-988). */
+  on?: string;
   item?: string;
   created: string;
   /** NS-563: the paths its working copy was made without. */

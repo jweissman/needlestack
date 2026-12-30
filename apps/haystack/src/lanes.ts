@@ -218,9 +218,18 @@ export async function markLanded(root: string, marks: Record<string, LandedMark>
   await writeLanes(root, lanes.map((l) => (marks[l.id] ? { ...l, landed: marks[l.id] } : l)));
 }
 
-/** The commits these lanes are cut from now (hs lane onto). */
-export async function setBases(root: string, bases: ReadonlyMap<string, string>): Promise<void> {
-  await writeLanes(root, (await readLanes(root)).map((l) => ({ ...l, base: bases.get(l.id) ?? l.base })));
+/** Where a lane put on `tip` leaves the trunk: all it has beyond that lands with it, so that is what it is counted from (NS-985). `on` is said where it is elsewhere (NS-988). */
+export function cutFrom(root: string, trunk: string, tip: string): Pick<Lane, "base" | "on"> {
+  const base = tryGit(root, "merge-base", trunk, tip)?.trim() || tip;
+  return base === tip ? { base } : { base, on: tip };
+}
+
+/** The commits these lanes are put on now (hs lane onto). */
+export async function setBases(root: string, tips: ReadonlyMap<string, string>, trunk: string): Promise<void> {
+  await writeLanes(root, (await readLanes(root)).map(({ on, ...l }) => {
+    const tip = tips.get(l.id);
+    return { ...l, ...(tip ? cutFrom(root, trunk, tip) : on ? { on } : {}) };
+  }));
 }
 
 /** The patterns of a sparse checkout without these paths (NS-563), or why one is not a path inside the repository. */
@@ -242,8 +251,7 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   const branch = laneBranch(id);
   const trunk = trunkOf(root, opts.trunk);
   const tip = git(root, "rev-parse", "--verify", `${opts.from ?? trunk}^{commit}`).trim();
-  // Where it leaves the trunk: what REF has and the trunk lacks lands with the lane, so it is counted as ahead (NS-985).
-  const base = opts.from ? (tryGit(root, "merge-base", trunk, tip)?.trim() || tip) : tip;
+  const cut = opts.from ? cutFrom(root, trunk, tip) : { base: tip };
   const path = resolve(opts.path ?? join(lanesHome(root, opts.lanesRoot), id.toLowerCase()));
   if (existsSync(path)) throw new Error(`${path} exists`);
   const limit = (opts.cloneUnderMb ?? CLONE_UNDER_MB) * 1024 * 1024;
@@ -266,7 +274,7 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   }
   // A lane lives outside the repository, so installed dependencies no longer resolve from it: share them (NS-178), its workspace packages excepted (NS-810).
   if (existsSync(join(root, "node_modules")) && !existsSync(join(path, "node_modules"))) linkDependencies(root, path, "node_modules");
-  const lane: Lane = { id, kind: small ? "clone" : "worktree", branch, path, base, item: opts.item, created: new Date().toISOString(), ...(patterns ? { without: opts.without } : {}) };
+  const lane: Lane = { id, kind: small ? "clone" : "worktree", branch, path, ...cut, item: opts.item, created: new Date().toISOString(), ...(patterns ? { without: opts.without } : {}) };
   await writeLanes(root, [...lanes, lane]);
   return lane;
 }

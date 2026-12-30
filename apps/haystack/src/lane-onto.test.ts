@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { moveOnto, planOnto, renderOnto } from "./lane-onto.ts";
-import { commonDir, newLane, readLanes, type Lane } from "./lanes.ts";
+import { commonDir, listLanes, newLane, readLanes, type Lane } from "./lanes.ts";
 
 setDefaultTimeout(60_000);
 for (const k of ["AUTHOR", "COMMITTER"]) (process.env[`GIT_${k}_NAME`] = "t"), (process.env[`GIT_${k}_EMAIL`] = "t@example.invalid");
@@ -60,7 +60,19 @@ for (const [kind, mb] of [["worktree", 0], ["clone", 10]] as const)
     expect(sh(root, "rev-parse", `${low.branch}~2`)).toBe(main);
     expect(sh(root, "rev-parse", `${high.branch}~1`)).toBe(sh(root, "rev-parse", low.branch));
     expect(sh(high.path, "rev-parse", "HEAD")).toBe(sh(root, "rev-parse", high.branch));
-    expect(Object.fromEntries((await readLanes(root)).map((l) => [l.id, l.base]))).toEqual({ low: main, high: sh(root, "rev-parse", low.branch) });
+    expect(Object.fromEntries((await readLanes(root)).map((l) => [l.id, l.base]))).toEqual({ low: main, high: main });
+    // What lands with it is shown as its own work: the two of the lane below, and its one (NS-988).
+    expect(Object.fromEntries((await listLanes(root, { trunk: "main" })).map((l) => [l.id, l.ahead]))).toEqual({ low: 2, high: 3 });
+    // And which stands on which is still told, with another on top of both, and moved a second time.
+    const top = await newLane(root, "top", { cloneUnderMb: mb, from: high.branch });
+    commit(top.path, "top1.txt");
+    for (const file of ["main3.txt", "main4.txt"]) {
+      commit(root, file);
+      const again = await planOnto(root, "main", "low");
+      expect(again.lanes.map((l) => [l.id, l.on, l.commits])).toEqual([["low", undefined, 2], ["high", "low", 1], ["top", "high", 1]]);
+      expect((await moveOnto(root, {} as never, again)).every((l) => l.moved)).toBe(true);
+    }
+    expect(Object.fromEntries((await listLanes(root, { trunk: "main" })).map((l) => [l.id, l.ahead]))).toEqual({ low: 2, high: 3, top: 4 });
   });
 
 test("a lane under it that was amended since: the stacked one takes its own commit alone, not the old copy", async () => {
