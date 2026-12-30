@@ -1073,7 +1073,7 @@ hs lane — working copies for work in flight: list, add, onto, adopt, remove, p
   hs lane ids [list] [--json]              the register ids set aside for each lane, and how many are used
   hs lane ids --lane L [--count N] [--prefix P] [--apply]   set aside N ids (default 50), so that no other lane gives one out
   hs lane onto REF [LANE] [--apply] [--json]   move a lane's own commits, and the lanes stacked on it, to a new base; one that does not apply is put back, and named
-  hs lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane
+  hs lane adopt PATH [--item I] [--id ID]  claim an existing worktree as a lane; one that is a lane takes the item
   hs lane prune                           remove integration worktrees left by landings that are no longer running
   hs lane remove ID [--delete-branch] [--force] [--discard]
                                            remove the working copy (an adopted one is only released); keeps the branch.

@@ -92,12 +92,25 @@ describe("hs lane", () => {
     const lane = await adoptLane(root, path, { item: "NS-79" });
     expect(lane).toMatchObject({ id: "NS-79", kind: "adopted", branch: "claude/fix" });
     expect(await listLanes(root)).toHaveLength(1);
-    await expect(adoptLane(root, path)).rejects.toThrow("already lane");
+    await expect(adoptLane(root, path)).rejects.toThrow("already lane NS-79; --item I gives it an item");
 
     await removeLane(root, "NS-79", { deleteBranch: true });
     expect(existsSync(path)).toBe(true);
     expect(sh(root, "branch", "--list", "claude/fix")).toContain("claude/fix");
     await expect(adoptLane(root, root)).rejects.toThrow("not a worktree");
+  });
+
+  test("a lane that is there takes an item by adopt, keeps its name and kind, and a refusal names the lane there is (NS-1024)", async () => {
+    const root = repo();
+    const made = await newLane(root, "same-files");
+    expect(await adoptLane(root, made.path, { item: "NS-7" })).toEqual({ ...made, item: "NS-7" });
+    expect((await readLanes(root)).map((l) => [l.id, l.item, l.kind])).toEqual([["same-files", "NS-7", made.kind]]);
+    await expect(adoptLane(root, made.path, { item: "NS-8", id: "other" })).rejects.toThrow(`${made.path} is already lane same-files, and a lane keeps its name`);
+    // Another worktree may not take a name that is in use: the refusal says where that lane is.
+    const path = join(root, "..", `${root.split("/").at(-1)}-second`);
+    sh(root, "worktree", "add", "--quiet", "-b", "second", path);
+    await expect(adoptLane(root, path, { id: "same-files" })).rejects.toThrow(`there is a lane same-files already, at ${made.path}`);
+    expect((await readLanes(root)).map((l) => l.item)).toEqual(["NS-7"]);
   });
 
   test("a clone with uncommitted work is kept unless forced", async () => {

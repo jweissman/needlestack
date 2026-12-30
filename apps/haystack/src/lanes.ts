@@ -279,14 +279,26 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   return lane;
 }
 
+/** A lane is adopted once; asked again with an item, it takes the item and keeps its name (NS-1024). */
+async function givenItem(root: string, lanes: Lane[], there: Lane, path: string, asked: { item?: string; id?: string }): Promise<Lane> {
+  if (asked.id && asked.id !== there.id) throw new Error(`${path} is already lane ${there.id}, and a lane keeps its name`);
+  if (!asked.item) throw new Error(`${path} is already lane ${there.id}; --item I gives it an item`);
+  const lane: Lane = { ...there, item: asked.item };
+  await writeLanes(root, lanes.map((l) => (l === there ? lane : l)));
+  return lane;
+}
+
 /** Claim an existing worktree as a lane. */
 export async function adoptLane(root: string, path: string, opts: LaneOptions & { item?: string; id?: string } = {}): Promise<Lane> {
+  const lanes = await readLanes(root);
+  const there = lanes.find((l) => resolve(l.path) === resolve(path));
+  if (there) return givenItem(root, lanes, there, path, opts);
   const w = worktrees(root).find((t) => resolve(t.path) === resolve(path));
   if (!w) throw new Error(`${path} is not a worktree of this repository (git worktree list)`);
   if (!w.branch) throw new Error(`${path} has a detached HEAD; check out a branch first`);
-  const lanes = await readLanes(root);
   const id = opts.id ?? opts.item ?? w.branch;
-  if (lanes.some((l) => l.id === id || resolve(l.path) === resolve(w.path))) throw new Error(`${path} is already lane ${id}`);
+  const taken = lanes.find((l) => l.id === id);
+  if (taken) throw new Error(`there is a lane ${id} already, at ${taken.path}: name this one with --id`);
   const base = git(root, "merge-base", trunkOf(root, opts.trunk), w.head).trim();
   const lane: Lane = { id, kind: "adopted", branch: w.branch, path: w.path, base, item: opts.item, created: new Date().toISOString() };
   await writeLanes(root, [...lanes, lane]);
