@@ -2,6 +2,50 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.4 (2026-12-30)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.4/install.sh | sh`
+
+### Enhancements
+
+- NS-1037: A landing times the commands hsr answers, as CI does (scripts/speed.ts): NS-1030 made hs lint hand over to…
+- NS-1038: A throwaway program answers whether any recorded input of the largest adopter's 407 specs has changed (files…
+- NS-1041: A change is tested whole once before it is on main: the lane's suite runs on the tree that will land, its…
+- NS-1042: hs show NAME takes the name of anything hs info knows, a file, a lane, a landing, a sprint, a decision, a…
+
+### Fixes
+
+- NS-1036: hs check says 'no earlier failure of it is on record' of a test that failed there an hour before: a failure…
+- NS-1039: One SQL query takes 117 of the 328 ms of hs context OR-13407 on Kyrie's clone (30 December, the query that…
+- NS-1040: hs lint (pin-test-name) suggests a test's name with its %s placeholder where describe.each or test.each makes…
+- NS-1043: hs repo at-stake looks at what every recorded run read twice in one question: assess asks through endings and…
+- NS-1048: hs show S-49 says "hs: no item S-49" and exits 1, though hs show sprint S-49 and hs info S-49 answer…
+
+Commits since v0.7.3:
+
+- 320ab5b2 Baselines after NS-1048: 2270 tests
+- 524173fe Land NS-1048: close its register item
+- 1a5d991e NS-1048: hs show S-49 is the sprint of that name
+- 633c12c1 S-49: the retro, and NS-1048 filed
+- fcfc4e0e Baselines after NS-1037: 2269 tests
+- 244f8cea Land NS-1037 NS-1038 NS-1040: close their register items
+- 6cda6adf NS-1038: whether a recorded input has changed can be told in 12 to 16 ms, and was right in every case tried
+- e2ad0e37 NS-1040: a pin may name a test of describe.each by its %s name, as lint gives it
+- 5b7f27a1 NS-1037: a landing times the commands hsr answers, as CI does
+- fe5a547f Land NS-1041: close its register item
+- 37064e82 NS-1041: a change is tested whole once before it is on main: the landing takes its dry run's pass
+- d842ff0d Baselines after NS-1042: 2267 tests
+- 0f458fc9 Land NS-1042: close its register item
+- 5cd2cfd7 NS-1042: hs show takes the name of anything hs has a name for
+- 9d92b4bd Baselines after NS-1043: 2266 tests
+- 53aaff65 Land NS-1043: close its register item
+- 9469b55c NS-1043: hs repo at-stake and hs assess look once at what the recorded runs read
+- 28740f75 Plan S-49 to S-52, and core verbs cut down after a review; file NS-1041 to 1047
+- 6a795ec4 Baselines after NS-1036: 2265 tests
+- 4501a35d Land NS-1036: close its register item
+- 0c076f72 NS-1036: a test that hs check saw fail has failed before, whoever names it
+- 93903d00 Open S-49: what was seen fail is kept, and one question ten times faster
+
 ## v0.7.3 (2026-12-30)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.3/install.sh | sh`
