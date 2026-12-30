@@ -24,7 +24,7 @@ export interface Promise_ {
   capability: string;
   proofs: { file: string; test: string }[];
   /** Set when a provider vouches for it: the revision the provider's result was taken at. */
-  provider?: { name: string; revision: string; holds: boolean; blind?: Blind };
+  provider?: { name: string; revision: string; holds: boolean; blind?: Blind; /** It was made from the files it reads as they are now, whatever else was not committed then. */ now?: boolean };
 }
 
 /** Why a provider's result says nothing of a changed file, when it does not (NS-804): what it said was said before the edit, or it never reads the file. */
@@ -236,7 +236,7 @@ export function assess(input: {
     if (!hits.size && !not) continue;
     const why = hits.size ? `${[...hits][0]} changed` : apart.get(not!.file)!;
     const kept = p.proofs.map((x) => input.recorded?.get(x.file));
-    const denied = p.provider && !p.provider.holds && p.provider.revision === input.revision; // the provider's own no stands
+    const denied = p.provider && !p.provider.holds && isHere(p.provider, input.revision); // the provider's own no stands
     const whole = kept.filter((k) => k?.whole);
     // One whole record that says no is enough; to say yes, each must.
     if (!denied && whole.length && (whole.length === kept.length || whole.some((k) => k!.state !== "proved"))) {
@@ -260,9 +260,12 @@ export function assess(input: {
   return { base: input.base, revision: input.revision, changed: input.changed, affected, known: { recorded: whole, imported: specs.length - whole }, must_run: [...must_run].sort(), apart: [...apart].filter(([spec]) => must_run.has(spec)).map(([spec, why]) => ({ spec, why })).sort((a, b) => a.spec.localeCompare(b.spec)), unclaimed, only_read, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
 }
 
+/** Whether a provider said so of this revision: "+dirty" on one side alone says nothing of the files it reads. */
+const isHere = (p: NonNullable<Promise_["provider"]>, revision: string): boolean => p.now || p.revision === revision;
+
 function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file: string; test: string }) => Run | undefined }): { state: State; says: string } {
   if (p.provider) {
-    if (p.provider.revision !== input.revision) return { state: "not run", says: `${p.provider.name}'s proof is from ${p.provider.revision.slice(0, 7)}, not this revision` };
+    if (!isHere(p.provider, input.revision)) return { state: "not run", says: `${p.provider.name}'s proof is from ${p.provider.revision.slice(0, 7)}, not this revision` };
     return p.provider.holds ? { state: "proved", says: `proved by ${p.provider.name} at this revision` } : { state: "failed", says: `${p.provider.name} says it does not hold` };
   }
   const runs = p.proofs.map((proof) => input.lastRun(proof));
@@ -298,10 +301,22 @@ async function blindnessOf(ctx: import("./run-context.ts").RunContext, results: 
   return out;
 }
 
+/** The providers whose kept result was made from the files they say they read as those are now. One that names no files is judged by its revision alone. */
+async function madeFromThese(ctx: import("./run-context.ts").RunContext, results: import("./providers.ts").ProviderResult[]): Promise<Set<string>> {
+  const { providersOf } = await import("./providers.ts");
+  const { sameInputs } = await import("./staleness.ts");
+  const out = new Set<string>();
+  for (const [name, p] of providersOf(ctx.config)) {
+    const result = results.find((r) => r.provider === name);
+    if (result && p.inputs?.length && (await sameInputs(ctx.root, name, p, result))) out.add(name);
+  }
+  return out;
+}
+
 /** The promises an atlas holds, written and provided, with their proofs. */
-export function promisesOf(atlas: Atlas, provided: { provider: string; revision: string; pins: { name: string; holds: boolean; capability: string; claim: string }[]; proofs: Record<string, { file: string; test: string }[]> }[] = [], blind: Map<string, Blind> = new Map()): Promise_[] {
+export function promisesOf(atlas: Atlas, provided: { provider: string; revision: string; pins: { name: string; holds: boolean; capability: string; claim: string }[]; proofs: Record<string, { file: string; test: string }[]> }[] = [], blind: Map<string, Blind> = new Map(), now: Set<string> = new Set()): Promise_[] {
   const written = atlasPins(atlas).map(({ capability, pin }) => ({ id: pin.id, claim: pin.claim, capability, proofs: pin.proofs }));
-  const vouched = provided.flatMap((r) => r.pins.map((p) => ({ id: p.name, claim: p.claim, capability: p.capability, proofs: r.proofs[p.name] ?? [], provider: { name: r.provider, revision: r.revision, holds: p.holds, blind: blind.get(r.provider) } })));
+  const vouched = provided.flatMap((r) => r.pins.map((p) => ({ id: p.name, claim: p.claim, capability: p.capability, proofs: r.proofs[p.name] ?? [], provider: { name: r.provider, revision: r.revision, holds: p.holds, blind: blind.get(r.provider), now: now.has(r.provider) } })));
   return [...written, ...vouched];
 }
 
@@ -399,7 +414,7 @@ async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base
   // spawning "apps/x/src/cli.ts") is an edge too.
   const graph = new Map<string, string[]>();
   for (const { from, to } of await leadsOf(ctx.root)) void (graph.get(from)?.push(to) ?? graph.set(from, [to]));
-  const promises = promisesOf(atlas, providers, await blindnessOf(ctx, providers, opts.base));
+  const promises = promisesOf(atlas, providers, await blindnessOf(ctx, providers, opts.base), await madeFromThese(ctx, providers));
   const { asked } = await import("./asking.ts");
   const { RECORDED } = await import("./stake-reports.ts");
   const told = await asked(ctx, RECORDED, { changed: JSON.stringify(Object.fromEntries(changes)) });

@@ -49,7 +49,7 @@ async function freshenProviders(root: string, config?: HaystackConfig): Promise<
 }
 
 /** Whether a result was made from the inputs as they are now; undefined when there is nothing to compare. */
-async function sameInputs(root: string, name: string, p: ProviderConfig, saved: ProviderResult): Promise<boolean | undefined> {
+export async function sameInputs(root: string, name: string, p: ProviderConfig, saved: ProviderResult): Promise<boolean | undefined> {
   if ((!p.inputs?.length && !p.cache_ttl) || !saved.input) return undefined;
   // The key needs HEAD only (providerCommand drops "+dirty"): `git status` over a large tree costs more than the
   // whole check (Kyrie: ~170 ms), so the full revision is asked only when a provider must re-run (NS-530).
