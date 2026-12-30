@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { headShaFromFiles, memoized, refExistsFromFiles, refShaFromFiles } from "./gitmemo.ts";
+import { headShaFromFiles, memoized, refExistsFromFiles, refShaFromFiles, statusZ } from "./gitmemo.ts";
 import { gitOk as ok, gitRaw as tryGit } from "./git.ts";
 import { haystackDir } from "./state.ts";
 
@@ -41,6 +41,30 @@ export function trunkTip(root: string, trunk?: string): string {
     return behind.get(pair) ? upstream : name;
   });
 }
+
+/** The job for `prefetch` that asks what is committed since this branch left BASE; `treesSaid` finds it. Two trees are compared: no file is opened. */
+export const treesJob = (base: string) => ({ [`trees\0${base}`]: { args: ["diff", "--name-status", "--no-renames", "-z", "--merge-base", base, "HEAD"], parse: (o: string) => o } });
+/** Its answer; null where git has none, for want of BASE or of a commit both share. */
+export const treesSaid = (root: string, base: string): string | null => memoized(root, `trees\0${base}`, () => tryGit(root, ...treesJob(base)[`trees\0${base}`]!.args) ?? null);
+
+/**
+ * Files changed since this branch left BASE, committed or not, each with how: A new, D gone, M changed (NS-961). The trees say what is committed and the one
+ * status a command asks for says the rest, so git walks the files once. A moved file is its old name gone and its new one added: what reads the old name is
+ * as broken as if the file were deleted, whether the move is committed or not.
+ */
+export function changesSince(root: string, base: string): Map<string, string> {
+  const how = new Map<string, string>();
+  const words = base === "HEAD" || base === headShaFromFiles(root) ? [] : (treesSaid(root, base) ?? "").split("\0");
+  for (let i = 0; i + 1 < words.length; i += 2) how.set(words[i + 1]!, words[i]!);
+  const fields = (statusZ(root) ?? "").split("\0").filter(Boolean);
+  for (let i = 0; i < fields.length; i++) {
+    const [code, path] = [fields[i]!.slice(0, 2), fields[i]!.slice(3)];
+    if (/[RC]/.test(code) && fields[++i] && code.includes("R")) how.set(fields[i]!, "D");
+    if (!how.has(path) || code.includes("D")) how.set(path, code.includes("D") ? "D" : /[?ARC]/.test(code) ? "A" : "M");
+  }
+  return how;
+}
+
 /**
  * Why nothing here can say what changed since the trunk; undefined where git can. A shallow checkout of a pull request has no trunk in it, and compared with
  * HEAD all that was committed would be passed over: a check would be green about nothing. Someone on the only branch there is stands on the trunk.

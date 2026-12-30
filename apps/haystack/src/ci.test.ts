@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAtlas } from "./atlas.ts";
+import { changesSince } from "./git-trunk.ts";
 import { changedFiles, commitMessages, failed, MARKER, mergeBase, registerAt, registerChanges, renderComment, touchedPins, workflow } from "./ci.ts";
 import type { Item } from "./register.ts";
 
@@ -102,6 +103,7 @@ describe("hs ci", () => {
     const table = (state: string) => `| ID | What | Kind | State | Pri |\n| --- | --- | --- | --- | --- |\n| X-1 | thing | defect | ${state} | P1 |\n`;
     sh("git", "init", "-q", "-b", "main");
     writeFileSync(join(root, "register.md"), table("open"));
+    writeFileSync(join(root, "old.ts"), "export const old = 1;\n");
     sh("git", "add", ".");
     sh("git", "commit", "-qm", "start");
     sh("git", "checkout", "-qb", "work");
@@ -110,6 +112,14 @@ describe("hs ci", () => {
     writeFileSync(join(root, "new.ts"), "");
     const base = mergeBase(root, "main");
     expect(changedFiles(root, base)).toEqual(["new.ts", "register.md"]);
+    // A moved file is its old name gone and its new one added, before the move is committed and after (NS-961).
+    sh("git", "mv", "old.ts", "moved.ts");
+    const moved = [["moved.ts", "A"], ["new.ts", "A"], ["old.ts", "D"], ["register.md", "M"]];
+    const since = (ref: string) => [...changesSince(root, ref)].sort(([a], [b]) => a!.localeCompare(b!));
+    expect(since(base)).toEqual(moved as [string, string][]);
+    expect(since("HEAD").filter(([f]) => /old|moved/.test(f))).toEqual([["moved.ts", "A"], ["old.ts", "D"]]);
+    sh("git", "commit", "-qm", "move it");
+    expect(since(base)).toEqual(moved as [string, string][]);
     expect(commitMessages(root, base)).toContain("close X-1");
     expect(registerAt(root, { sources: ["register.md"] }, base).map((i) => i.state)).toEqual(["open"]);
     expect(() => mergeBase(root, "nope")).toThrow("cannot find a merge base");

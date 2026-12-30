@@ -377,9 +377,9 @@ export const gather = (ctx: import("./run-context.ts").RunContext, opts: { base?
 
 async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean }): Promise<Assessment> {
   const { existsSync } = await import("node:fs");
-  const { askOfChange, baseRef, changedFiles, changesSince, mergeBase } = await import("./ci.ts");
+  const { askOfChange, baseRef, mergeBase } = await import("./ci.ts");
   // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.
-  const { noBase, trunkTip } = await import("./git-trunk.ts");
+  const { changesSince, noBase, trunkTip } = await import("./git-trunk.ts");
   const ref = opts.base || process.env.HAYSTACK_CI_BASE ? baseRef(opts.base) : trunkTip(ctx.root, ctx.config.land?.trunk);
   await askOfChange(ctx.root, ref);
   const { readAtlas } = await import("./facts.ts");
@@ -392,7 +392,7 @@ async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base
   if (no) throw new Error(`${no}, or --base REF; --base HEAD asks of what is not committed`);
   const base = gitText(ctx.root, "rev-parse", "--verify", "--quiet", "HEAD") ? mergeBase(ctx.root, ref) : "HEAD";
   const changes = changesSince(ctx.root, base);
-  const changed = changedFiles(ctx.root, base);
+  const changed = [...changes.keys()].sort();
   const items = (await readRegister(ctx.root, ctx.config.register)).items;
   const { atlas, providers } = await readAtlas(ctx.root, ctx.config, items);
   // A test that runs a file reaches it as surely as one that imports it: a quoted path to a file in the repository (an end-to-end harness

@@ -11,7 +11,8 @@ import { pinNext } from "./pin-verdict.ts";
 import { expandSources, type Item } from "./register.ts";
 import { normalize, parseRegister } from "./register-parse.ts";
 import { gitRaw } from "./git.ts";
-import { headShaFromFiles, indexJob, memoized, prefetch, statusJob, statusLines, statusZ } from "./gitmemo.ts";
+import { changesSince, treesJob } from "./git-trunk.ts";
+import { headShaFromFiles, indexJob, memoized, prefetch, statusJob } from "./gitmemo.ts";
 
 /** Marks the comment so the workflow edits its last one instead of piling up new ones. */
 export const MARKER = "<!-- haystack:ci -->";
@@ -52,30 +53,8 @@ export function mergeBase(root: string, ref: string): string {
   return sha;
 }
 
-/** Files changed since BASE, committed or not, each with how: A new, D gone, M changed, R the name it had before. Since HEAD, the status says it all; since another, it says which files are new. */
-export function changesSince(root: string, base: string): Map<string, string> {
-  const status = statusLines(statusZ(root) ?? "");
-  const how = new Map<string, string>();
-  const here = base === "HEAD" || base === headShaFromFiles(root);
-  if (!here) {
-    const said = (memoized(root, `changed\0${base}`, () => git(root, ...CHANGED(base)) ?? null) ?? "").split("\0").filter(Boolean);
-    for (let i = 0; i + 1 < said.length; i += 2) {
-      const moved = /^[RC]/.test(said[i]!);
-      if (said[i]!.startsWith("R")) how.set(said[i + 1]!, "R");
-      if (moved) i++;
-      how.set(said[i + 1]!, moved ? "A" : said[i]![0]!);
-    }
-  }
-  for (const l of status) {
-    const code = l.slice(0, 2);
-    if (here || code === "??") how.set(l.slice(3), code.includes("D") ? "D" : /[?ARC]/.test(code) ? "A" : "M");
-  }
-  return how;
-}
-
-/** Those files, by name; one that was moved by its new name alone. */
-export const changedFiles = (root: string, base: string): string[] => [...changesSince(root, base)].flatMap(([path, how]) => (how === "R" ? [] : [path])).sort();
-const CHANGED = (base: string) => ["diff", "--name-status", "-z", base];
+/** The files changed since BASE, by name: a moved one by the name that is gone and by its new one. */
+export const changedFiles = (root: string, base: string): string[] => [...changesSince(root, base).keys()].sort();
 
 /** What a report on a change asks git, asked at once (NS-814): how things stand, where the branch left REF, and what changed since. */
 export async function askOfChange(root: string, ref: string): Promise<void> {
@@ -87,7 +66,7 @@ export async function askOfChange(root: string, ref: string): Promise<void> {
   } catch {
     return; // whoever asks for it says so
   }
-  if (base !== headShaFromFiles(root)) await prefetch(root, { [`changed\0${base}`]: { args: CHANGED(base), parse: text } });
+  if (base !== headShaFromFiles(root)) await prefetch(root, treesJob(base));
 }
 /** What REF is where none is given. */
 export const baseRef = (given?: string): string => given ?? process.env.HAYSTACK_CI_BASE ?? "origin/main";

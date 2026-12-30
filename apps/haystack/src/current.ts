@@ -17,9 +17,8 @@ import { importGraph, moduleOf, type BoundaryConfig } from "./boundaries.ts";
 import { gitRaw } from "./git.ts";
 import { numberFiles, numbersIn } from "./item-history.ts";
 import { counted, indexJob, indexZ, memoized, prefetch, statusJob, statusZ } from "./gitmemo.ts";
-import { trunkOf, trunkRefJob } from "./git-trunk.ts";
+import { changesSince, noBase, treesJob, treesSaid, trunkOf, trunkRefJob } from "./git-trunk.ts";
 import { listLanes, trunkTip } from "./lanes.ts";
-import { noBase } from "./git-trunk.ts";
 import { CURRENT, type Name } from "./fact-tables.ts";
 import { entering, observed, observing } from "./observation.ts";
 import { journeys } from "./cold.ts";
@@ -117,9 +116,6 @@ export const current = (context: RunContext, ...questions: string[]): Promise<Cu
 /** The words a question is about: those of an item, or these. */
 export type About = { item: string } | { words: string[] };
 
-/** What differs between trunk and HEAD, as git is asked it. */
-const diff = (tip: string) => ({ [`diff\0${tip}`]: { args: ["diff", "--name-status", "--no-renames", "-z", "--merge-base", tip, "HEAD"], parse: (o: string) => o } });
-
 /** One reading of what is so now: the rows of each table wanted and what they cannot show, filled by one method for each source. */
 class Reading {
   readonly rows: Record<Name, unknown[][]>;
@@ -144,7 +140,7 @@ class Reading {
     this.asked = about && "words" in about ? new Set(about.words) : undefined;
     // git answers while the rest is read (NS-774): its status with the trunk's place, then what the two trees differ in.
     this.status = prefetch(this.root, { ...statusJob, ...(wanted.has("changed") ? trunkRefJob(trunkOf(this.root, this.config.land?.trunk)) : {}) });
-    this.trees = this.status.then(() => (wanted.has("changed") ? prefetch(this.root, diff(trunkTip(this.root, this.config.land?.trunk))) : undefined));
+    this.trees = this.status.then(() => (wanted.has("changed") ? prefetch(this.root, treesJob(trunkTip(this.root, this.config.land?.trunk))) : undefined));
   }
 
   private say(of: string, says: string, missing = true): void {
@@ -246,21 +242,11 @@ class Reading {
   /** Changed files, the import graph, what leads to what, and how long each spec takes. */
   async code(): Promise<void> {
     if (this.wanted.has("changed")) {
-      // Two trees compared, then the one status this command has asked for: git walks the files once.
-      const how = new Map<string, string>();
       await this.trees;
       const tip = trunkTip(this.root, this.config.land?.trunk);
-      const said = memoized(this.root, `diff\0${tip}`, () => gitRaw(this.root, ...diff(tip)[`diff\0${tip}`]!.args));
-      const no = said == null || tip === "HEAD" ? noBase(this.root, tip) : undefined;
+      const how = changesSince(this.root, tip);
+      const no = treesSaid(this.root, tip) == null || tip === "HEAD" ? noBase(this.root, tip) : undefined;
       if (no) this.say("changed", `only what is not committed: ${no}`);
-      const words = (said ?? "").split("\0");
-      for (let i = 0; i + 1 < words.length; i += 2) how.set(words[i + 1]!, words[i]!);
-      const fields = (statusZ(this.root) ?? "").split("\0").filter(Boolean);
-      for (let i = 0; i < fields.length; i++) {
-        const [code, path] = [fields[i]!.slice(0, 2), fields[i]!.slice(3)];
-        if (/[RC]/.test(code) && fields[++i] && code.includes("R")) how.set(fields[i]!, "D");
-        if (!how.has(path) || code.includes("D")) how.set(path, code.includes("D") ? "D" : /[?ARC]/.test(code) ? "A" : "M");
-      }
       this.rows.changed.push(...how);
     }
     if (this.wanted.has("import"))

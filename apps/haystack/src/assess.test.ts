@@ -69,6 +69,12 @@ test("changed code a proof reads and does not import is said apart, with the spe
   expect(text).toContain("· src/cli.ts  read by test/parse.test.ts");
 });
 
+test("a promise whose proof still imports the old name of a moved file is affected (NS-961)", () => {
+  const a = assess({ base: "r1", revision: "r2", changed: ["src/parse.ts", "src/parser.ts"], promises, graph, lastRun, exists: (f) => f !== "src/parse.ts" });
+  expect(a.affected.map((x) => [x.id, x.why])).toEqual([["parse/empty", "src/parse.ts changed"]]);
+  expect(a.unclaimed).toEqual(["src/parser.ts"]);
+});
+
 test("a provider's proof counts at its own revision, and a failed proof is listed first", () => {
   const failing: Record<string, Run> = { ...runs, "test/render.test.ts colour": { holds: false, revision: "r2", at: "2026-12-07T11:00:00Z" } };
   const a = assess({ base: "r1", revision: "r2", changed: ["spec/format.kyr", "src/render.ts"], promises, graph, lastRun: (p) => failing[`${p.file} ${p.test}`] });
