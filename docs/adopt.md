@@ -502,6 +502,8 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.7.4**: `hs show NAME` takes a file, a lane, a landing, a sprint, a decision, a capability or a word too, and answers as `hs info` does; an item prints as it did.
+  `hs land LANE` takes the pass of `hs land LANE --dry-run`: run that instead of the suite in the lane. A pin that names a test by its `%s` name is every test made from it.
 - **0.7.3**: `hs lint` may warn of more (`pin-test-name`): a pin that your provider vouches for, whose test its spec has only under another group, with the name to give. It is a warning and
   fails nothing. `hs check` stays red for such a pin, as it was, and says it apart from tests that failed. In `hs check --json` a claim that does not hold has `id`, and `absent` and `named` where its
   test is not there; with `--changed`, `reds` says of each whether it was there before the change. A pin may now name a test by the end of its full name, from the start of a group.
