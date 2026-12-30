@@ -336,7 +336,7 @@ export async function misnamed(root: string, atlas: Atlas): Promise<Misnamed[]> 
       const plain = plainName(test);
       if (namesOf(Object.fromEntries(names.map((n) => [n, "passed" as const])), test).length) continue;
       const own = (n: string) => n.split(" > ").at(-1)!;
-      const [named] = names.filter((n) => plain === own(n) || plain.endsWith(` ${own(n)}`)).sort((a, b) => own(b).length - own(a).length || a.length - b.length);
+      const [named] = names.filter((n) => plain === own(n) || plain.endsWith(` ${own(n)}`)).sort((a, b) => own(b).length - own(a).length || a.length - b.length || (a < b ? -1 : 1));
       if (named) out.push({ id: pin.id, capability, spec, test, named: plainName(named) });
     }
   }

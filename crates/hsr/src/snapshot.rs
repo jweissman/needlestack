@@ -150,7 +150,7 @@ impl Snapshot {
     }
 
     pub fn verify(&self, root: &Path) -> Vec<Value> {
-        let lint = crate::lint::report(root, &self.config, &self.register, &self.atlas);
+        let lint = crate::lint::report(root, &self.config, &self.register, &self.atlas, &self.manifests);
         let errors = lint["errors"].as_array().unwrap();
         let warnings = lint["warnings"].as_array().unwrap();
         let mut verdicts = self.provider_checks.clone();

@@ -312,10 +312,13 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                 }
                 "lint" => {
                     // NS-619: rules only the TypeScript hs has: hand over where one could fire.
-                    if front::active() && lint::needs_typescript(root, &config, &facts, &atlas) {
+                    if front::active()
+                        && (lint::vouched_need_typescript(root, &manifests)
+                            || lint::needs_typescript(root, &config, &facts, &atlas))
+                    {
                         return front::hand_over(&original);
                     }
-                    let output = lint::report(root, &config, &facts, &atlas);
+                    let output = lint::report(root, &config, &facts, &atlas, &manifests);
                     ok = output["errors"].as_array().is_some_and(Vec::is_empty)
                         && verdicts.iter().all(|v| v["verdict"] == "holds");
                     if let Some(envelope) = &mut envelope {

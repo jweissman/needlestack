@@ -1,6 +1,7 @@
 use crate::register::Item;
 use crate::{
     atlas::Atlas,
+    providers::Manifests,
     register::{Facts, field},
     snapshot::strings,
 };
@@ -62,7 +63,7 @@ fn prefix(id: &str) -> &str {
         .map_or(id, |prefix| prefix.as_str())
 }
 
-pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Value {
+pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, manifests: &Manifests) -> Value {
     let mut report = Report::default();
     let sources: Vec<_> = strings(&config["register"]["sources"]).collect();
     let source = config["atlas"]["source"].as_str();
@@ -364,6 +365,7 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> Valu
     }
     if let Some(source) = source {
         pin_test_names(root, source, atlas, &mut report);
+        vouched_names(root, source, atlas, manifests, &mut report);
     }
     let identities = config["register"]["census"]
         .as_str()
@@ -395,6 +397,67 @@ static JS_FILE: LazyLock<Regex> =
 
 /// Whether the TypeScript hs could word something about this proof file that lint cannot: its tests are read in a language
 /// this does not scan (pytest, Go, RSpec), or the file is held out of the suite (test/quarantine.json).
+/// The proofs a provider gives for its pins: the pin, its capability, the spec and the test.
+fn vouched(manifests: &Manifests) -> impl Iterator<Item = (&str, &str, &str, &str)> {
+    manifests
+        .values()
+        .flat_map(|manifest| manifest["pins"].as_array().into_iter().flatten())
+        .flat_map(|pin| {
+            let (id, capability) = (pin["id"].as_str(), pin["capability"].as_str());
+            let proofs = pin["proofs"].as_array().into_iter().flatten();
+            proofs.filter_map(move |proof| Some((id?, capability?, proof["file"].as_str()?, proof["test"].as_str()?)))
+        })
+}
+
+/// NS-1030: whether one of those is in a language, or named by a template, that only the TypeScript hs reads.
+pub fn vouched_need_typescript(root: &Path, manifests: &Manifests) -> bool {
+    vouched(manifests).any(|(_, _, file, test)| {
+        (test.contains("${") || file.ends_with(".py") || file.ends_with("_test.go") || file.ends_with("_spec.rb"))
+            && root.join(file).is_file()
+    })
+}
+
+/// NS-1030: a provider vouches for a pin by a test its spec does not have, and has under another group (pins.ts `misnamed`).
+fn vouched_names(root: &Path, source: &str, atlas: &Atlas, manifests: &Manifests, report: &mut Report) {
+    let mut by = std::collections::HashMap::<&str, Vec<(&str, &str, &str)>>::new();
+    for (id, capability, file, test) in vouched(manifests).filter(|(_, _, file, _)| JS_FILE.is_match(file)) {
+        by.entry(capability).or_default().push((id, file, test));
+    }
+    if by.is_empty() {
+        return;
+    }
+    let plain = |name: &str| name.replace(" > ", " ").replace(" › ", " ");
+    let mut files = std::collections::HashMap::<&str, Vec<String>>::new();
+    let mut capabilities = Vec::new();
+    crate::atlas::walk_capabilities(&atlas.nodes, &mut |cap| {
+        if !capabilities.contains(&cap.id.as_str()) {
+            capabilities.push(cap.id.as_str());
+        }
+    });
+    for (id, file, test) in capabilities.iter().filter_map(|cap| by.get(cap)).flatten() {
+        let names = files.entry(file).or_insert_with(|| {
+            std::fs::read(root.join(file)).map_or_else(
+                |_| Vec::new(),
+                |bytes| crate::javascript::declared(&String::from_utf8_lossy(&bytes)).into_keys().collect(),
+            )
+        });
+        let wanted = plain(test);
+        if names.iter().any(|name| plain(name) == wanted) {
+            continue;
+        }
+        let own = |name: &str| name.rsplit(" > ").next().unwrap_or_default().to_owned();
+        let long = |text: &str| text.encode_utf16().count();
+        let named = names
+            .iter()
+            .filter(|name| wanted == own(name) || wanted.ends_with(&format!(" {}", own(name))))
+            .min_by_key(|name| (std::cmp::Reverse(long(&own(name))), long(name), (*name).clone()));
+        if let Some(named) = named {
+            report.add("warning", source, "pin-test-name", format!(
+                "pin {id}: {file} has no test \"{test}\"; it has \"{}\"", plain(named)));
+        }
+    }
+}
+
 fn pin_proofs_need_typescript(root: &Path, source: &str, atlas: &Atlas) -> bool {
     if source.starts_with("provider:") || !root.join(source).is_file() {
         return false;
@@ -509,8 +572,7 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
             })
         })
     };
-    // What a provider vouches for may name a test that is not there, which the TypeScript hs looks for (NS-1030).
-    if ["missions", "support", "alias", "assess", "initiative", "gate", "provider"]
+    if ["missions", "support", "alias", "assess", "initiative", "gate"]
         .iter()
         .any(|name| table(name).is_some())
         || any_with("land", &["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout"])

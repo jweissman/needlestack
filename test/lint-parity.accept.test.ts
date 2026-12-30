@@ -70,3 +70,24 @@ describe.skipIf(!built)("the front door's lint is hs's lint or a hand-over (NS-6
     }, 30_000);
   }
 });
+
+// NS-1030: this went to the TypeScript hs for any repository with a provider, and only CI's timing of the front door said so.
+test.skipIf(!built)("a provider's proof under the wrong group: the front door says the same itself, and hands nothing over", () => {
+  const proof = (test: string, k: number) => ({ id: `P-${k}`, capability: k % 2 ? "bell" : "lamp", claim: `claim ${k}`, holds: true, proofs: [{ file: "a.test.ts", test }] });
+  const names = ["a lamp is lit", "a lamp a lamp is lit", "is lit", "a bell › rings", "a gong rings twice", "nothing like it", "a lamp in a hall is dimmed", "in a hall is dimmed", "a gong is lit"];
+  const manifest = { schema: 1, items: [], pins: names.map(proof), capabilities: ["lamp", "bell"].map((id) => ({ id, title: id })) };
+  const root = repo({
+    ".haystack": '[register]\nsources = ["register.md"]\n[atlas]\nsource = "provider:own"\n[provider.own]\ncommand = "bun provider.ts"\ninputs = ["provider.ts"]\n',
+    "register.md": REGISTER,
+    "provider.ts": `const revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]).stdout.toString().trim();\nconsole.log(JSON.stringify({ revision, ...${JSON.stringify(manifest)} }));\n`,
+    "a.test.ts": 'import { describe, test } from "bun:test";\ndescribe("a lamp", () => {\n  test("is lit", () => {});\n  describe("in a hall", () => { test("is dimmed", () => {}); });\n});\ndescribe("a bell", () => {\n  test("rings", () => {});\n  test("rings twice", () => {});\n  test("is lit", () => {});\n});\n',
+  });
+  const v = Bun.spawnSync([process.execPath, HS, "verify"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env });
+  expect({ code: v.exitCode, said: v.exitCode ? v.stdout.toString() : "" }).toEqual({ code: 0, said: "" });
+  const r = compare(root);
+  expect(r.handedOver).toBe(false);
+  expect(r.native.out).toBe(r.ts.out);
+  const said = (JSON.parse(r.ts.out) as { warnings: { rule: string; message: string }[] }).warnings.filter((w) => w.rule === "pin-test-name").map((w) => w.message);
+  expect(said.length).toBeGreaterThanOrEqual(3);
+  expect(said).toContain('pin P-4: a.test.ts has no test "a gong rings twice"; it has "a bell rings twice"');
+}, 60_000);
