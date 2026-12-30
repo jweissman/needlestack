@@ -502,6 +502,7 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.7.2**: `hs assess --json` and `hs repo at-stake --json` have one more field, `cost`: how many specs, how many of them with no time kept, seconds and workers.
 - **0.7.1**: a selector (`--where`, a stream, an epic) compares like with like. A date is that whole day in UTC, so `at > 2026-12-01` begins the day after.
   `what = b` no longer picks the sentence "a/b"; a path is still found by its last word. `1e2` is a word and no number.
   In `hs facts pin`, `holds`, `held_by` and `fault` are each proof's own: a claim holds where the least of its rows does.
