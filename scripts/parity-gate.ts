@@ -1,4 +1,5 @@
-// The parity gate (NS-420): build hsr, then run both parity comparisons and the native guard (scripts/native-guard.ts) against it, as CI's hsr job does.
+// The parity gate (NS-420): build hsr, then run both parity comparisons and the native guard (scripts/native-guard.ts) against it, and time what it answers
+// (scripts/speed.ts), as CI's hsr job does.
 //   bun scripts/parity-gate.ts          what [support.parity] runs, so `repo:parity` in [gate.land] catches in the lane what CI would
 // Exit 0 when both match, 1 when either differs or the build fails, 3 when parity could not be observed (no cargo):
 // a missing toolchain is unknown, never a pass. (The support machinery has no exit code for unknown: the gate shows 3 as a
@@ -54,9 +55,11 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
   // Nothing to compare without a binary. After it, no part needs what another gave: they run side by side, 56 s to about half (NS-1002).
   const built = await step(steps[0]!);
   const ended = [built, ...(built.code === 0 ? await Promise.all(steps.slice(1).map(step)) : [])];
+  // Timed after them and alone, so that they do not slow it: a native command handed over, or slower than its hand-over, was seen by CI only (NS-1037).
+  if (built.code === 0) ended.push(await step([process.execPath, "scripts/speed.ts", hsr]));
   for (const [k, { code, out }] of ended.entries()) {
     if (code === 0) continue;
-    const name = ["build", "the contract", "kernel parity", "porcelain parity", "native reads", "native tests"][k]!;
+    const name = ["build", "the contract", "kernel parity", "porcelain parity", "native reads", "native tests", "native speed"][k]!;
     failed.push(name);
     // A gate keeps "(fail)" lines however far back they are (NS-389), and only the last few of the rest: a case named above 1,800 passing ones was lost.
     const cases = failing(out);
@@ -64,10 +67,10 @@ export async function parityGate(root: string, io: GateIO): Promise<number> {
     if (cases.length > NAMED) io.log(`(fail) ${name}: ${cases.length - NAMED} more`);
   }
   if (failed.length) {
-    io.log(`parity: FAILED, ${failed.join(" and ")} (hs and hsr answer differently, a native read is handed over, or hsr does not build)`);
+    io.log(`parity: FAILED, ${failed.join(" and ")} (hs and hsr answer differently, a native read is handed over or slower than its hand-over, or hsr does not build)`);
     return 1;
   }
-  io.log("parity: hs and hsr match (kernel suite and porcelain), and native reads stay native");
+  io.log("parity: hs and hsr match (kernel suite and porcelain), and native reads stay native and no slower");
   return 0;
 }
 

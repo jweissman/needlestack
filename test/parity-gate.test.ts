@@ -29,6 +29,7 @@ test("the parity gate builds hsr, then runs the kernel suite and porcelain again
     "scripts/parity.ts --porcelain /r/target/release/hsr",
     "scripts/native-guard.ts /r/target/release/hsr",
     `test --timeout 60000 ${NEED_HSR.join(" ")}`,
+    "scripts/speed.ts /r/target/release/hsr",
   ]);
 });
 
@@ -36,12 +37,27 @@ test("the parity gate fails when one suite fails, and still runs the other", asy
   for (const bad of ["--suite", "--porcelain"]) {
     const { stub, ran, log } = io((argv) => (argv.includes(bad) ? 1 : 0));
     expect(await parityGate("/r", stub)).toBe(1);
-    expect(ran).toHaveLength(6);
+    expect(ran).toHaveLength(7);
     expect(log.at(-1)).toContain("FAILED");
   }
   const guard = io((argv) => (argv.some((a) => a.includes("native-guard")) ? 1 : 0)); // NS-632
   expect(await parityGate("/r", guard.stub)).toBe(1);
   expect(guard.log.at(-1)).toContain("native reads");
+});
+
+test("a native command that is handed over, or slower than its hand-over, fails the gate, and it is timed when nothing else runs (NS-1037)", async () => {
+  let now = 0;
+  const log: string[] = [];
+  const run = async (argv: string[]) => {
+    const timed = argv[1] === "scripts/speed.ts";
+    if (timed) expect(now).toBe(0);
+    now++;
+    await Bun.sleep(5);
+    now--;
+    return timed ? { code: 1, out: "✗ census 3000      lint --json   hand-over 93 ms  native 117 ms\n" } : { code: 0, out: "" };
+  };
+  expect(await parityGate("/r", { cargo: () => true, run, log: (l) => log.push(l) })).toBe(1);
+  expect(log.filter((l) => l.startsWith("(fail)"))).toEqual(["(fail) native speed: census 3000 lint --json hand-over 93 ms native 117 ms"]);
 });
 
 test("once hsr is built its parts run side by side, and what failed is told in their order, not that of their ends (NS-1002)", async () => {
@@ -120,6 +136,7 @@ test("CI runs the land gate, and the parity it requires once, by this script in 
   expect(gate.env).toEqual({ HS_PARITY_JOB: "hsr" });
   expect(steps("hsr").map((s) => s.run)).toContain("bun scripts/parity-gate.ts");
   expect(steps("hsr").some((s) => s.env?.HS_PARITY_JOB)).toBe(false);
+  expect(steps("hsr").filter((s) => s.run?.includes("scripts/speed.ts"))).toEqual([]); // the gate times them (NS-1037)
   expect(elsewhere({ ...gate.env, GITHUB_ACTIONS: "true" })).toContain("the hsr job");
   expect(elsewhere(gate.env!)).toBeUndefined(); // a name left in someone's shell skips nothing
   expect(elsewhere({})).toBeUndefined();

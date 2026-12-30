@@ -57,8 +57,6 @@ jobs:
       - run: cargo test --release --locked
       - run: cargo build --release --locked
       # The land gate's repo:parity, the one place CI runs it (NS-27): the contract, kernel and porcelain parity, the native reads
-      # (NS-632) and the tests that need hsr (NS-704). Its build finds the one above done.
+      # (NS-632), the tests that need hsr (NS-704), and that native is no slower than its hand-over (NS-616). Its build finds the one above done.
       - name: hs and hsr answer alike, as the land gate requires
         run: bun scripts/parity-gate.ts
-      - name: native is not slower than its hand-over, on the largest adopter's shape (NS-616)
-        run: bun scripts/speed.ts "$PWD/target/release/hsr"
