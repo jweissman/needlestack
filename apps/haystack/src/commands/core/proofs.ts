@@ -2,12 +2,13 @@ import { dayOf } from "../../calendar.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { one } from "../kit.ts";
+import type { Report } from "../../report.ts";
 import type { Call, Command } from "../registry.ts";
 
 const SHOWN = 6;
 
 /** hs proofs blame: which commit of the stack turned each failing test (NS-1013). */
-async function blameRun(call: Call): Promise<number | undefined> {
+async function blameRun(call: Call): Promise<Report | number | undefined> {
   const { isSpec, workersHere } = await import("../../check.ts");
   const { blame, blameJson, blameLines, stackOf } = await import("../../culprit.ts");
   const { gitText } = await import("../../git.ts");
@@ -32,11 +33,10 @@ async function blameRun(call: Call): Promise<number | undefined> {
   const own = land?.link || land?.setup ? { setup: land, section: "land" } : { setup: adopt, section: "adopt" };
   const workers = Math.min(4, workersHere());
   const found = await blame(ctx.root, base, commits, specs, { workers, setup: { link: own.setup?.link, setup: own.setup?.setup }, section: own.section, say: (l) => process.stderr.isTTY && process.stderr.write(`  ${l}\n`) });
-  console.log(call.json ? JSON.stringify(blameJson(found), null, 2) : blameLines(found).join("\n"));
-  return found.failures.length ? 1 : 0;
+  return { data: blameJson(found), page: blameLines(found).join("\n"), exit: found.failures.length ? 1 : 0 };
 }
 
-async function proofsRun(call: Call): Promise<number | undefined> {
+async function proofsRun(call: Call): Promise<Report | number | undefined> {
   if (call.action === "blame") return blameRun(call);
   const { lookup, predictions, run } = await import("../../proofs.ts");
   const { isSpec, never } = await import("../../check.ts");
