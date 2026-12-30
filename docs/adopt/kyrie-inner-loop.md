@@ -1,7 +1,7 @@
 # Kyrie's inner loop, faster: a draft for its owner
 
-> **30 December: patch 1's `--due` is withdrawn, and patches 2 and 3 are pull request 106.** Asked of real failures, `--due` would have caught almost nothing more than their push does. What helps is
-> [each file read once](#30-december-each-file-read-once), which makes the whole lane 30 % shorter on a Mac.
+> **30 December: patch 1's `--due` is withdrawn, and patches 2 and 3 are pull request 106.** Asked of real failures, `--due` would have caught almost nothing more than their push does. [Each file read once](#30-december-each-file-read-once)
+> shortens the lane on a Mac and not on Linux, so it is not sent. [What came of it](#what-came-of-it) has the whole list.
 
 Three patches against Kyrie's `main` at `f3d23fe03` (28 December 2026). Each applies alone. They are a draft: nothing of them was sent or merged. Times are from a Mac; an audit of 21 December found the builder's machine about five times slower.
 
@@ -134,4 +134,18 @@ With a preload that keeps a source file's text for as long as its inode, size an
 | `test:small`, 890 specs | 15.8, 15.6 s | 11.1, 11.2 s |
 | the 121 specs that read the tree (one run) | 13.3 s | 5.8 s |
 
-No test failed either way. The largest process grew from 1.3 to 1.7 GB, which matters where three share 5 GB. **Not known: Linux**, where their builders work and opening a file costs less.
+No test failed either way. The largest process grew from 1.3 to 1.7 GB, which matters where three share 5 GB.
+
+**On Linux it saves nothing.** Built with tests on a branch and run once by Kyrie's own CI (run 52851224499, all jobs green), the `test:small` step took 41 s; the last eight green runs of `main` took 32 to
+46 s. Opening a file is cheap there. On the Mac the finished change took 13.2 and 12.1 s, against 17.4 and 17.1 for `main`, run in turn.
+
+So it is not worth a pull request of its own: their builders work on Linux. The patch is kept in [kyrie-read-once.patch](kyrie-read-once.patch) for whoever pushes from a Mac.
+
+## What came of it
+
+| Tried for their push | Outcome |
+| --- | --- |
+| choosing specs by what the change reaches (`--due`) | refuted: 3 more of 97 first failures |
+| running the specs lately red on any branch, 5 s | warns of 27 of 48 red runs; not built: their own `check:fast` is near its memory limit |
+| each source file read once | a quarter to 30 % on a Mac, nothing on Linux; kept, not sent |
+| saying that a failure is not new | in hs: `hs ci watch` now reads failed tests from CI's logs, where `ci.yml` publishes no report (NS-1050). 111 of the 157 failures were repeats |

@@ -1,0 +1,130 @@
+From 223fe36a1298270bb973d36abce1dbcdb0fdcd86 Mon Sep 17 00:00:00 2001
+From: Joseph Weissman <joseph.weissman@oddball.io>
+Date: Wed, 30 Dec 2026 17:16:13 -0500
+Subject: [PATCH] The small lane reads each source file once a process
+
+Many of its specs read the tree, each for itself, and on a Mac the opening of files was a third of the lane's wait: 15.7 s
+to 11.1 for 890 specs, none failing either way. A text is given again only while its file is the same one, by inode,
+size and times, and one changed in the last two seconds is not kept.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ scripts/read-once-preload.ts  |  7 +++++++
+ scripts/read-once.ts          | 30 ++++++++++++++++++++++++++++++
+ scripts/small-lane.ts         |  4 ++--
+ test/small/small-lane.test.ts | 31 +++++++++++++++++++++++++++++++
+ 4 files changed, 70 insertions(+), 2 deletions(-)
+ create mode 100644 scripts/read-once-preload.ts
+ create mode 100644 scripts/read-once.ts
+
+diff --git a/scripts/read-once-preload.ts b/scripts/read-once-preload.ts
+new file mode 100644
+index 0000000000..38e50f7eab
+--- /dev/null
++++ b/scripts/read-once-preload.ts
+@@ -0,0 +1,7 @@
++// bun test --preload ./scripts/read-once-preload.ts: node:fs with each source file read once (read-once.ts).
++import { mock } from 'bun:test';
++import * as fs from 'node:fs';
++import { ReadOnce } from './read-once';
++
++const readFileSync = ReadOnce.under(process.cwd()), once = { ...fs, readFileSync, default: { ...fs, readFileSync } };
++for (const name of ['node:fs', 'fs']) { void mock.module(name, () => once); }
+diff --git a/scripts/read-once.ts b/scripts/read-once.ts
+new file mode 100644
+index 0000000000..98e35c569e
+--- /dev/null
++++ b/scripts/read-once.ts
+@@ -0,0 +1,30 @@
++import * as fs from 'node:fs';
++
++// A source file's text, read once in a process of the small lane: many of its specs each read the tree, and the opening
++// of files was a third of the lane's wait on a Mac (30 December: 15.7 s to 11.1). A text is given again only while the
++// file is the same, by its inode, size and times, and one changed in the last two seconds is not kept: a spec that
++// writes a file reads what it wrote. Only what is read as UTF-8 under the root; the rest goes to node:fs as it was.
++// scripts/read-once-preload.ts puts it in node:fs's place (small-lane.ts).
++type Read = typeof fs.readFileSync;
++type How = BufferEncoding | { encoding?: BufferEncoding | null; flag?: string } | null | undefined;
++export class ReadOnce {
++  private static readonly real = fs.readFileSync as (path: fs.PathOrFileDescriptor, how?: How) => string | Buffer;
++  private static readonly kept = new Map<string, { was: string; text: string }>();
++  static has(path: string): boolean { return this.kept.has(this.at(path)); }
++  private static at(path: string): string { return path.startsWith('/') ? path : `${process.cwd()}/${path}`; }
++  private static utf8(how: How): boolean {
++    const encoding = typeof how === 'object' ? how?.encoding : how;
++    return encoding === 'utf8' || encoding === 'utf-8';
++  }
++  static under(root: string, young = 2000): Read { return this.read.bind(this, root, young) as Read; }
++  private static read(root: string, young: number, path: fs.PathOrFileDescriptor, how?: How): string | Buffer {
++    const at = typeof path === 'string' && this.utf8(how) ? this.at(path) : undefined;
++    const s = at?.startsWith(`${root}/`) ? fs.statSync(at, { throwIfNoEntry: false }) : undefined;
++    if (!at || !s?.isFile()) { return this.real(path, how); }
++    const was = `${s.dev} ${s.ino} ${s.size} ${s.mtimeMs} ${s.ctimeMs}`, had = this.kept.get(at);
++    if (had?.was === was) { return had.text; }
++    const text = this.real(at, 'utf8') as string;
++    if (Date.now() - Math.max(s.mtimeMs, s.ctimeMs) > young) { this.kept.set(at, { was, text }); }
++    return text;
++  }
++}
+diff --git a/scripts/small-lane.ts b/scripts/small-lane.ts
+index 9c5efe60dc..006ad68291 100644
+--- a/scripts/small-lane.ts
++++ b/scripts/small-lane.ts
+@@ -92,8 +92,8 @@ export class SmallLane {
+   private static async one(specs: string[], n: number, junit?: string): Promise<number> {
+     if (!specs.length) { return 0; }
+     const report = junit ? ['--reporter=junit', `--reporter-outfile=${join(junit, `small-${n}.xml`)}`] : [];
+-    const p = Bun.spawn(['bun', 'test', '--no-isolate', '--timeout', '20000', ...report, ...specs.map(s => `./${s}`)],
+-      { stdout: 'pipe', stderr: 'pipe' });
++    const p = Bun.spawn(['bun', 'test', '--preload', './scripts/read-once-preload.ts', '--no-isolate', '--timeout', '20000',
++      ...report, ...specs.map(s => `./${s}`)], { stdout: 'pipe', stderr: 'pipe' });
+     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+     const code = await p.exited;
+     // Written whole before the lane ends: a failure's own lines had been lost with the pipe, its spec unnamed.
+diff --git a/test/small/small-lane.test.ts b/test/small/small-lane.test.ts
+index 57a25cc07f..743fa229cf 100644
+--- a/test/small/small-lane.test.ts
++++ b/test/small/small-lane.test.ts
+@@ -1,4 +1,8 @@
+ import { describe, expect, it } from 'bun:test';
++import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { ReadOnce } from '../../scripts/read-once';
+ import { SmallLane } from '../../scripts/small-lane';
+ import { TestFor } from '../../scripts/test-for';
+ import kept from '../../ratchets.json';
+@@ -60,3 +64,30 @@ describe('the ledger the budget is spent by', () => {
+     expect(SmallLane.whole()).toBeLessThanOrEqual(kept['small.whole'].value);
+   });
+ });
++// The lane's processes read each source file once (scripts/read-once.ts): never an old text for a new one.
++describe('a file read once', () => {
++  const inFolder = (told: (dir: string, file: string) => void) => {
++    const dir = mkdtempSync(join(tmpdir(), 'kyrie-once-')), file = join(dir, 'a.kyr');
++    try { writeFileSync(file, 'one'); told(dir, file); } finally { rmSync(dir, { recursive: true, force: true }); }
++  };
++  it('is kept while it is the same, and read again once written, replaced or gone', () => {
++    inFolder((dir, file) => {
++      const read = ReadOnce.under(dir, -1);
++      expect([read(file, 'utf8'), ReadOnce.has(file), read(file, 'utf8')]).toEqual(['one', true, 'one']);
++      writeFileSync(file, 'two');
++      expect(read(file, 'utf8')).toBe('two');
++      writeFileSync(`${file}.new`, 'six');
++      renameSync(`${file}.new`, file);
++      expect(read(file, { encoding: 'utf8' })).toBe('six');
++      rmSync(file);
++      expect(() => read(file, 'utf8')).toThrow('ENOENT');
++    });
++  });
++  it('is not kept when just written, nor outside the root, nor as bytes', () => {
++    inFolder((dir, file) => {
++      expect([ReadOnce.under(dir)(file, 'utf8'), ReadOnce.has(file)]).toEqual(['one', false]);
++      expect([ReadOnce.under(`${dir}/b`, -1)(file, 'utf8'), ReadOnce.has(file)]).toEqual(['one', false]);
++      expect([ReadOnce.under(dir, -1)(file), ReadOnce.has(file)]).toEqual([readFileSync(file), false]);
++    });
++  });
++});
+-- 
+2.56.0
+
