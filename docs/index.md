@@ -11,6 +11,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 ## 1. What hs is
 
 - [Haystack as a product](design/2026-12-04-haystack-maturity.md): one sentence, the waist, maturity rungs for adopters and phases for us.
+- [Formal properties of Haystack](design/2026-12-29-formal-properties.md) examines evidence, selector semantics and proposed mitigations.
 - [Haystack](haystack.md): the command reference (capabilities, pins, ratchets, support tasks, landing).
 - [Product](product.md) and [core concepts](core-concepts.md): the proposition and the small shared vocabulary (older; the ontology wins where they differ).
 - [Local-first operation](local-first.md): the product invariant. hs needs no server.
