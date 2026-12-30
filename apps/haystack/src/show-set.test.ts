@@ -56,3 +56,18 @@ test("where no item was ever made hs show says so and gives what hs stats shows"
   expect(none).toMatchObject({ code: 0, err: expect.stringContaining("the register has no item yet") });
   expect(none.out).toStartWith("STATS");
 }, 60_000);
+
+test("hs show says what hs info says of a thing that is no item, and an id not there is still no item (NS-1042)", () => {
+  register(row("A-1", "one"));
+  writeFileSync(join(root, "bell.ts"), "export const bell = 1;\n");
+  commit();
+  for (const words of [["bell.ts"], ["file", "bell.ts"], ["pin"], ["pin", "--json"]]) {
+    const shown = hs("show", ...words);
+    expect(shown).toMatchObject({ code: 0, err: "" });
+    const info = hs("info", ...words); // an answer in --json says the words it was asked in
+    expect({ ...shown, out: shown.out.replace('"show pin"', '"info pin"') }).toEqual(info);
+  }
+  expect(hs("show", "bell.ts").out).toContain("bell.ts · a file");
+  expect(hs("show", "A-9")).toMatchObject({ code: 1, out: "", err: "hs: no item A-9\n" });
+  expect(hs("show", "nothing-of-the-kind")).toMatchObject({ code: 1, err: expect.stringContaining('is called "nothing-of-the-kind"') });
+}, 60_000);

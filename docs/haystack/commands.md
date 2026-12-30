@@ -19,7 +19,7 @@ where things stand, and what to do about it
 the work: items, the notes they come from, and the views of them
 
 - [`hs register`](#hs-register): the register: list, show one, add or set (dry run unless --apply)
-- [`hs show`](#hs-show): look at an item (hs register show); alone, the one made last
+- [`hs show`](#hs-show): look at anything by its name: an item, a file, a lane, a landing, a sprint, a decision, a capability, a word; alone, the item made last
 - [`hs set`](#hs-set): change an item (hs register set); a dry run unless --apply
 - [`hs defects`](#hs-defects): the defects of the register: how many, and one a line
 - [`hs features`](#hs-features): the features of the register: how many, and one a line
@@ -292,19 +292,22 @@ hs register — the register: list, show one, add or set (dry run unless --apply
 ### hs show
 
 ```
-hs show — look at an item (hs register show); alone, the one made last
+hs show — look at anything by its name: an item, a file, a lane, a landing, a sprint, a decision, a capability, a word; alone, the item made last
 
   hs show [ID ...] [--why] [--json]        the items, as hs register show prints them
                                            (no ID: the item made last, and how that was told)
+  hs show [KIND] NAME [--all] [--json]     anything else hs has a name for, as hs info says it; a KIND before NAME
+                                           (capability, word, decision, sprint, landing, lane, file) picks one meaning where it has two
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      show: reads only
-  needs     kernel items, item
+  needs     kernel items, item, atlas, pins
 
   examples  hs show NS-326
+            hs show README.md
             hs show
-  see also  hs set, hs register, hs context
-  near      hs defects, hs features, hs lint, hs bug, hs feature, hs note, hs notes
+  see also  hs set, hs info, hs context
+  near      hs register, hs defects, hs features, hs lint, hs bug, hs feature, hs note, hs notes
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed
 ```
 

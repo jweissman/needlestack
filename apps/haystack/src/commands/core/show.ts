@@ -1,7 +1,8 @@
 import type { Report } from "../../report.ts";
+import type { RunContext } from "../../run-context.ts";
 import type { Call, Command } from "../registry.ts";
 
-/** `hs register show`, run from here: one implementation, two places to type it. With no ID, of the item made last. */
+/** An item as `hs register show` prints it; anything else hs has a name for, as `hs info` does (NS-1042). With no name, the item made last. */
 async function showRun(call: Call): Promise<Report | number | undefined> {
   const ctx = await call.context();
   const { o } = call;
@@ -14,8 +15,16 @@ async function showRun(call: Call): Promise<Report | number | undefined> {
     // On stderr, so that stdout is what `hs show ID` prints.
     console.error(`hs show: ${item.id}, ${rule}`);
     ids = [item.id];
-  }
+  } else if (await otherThing(ctx, ids)) return call.commands.find("info")!.run(call);
   return (await import("./_register.ts")).register(ctx, { ...o, words: ["register", "show", ...ids] });
+}
+
+/** Whether these words name something that is no item. What is written as an id is one, there or not, and the register is not read twice to learn it. */
+async function otherThing(ctx: RunContext, words: string[]): Promise<boolean> {
+  if (words.every((w) => /^[A-Z][A-Z0-9]*-\d+$/.test(w))) return false;
+  const { readRegister } = await import("../../register.ts");
+  const written = new Set((await readRegister(ctx.root, ctx.config.register)).items.map((i) => i.id));
+  return !words.some((w) => written.has(w));
 }
 
 /** No item yet: say so, then what hs stats shows. */
@@ -32,16 +41,18 @@ export const command: Command = {
   family: "register",
   order: 31,
   mode: "show",
-  // As hs context: an item and not a report, so there is no word of it to open.
+  // As hs context: a thing and not a report, so there is no word of it to open.
   aspects: {},
-  summary: "look at an item (hs register show); alone, the one made last",
-  booleans: ["why"],
+  summary: "look at anything by its name: an item, a file, a lane, a landing, a sprint, a decision, a capability, a word; alone, the item made last",
+  booleans: ["why", "all"],
   usage: [
     "show [ID ...] [--why] [--json]        the items, as hs register show prints them",
     "                                      (no ID: the item made last, and how that was told)",
+    "show [KIND] NAME [--all] [--json]     anything else hs has a name for, as hs info says it; a KIND before NAME",
+    "                                      (capability, word, decision, sprint, landing, lane, file) picks one meaning where it has two",
   ],
-  reads: ["items", "item"],
-  examples: ["show NS-326", "show"],
-  see: ["set", "register", "context"],
+  reads: ["items", "item", "atlas", "pins"],
+  examples: ["show NS-326", "show README.md", "show"],
+  see: ["set", "info", "context"],
   run: showRun,
 };
