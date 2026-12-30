@@ -2,6 +2,45 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.1 (2026-12-30)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.1/install.sh | sh`
+
+### Fixes
+
+- NS-1017: The pin table says a claim's verdict on every proof's row: with one proof failed and one passed, hs facts pin…
+- NS-1018: A selector compares unlike things alike, and memory and SQL differ. at > 2026-12-01 holds of 17:00 that same…
+- NS-1024: hs lane adopt names a lane that is not there: with ../needlestack.lanes/same-files already the lane…
+
+### Friction
+
+- NS-1023: A check that fails while files were edited under it does not say so. The largest adopter's handover of 30…
+
+### Other
+
+- NS-1022: hs context ITEM takes 0.40 s on the largest adopter's clone where the goal is 0.3 s (median of nine on a…
+
+Commits since v0.7.0:
+
+- 435a1840 S-46: the retro
+- ea1fb23a Baselines after NS-1022: 2247 tests
+- 8621fcc7 Land NS-1022: close its register item
+- 4bfb888b NS-1022: a question is given the columns it names, and papers are read while git walks the files
+- 61d10cfe Baselines after NS-1024: 2244 tests
+- 06311e92 Land NS-1024: close its register item
+- aff4e601 NS-1024: hs lane adopt gives a lane its item, and a refusal names the lane that is there
+- 1104236b Baselines after NS-1018: 2243 tests
+- 6975ec65 Land NS-1018: close its register item
+- 1366d310 NS-1018: a selector compares like with like, and says the same in memory, in SQL and in Rust
+- ff0ef786 Baselines after NS-1017: 2241 tests
+- a124915b Land NS-1017: close its register item
+- 432ad777 NS-1017: a row of the pin table says how its own proof stands, and a claim is the least of its rows
+- f10caa49 Baselines after NS-1023: 2240 tests
+- fd674073 Land NS-1023: close its register item
+- a4238108 NS-1023: a check that failed while files were edited under it names them, and says to run it again
+- 3e638ce8 Close S-45 and open S-46: a red says when it may not be one
+- 6d21c41f File NS-1023 and NS-1024
+
 ## v0.7.0 (2026-12-30)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.0/install.sh | sh`
