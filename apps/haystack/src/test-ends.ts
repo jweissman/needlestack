@@ -5,11 +5,16 @@ export type TestEnd = "passed" | "failed" | "skipped";
 /** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, and a provider bun's own `group test`. */
 export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
 
-/** The names among these that answer to the name a pin gives. */
+/**
+ * The names among these that answer to the name a pin gives. Where none is that name whole, those that end in it, from a group's start: a repository may leave
+ * out the outer groups, as the largest adopter's own runner does (NS-1033).
+ */
 export function namesOf(tests: Record<string, TestEnd>, test: string): string[] {
   const plain = plainName(test);
   const made = /\$\{[^}]*\}/.test(plain) ? new RegExp(`^${plain.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
-  return Object.keys(tests).filter((n) => (made ? made.test(plainName(n)) : plainName(n) === plain));
+  const is = (n: string) => (made ? made.test(n) : n === plain);
+  const whole = Object.keys(tests).filter((n) => is(plainName(n)));
+  return whole.length ? whole : Object.keys(tests).filter((n) => n.split(" > ").some((_, i, parts) => i > 0 && is(parts.slice(i).join(" "))));
 }
 
 /** For a name that none of these answer to: the one that is the same test under another group, as a pin is to name it (NS-1030). */

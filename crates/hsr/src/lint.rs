@@ -442,7 +442,12 @@ fn vouched_names(root: &Path, source: &str, atlas: &Atlas, manifests: &Manifests
             )
         });
         let wanted = plain(test);
-        if names.iter().any(|name| plain(name) == wanted) {
+        // Whole, or its end from a group's start, as pins.ts `namesOf` (NS-1033).
+        let ends = |name: &str| {
+            let parts: Vec<_> = name.split(" > ").collect();
+            (1..parts.len()).any(|from| parts[from..].join(" ") == wanted)
+        };
+        if names.iter().any(|name| plain(name) == wanted || ends(name)) {
             continue;
         }
         let own = |name: &str| name.rsplit(" > ").next().unwrap_or_default().to_owned();

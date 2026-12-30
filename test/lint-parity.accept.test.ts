@@ -88,6 +88,6 @@ test.skipIf(!built)("a provider's proof under the wrong group: the front door sa
   expect(r.handedOver).toBe(false);
   expect(r.native.out).toBe(r.ts.out);
   const said = (JSON.parse(r.ts.out) as { warnings: { rule: string; message: string }[] }).warnings.filter((w) => w.rule === "pin-test-name").map((w) => w.message);
-  expect(said.length).toBeGreaterThanOrEqual(3);
+  expect(said.map((m) => m.slice(4, 7))).toEqual(["P-4", "P-8", "P-1"]);
   expect(said).toContain('pin P-4: a.test.ts has no test "a gong rings twice"; it has "a bell rings twice"');
 }, 60_000);
