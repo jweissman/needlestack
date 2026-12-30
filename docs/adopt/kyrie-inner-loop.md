@@ -1,5 +1,8 @@
 # Kyrie's inner loop, faster: a draft for its owner
 
+> **30 December: patch 1's `--due` is withdrawn, and patches 2 and 3 are pull request 106.** Asked of real failures, `--due` would have caught almost nothing more than their push does. What helps is
+> [each file read once](#30-december-each-file-read-once), which makes the whole lane 30 % shorter on a Mac.
+
 Three patches against Kyrie's `main` at `f3d23fe03` (28 December 2026). Each applies alone. They are a draft: nothing of them was sent or merged. Times are from a Mac; an audit of 21 December found the builder's machine about five times slower.
 
 ## Where the time goes
@@ -89,3 +92,46 @@ Asked of hs on a clone where 529 specs have a record of what they read, with tha
 `--within 10` on three workers already runs it. hs chooses among the specs the change reaches, and their push among all. So nothing was built for it. Their other two were not on record there, so nothing is said of them.
 
 That a spec lists whole folders (`src/frame/**.ts`) is on record too: 17 of the 360 of `test/small` with a record do, 6 s of the budget together. How many files a spec reads tells nothing, since each starts the engine, which reads 800 or more.
+
+## 30 December: what would have warned of CI's reds
+
+NS-1049. Kyrie's last 101 failed runs, from 29 December 17:06 to 30 December 20:52 UTC. Read by their own reader (`scripts/health/reds.ts`), 58 have a small spec red: 46 specs, 157 failures counted
+run by run, 98 of them the first of that spec on that branch. (A reader of my own said 65 specs and 248 failures: bun says every failure again at its end, and it laid those on the last file named.)
+
+**Choosing by what a change reaches: no.** Each branch's change was undone, as far as it still fitted (84 % of it at the median), in a clone where all 1,580 small specs had a record, and hs was asked
+what must run.
+
+| Of 97 failures on branches | would have run |
+| --- | ---: |
+| their push as it is now, 50 s and the three specs they name | 67 |
+| the specs hs calls due, cheapest first in 50 s | 56 |
+| both together | 70 |
+
+Most of these changes make nearly every spec due, and the cheapest of those are the cheapest of all. The earlier figure, 41 of 854 specs due, was of single commits. So `test:small --due` is not offered.
+
+**111 of the 157 are repeats**: 59 red before on the same branch, 21 on another that shared unlanded commits, 31 on another that shared none. 127 are of specs that their push picks today. Whether it was
+run and passed, or was not run, the logs do not say.
+
+**What would have warned, besides the push:**
+
+| | specs | their kept time | failures, of 98 | red runs, of 48 |
+| --- | ---: | ---: | ---: | ---: |
+| those red on other branches in the 24 hours before, told by the logs, 5 s | 26 | 3.9 s | 33 | 27 |
+| those that list the tree or read 50 of its files, none over 400 ms, told by hs's record | 121 | 11.3 s | 61 | 33 |
+| those that list files themselves or by a script they import, none over 400 ms, told by their source | 148 | 11.0 s | 65 | 34 |
+
+They count something over the whole tree, so any change may break them. The bound of 400 ms was chosen with the failures in view; at 800 ms the second line holds 66.
+
+## 30 December: each file read once
+
+The 121 specs above take 13 to 17 s on this Mac, by one process or by three. They read the same files again and again, and here the opening of files is what more processes wait for. That is also why more
+processes did not help `test:small` on 29 December, which was left unexplained.
+
+With a preload that keeps a source file's text for as long as its inode, size and two times are the same, and never one changed in the last two seconds:
+
+| Three processes, two runs each | as it is | read once |
+| --- | ---: | ---: |
+| `test:small`, 890 specs | 15.8, 15.6 s | 11.1, 11.2 s |
+| the 121 specs that read the tree (one run) | 13.3 s | 5.8 s |
+
+No test failed either way. The largest process grew from 1.3 to 1.7 GB, which matters where three share 5 GB. **Not known: Linux**, where their builders work and opening a file costs less.
