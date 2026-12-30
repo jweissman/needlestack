@@ -147,7 +147,8 @@ test("the brief is one page: a part's name and its total in the margin, its rows
   expect(page.find((l) => l.includes("src/spec-1.ts"))).toMatch(/^ {4}683 in all {2}src\/spec-1\.ts {2}a sentence .*… {2}\(abc1234\)$/);
   // All there is of a part is not counted, and the rest of the others is one line away.
   expect(page.find((l) => l.includes("src/open-work-1.ts"))).toStartWith(" ".repeat(16));
-  expect(page.filter((l) => l.includes("--top"))).toEqual(["  · every row: hs context src/a.ts --top 683"]);
+  expect(page.filter((l) => l.includes("--top"))).toEqual(["  more          hs context src/a.ts --top 683   every row"]);
+  expect(page.at(-1)).toBe("                hs facts report context-path path=src/a.ts");
   // A part of one row says its total too, and a short name leaves room for it.
   expect(renderContext({ ...c, parts: [part("doc", 1204, 1)] }).split("\n").slice(1, 3).map((l) => l.slice(0, 20).trimEnd())).toEqual(["  doc            src", "    1204 in all"]);
   const every = renderContext({ ...c, parts: [part("imported by", 60, 60), part("spec", 12, 12)] }, {}, true);

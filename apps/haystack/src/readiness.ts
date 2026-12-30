@@ -246,6 +246,7 @@ export function overview(r: Readiness, about: string, at?: { project: string; no
       { name: "debt", icon: ICONS.debt, value: debt.tracked ? [debt.open.length ? `${debt.open.length} open` : debt.recorded ? "none open" : "none filed", ...(debt.numbers ? [`${plural(debt.numbers, "number")} kept in files, so that they do not get worse`] : []), ...(debt.slipped.length ? [`${plural(debt.slipped.length, "ratchet")} slipped`] : [])] : "not tracked" },
       ...(r.asked_for ? [{ name: "capabilities", icon: ICONS.capabilities, value: CAPABILITY_IS.replace(/^a capability is /, ""), lines: states }] : []),
       ...(r.measures.length ? [{ name: "measures", icon: ICONS.measures, ...(r.measures.length === 1 ? { value: [`${r.measures[0]!.name} ${measureSays(r.measures[0]!)[0]}`, ...measureSays(r.measures[0]!).slice(1)] } : { value: `${r.measures.length} of the repository's own`, lines: r.measures.map((m) => `${m.name} ${measureSays(m).join(" · ")}`) }) }] : []),
+      { name: "more", value: ["hs readiness NAME opens a capability", "or any word above"] },
     ],
     after: r.notes,
   };

@@ -243,3 +243,25 @@ test("--short is one line of at most 80 columns at an adopter's size (NS-766)", 
   // Where no sprint runs and no mission is configured, the sentence that says so is the answer, and is no count.
   expect(said.filter((x) => x.lines !== 1 || (!x.fits && !["sprint", "mission"].includes(x.name)))).toEqual([]);
 }, 120_000);
+
+test("the everyday pages have one form: the title first and nothing before it, one screen, nothing said twice, and how to go on under the word more (NS-944)", async () => {
+  const wrong: string[] = [];
+  const left = ["stats", "punchlist", "atlas", "defects", "features", "readiness", "landing", "context K-7", `context ${code(3)}`, "news", "assess"];
+  const NO_MORE = ["news", "assess"]; // news offers no page of its own; assess ends with the command to run
+  const asker = async () => {
+    for (let page = left.shift(); page; page = left.shift()) {
+      const p = Bun.spawn([process.execPath, CLI, "--root", root, ...page.split(" ")], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: LIMIT * 1000, killSignal: "SIGKILL" });
+      const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+      const lines = out.trimEnd().split("\n");
+      const said = lines.map((l) => l.trim()).filter((l) => l.length > 25);
+      if (!/^[A-Z]{4,}  \S/.test(lines[0]!)) wrong.push(`${page}: opens with "${lines[0]}"`);
+      if (lines.length > 24) wrong.push(`${page}: ${lines.length} lines`);
+      if (new Set(said).size < said.length) wrong.push(`${page}: a line twice`);
+      if (err) wrong.push(`${page}: stderr ${err.slice(0, 100)}`);
+      const more = lines.filter((l) => /^ +more /.test(l)).length;
+      if (more !== (NO_MORE.includes(page) ? 0 : 1)) wrong.push(`${page}: ${more} lines of more`);
+    }
+  };
+  await Promise.all([asker(), asker(), asker(), asker()]);
+  expect(wrong).toEqual([]);
+}, 120_000);

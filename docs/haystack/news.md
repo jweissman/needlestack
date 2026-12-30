@@ -16,6 +16,8 @@ A section with nothing to say is omitted. A line whose evidence is missing says 
 | 5 | `needs a ruling: N; first ID … · held P0/P1: N; first ID …` | the questions `hs decide` lists, and urgent items on hold |
 | 6 | `trunk: …` | `[landing] trunk_status`, when declared; omitted otherwise |
 
+At a terminal the domain is said without its number, which only `hs domains` explains: "the most pressed is lib: …".
+
 The window is the last day; `--days N` or `--since REF` (a git ref, by its commit time) changes it. `--json` has one
 key per section (`mission`, `riskiest`, `initiatives`, `landed`, `decision`, `trunk`; absent when omitted) and `lines`,
 the same lines as strings.

@@ -124,6 +124,7 @@ test("the report is one number and what is open, each word opens, and --short is
     "                   1 partial   some of what was asked of it is still open",
     "                   1 untested  all of it is built, but no test is tied to it, or how it did is not known",
     "                   1 ready     all that was asked of it is built, and no test it relies on is known to fail",
+    "     more         hs readiness NAME opens a capability · or any word above",
   ]);
   expect(repo.hs("readiness", "--short").out).toBe("3% ready  🐞 3  ✨ 24  🧱 3 held\n");
   expect(repo.hs("health", "defects").out).toMatch(/3 open, the most pressing first\n {2}A-9 P0 defect · it falls over\n {2}A-7 P1/);

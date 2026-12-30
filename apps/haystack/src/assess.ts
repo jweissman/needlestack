@@ -15,6 +15,7 @@ import { atlasPins } from "./pins.ts";
 import { gitText } from "./git.ts";
 import { isSpec } from "./check.ts";
 import { waiting } from "./phase.ts";
+import { clause, listed } from "./frame.ts";
 import { aboutTests } from "./source-reads.ts";
 
 export interface Promise_ {
@@ -68,7 +69,7 @@ export interface Assessment {
   apart: { spec: string; why: string }[];
   /** Providers with nothing that can be read here, and why: what their promises are is not known, so neither is what is affected (NS-827). */
   unread?: string[];
-  /** Changed code that no proof reaches. */
+  /** Changed code that no proof imports. One may still read it, or run it through something else: `affected` says so. */
   unclaimed: string[];
   /** Changed code we cannot trace (no import reader for its language): named, not judged. */
   untraced: string[];
@@ -312,7 +313,9 @@ function renderLanes(l: LaneAdvice): string[] {
   return out;
 }
 
-const SHOWN = 8;
+const SHOWN = 6;
+/** How many reasons a page gives, each with its few. */
+const REASONS = 2;
 
 /** The assessment for a person: what it may affect, what proves it, what ran, what nothing covers, what to do. */
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -322,23 +325,27 @@ export const KNOWN = ({ recorded, imported }: Assessment["known"]): string =>
   : `Judged by what ${recorded} specs read when they last ran, and by the imports of ${imported} with no whole record. To record them: hs check --changed`;
 
 export function renderAssessment(a: Assessment): string {
-  const out = [`Change since ${a.base.slice(0, 7)}: ${a.changed.length} file${a.changed.length === 1 ? "" : "s"}`, ""];
+  const out = [`ASSESS  ${many(a.changed.length, "file")} changed since ${a.base.slice(0, 7)}`, ""];
   if (a.unread) out.push(...a.unread.map((u) => `Not known: what it affects of the promises of ${u}`));
   if (!a.affected.length) out.push(...(a.unread ? [] : ["No promise's proof is touched by this change."]));
   else {
     const again = a.affected.filter((x) => x.state !== "proved").length;
     out.push(`Promises to prove again: ${again}${a.must_run.length ? `, by ${many(a.must_run.length, "spec")}` : ""}${a.affected.length > again ? ` · reached and still proved: ${a.affected.length - again}` : ""}`);
-    // Those with one reason are said together, a few of them, and the reason once.
-    for (const [reason, same] of Map.groupBy(a.affected, (x) => `${x.why}; ${x.says}`)) {
-      for (const x of same.slice(0, SHOWN)) out.push(`  ${MARK[x.state]} ${x.claim.length > 110 ? `${x.claim.slice(0, 109)}…` : x.claim}`);
-      if (same.length > SHOWN) out.push(`  … and ${same.length - SHOWN} more (--json lists them all)`);
+    // Those with one reason are said together, a few of them, and the reason once: what failed first, and as many reasons as a screen has room for (NS-944).
+    const failed = (same: Affected[]) => same.some((x) => x.state === "failed");
+    const reasons = [...Map.groupBy(a.affected, (x) => `${x.why}; ${x.says}`)].sort((x, y) => Number(failed(y[1])) - Number(failed(x[1])));
+    const told = reasons.slice(0, reasons.length === REASONS + 1 ? REASONS + 1 : REASONS);
+    const most = Math.max(2, Math.floor(SHOWN / told.length));
+    for (const [reason, same] of told) {
+      for (const x of listed(same, (x) => `${MARK[x.state]} ${clause(x.claim, 110)}`, "assess --json lists them all", { most })) out.push(`  ${x}`);
       out.push(`      ${reason}`);
     }
+    if (told.length < reasons.length) out.push(`  … and ${reasons.slice(told.length).reduce((n, [, same]) => n + same.length, 0)} for ${reasons.length - told.length} other reasons: hs assess --json lists them all`);
   }
   if (a.changed.length && a.known.recorded + a.known.imported) out.push("", KNOWN(a.known));
   if (a.unclaimed.length) {
-    out.push("", `Changed, and no promise's proof reaches it (${a.unclaimed.length})`);
-    for (const f of a.unclaimed) out.push(`  ! ${f}`);
+    out.push("", `Changed, and no promise's proof imports it (${a.unclaimed.length})`);
+    for (const l of listed(a.unclaimed, (f) => `! ${f}`, "assess --json lists them all", { most: 4 })) out.push(`  ${l}`);
   }
   if (a.untraced.length) out.push("", `Changed, not traced (no import reader for its language): ${a.untraced.join(", ")}`);
   for (const g of a.generated ?? []) out.push("", `Generated: ${g.files.join(", ")}`, `  written by \`${g.command}\`: change what it reads and run it again; an edit made here is lost when it next runs`);

@@ -44,7 +44,7 @@ describe("one answer", () => {
       const needs = hs(root, "attention", "--json").json().needs.map((n: { says: string }) => n.says).filter((s: string) => s.startsWith("Decide "));
       expect(needs.map((s: string) => s.slice(7).split(": ")[0]).sort()).toEqual([...wanted].sort());
       // Urgent work on hold waits for its event and not for a ruling: said, and not counted.
-      expect(hs(root, "news").out).toMatch(/held +1 urgent; first A-4/);
+      expect(hs(root, "news").out).toMatch(/held +1 urgent, set aside on purpose; first A-4/);
     }
   });
 

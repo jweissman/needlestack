@@ -139,9 +139,9 @@ async function count(asked: Asked, bare: boolean): Promise<Report> {
     { name: "closed", value: String(closed) },
     { name: "7 days", value: lately ? `${least}${lately.filed} filed, ${least}${lately.closed} closed` : await untold(ctx) },
   ];
-  const how = [`hs ${noun} list   the open ones, one a line (| wc -l counts them)`, `hs ${noun} list --all · --state S · --pri P · --capability C`, `hs help ${noun}   what a ${SINGULAR[noun]} is`];
+  const how = { name: "more", value: [...(mine.length ? [`hs ${noun} list, the open ones, one a line`, "list --all", "--state S", "--pri P", "--capability C"] : []), `hs help ${noun}, what a ${SINGULAR[noun]} is`] };
   const about = `${basename(ctx.root)} · ${mine.length ? `${mine.length} in the register` : none(noun)}`;
-  return { data, page: { name: noun.toUpperCase(), about, aspects: mine.length ? aspects : [], ...(bare ? { after: mine.length ? how : how.slice(2) } : faults ? { after: [faults] } : {}) } };
+  return { data, page: { name: noun.toUpperCase(), about, aspects: [...(mine.length ? aspects : []), ...(bare ? [how] : [])], ...(!bare && faults ? { after: [faults] } : {}) } };
 }
 
 async function run(call: Call, noun: Noun): Promise<Report | number> {

@@ -108,10 +108,10 @@ export function renderContext(c: Context, on: Surface = {}, whole = false): stri
     const lines = wrap(p.rows.map((r) => r.id), room).slice(0, 2);
     return { lines, rows: lines.join(" · ").split(" · ").length };
   };
-  const notes = [...c.notes.map((n) => `· ${n}`), `· asked: ${c.asks}`];
+  const notes = c.notes.map((n) => `· ${n}`);
   let most = whole ? Infinity : 8;
-  // The heading, and the line that says how to see the rest.
-  while (!whole && most > 2 && c.parts.reduce((n, p) => n + drawn(p, most).lines.length, notes.length + 2) > PAGE.lines) most--;
+  // The heading, and the two lines that say how to see the rest.
+  while (!whole && most > 2 && c.parts.reduce((n, p) => n + drawn(p, most).lines.length, notes.length + 3) > PAGE.lines) most--;
   const after: string[] = [];
   let more = 0;
   for (const p of c.parts) {
@@ -120,7 +120,8 @@ export function renderContext(c: Context, on: Surface = {}, whole = false): stri
     if (cut) more = Math.max(more, p.whole);
     after.push(`${p.part.padEnd(margin)}${first}`, ...(cut && !rest.length ? [""] : rest).map((l, i) => `${(cut && !i ? total(p) : "").padEnd(margin)}${l}`.trimEnd()));
   }
-  if (more) after.push(`· every row: hs context ${c.subject} --top ${more}`);
-  after.push(...notes);
+  // How to go on, where every report says it (NS-944). A command longer than the page is whole on its line.
+  const ways = [...(more ? [`hs context ${c.subject} --top ${more}   every row`] : []), c.asks];
+  after.push(...ways.map((w, i) => `${(i ? "" : "more").padEnd(margin)}${w}`), ...notes);
   return draw({ name: "CONTEXT", about: c.parts.length ? c.subject : `nothing here speaks of ${c.subject}`, aspects: [], after }, undefined, on);
 }

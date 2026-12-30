@@ -52,14 +52,14 @@ test("news: the lines in order, each from evidence", async () => {
   const { code, stdout } = await hs("news");
   expect(code).toBe(0);
   // The last line says what the page's own nouns mean (NS-864).
-  expect(stdout.trim().split("\n").at(-1)).toStartWith("  (held: set aside on purpose");
+  expect(stdout.trim().split("\n").at(-1)).toStartWith("  (initiative: ");
   const lines = stdout.trim().split("\n").slice(0, -1);
   expect(lines[0]).toMatch(/^NEWS  .* · the last day$/);
   expect(lines.slice(1).map((l) => l.trim().split(" ")[0])).toEqual(["mission", "landed", "ruling", "held", "initiatives", "trunk", "more"].filter((w) => w !== "more" || lines.at(-1)!.includes("more")));
   expect(stdout).toContain("  mission     keen-otter · 1 of 4 closed\n");
   expect(stdout).toContain("  landed      1 landing · 1 item closed\n");
   expect(stdout).toContain("  ruling      1 waits; first R-3 choose a licence\n");
-  expect(stdout).toContain("  held        1 urgent; first R-4 held urgent\n");
+  expect(stdout).toContain("  held        1 urgent, set aside on purpose; first R-4 held urgent\n");
   expect(stdout).toContain("  initiatives 1 declared; no sprint is running, so none is judged (hs sprint plan --apply starts one)\n");
   expect(stdout).toContain("  trunk       green at abc1234\n");
 });
@@ -68,8 +68,8 @@ test("news: a section with nothing to say is omitted", async () => {
   fixture({ missions: false, boundary: false, receipts: false, human: false });
   const { stdout } = await hs("news", "--days", "1");
   // Only what reached the trunk and the held P0 are left to say.
-  expect(stdout.trim().split("\n").filter((l) => !/^ +(more |\(held: )/.test(l)).length).toBe(3);
-  expect(stdout).toContain("held     1 urgent; first R-4");
+  expect(stdout.trim().split("\n").filter((l) => !/^ +(more |\()/.test(l)).length).toBe(3);
+  expect(stdout).toContain("held     1 urgent, set aside on purpose; first R-4");
 });
 
 test("where hs landed nothing, news says what reached the trunk: commits, the items they name, and those closed (NS-807)", async () => {

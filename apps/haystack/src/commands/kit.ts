@@ -276,6 +276,8 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   const folds = CHECKS.has(name);
   let pending: RunEvent[] = [];
   const held: RunEvent[] = [];
+  // What is only worth knowing stands under the answer (NS-944).
+  const notices: RunEvent[] = [];
   const flush = () => {
     // What a check prints leads with its verdict, so that it is slow is said on stderr.
     for (const e of pending) printEvent(e, folds ? console.error : console.log);
@@ -283,10 +285,11 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   };
   const timer = json || verbose ? undefined : setTimeout(flush, 1000);
   const receipt = await execute(ctx, terminalWords({ run, capability: name, inputs: inputs(o), args, origin: "direct" }), (e) =>
-    json ? console.log(JSON.stringify(e)) : e.kind === "started" && !verbose ? pending.push(e) : folds && e.kind === "finding" ? held.push(e) : printEvent(e),
+    json ? console.log(JSON.stringify(e)) : e.kind === "started" && !verbose ? pending.push(e) : folds && e.kind === "finding" ? held.push(e) : folds && e.kind === "notice" ? notices.push(e) : printEvent(e),
   ).finally(() => clearTimeout(timer));
   if (json) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...(mission ? { mission, ...receipt } : receipt) }));
   else printReceipt(receipt, held, verbose, await behindBlock(ctx, folds ? failedIn(verdictsOf(receipt)) : [], receipt.started_at));
+  for (const e of notices) printEvent(e);
   return exitOfStatus(receipt.status);
 }
 

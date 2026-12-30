@@ -33,6 +33,10 @@ against another"), and one word on it ("weighs most") meant nothing without its 
 7. **Icons are for counts read at a glance**, one for each row, all rows or none. They are the same everywhere: 🐞 defects, ✨ features, 🧱 debt,
    🧭 capabilities.
 
+8. **One form** (NS-944, 29 December). A page opens with its title in capitals and prints nothing before it; what is merely worth knowing stands under
+   the answer. How to go on stands on the line `more`. `hs assess` ends with the command to run, and `hs next` is itself a list of commands: neither has that line.
+   `hs context ITEM` prints the item whole however long it is, since whoever starts on it needs all of it: it alone may pass one screen.
+
 Two tests hold it. One runs every reading command on a repository of an adopter's size and counts its lines and words; a command over the
 bound is named, with its count, in a list that only gets shorter. The other holds each `--short` to one line of at most 80 columns.
 

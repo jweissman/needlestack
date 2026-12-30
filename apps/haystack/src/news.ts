@@ -144,9 +144,9 @@ export function newsFrame(n: News, about: string): Frame {
   if (n.landed) add("landed", [`${n.landed.count} landing${n.landed.count === 1 ? "" : "s"}`, `${n.landed.closed.length} item${n.landed.closed.length === 1 ? "" : "s"} closed`]);
   if (n.moved) add("landed", movedParts(n.moved));
   if (n.decision?.first) add("ruling", `${n.decision.count} wait${n.decision.count === 1 ? "s" : ""}; first ${n.decision.first.id} ${clause(n.decision.first.what, 80)}`);
-  if (n.held) add("held", `${n.held.count} urgent; first ${n.held.first.id} ${clause(n.held.first.what, 80)}`);
+  if (n.held) add("held", `${n.held.count} urgent, set aside on purpose; first ${n.held.first.id} ${clause(n.held.first.what, 80)}`);
   if (n.messages) add("messages", [`${n.messages.count} left by other clones`, `latest from ${n.messages.latest.from}: ${clause(n.messages.latest.text, 80)}`]);
-  if (n.riskiest && !/\(ok\)/.test(n.riskiest.line)) add("domains", n.riskiest.line);
+  if (n.riskiest && !/\(ok\)/.test(n.riskiest.line)) add("domains", n.riskiest.line.replace(/^most pressed domain: ([^,]+), pressure [\d.]+ \(\w+\)/, "the most pressed is $1"));
   if (n.initiatives) add("initiatives", n.initiatives.line.replace(/^initiatives:? /, ""));
   if (n.trunk) add("trunk", n.trunk.status);
   return { name: "NEWS", about: `${about}${aspects.length ? "" : ": nothing moved and nothing waits"}`, aspects };
