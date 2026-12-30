@@ -33,5 +33,5 @@ Under all four, **clarity**: one place for each thing hs works out, so that two 
 
 ## What it does not do
 
-It sends nothing to Kyrie or its people by itself: patches and notes are drafts for the owner. It removes no command before the owner has seen the list (NS-946, from 5 January). It does not make the affected-tests engine a
+It sends nothing to Kyrie or its people by itself: patches and notes are drafts for the owner. It removes no command before the owner has seen the list ([NS-946](2026-12-29-commands-hardly-used.md)). It does not make the affected-tests engine a
 package, nor let lanes run fewer tests than all: that question is open with the owner.

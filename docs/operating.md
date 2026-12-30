@@ -25,6 +25,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
 2. **Unplanned work** enters with `hs sprint add ID --reason "why" --apply` (scope is strict: only sprint items land
    and close). That is for a red main, a P1 defect, or what the owner asks for now. Anything else found is filed and waits for the next plan,
    and when the goal is reached the sprint is closed: S-43 planned 10 items, took in 43 more, and kept two P1 fixes from adopters meanwhile.
+   **No date holds work back unless somebody outside asked for it.** When what is left of a sprint waits for a person, carry it, close, release and begin the next at once (S-44).
+   Look for each planned item among the closed ones first: S-44 planned one that had been fixed five days before.
 3. **Lanes.** Each item, or a few small related ones, gets a lane: `hs lane add NAME --item NS-n`, which creates a
    worktree under `../needlestack.lanes/NAME`. An agent works there (see below). A lane made with `--item` closes
    that item when it lands, so don't use `--item` for a partial slice.
