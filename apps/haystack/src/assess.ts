@@ -3,7 +3,7 @@
 //   1. Which promises might this change affect?   a promise whose proof changed, or whose proof imports a changed file
 //   2. What proves them?                          the proofs written beside each promise (tests, or a provider's)
 //   3. What ran at this revision?                 proved here, failed here, or not run here (and when it last ran)
-//   4. What changed that no promise covers?       code no proof reaches, named so a person can decide
+//   4. What changed that no promise covers?       code no proof reaches, named so a person can decide; and apart from it, code a proof reads and does not import
 //
 // Then the smallest next command. The atlas calls promises pins; this report never needs the word.
 
@@ -37,8 +37,8 @@ export interface Run {
   at: string;
 }
 
-/** What is recorded of one spec (hs proofs): whether the record holds all it read, how it stands on the files as they are and why, which changed file it read, if any, and what else it is due for where no changed file accounts for it. */
-export interface Recorded { whole: boolean; state: "proved" | "failed" | "must run"; why?: string; because?: string; apart?: string }
+/** What is recorded of one spec (hs proofs): whether the record holds all it read, how it stands on the files as they are and why, which changed file it read, if any, what else it is due for where no changed file accounts for it, and every changed file it opened. */
+export interface Recorded { whole: boolean; state: "proved" | "failed" | "must run"; why?: string; because?: string; apart?: string; opened?: string[] }
 
 export type State = "proved" | "failed" | "not run";
 
@@ -69,8 +69,10 @@ export interface Assessment {
   apart: { spec: string; why: string }[];
   /** Providers with nothing that can be read here, and why: what their promises are is not known, so neither is what is affected (NS-827). */
   unread?: string[];
-  /** Changed code that no proof imports. One may still read it, or run it through something else: `affected` says so. */
+  /** Changed code that no proof imports, and none is recorded reading. */
   unclaimed: string[];
+  /** Changed code that no proof imports and one is recorded reading, with the first that does. It may run the file or only look through it, and the record does not say which: so it is neither covered nor passed over (NS-1014). */
+  only_read: { file: string; by: string }[];
   /** Changed code we cannot trace (no import reader for its language): named, not judged. */
   untraced: string[];
   /** Changed files a command writes (NS-371): the change belongs in what the command reads, never in the file. */
@@ -169,6 +171,25 @@ function byRecord(p: Promise_, whole: (Recorded | undefined)[], lastRun: (proof:
   return { state: "proved", says: "its spec passed, and nothing it ran or read of that has changed" };
 }
 
+/** Code no proof reaches, among what changed: tests and docs are not code a promise covers, and what a command writes is that command's. */
+function uncovered(input: Pick<Parameters<typeof assess>[0], "changed" | "madeBy" | "exists" | "recorded">, proofs: string[], reachedBy: ReadonlyMap<string, Set<string>>): Pick<Assessment, "unclaimed" | "only_read" | "untraced"> & { generated: Map<string, string[]> } {
+  const generated = new Map<string, string[]>();
+  for (const f of input.changed) {
+    const command = input.madeBy?.(f);
+    if (command) generated.set(command, [...(generated.get(command) ?? []), f]);
+  }
+  const readers = new Map<string, string>();
+  for (const spec of [...new Set(proofs)].sort()) for (const f of input.recorded?.get(spec)?.opened ?? []) if (!readers.has(f)) readers.set(f, spec);
+  const covered = (f: string) => proofs.some((file) => reachedBy.get(f)!.has(file));
+  const bare = input.changed.filter((f) => !input.madeBy?.(f) && CODE.test(f) && !aboutTests(f) && (input.exists?.(f) ?? true) && !covered(f));
+  return {
+    unclaimed: bare.filter((f) => TRACED.test(f) && !readers.has(f)),
+    only_read: bare.flatMap((file) => (readers.has(file) ? [{ file, by: readers.get(file)! }] : [])),
+    untraced: bare.filter((f) => !TRACED.test(f) && !readers.has(f)),
+    generated,
+  };
+}
+
 /** The four answers, from the changed files, the promises, the import graph and the recorded runs. */
 export function assess(input: {
   base: string;
@@ -231,21 +252,12 @@ export function assess(input: {
   }
   const order: Record<State, number> = { failed: 0, "not run": 1, proved: 2 };
   affected.sort((a, b) => order[a.state] - order[b.state] || a.id.localeCompare(b.id));
-  // Code no proof reaches, among what changed: tests and docs are not code a promise covers.
   const proofs = input.promises.flatMap((p) => p.proofs.map((proof) => proof.file));
-  const covered = { has: (f: string) => proofs.some((file) => reachedBy.get(f)!.has(file)) };
-  const generated = new Map<string, string[]>();
-  for (const f of input.changed) {
-    const command = input.madeBy?.(f);
-    if (command) generated.set(command, [...(generated.get(command) ?? []), f]);
-  }
-  const code = input.changed.filter((f) => !input.madeBy?.(f) && CODE.test(f) && !aboutTests(f) && (input.exists?.(f) ?? true));
-  const unclaimed = code.filter((f) => TRACED.test(f) && !covered.has(f));
-  const untraced = code.filter((f) => !TRACED.test(f) && !covered.has(f));
+  const { unclaimed, only_read, untraced, generated } = uncovered(input, proofs, reachedBy);
   const next = [...new Set(affected.filter((a) => a.state !== "proved").map((a) => a.next ?? (a.provider ? "hs verify" : "hs assess --run")))];
   const specs = [...new Set(proofs.filter(RUNS))];
   const whole = specs.filter((f) => input.recorded?.get(f)?.whole).length;
-  return { base: input.base, revision: input.revision, changed: input.changed, affected, known: { recorded: whole, imported: specs.length - whole }, must_run: [...must_run].sort(), apart: [...apart].filter(([spec]) => must_run.has(spec)).map(([spec, why]) => ({ spec, why })).sort((a, b) => a.spec.localeCompare(b.spec)), unclaimed, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
+  return { base: input.base, revision: input.revision, changed: input.changed, affected, known: { recorded: whole, imported: specs.length - whole }, must_run: [...must_run].sort(), apart: [...apart].filter(([spec]) => must_run.has(spec)).map(([spec, why]) => ({ spec, why })).sort((a, b) => a.spec.localeCompare(b.spec)), unclaimed, only_read, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
 }
 
 function stateOf(p: Promise_, input: { revision: string; lastRun: (proof: { file: string; test: string }) => Run | undefined }): { state: State; says: string } {
@@ -344,8 +356,12 @@ export function renderAssessment(a: Assessment): string {
   }
   if (a.changed.length && a.known.recorded + a.known.imported) out.push("", KNOWN(a.known));
   if (a.unclaimed.length) {
-    out.push("", `Changed, and no promise's proof imports it (${a.unclaimed.length})`);
+    out.push("", `Changed, and no promise's proof imports or reads it (${a.unclaimed.length})`);
     for (const l of listed(a.unclaimed, (f) => `! ${f}`, "assess --json lists them all", { most: 4 })) out.push(`  ${l}`);
+  }
+  if (a.only_read.length) {
+    out.push("", `Changed, and a promise's proof reads it but imports it nowhere: it may only look through it (${a.only_read.length})`);
+    for (const l of listed(a.only_read, (r) => `· ${r.file}  read by ${r.by}`, "assess --json lists them all", { most: 2 })) out.push(`  ${l}`);
   }
   if (a.untraced.length) out.push("", `Changed, not traced (no import reader for its language): ${a.untraced.join(", ")}`);
   for (const g of a.generated ?? []) out.push("", `Generated: ${g.files.join(", ")}`, `  written by \`${g.command}\`: change what it reads and run it again; an edit made here is lost when it next runs`);
@@ -387,7 +403,7 @@ async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base
   const { asked } = await import("./asking.ts");
   const { RECORDED } = await import("./stake-reports.ts");
   const told = await asked(ctx, RECORDED, { changed: JSON.stringify(Object.fromEntries(changes)) });
-  const recorded = new Map((told?.rows ?? []).map((r) => [String(r.file), { whole: r.record === "whole", state: r.state as Recorded["state"], ...(r.why ? { why: String(r.why) } : {}), ...(r.because ? { because: String(r.because) } : {}), ...(r.apart ? { apart: String(r.apart) } : {}) }]));
+  const recorded = new Map((told?.rows ?? []).map((r) => [String(r.file), { whole: r.record === "whole", state: r.state as Recorded["state"], ...(r.why ? { why: String(r.why) } : {}), ...(r.because ? { because: String(r.because) } : {}), ...(r.apart ? { apart: String(r.apart) } : {}), ...(r.opened ? { opened: JSON.parse(String(r.opened)) as string[] } : {}) }]));
   const answer = async () => {
     const ending = await endings(ctx.root, ctx.revision, promises.flatMap((p) => p.proofs));
     const lastRun = (p: { file: string; test: string }): Run | undefined => {

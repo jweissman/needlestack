@@ -18,9 +18,10 @@ export const DUE = `${HIT}), due as (select spec, path, null why from hit union 
 select file, null, case when state = 'failed' then 'its last run, on these files, failed' else substr(why, 10) || ' changed' end
 from spec where record = 'whole' and (state = 'failed' or why glob 'changed: *') and file not in (select spec from hit)`;
 
-/** What is recorded of each spec, and which of these changes it is due for ($changed: each path, and how), or what else: hs assess, given a base of its own. */
-export const RECORDED = `with changed as materialized (select key path, value how from json_each($changed)), ${DUE}), first as (select spec, min(path) path, min(why) apart from due group by spec)
-select s.file, s.state, s.record, s.why, f.path because, f.apart from spec s left join first f on f.spec = s.file`;
+/** What is recorded of each spec, which of these changes it is due for ($changed: each path, and how), or what else, and all of them that it opened: hs assess, given a base of its own. */
+export const RECORDED = `with changed as materialized (select key path, value how from json_each($changed)), ${DUE}), first as (select spec, min(path) path, min(why) apart from due group by spec),
+opened as (select r.spec, json_group_array(c.path) files from changed c cross join reads r on r.path = c.path where r.how = 'file' group by r.spec)
+select s.file, s.state, s.record, s.why, f.path because, f.apart, o.files opened from spec s left join first f on f.spec = s.file left join opened o on o.spec = s.file`;
 
 /** A spec by its name, as the test runners find them: source-reads.ts isTestFile, which source-reads.test.ts holds it to. */
 export const SPEC = (path: string) => {

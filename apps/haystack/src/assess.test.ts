@@ -54,6 +54,21 @@ test("a spec whose whole record no longer holds is due though no changed file ac
   expect([b.must_run, b.apart]).toEqual([["test/parse.test.ts"], []]);
 });
 
+test("changed code a proof reads and does not import is said apart, with the spec that reads it, and is not called unread (NS-1014)", () => {
+  const recorded = new Map([
+    ["test/render.test.ts", { whole: true, state: "must run" as const, why: "changed: src/cli.ts", because: "src/cli.ts", opened: ["src/cli.ts", "src/render.ts", "tools/x.py"] }],
+    ["test/parse.test.ts", { whole: false, state: "proved" as const, opened: ["src/cli.ts"] }],
+    ["test/no-promise.test.ts", { whole: true, state: "proved" as const, opened: ["src/recovery.ts"] }],
+  ]);
+  const a = assess({ base: "r1", revision: "r2", changed: ["src/cli.ts", "src/recovery.ts", "src/render.ts", "tools/x.py", "tools/y.py"], promises, graph, lastRun, recorded });
+  expect(a.only_read).toEqual([{ file: "src/cli.ts", by: "test/parse.test.ts" }, { file: "tools/x.py", by: "test/render.test.ts" }]);
+  // Read by a spec that proves no promise, it is covered by none.
+  expect([a.unclaimed, a.untraced]).toEqual([["src/recovery.ts"], ["tools/y.py"]]);
+  const text = renderAssessment(a);
+  expect(text).toContain("imports or reads it (1)\n  ! src/recovery.ts");
+  expect(text).toContain("· src/cli.ts  read by test/parse.test.ts");
+});
+
 test("a provider's proof counts at its own revision, and a failed proof is listed first", () => {
   const failing: Record<string, Run> = { ...runs, "test/render.test.ts colour": { holds: false, revision: "r2", at: "2026-12-07T11:00:00Z" } };
   const a = assess({ base: "r1", revision: "r2", changed: ["spec/format.kyr", "src/render.ts"], promises, graph, lastRun: (p) => failing[`${p.file} ${p.test}`] });

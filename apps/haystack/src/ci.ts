@@ -186,7 +186,7 @@ export function renderComment(r: CiReport): string {
   if (!r.items.length) out.push(r.uncompared ? "No commit here names an item." : "No register item added, moved or named.");
   else out.push(...first(r.items, (i) => `- **${i.id}** ${i.mentioned ? `(${i.to}, named in a commit)` : i.from === null ? `added as ${i.to}` : i.from === i.to ? `reworded (${i.to})` : `${i.from} → ${i.to}`}: ${cut(i.what)}`));
   if (r.unclaimed?.length) {
-    out.push("", `**Changed, and no promise's proof imports it** (${r.unclaimed.length})`, "");
+    out.push("", `**Changed, and no promise's proof imports or reads it** (${r.unclaimed.length})`, "");
     for (const f of r.unclaimed.slice(0, 15)) out.push(`- \`${f}\``);
     out.push("", "Write a promise for it in the atlas, or say in review why it needs none. `hs assess` shows the whole picture.");
   }

@@ -200,6 +200,15 @@ test("every reading command says its answer in one screen at an adopter's size (
   expect(faults).toEqual([]);
 }, 120_000);
 
+test("a changed file that a recorded proof reads is not said to be read by none (NS-1014)", async () => {
+  await pages(root, ["assess --base HEAD --json"], (_, out) => {
+    const a = JSON.parse(out) as { unclaimed: string[]; only_read: { file: string; by: string }[] };
+    expect(a.unclaimed).toEqual([]);
+    expect(a.only_read.map((r) => r.file).sort()).toEqual([0, 1, 2, 3, 4].map(code).sort());
+  });
+  expect.assertions(2);
+}, 60_000);
+
 test("a command a small repository's report prints is whole, however long the title around it (NS-768)", async () => {
   // Titles that put a long command where a line is cut, at each of the widths reports cut at.
   const rows = [0, 20, 36, 50, 66].map((pad, i) => `| K-${i + 1} | ${"so ".repeat(pad / 3)}run hs register list --state open --kind defect --pri P1 --fresh --verbose after a landing | defect | open | P${i ? 1 : 0} | lamp |`);
