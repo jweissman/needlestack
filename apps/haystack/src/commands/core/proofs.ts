@@ -9,7 +9,7 @@ const SHOWN = 6;
 
 /** hs proofs blame: which commit of the stack turned each failing test (NS-1013). */
 async function blameRun(call: Call): Promise<Report | number | undefined> {
-  const { isSpec, workersHere } = await import("../../check.ts");
+  const { isSpec, proofWorkers } = await import("../../check.ts");
   const { blame, blameJson, blameLines, stackOf } = await import("../../culprit.ts");
   const { gitText } = await import("../../git.ts");
   const { trunkTip } = await import("../../git-trunk.ts");
@@ -31,7 +31,7 @@ async function blameRun(call: Call): Promise<Report | number | undefined> {
   if (none.length) return refuse(`no such file at ${asked}: ${none.slice(0, 3).join(", ")}`);
   const { land, adopt } = ctx.config;
   const own = land?.link || land?.setup ? { setup: land, section: "land" } : { setup: adopt, section: "adopt" };
-  const workers = Math.min(4, workersHere());
+  const workers = proofWorkers();
   const found = await blame(ctx.root, base, commits, specs, { workers, setup: { link: own.setup?.link, setup: own.setup?.setup }, section: own.section, say: (l) => process.stderr.isTTY && process.stderr.write(`  ${l}\n`) });
   return { data: blameJson(found), page: blameLines(found).join("\n"), exit: found.failures.length ? 1 : 0 };
 }

@@ -21,6 +21,23 @@ export const isSpec = (f: string) => /\.(m?[jt]sx?|cjs|mts|cts)$/.test(f);
 export const specsOf = (claims: readonly Claim[]): string[] => [...new Set(claims.flatMap((c) => c.proofs.map((p) => p.file)))].sort();
 
 export const workersHere = () => Math.max(1, Math.min(6, availableParallelism() >> 1));
+/** How many hs proofs run uses. */
+export const proofWorkers = () => Math.min(4, workersHere());
+
+/** What running these specs takes by the times kept of them, and how many have none. */
+export interface Cost { specs: number; untimed: number; seconds: number; workers: number }
+export function costOf(specs: readonly string[], ms: ReadonlyMap<string, number>, workers: number): Cost {
+  const times = specs.flatMap((s) => ms.get(s) ?? []);
+  return { specs: specs.length, untimed: specs.length - times.length, seconds: Math.round(Math.max(times.reduce((n, t) => n + t, 0) / workers, ...times, 0) / 1000), workers };
+}
+/** Longer than somebody waits for without being told (NS-1027); with no times to go by, more than a few. */
+export const isLong = (c: Cost): boolean => c.seconds > 60 || c.untimed > 20;
+/** That in words, for a page that says to run them: what it takes, and what to run in its place when there is a minute. */
+export function costSays(c: Cost): { takes: string; instead: string } | undefined {
+  if (!isLong(c)) return undefined;
+  const takes = c.seconds > 60 ? `about ${Math.round(c.seconds / 60)} minute${c.seconds < 90 ? "" : "s"} on ${c.workers} worker${c.workers === 1 ? "" : "s"}, by the times kept${c.untimed ? `; ${c.untimed} of the ${c.specs} have none` : ""}` : `nobody knows how long: ${c.untimed} of the ${c.specs} have no time kept`;
+  return { takes, instead: "hs check --changed --within 60 runs the cheapest that fit, and records what each reads" };
+}
 
 /**
  * What fits in `seconds` on `workers`: a spec that failed last time first, then the cheapest, so that as many promises as can be are looked at. One with

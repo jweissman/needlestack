@@ -197,6 +197,7 @@ provider's last run and calls it provisional.
 
 `hs repo at-stake` asks it for a person: what is changed, the specs that must run (an edit that leaves the code the same reaches none), what they
 prove, and which changed files no recorded spec reads. `hs repo at-stake --ids | hs proofs run -` runs them.
+Where that takes more than a minute, by the times kept, it says how long, and names `hs check --changed --within 60` to run first: the cheapest that fit, each recorded, so that the next answer is nearer (NS-1027).
 
 `hs repo at-stake --within 60` says what to run first in the time you have. A changed spec is always one of them. Up to half of the 60 seconds goes to the
 specs CI found red lately, those that failed most for what they cost first, whether or not your change is seen to reach them; the rest to the specs nearest

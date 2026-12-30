@@ -186,16 +186,18 @@ async function repoWords(call: Call): Promise<number | undefined> {
       else show(withinFrame(w));
       return 0;
     }
-    const { gather, KNOWN } = await import("../../assess.ts");
-    const { change, found } = await waiting("reading what the change reaches, and what holds it", async () => {
-      const change = await gather(ctx);
-      return { change, found: await stake((plan, params) => askPlan(ctx, plan, params), { must_run: change.must_run, judged: KNOWN(change.known) }) };
+    const { gatherTimed, KNOWN } = await import("../../assess.ts");
+    const { costOf, costSays, proofWorkers } = await import("../../check.ts");
+    const { change, found, cost } = await waiting("reading what the change reaches, and what holds it", async () => {
+      const { change, ms } = await gatherTimed(ctx);
+      const found = await stake((plan, params) => askPlan(ctx, plan, params), { must_run: change.must_run, judged: KNOWN(change.known) });
+      return { change, found, cost: costOf(found?.must_run ?? [], ms, proofWorkers()) };
     });
     if (!found) return (console.error("hs repo at-stake: not a git repository, so hs cannot tell what is changed"), 1);
     // What a record says was read stands without the feature map; what the change reaches of its promises does not (NS-940).
     for (const u of change.unread ?? []) console.error(`hs repo at-stake: the feature map was not read, so what the change reaches of its promises is not known: ${u}`);
-    if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...found, ...(change.unread ? { unread: change.unread } : {}) }, null, 2));
-    else show(stakeFrame(found));
+    if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...found, cost, ...(change.unread ? { unread: change.unread } : {}) }, null, 2));
+    else show(stakeFrame({ ...found, judged: KNOWN(change.known, !!costSays(cost)) }, costSays(cost)));
     return 0;
   }
   if (ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, o, o.words.slice(2));

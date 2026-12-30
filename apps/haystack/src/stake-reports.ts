@@ -21,7 +21,7 @@ from spec where record = 'whole' and (state = 'failed' or why glob 'changed: *')
 /** What is recorded of each spec, which of these changes it is due for ($changed: each path, and how), or what else, and all of them that it opened: hs assess, given a base of its own. */
 export const RECORDED = `with changed as materialized (select key path, value how from json_each($changed)), ${DUE}), first as (select spec, min(path) path, min(why) apart from due group by spec),
 opened as (select r.spec, json_group_array(c.path) files from changed c cross join reads r on r.path = c.path where r.how = 'file' group by r.spec)
-select s.file, s.state, s.record, s.why, f.path because, f.apart, o.files opened from spec s left join first f on f.spec = s.file left join opened o on o.spec = s.file`;
+select s.file, s.state, s.record, s.why, f.path because, f.apart, o.files opened, s.ms from spec s left join first f on f.spec = s.file left join opened o on o.spec = s.file`;
 
 /** A spec by its name, as the test runners find them: source-reads.ts isTestFile, which source-reads.test.ts holds it to. */
 export const SPEC = (path: string) => {

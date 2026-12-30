@@ -10,11 +10,11 @@
 import { generatedBy } from "./generated.ts";
 import { commandText, type AssessConfig } from "../../../packages/protocol/src/index.ts";
 import type { Atlas } from "./atlas.ts";
-import { readTimings } from "./lint.ts";
+import { keptTimes, readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
 import { gitText } from "./git.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
-import { isSpec } from "./check.ts";
+import { costOf, costSays, isSpec, proofWorkers, type Cost } from "./check.ts";
 import { waiting } from "./phase.ts";
 import { clause, listed } from "./frame.ts";
 import { aboutTests } from "./source-reads.ts";
@@ -66,6 +66,8 @@ export interface Assessment {
   known: { recorded: number; imported: number };
   /** The specs of the promises affected and not proved: what --ids prints. */
   must_run: string[];
+  /** What running them takes, by the times kept (NS-1027). */
+  cost?: Cost;
   /** Those of them that no changed file accounts for, and what does: a file the change does not hold (a merge), what git or the environment says, a run that failed (NS-884). */
   apart: { spec: string; why: string }[];
   /** Providers with nothing that can be read here, and why: what their promises are is not known, so neither is what is affected (NS-827). */
@@ -347,12 +349,13 @@ const REASONS = 2;
 
 /** The assessment for a person: what it may affect, what proves it, what ran, what nothing covers, what to do. */
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-/** What the answer rests on, so that a guess is not read as a finding. */
-export const KNOWN = ({ recorded, imported }: Assessment["known"]): string =>
-  !imported ? `Judged by what each of the ${recorded} specs read when it last ran.` : !recorded ? `Judged by imports alone, which reach far more than a spec uses. To record what each one reads: hs check --changed`
+/** What the answer rests on, so that a guess is not read as a finding. `told`: the page says itself what to run, and that it is recorded. */
+export const KNOWN = ({ recorded, imported }: Assessment["known"], told = false): string =>
+  told && imported ? KNOWN({ recorded, imported }).replace(/ To record .*$/, "") : !imported ? `Judged by what each of the ${recorded} specs read when it last ran.` : !recorded ? `Judged by imports alone, which reach far more than a spec uses. To record what each one reads: hs check --changed`
   : `Judged by what ${recorded} specs read when they last ran, and by the imports of ${imported} with no whole record. To record them: hs check --changed`;
 
 export function renderAssessment(a: Assessment): string {
+  const cost = a.cost && costSays(a.cost);
   const out = [`ASSESS  ${many(a.changed.length, "file")} changed since ${a.base.slice(0, 7)}`, ""];
   if (a.unread) out.push(...a.unread.map((u) => `Not known: what it affects of the promises of ${u}`));
   if (!a.affected.length) out.push(...(a.unread ? [] : ["No promise's proof is touched by this change."]));
@@ -370,7 +373,7 @@ export function renderAssessment(a: Assessment): string {
     }
     if (told.length < reasons.length) out.push(`  … and ${reasons.slice(told.length).reduce((n, [, same]) => n + same.length, 0)} for ${reasons.length - told.length} other reasons: hs assess --json lists them all`);
   }
-  if (a.changed.length && a.known.recorded + a.known.imported) out.push("", KNOWN(a.known));
+  if (a.changed.length && a.known.recorded + a.known.imported) out.push("", KNOWN(a.known, !!cost));
   if (a.unclaimed.length) {
     out.push("", `Changed, and no promise's proof imports or reads it (${a.unclaimed.length})`);
     for (const l of listed(a.unclaimed, (f) => `! ${f}`, "assess --json lists them all", { most: 4 })) out.push(`  ${l}`);
@@ -384,14 +387,17 @@ export function renderAssessment(a: Assessment): string {
   if (a.lanes) out.push("", ...renderLanes(a.lanes));
   const open = a.affected.filter((x) => x.state !== "proved").length;
   out.push("", open ? `Next: ${a.next.join("  ·  ")}   (${open} not proved at this revision)` : a.affected.length ? "Every affected promise is proved at this revision." : a.unread ? "Next: hs verify, which runs the provider" : "Nothing to run.");
+  if (open && cost) out.push(`  that takes ${cost.takes}`, `Or first, in a minute: ${cost.instead}`);
   return out.join("\n");
 }
 
+type Gathered = { change: Assessment; /** The time kept of each spec, in milliseconds. */ ms: Map<string, number> };
 /** Reads the repository and answers: changes since BASE, the atlas and providers, imports, and recorded runs. */
-export const gather = (ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> =>
+export const gather = async (ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Assessment> => (await gatherTimed(ctx, opts)).change;
+export const gatherTimed = (ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean } = {}): Promise<Gathered> =>
   waiting("reading what the change reaches", () => gathered(ctx, opts));
 
-async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean }): Promise<Assessment> {
+async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base?: string; run?: boolean }): Promise<Gathered> {
   const { existsSync } = await import("node:fs");
   const { baseRef, mergeBase } = await import("./ci.ts");
   // With no base asked for, the change is since the trunk, as hs repo at-stake counts it: a trunk that hs lands on is often ahead of origin/main.
@@ -421,6 +427,9 @@ async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base
   const { RECORDED } = await import("./stake-reports.ts");
   const told = await asked(ctx, RECORDED, { changed: JSON.stringify(Object.fromEntries(changes)) });
   const recorded = new Map((told?.rows ?? []).map((r) => [String(r.file), { whole: r.record === "whole", state: r.state as Recorded["state"], ...(r.why ? { why: String(r.why) } : {}), ...(r.because ? { because: String(r.because) } : {}), ...(r.apart ? { apart: String(r.apart) } : {}), ...(r.opened ? { opened: JSON.parse(String(r.opened)) as string[] } : {}) }]));
+  // Its last run here, else what the repository keeps.
+  const ms = new Map([...(await keptTimes(ctx.root, ctx.config.assess?.timings)).seconds].map(([s, sec]) => [s, sec * 1000]));
+  for (const r of told?.rows ?? []) if (r.ms) ms.set(String(r.file), Number(r.ms));
   const answer = async () => {
     const ending = await endings(ctx.root, ctx.revision, promises.flatMap((p) => p.proofs));
     const lastRun = (p: { file: string; test: string }): Run | undefined => {
@@ -444,12 +453,13 @@ async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base
   };
   const unread = unreadProviders();
   const known = (a: Assessment): Assessment => (unread.length ? { ...a, unread, next: ["hs verify", ...a.next.filter((n) => n !== "hs verify")] } : a);
-  const first = known(withLanes(await answer()));
-  if (!opts.run) return first;
+  const costed = (a: Assessment): Assessment => (a.must_run.length ? { ...a, cost: costOf(a.must_run, ms, proofWorkers()) } : a);
+  const first = costed(known(withLanes(await answer())));
+  if (!opts.run) return { change: first, ms };
   // Run only the proofs that matter: the affected promises not yet proved at this revision, and never one the lanes defer.
   const allowed = first.lanes ? new Set(first.lanes.local.map((l) => l.file)) : undefined;
   const byId = new Map(promises.map((p) => [p.id, p]));
   const want = new Set(first.affected.filter((a) => a.state !== "proved" && !a.provider && (!allowed || byId.get(a.id)!.proofs.every((p) => allowed.has(p.file)))).map((a) => a.id));
   if (want.size) await runAtlasPins(ctx.root, atlas, ctx.revision, (_cap, pin) => want.has(pin.id));
-  return known(withLanes(await answer()));
+  return { change: costed(known(withLanes(await answer()))), ms };
 }

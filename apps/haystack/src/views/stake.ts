@@ -81,7 +81,8 @@ export function withinFrame(w: Within): Frame {
 const MOST = 4;
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-export function stakeFrame(s: Stake): Frame {
+/** `cost`: what running them takes and what to run in its place, in words, where that is long (NS-1027). */
+export function stakeFrame(s: Stake, cost?: { takes: string; instead: string }): Frame {
   const more = "repo at-stake --json";
   const reached = new Set(s.reached.map((r) => r.spec));
   // A changed spec is reached by itself, whatever reads it.
@@ -103,7 +104,8 @@ export function stakeFrame(s: Stake): Frame {
       ...(names.length ? [{ name: "claims", value: [`${claims.size} rest on ${s.by_import.length ? "the specs with a record" : "those specs"}`, ...(again && again < claims.size ? [`${again} on what must run`] : []), ...names.slice(0, MOST), ...(names.length > MOST ? [`${names.length - MOST} more capabilities`] : [])] }] : []),
       ...(unread.length ? [{ name: "unread", value: `no recorded spec reads ${unread.length === s.changed.length ? "any of them" : `${unread.length} of them`}`, lines: listed(unread, (c) => c.path, more, { most: MOST - 1 }) }] : []),
       ...(unread.length && !s.must_run.length && !s.reached.length ? [{ name: "near", value: "hs repo at-stake --within 60 gives the specs nearest by import, for a minute" }] : []),
-      ...(s.must_run.length ? [{ name: "run", value: "hs repo at-stake --ids | hs proofs run -" }] : []),
+      ...(s.must_run.length && cost ? [{ name: "first", value: cost.instead }] : []),
+      ...(s.must_run.length ? [{ name: "run", value: "hs repo at-stake --ids | hs proofs run -", lines: cost ? [cost.takes] : [] }] : []),
     ],
     after: s.changed.length ? [...s.coverage.filter((c) => c.missing && !(s.judged && c.of === "proofs")).map((c) => `· ${c.says}`), ...(s.judged && s.by_import.length ? [`· ${s.judged}`] : [])] : [],
   };
