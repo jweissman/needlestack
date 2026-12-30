@@ -2,6 +2,70 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.0 (2026-12-30)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.0/install.sh | sh`
+
+### Enhancements
+
+- NS-1013: hs names the commit of a stack that turned a test red by running it: at the tip, at the base, then by halves…
+- NS-1016: What the owner answers to the list of commands hardly used is done in one release that may break words: ten…
+
+### Fixes
+
+- NS-988: a stacked lane that hs lane onto has moved shows only its own commits as ahead of the trunk, and not those of…
+- NS-1007: the same question about pins says held_by 'name' on one read and 'run' on the next when two runs of it are…
+- NS-1014: hs assess lists a changed file as one that no promise's proof imports though a spec that proves one is…
+- NS-1019: Checkouts hs makes share the cache tools keep in node_modules/.cache: linkDependencies links the entry, so a…
+- NS-1020: hs assess says a provider's proof is from another revision when it is from this one: the provider ran beside…
+
+### Other
+
+- NS-901: `hs validate WHAT` and `hs check WHAT` do one job: both run the proofs of the pins about an item, a…
+- NS-961: What has changed since a base is worked out twice: changesSince in ci.ts (git diff against the working tree…
+- NS-1021: The two everyday questions over 0.3 s on the largest adopter's clone: hs repo at-stake (median 0.47 s of…
+
+Commits since v0.6.1:
+
+- a0abe498 S-45: the retro
+- c5503bcc Baselines after NS-1021: 2236 tests
+- 932ee907 Land NS-1021: close its register item
+- 0389b7d9 NS-1021: the everyday questions ask git, the register and the providers' results once
+- 37ec4f23 File NS-1022: what is left of hs context's time
+- fe64cb84 Baselines after NS-1020: 2232 tests
+- 233cfce8 Land NS-1020: close its register item
+- 882fbd0a NS-1020: a provider's proof is this commit's when the files it reads are the ones it read, whatever else was not committed then
+- cec794ac Baselines after NS-901: 2231 tests
+- 6c408a8d Land NS-901: close its register item
+- 367aa556 NS-901: hs validate NAME is hs check NAME, which runs what validate ran, Python proofs too
+- 56f936c6 hs check runs Python proofs through pytest, and a parametrized test is as its worst case (NS-901)
+- 1676d3f1 Close NS-1019, file NS-1020 and NS-1021, and the docs index no longer names the burnzone
+- 9a26e135 Baselines after NS-1016: 2230 tests
+- 7fd5b40d Land NS-1016: close its register item
+- f0aa9fce The bare overviews of pins and ratchets are still tested, under the forms that replaced the dropped names (NS-1016)
+- b700734d NS-1016: ten old names are dropped, each refused with what to type instead, and burnzone goes with its code
+- e69f0ceb Baselines after NS-961: 2230 tests
+- c04ec322 Land NS-961: close its register item
+- 59f967a1 NS-961: what changed since a base is worked out once, and a moved file is its old name gone and its new one added
+- a2a65457 Baselines after NS-1007: 2229 tests
+- a9a46ebd Land NS-1007: close its register item
+- d9bb28cc NS-1007: what one reading remembers is its own, and two side by side in one process do not end or outlive each other's
+- 03223372 Baselines after NS-1014: 2223 tests
+- 798f5395 Land NS-1014: close its register item
+- df5e5af1 NS-1014: hs assess says apart the changed files a proof reads and does not import, and calls no file unread that one reads
+- 0553963a Land NS-988: close its register item
+- 6c8443f3 NS-988: a moved lane counts the commits of the lane it stands on, which land with it, as ahead of the trunk
+- 7f9452a3 Baselines after NS-1013: 2221 tests
+- 6547d8e5 Land NS-1013: close its register item
+- ecf466ce What asks one spec of a stack is a function of its own (NS-1013)
+- c16e0ad6 hs proofs blame gives its answer as a report, and prints nothing itself (NS-1013)
+- 4762e6aa Each worktree hs makes has a tool cache of its own, and a stack is cleared only by two red runs at its base (NS-1019, NS-1013)
+- b8d1c52a NS-1013: hs proofs blame names the commit of a stack that turned a test red, by running it
+- 97e36ad1 The formal-properties note, and its line in the index
+- 4eaa767c Worktrees share node_modules/.cache and spoil each other's runs: NS-1019
+- e2de13af Two defects from the formal-properties note, both reproduced: NS-1017 and NS-1018
+- ad3f8ef8 S-44 is closed with v0.6.1; S-45 is nine items: a red joined branch names its commit, and the old names go
+
 ## v0.6.1 (2026-12-30)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.6.1/install.sh | sh`
