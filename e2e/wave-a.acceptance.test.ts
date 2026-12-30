@@ -108,7 +108,7 @@ describe("NS-487: the porcelain is obvious", () => {
 describe("NS-488: every bare command does something", () => {
   const { root } = repo();
 
-  for (const cmd of ["measure --trend", "validate", "adopt", "provider", "explain", "support", "mission"]) {
+  for (const cmd of ["pins --grep .", "ratchets --grep .", "measure --trend", "validate", "adopt", "provider", "explain", "support", "mission"]) {
     test(`bare hs ${cmd} shows an overview`, async () => {
       const r = await hs(root, ...cmd.split(" "));
       expect(r.all).not.toContain("not a use of");
