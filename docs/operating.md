@@ -48,10 +48,12 @@ itself, and whatever hs gets wrong becomes a note or an item.
    the words "report only wrong answers, with the commands". In S-41 that found eleven faults in three commands whose own tests all passed, and a refusal that
    shut out every repository whose trunk is called `master` (NS-912, NS-925).
 
-   **Run the whole suite in the lane before it is queued** (`bun run test:slot`), once, on the lanes stacked as they will land, and `hs verify` after it, which judges the ratchets and the boundaries: a function one line too long, or an import across a layer, costs a landing. The nearest tests are not enough: in
+   **Judge the lane by the landing's own gate before it is queued**: `hs land LANE --dry-run`, once, on the lanes stacked as they will land. It takes about 4 minutes: the whole suite, the
+   ratchets, the boundaries and parity, on the very tree that would land, its items closed. The landing after it takes that pass and is through its gate in seconds, unless main has moved.
+   A suite run in the lane (`bun run test:slot`) is of another tree, and the landing runs it again (NS-1041). The nearest tests are not enough: in
    S-42 two landings failed after 13 and 17 minutes on end-to-end tests that no edited file names.
 
-   A landing takes 5 to 8 minutes, because the gate runs the whole suite and parity. Land lanes one at a time, or stacked in one batch. If a lane
+   Without that pass a landing takes 5 to 8 minutes. Land lanes one at a time, or stacked in one batch. If a lane
    conflicts with something that landed since it started, `git rebase main` in the lane, resolve it, run its tests,
    and land it again. Removing a lane refuses while its branch holds unlanded work, so a failed landing loses nothing.
 5. **After landings:** `bun bin/hs ratchets --update`, then commit and push the new baselines.

@@ -1,9 +1,9 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { firstRuns, land, saysNothing } from "./land.ts";
+import { land, saysNothing } from "./land.ts";
 import { renderLanding } from "./landing-record.ts";
 import { takeMeasures } from "./measures.ts";
 import type { RunContext } from "./run-context.ts";
@@ -68,39 +68,45 @@ test("NS-639: one dry run names every refusal that is judged before the gate, ea
   expect(reverts.status).toBe("refused"); // the identity census, judged before the reverts guard
 });
 
-test("NS-710: a landing says first which of its gate's tasks never passed on the lane, and where to run them", async () => {
+test("a landing takes the pass of its dry run, though it closes an item, and says before its gate what has no pass (NS-710, NS-1041)", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-land-first-")));
+  const ran = `${root}.ran`;
   sh(root, "init", "--quiet", "-b", "main");
-  writeFileSync(join(root, ".haystack"), `[support.test]\ncommand = "test -e in.txt"\ncache_inputs = ["in.txt"]\n\n[support.always]\ncommand = "true"\n\n[gate.land]\nrequires = ["repo:test", "repo:always"]\n`);
+  // The suite reads the register, as ours does: closing the item is a change to what it reads. `always` declares nothing, so it is never reused and nothing is said of it.
+  writeFileSync(join(root, ".haystack"), `[register]\nsources = ["r.md"]\n\n[support.test]\ncommand = "echo ran >> ${ran}"\nshell = true\ncache_inputs = ["*.txt", "r.md"]\n\n[support.always]\ncommand = "true"\n\n[gate.land]\nrequires = ["repo:test", "repo:always"]\n`);
   writeFileSync(join(root, "in.txt"), "one\n");
+  writeFileSync(join(root, "r.md"), "| ID | What | Kind | State | Pri |\n| --- | --- | --- | --- | --- |\n| NS-5 | two | defect | open | P2 |\n| NS-6 | three | defect | open | P2 |\n");
   sh(root, "add", ".");
   sh(root, "commit", "--quiet", "-m", "init");
-  const ctx = { root, config: await readHaystackConfig(root) };
-  const hs = (cwd: string, ...a: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), ...a], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  // Worktrees share one store of passes with the landing; a lane that is a clone keeps its own.
-  const lane = { path: `${root}.lanes/five` };
-  sh(root, "worktree", "add", "--quiet", "-b", "five", lane.path);
-  expect(hs(root, "lane", "adopt", lane.path).exitCode).toBe(0);
-  writeFileSync(join(lane.path, "in.txt"), "two\n");
-  sh(lane.path, "commit", "--quiet", "-am", "two");
-  // `always` reads undeclared files, so it is never reused and nothing is said of it; a branch with no lane has nowhere to run it.
-  expect(await firstRuns(ctx, ["five", "main"])).toEqual([`five: repo:test has no recorded pass on the lane as it stands, so this landing is the first to run it; to know sooner, in ${lane.path}: hs run repo:test`]);
-  // The command it names is enough to quiet it.
-  expect(hs(lane.path, "run", "repo:test").exitCode).toBe(0);
-  expect(await firstRuns(ctx, ["five"])).toEqual([]);
-  // And the landing's gate takes that pass: the suite is not run twice for the same files.
-  const first = hs(root, "land", "five", "--json");
-  expect(first.stderr.toString()).not.toContain("no recorded pass");
-  const landed = JSON.parse(first.stdout.toString());
-  expect(landed.status).toBe("landed");
-  expect(landed.gate.requirements.map((r: { observations: { execution: string }[] }) => r.observations[0]!.execution)).toEqual(["reused", "ran"]);
-  const next = await newLane(root, "NS-6");
-  writeFileSync(join(next.path, "in.txt"), "three\n");
-  sh(next.path, "commit", "--quiet", "-am", "three");
+  const hs = (cwd: string, ...a: string[]) => {
+    const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), ...a], { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+  };
+  const runs = () => (existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0);
+  const change = async (id: string, text: string) => {
+    const lane = await newLane(root, id);
+    writeFileSync(join(lane.path, "in.txt"), text);
+    sh(lane.path, "commit", "--quiet", "-am", `${id}: ${text.trim()}`, "-m", "Shown-by: the test\nLeft: none");
+    return lane;
+  };
+  await change("NS-5", "two\n");
+  const dry = hs(root, "land", "NS-5", "--dry-run");
+  expect(dry.code, dry.out + dry.err).toBe(0);
+  expect(dry.err).not.toContain("not passed on the tree");
+  expect(runs()).toBe(1);
+  const landed = hs(root, "land", "NS-5");
+  expect(landed.code, landed.out + landed.err).toBe(0);
+  expect(landed.err).not.toContain("not passed on the tree");
+  expect(readFileSync(join(root, "r.md"), "utf8")).toMatch(/NS-5 \| two \| defect \| closed/);
+  expect(runs()).toBe(1);
+  // A pass on the lane alone is of another tree.
+  const next = await change("NS-6", "three\n");
+  expect(hs(next.path, "run", "repo:test").code).toBe(0);
   const second = hs(root, "land", "NS-6");
-  expect(second.stderr.toString()).toContain("hs: NS-6: repo:test has no recorded pass on the lane as it stands");
-  expect(second.exitCode, second.stdout.toString()).toBe(0);
-}, 30_000);
+  expect(second.code, second.out + second.err).toBe(0);
+  expect(second.err).toContain("hs: repo:test has not passed on the tree that lands, so this landing runs it; hs land NS-6 --dry-run does so before");
+  expect(runs()).toBe(3);
+}, 60_000);
 
 // NS-762: a bound only the release gate holds is said by the landing that crosses it, for the measures cheap enough to look at.
 test("NS-762: a landing and its dry run name the release bounds the batch crosses, only for measures known to be quick, and never refuse", async () => {

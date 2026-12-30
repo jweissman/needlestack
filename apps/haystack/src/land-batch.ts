@@ -37,6 +37,8 @@ export function once<T>(ask: (key: string) => T): (key: string) => T {
 export interface Commit { sha: string; merge: boolean; subject: string; message: string }
 
 export interface LandOptions {
+  /** Told, before the gate, which of its tasks have no pass on the tree that lands. */
+  say?: (line: string) => void;
   into?: string;
   strategy?: string;
   dryRun?: boolean;

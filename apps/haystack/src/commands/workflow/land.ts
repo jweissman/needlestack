@@ -35,14 +35,13 @@ async function landRun(call: Call): Promise<number | undefined> {
   }
   const landing = await import("../../land.ts");
   if (call.action !== action) names = [action];
-  if (!noGate) for (const f of await landing.firstRuns(ctx, names)) console.error(`hs: ${f}`);
   // Lanes and branches land here; anything else goes to the repository's own [land] support, if it has one.
   const dry = o.flags.has("dry-run");
   const done = (await import("../../announce.ts")).announce(root, noGate ? "land --dry-run --no-gate" : dry ? "land --dry-run" : "land", `land ${names.join(", ")} ${noGate ? "stacks the lanes on trunk in a throwaway worktree and says what a landing would refuse, without its gate" : dry ? "predicts the landing: it stacks the lanes on trunk in a throwaway worktree and runs the land gate there" : "stacks the lanes on trunk in a worktree, runs the land gate once, then fast-forwards trunk"}`);
   try {
     if (!ctx.config.land?.support || names.length > 1 || (await (await import("../../land-batch.ts")).findChange(root, action))) {
       const began = new Date().toISOString();
-      const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: dry, noGate, acceptConfig: o.flags.has("accept-config"), acceptReason: one(o, "reason"), allowReverts: one(o, "allow-reverts") });
+      const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: dry, noGate, acceptConfig: o.flags.has("accept-config"), acceptReason: one(o, "reason"), allowReverts: one(o, "allow-reverts"), ...(dry ? {} : { say: (s: string) => console.error(`hs: ${s}`) }) });
       console.log(json ? JSON.stringify(l, null, 2) : [(await import("../../landing-record.ts")).renderLanding(l), ...(await behindBlock(ctx, failedIn(l.gate?.evidence.verdicts ?? []), began))].join("\n"));
       return ["landed", "dry-run", "ungated"].includes(l.status) ? 0 : l.status === "reverts-refused" ? 5 : 1;
     }

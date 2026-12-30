@@ -20,26 +20,19 @@ import { expandSources, readRegister } from "./register.ts";
 import { slotWaited } from "./slots.ts";
 
 /**
- * NS-710: what the landing gate would be the first to run: per lane, the gate's tasks that are reused by the files they read and have no
- * recorded pass on the lane as it stands. Said before the gate starts, with where to run them; it never refuses.
+ * What the gate would be the first to run (NS-710): its tasks that are reused by the files they read, and have no pass on the tree that would land. That is not
+ * the lane's own: the items it closes are closed in it, so a suite run in the lane is run again here, and a dry run's is not (NS-1041). It never refuses.
  */
-export async function firstRuns(ctx: Pick<RunContext, "root" | "config">, names: string[]): Promise<string[]> {
+export async function firstRuns({ config }: Pick<RunContext, "config">, wt: string, names: string[]): Promise<string | undefined> {
   const { passFor } = await import("./measure.ts");
   const { toolVersion } = await import("./version.ts");
-  const tasks = landGate(ctx.config).gate.requires.flatMap((r) => (r.startsWith("repo:") ? [r.slice(5).split(/\s/)[0]!] : []));
-  const lanes = await readLanes(ctx.root);
-  const said: string[] = [];
-  for (const n of names) {
-    const lane = lanes.find((l) => l.id === n || l.item === n);
-    if (!lane || !existsSync(lane.path)) continue;
-    const unseen: string[] = [];
-    for (const name of new Set(tasks)) {
-      const task = ctx.config.support?.[name];
-      if (task?.cache_inputs?.length && !(await passFor(lane.path, name, task.command, task.cache_inputs, toolVersion().version, task)).hit) unseen.push(`repo:${name}`);
-    }
-    if (unseen.length) said.push(`${n}: ${unseen.join(" and ")} ${unseen.length > 1 ? "have" : "has"} no recorded pass on the lane as it stands, so this landing is the first to run ${unseen.length > 1 ? "them" : "it"}; to know sooner, in ${lane.path}: ${unseen.map((u) => `hs run ${u}`).join(" && ")}`);
+  const unseen: string[] = [];
+  for (const name of new Set(landGate(config).gate.requires.flatMap((r) => (r.startsWith("repo:") ? [r.slice(5).split(/\s/)[0]!] : [])))) {
+    const task = config.support?.[name];
+    if (task?.cache_inputs?.length && !(await passFor(wt, name, task.command, task.cache_inputs, toolVersion().version, task)).hit) unseen.push(`repo:${name}`);
   }
-  return said;
+  const many = unseen.length > 1;
+  return unseen.length ? `${unseen.join(" and ")} ${many ? "have" : "has"} not passed on the tree that lands, so this landing runs ${many ? "them" : "it"}; hs land ${names.join(" ")} --dry-run does so before, and the landing then takes that pass` : undefined;
 }
 
 export async function land(asked: RunContext, names: string[], opts: LandOptions = {}): Promise<Landing> {
@@ -48,6 +41,8 @@ export async function land(asked: RunContext, names: string[], opts: LandOptions
   const f = nothingFound(b.from);
   try {
     await candidate(b, f);
+    const first = opts.say && f.head !== b.from && !f.clear ? await firstRuns(ctx, b.wt, names) : undefined;
+    if (first) opts.say!(first);
     if (f.head !== b.from && !f.clear) await judgeBatch(b, f);
     if (f.gate && !f.gate.passed && f.whole !== b.from) await noteOwnSource(b, f);
     if (f.gate?.passed) await afterPassing(b, f);
