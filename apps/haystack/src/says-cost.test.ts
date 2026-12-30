@@ -45,6 +45,13 @@ test("hs repo at-stake and hs assess say it where it is long, once, and nothing 
   }
   expect(JSON.parse(hs("repo", "at-stake", "--json")).cost).toMatchObject({ specs: 2, untimed: 0 });
   expect(JSON.parse(hs("assess", "--json")).cost).toMatchObject({ specs: 2, untimed: 0 });
+  // No spec has a record: that none reads the file is so of every file, and is not said of this one (NS-1028).
+  expect(hs("repo", "at-stake")).toContain("2 of them reached by import");
+  expect(hs("repo", "at-stake")).not.toContain("unread");
   times(1);
   for (const page of [hs("repo", "at-stake"), hs("assess")]) expect(page).not.toMatch(/by the times kept|--within 60/);
+  // With one on record, a file that none reads is news again.
+  hs("proofs", "run", "a.test.ts");
+  put("other.ts", "export const o = 1;\n");
+  expect(hs("repo", "at-stake")).toMatch(/unread +no recorded spec reads .*\n +other\.ts/);
 }, 30_000);

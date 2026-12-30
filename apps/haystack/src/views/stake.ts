@@ -81,13 +81,14 @@ export function withinFrame(w: Within): Frame {
 const MOST = 4;
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** `cost`: what running them takes and what to run in its place, in words, where that is long (NS-1027). */
-export function stakeFrame(s: Stake, cost?: { takes: string; instead: string }): Frame {
+/** `cost`: what running them takes and what to run in its place, in words, where that is long (NS-1027). `recorded`: how many specs have a record. */
+export function stakeFrame(s: Stake, cost?: { takes: string; instead: string }, recorded = 1): Frame {
   const more = "repo at-stake --json";
   const reached = new Set(s.reached.map((r) => r.spec));
   // A changed spec is reached by itself, whatever reads it.
   const apart = s.reached.filter((r) => r.because === null);
-  const unread = s.changed.filter((c) => !c.specs && !reached.has(c.path));
+  // Where no spec is on record it is true of every file, and says nothing of these: what they reach is said by import (NS-1028).
+  const unread = recorded || !s.by_import.length ? s.changed.filter((c) => !c.specs && !reached.has(c.path)) : [];
   const claims = new Map(s.proves_now.map((p) => [`${p.capability}\0${p.pin}`, p]));
   const capabilities = new Map<string, number>();
   for (const p of claims.values()) capabilities.set(p.capability, (capabilities.get(p.capability) ?? 0) + 1);

@@ -197,7 +197,7 @@ async function repoWords(call: Call): Promise<number | undefined> {
     // What a record says was read stands without the feature map; what the change reaches of its promises does not (NS-940).
     for (const u of change.unread ?? []) console.error(`hs repo at-stake: the feature map was not read, so what the change reaches of its promises is not known: ${u}`);
     if (json) console.log(JSON.stringify({ schema: REPO_SCHEMA, ...found, cost, ...(change.unread ? { unread: change.unread } : {}) }, null, 2));
-    else show(stakeFrame({ ...found, judged: KNOWN(change.known, !!costSays(cost)) }, costSays(cost)));
+    else show(stakeFrame({ ...found, judged: KNOWN(change.known, !!costSays(cost)) }, costSays(cost), change.known.recorded));
     return 0;
   }
   if (ctx.config.support?.[action]) return runCapability(ctx, `repo:${action}`, o, o.words.slice(2));
