@@ -502,6 +502,9 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.7.5**: `hs list KIND` asks for the things of any kind, with the flags of `hs facts TABLE`. `hs facts refresh github` and `hs ci watch` read a failed job's log where a run published no test
+  report; in the tables such a run has `reports = log`, with its failed tests and nothing of what passed. `hs provider check --name NAME` runs the command once more and says which files it
+  reads that `inputs` leaves out: a `?`, which fails nothing.
 - **0.7.4**: `hs show NAME` takes a file, a lane, a landing, a sprint, a decision, a capability or a word too, and answers as `hs info` does; an item prints as it did.
   `hs land LANE` takes the pass of `hs land LANE --dry-run`: run that instead of the suite in the lane. A pin that names a test by its `%s` name is every test made from it.
 - **0.7.3**: `hs lint` may warn of more (`pin-test-name`): a pin that your provider vouches for, whose test its spec has only under another group, with the name to give. It is a warning and
