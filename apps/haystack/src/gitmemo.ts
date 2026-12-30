@@ -7,6 +7,7 @@
 // Answers that do move (HEAD, the status) are remembered only inside `memoScope`, which a read-only report such as
 // `hs stats` opens around its one look at the repository; a long-running process never sees a stale HEAD.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -81,36 +82,27 @@ export const recordsIn = (git: string, root: string): string => {
   return join(git, "haystack", ...(at ? ["within", at] : []));
 };
 
-let scope: Map<string, unknown> | undefined;
+type Kept = Map<string, unknown>;
+/**
+ * What the reading under way has open. It goes with that reading and what it awaits, and not with the process: of two side by side in a variable of the process,
+ * the first to end took the memo from the other, and the last left one open for good, with old answers of git in it (NS-1007).
+ */
+const open = new AsyncLocalStorage<{ scope?: Kept; untilRun?: Kept; snapshot?: Kept; deps?: Set<string> }>();
+const under = open.getStore.bind(open);
 
 /** Runs `f` with git answers that move (HEAD, status) remembered, so one report asks each once. */
 export async function memoScope<T>(f: () => Promise<T>): Promise<T> {
-  const outer = scope;
-  scope ??= new Map();
-  try {
-    return await f();
-  } finally {
-    scope = outer;
-  }
+  return under()?.scope ? await f() : await open.run({ ...under(), scope: new Map() }, f);
 }
-
-let untilRun: Map<string, unknown> | undefined;
 
 /** A memoScope that forgets when the command runs something (NS-666): what ran may have changed the tree, so the receipt asks git again. */
 export async function memoUntilRun<T>(f: () => Promise<T>): Promise<T> {
-  return memoScope(async () => {
-    const outer = untilRun;
-    untilRun = scope;
-    try {
-      return await f();
-    } finally {
-      untilRun = outer;
-    }
-  });
+  return memoScope(() => open.run({ ...under(), untilRun: under()!.scope }, f));
 }
 
 /** A task, measure or provider ended: an open memoUntilRun forgets what git said before it. */
 export const ranSomething = (): void => {
+  const untilRun = under()?.untilRun;
   if (!untilRun) return;
   untilRun.clear();
   asking.delete(untilRun); // what is still being answered was asked before it
@@ -120,8 +112,6 @@ export const ranSomething = (): void => {
 export const reads: Record<string, number> = {};
 export const counted = (what: string): void => void (reads[what] = (reads[what] ?? 0) + 1);
 
-let snapshot: Map<string, unknown> | undefined;
-
 /**
  * One request's view of what a report reads (NS-609): the register, the readings log, the receipt ledger, the atlas and its
  * pin declarations, kept evidence and history, each read once and shared by whatever asks next. Only a read opens it; a
@@ -130,17 +120,12 @@ let snapshot: Map<string, unknown> | undefined;
 export async function snapshotScope<T>(f: () => Promise<T>): Promise<T> {
   // HAYSTACK_NO_SNAPSHOT=1 reads everything again at each asker, as before: the baseline a test compares output with, and a timing's "before".
   if (process.env.HAYSTACK_NO_SNAPSHOT) return f();
-  const outer = snapshot;
-  snapshot ??= new Map();
-  try {
-    return await f();
-  } finally {
-    snapshot = outer;
-  }
+  return under()?.snapshot ? await f() : await open.run({ ...under(), snapshot: new Map() }, f);
 }
 
 /** `f()`, kept under `key` for this root while a snapshotScope is open; otherwise just `f()`. */
 export function snap<T>(root: string, key: string, f: () => T): T {
+  const snapshot = under()?.snapshot;
   if (!snapshot) return f();
   const k = `${root}\0${key}`;
   if (!snapshot.has(k)) snapshot.set(k, f());
@@ -149,6 +134,7 @@ export function snap<T>(root: string, key: string, f: () => T): T {
 
 /** Drops what the snapshot kept under keys starting with `prefix`: a writer says what it changed. */
 export function forget(root: string, prefix: string): void {
+  const snapshot = under()?.snapshot;
   if (!snapshot) return;
   for (const k of [...snapshot.keys()]) if (k.startsWith(`${root}\0${prefix}`)) snapshot.delete(k);
 }
@@ -161,28 +147,26 @@ export const idOf = (o: object): number => {
   return ids.get(o)!;
 };
 
-let depsOpen: Set<string> | undefined;
-
 /** Runs `f` and says which files it declared it read (dependOn): what a kept report must be checked against (NS-607). */
 export async function collectDeps<T>(f: () => Promise<T>): Promise<{ value: T; deps: string[] }> {
-  const outer = depsOpen;
-  const mine = (depsOpen = new Set<string>());
+  const outer = under()?.deps;
+  const mine = new Set<string>();
   try {
-    const value = await f();
+    const value = await open.run({ ...under(), deps: mine }, f);
     return { value, deps: [...mine].sort() };
   } finally {
-    depsOpen = outer;
     for (const d of mine) outer?.add(d);
   }
 }
 
 /** Declares that the report being computed read this file (absolute path), existing or not. */
 export function dependOn(path: string): void {
-  depsOpen?.add(path);
+  under()?.deps?.add(path);
 }
 
 /** `f()`, remembered under `key` for this root while a memoScope is open; otherwise just `f()`. */
 export function memoized<T>(root: string, key: string, f: () => T): T {
+  const scope = under()?.scope;
   if (!scope) return f();
   const k = `${root}\0${key}`;
   if (!scope.has(k)) scope.set(k, f());
@@ -198,7 +182,7 @@ const asking = new WeakMap<object, Map<string, Promise<void>>>();
  * that fails leaves null, the answer its reader gives for "git cannot say". Outside a memoScope it does nothing.
  */
 export async function prefetch(root: string, jobs: Record<string, { args: string[]; parse: (stdout: string) => unknown }>): Promise<void> {
-  const mine = scope;
+  const mine = under()?.scope;
   if (!mine || process.env.HAYSTACK_NO_SNAPSHOT) return;
   // What one part of a command has asked, another waits for: git status was walking the files twice at once (NS-780).
   const pending = asking.get(mine) ?? asking.set(mine, new Map()).get(mine)!;
@@ -284,7 +268,7 @@ export function refExistsFromFiles(root: string, ref: string): boolean | undefin
 }
 
 /** Whether a memoScope is open: a caller that can answer from what it has already asked may. */
-export const inScope = (): boolean => scope !== undefined;
+export const inScope = (): boolean => under()?.scope !== undefined;
 
 /** The changed paths of a -z status as lines ("XY path"), a rename's source folded into its destination. */
 export function statusLines(z: string): string[] {
