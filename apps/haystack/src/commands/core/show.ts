@@ -19,9 +19,9 @@ async function showRun(call: Call): Promise<Report | number | undefined> {
   return (await import("./_register.ts")).register(ctx, { ...o, words: ["register", "show", ...ids] });
 }
 
-/** Whether these words name something that is no item. What is written as an id is one, there or not, and the register is not read twice to learn it. */
+/** Whether these words name something that is no item. What is written as an id is one, there or not, and the register is not read twice to learn it; but S-49 is how a sprint is written, too. */
 async function otherThing(ctx: RunContext, words: string[]): Promise<boolean> {
-  if (words.every((w) => /^[A-Z][A-Z0-9]*-\d+$/.test(w))) return false;
+  if (words.every((w) => /^(?!S-)[A-Z][A-Z0-9]*-\d+$/.test(w))) return false;
   const { readRegister } = await import("../../register.ts");
   const written = new Set((await readRegister(ctx.root, ctx.config.register)).items.map((i) => i.id));
   return !words.some((w) => written.has(w));

@@ -1,6 +1,6 @@
 // hs show and hs set (NS-937): hs register show and set, at the front, and the item made last.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -70,4 +70,16 @@ test("hs show says what hs info says of a thing that is no item, and an id not t
   expect(hs("show", "bell.ts").out).toContain("bell.ts · a file");
   expect(hs("show", "A-9")).toMatchObject({ code: 1, out: "", err: "hs: no item A-9\n" });
   expect(hs("show", "nothing-of-the-kind")).toMatchObject({ code: 1, err: expect.stringContaining('is called "nothing-of-the-kind"') });
+}, 60_000);
+
+test("hs show S-1 is the sprint of that name, unless the register has an item so called", () => {
+  register(row("A-1", "one"));
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n\n[sprint]\ndir = "docs/sprints"\n');
+  mkdirSync(join(root, "docs/sprints"), { recursive: true });
+  writeFileSync(join(root, "docs/sprints/S-1.md"), "# Sprint S-1: 2026-12-01 → 2026-12-14\n\n## Light\n\n- [ ] **A-1** P2 one\n");
+  commit();
+  expect(hs("show", "S-1")).toMatchObject({ code: 0, err: "", out: expect.stringContaining("S-1 · a sprint") });
+  expect(hs("show", "S-1")).toEqual(hs("info", "S-1"));
+  register(row("A-1", "one"), row("S-1", "an item"));
+  expect(hs("show", "S-1").out).toMatch(/^S-1 .*an item/);
 }, 60_000);
