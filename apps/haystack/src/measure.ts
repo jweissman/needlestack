@@ -18,7 +18,8 @@ import { commandText, type CacheRule, type Command } from "../../../packages/pro
 export type CheckKind = "pin" | "ratchet" | "measure";
 
 export interface Reading {
-  kind: CheckKind;
+  /** `test`: a test that hs check saw fail, by its own name (NS-1036). Only failures are kept so, and they say nothing of how it stands now. */
+  kind: CheckKind | "test";
   name: string;
   at: string;
   revision: string;

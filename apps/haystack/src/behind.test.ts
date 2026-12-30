@@ -97,6 +97,19 @@ test("a test no claim names is said to be that, and one a template names is foun
   expect([good.code, good.out.includes("behind it")]).toEqual([0, false]);
 }, 60_000);
 
+test("a test that no promise names, seen to fail by hs check, has failed before the next time; one that a pin names is counted once (NS-1036)", () => {
+  write("bell.test.ts", BELL(2).replace("expect(1).toBe(1)", "expect(1).toBe(3)"));
+  const seen = () => JSON.parse(hs("check", "bell", "--json").out).behind.map((b: any) => [b.test, b.before?.times ?? 0]);
+  const times = (s: [string, number][], test: string) => s.find(([t]) => t.replace(/ [>›] /g, " ") === test)![1];
+  const [first, second] = [seen(), seen()];
+  expect([times(first, "the bell no one was told of this"), times(second, "the bell no one was told of this")]).toEqual([0, 1]);
+  expect(times(second, "the bell rings") - times(first, "the bell rings")).toBe(1);
+  // Of a kind of its own: it says that the test failed then, and nothing of how a promise stands.
+  const kept = readFileSync(join(root, ".git/haystack/readings.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  expect(kept.filter((r) => r.name.includes("no one was told")).map((r) => [r.kind, r.holds])).toEqual([["test", false], ["test", false]]);
+  git("checkout", "-q", "bell.test.ts");
+}, 60_000);
+
 test("the first three failed tests are told whole and the rest counted; without a history nothing is said", async () => {
   const failed = ["a", "b", "c", "d", "a"].map((t) => ({ spec: "x.test.ts", test: t }));
   const on = (branches: string[]) => behindLines([{ spec: "x", test: "t", claims: [], commits: [], before: { times: 5, last: "2026-12-03T08:00:00Z", where: "in CI", branches } }]).at(-1);

@@ -400,8 +400,7 @@ export async function quarantined(root: string, file = "test/quarantine.json"): 
  * Keeps how pinned tests ended, for hs pins, hs verify and hs readiness to read back: whoever ran them (NS-876). `before` is the inputs as the run
  * began: where they changed under it, what it found is of no state of the files that can be named again. A test that was skipped neither passed nor failed.
  */
-export function recordPinRuns(root: string, revision: string, before: string | undefined, ran: { proof: PinProof; ended?: TestEnd; cached?: boolean }[]): void {
-  const at = new Date().toISOString();
+export function recordPinRuns(root: string, revision: string, before: string | undefined, ran: { proof: PinProof; ended?: TestEnd; cached?: boolean }[], at = new Date().toISOString()): void {
   const inputs = before && before === dirtyProofInputs(root, revision) ? { inputs: before } : {};
   for (const [name, r] of new Map(ran.map((r) => [runName(r.proof), r]))) if (r.ended !== "skipped") recordReading(root, { kind: "pin", name, at, revision, ...inputs, holds: r.ended === "passed", cached: !!r.cached });
 }

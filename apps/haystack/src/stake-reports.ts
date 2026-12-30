@@ -47,7 +47,7 @@ export const STAKE_REPORTS = {
     sql: `with asked as materialized (select distinct value ->> 'spec' spec, value ->> 'test' test, ${PLAIN("value ->> 'test'")} plain from json_each($tests)),
 red as (select a.spec, a.test, r.at, 'in CI' place, r.branch from asked a join test_file f on f.file = a.spec join test_case c on c.test_file = f.id and c.status = 'failed' and ${PLAIN("c.name")} = a.plain join ci_run r on r.key = f.run
 union select a.spec, a.test, l.at, 'in a landing, and passed alone', '' from asked a join landing_flake f on f.file = a.spec and ${PLAIN("f.test")} = a.plain join landing l on l.key = f.landing
-union select a.spec, a.test, r.at, 'here', '' from asked a join reading r on r.kind = 'pin' and r.holds = 0 and substr(r.name, 1, length(a.spec) + 3) = a.spec || ' › ' and ${PLAIN("substr(r.name, length(a.spec) + 4)")} = a.plain
+union select a.spec, a.test, r.at, 'here', '' from asked a join reading r on r.kind in ('pin', 'test') and r.holds = 0 and substr(r.name, 1, length(a.spec) + 3) = a.spec || ' › ' and ${PLAIN("substr(r.name, length(a.spec) + 4)")} = a.plain
 union select a.spec, a.test, r.at, 'here', '' from receipt r join json_each(r.digest, '$.failed') j join asked a on a.spec = j.value ->> 'spec' and a.plain = ${PLAIN("j.value ->> 'test'")} where r.status = 'failed' and r.capability glob 'repo:*'),
 earlier as (select *, count(*) over (partition by spec, test) times, row_number() over (partition by spec, test order by julianday(at) desc) n from red where julianday(at) < julianday($before)),
 wheres as (select spec, test, group_concat(branch, ' ') branches from (select spec, test, branch from earlier where branch <> '' group by spec, test, branch order by max(julianday(at)) desc) group by spec, test)

@@ -33,14 +33,19 @@ type Gadget = Awaited<ReturnType<typeof gadget>>;
 
 /**
  * Keeps how the promised tests ended, for hs pins, hs verify and hs readiness to read (NS-876). What a provider vouches for is the provider's to say,
- * and is not among `proofs`. Verify, the first gadget, read how they ended the last time: where that was all it had against them, the pins are asked again.
+ * and is not among those `written` in the atlas. Verify, the first gadget, read how they ended the last time: where that was all it had against them, the pins are asked again.
  */
-async function remember(ctx: Awaited<ReturnType<Call["context"]>>, proofs: Claim["proofs"], did: ReadonlyMap<string, Did>, ended: (spec: string, test: string) => TestEnd | undefined, before: string | undefined, gadgets: Gadget[]): Promise<void> {
+async function remember(ctx: Awaited<ReturnType<Call["context"]>>, { claims, written }: { claims: readonly Claim[]; written: Claim["proofs"] }, did: ReadonlyMap<string, Did>, ended: (spec: string, test: string) => TestEnd | undefined, before: string | undefined, red: readonly { file: string; test: string }[], gadgets: Gadget[]): Promise<void> {
   const { recordPinRuns } = await import("../../pins.ts");
-  recordPinRuns(ctx.root, ctx.revision, before, proofs.flatMap((proof) => {
+  const { recordReading } = await import("../../measure.ts");
+  // Every test seen to fail, whoever names it, for "failed before" (NS-1036). One time for both kinds: a pin's own failure is then one failure, not two.
+  const at = new Date().toISOString();
+  const vouched = claims.flatMap((c) => c.proofs).filter((p) => did.get(p.file) === "failed" && ended(p.file, p.test) === "failed");
+  for (const name of new Set([...red, ...vouched].map((r) => `${r.file} › ${plainName(r.test)}`))) recordReading(ctx.root, { kind: "test", name, at, revision: ctx.revision, holds: false, cached: false });
+  recordPinRuns(ctx.root, ctx.revision, before, written.flatMap((proof) => {
     const [how, end] = [did.get(proof.file), ended(proof.file, proof.test)];
     return ["passed", "failed", "proved"].includes(how ?? "") && (end === "passed" || end === "failed") ? [{ proof, ended: end, cached: how === "proved" }] : [];
-  }));
+  }), at);
   const old = gadgets[0]?.butForPins;
   if (old && (await gadget(ctx, "pins", "pins")).ok) gadgets[0] = { name: "verify", ok: true, failed: [], says: [old] };
 }
@@ -206,8 +211,8 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...[...run, ...its.ends.keys()].map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...unrun.map((s) => [s, "not ours"] as const), ...[...out.keys()].map((s) => [s, "quarantined"] as const)]);
   const testsOf = (s: string) => its.ends.get(s) ?? reported?.passed.get(s) ?? tests(s);
   const ended = (s: string, t: string) => endOf(testsOf(s), t);
-  await remember(ctx, written, did, ended, before, gadgets);
   const { red, why } = await whatFailed(ran?.said ?? [], run);
+  await remember(ctx, { claims, written }, did, ended, before, [...red, ...its.red], gadgets);
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
