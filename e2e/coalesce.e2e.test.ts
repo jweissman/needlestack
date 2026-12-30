@@ -46,7 +46,7 @@ test("each moved command gives the same stdout and exit code under its new home"
       const clean = (s: string, form: string) => s.replace(`"report": "${form.replace(" --json", "")}"`, '"report": ASKED').replace(/\d+(\.\d+)?\s?(ms|s)\b/g, "T").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "D");
       if (a.code !== b.code) faults.push(`${newForm}: exit ${b.code}, was ${a.code} as "${oldForm}"`);
       else if (clean(a.stdout, oldForm) !== clean(b.stdout, newForm)) faults.push(`${newForm}: stdout differs from "${oldForm}"`);
-      else if (b.stderr.replace(/hs [a-z]+:/, "") !== a.stderr.replace(/hs [a-z]+:/, "") && !oldForm.includes("bogus")) faults.push(`${newForm}: stderr differs`);
+      else if (b.stderr.replace(/hs [a-z]+:/, "") !== a.stderr.replace(/hs [a-z]+:/, "") && !oldForm.includes("bogus")) faults.push(`${newForm}: stderr differs: ${JSON.stringify(b.stderr.slice(0, 400))}, was ${JSON.stringify(a.stderr.slice(0, 400))}`);
       expect(`${a.stdout}${a.stderr}`).not.toContain("that is not a use of");
     }
     expect(faults).toEqual([]);
