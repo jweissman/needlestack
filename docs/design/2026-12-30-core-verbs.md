@@ -121,6 +121,31 @@ answer told quickly, so each kept table is compared with one made afresh, in the
 
 **Step 2 decides.** If kept tables cannot be shown to be right, or the time does not fall by most of itself, stop there: the verbs are still worth having, and the speed is not to be had this way.
 
+## What the check answered (NS-1038, 2026-12-30)
+
+**It can be done and be right, in 12 to 16 ms**, on a copy of the largest adopter's clone: 16,879 paths, on this Mac with a load of 10 to 17. A throwaway program in Rust kept, for every path the recorded
+runs rest on, its device, inode, mode, size and two times to the nanosecond; for a glob, every folder below its start; for an absent path, that it is absent; and beside them the commit, the
+environment and the worktree. To check is to ask for all of that again, eight threads at once.
+
+| Tried | Said |
+| --- | --- |
+| nothing changed; all put back and looked at again; a link untouched | unchanged |
+| an ignored file edited; `.env.test` created; a new file under a glob, and one two folders down; a file gone; a mode changed; what a link leads to edited | changed |
+| an edit of the same size at once after the look; one with its time put back | changed |
+| `CI=1`; another time zone; a branch made at the same commit; a commit of no file; another worktree | changed |
+| refs packed; a file replaced by its equal | changed, and need not be: slower, never wrong |
+
+Its first form missed a case, the file two folders down: it did not walk below a folder already on its list. That fault is the likely one, so the table above is the test a real one starts from.
+
+What a real one must keep to:
+
+- **What is younger than two seconds when it is looked at is not trusted**, or an edit within the clock's step could pass. The look comes before the reading, not after it.
+- **The runs' own inputs are not all of it.** An answer rests on the register, the atlas, `.haystack`, the record of runs and the version of hs too, and those must be on the list.
+- **Not tried**: a machine whose disk cache is cold, Linux, a network disk, and a clock set back.
+
+So S-52 may keep tables for one question. This says when a kept answer is still good; it does not say that keeping it is worth it. What is left to show is the time of a whole answer, under 80 ms, and
+[the decision of 29 December](../decisions/2026-12-29-rust-does-not-fill-current-state-tables.md) stands until a newer one replaces it.
+
 ## Against it
 
 - **Two implementations of the core**, in TypeScript and Rust, until one goes. They are held together today by the same recorded questions; more verbs mean more of them.
