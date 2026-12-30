@@ -2,6 +2,42 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.5 (2026-12-30)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.5/install.sh | sh`
+
+### Enhancements
+
+- NS-1044: hs list KIND --where S asks for the things of any kind, as hs facts TABLE does today, with --ids out and ids…
+- NS-1046: What a command file may import is held by [boundary.views], widened one command at a time to those that only…
+- NS-1049: Kyrie's push runs first the small specs the change can reach, chosen from all of them and not from the…
+
+### Fixes
+
+- NS-1050: hs calls a test new that CI has seen fail before: hs facts refresh github keeps failed tests only from JUnit…
+- NS-1051: hs provider check says "the provider is ready" of one that reads a file it does not declare: Kyrie native…
+
+Commits since v0.7.4:
+
+- 43d0fc25 S-50: the retro
+- c8d2100e Baselines after NS-1044: 2282 tests
+- fc37d1fb Land NS-1044: close its register item
+- 31524104 NS-1044: hs list asks for the things of any kind
+- e89a40d0 Baselines after NS-1051: 2278 tests
+- c2bc4a16 Land NS-1051: close its register item
+- 854b892f NS-1051: provider check names each file a provider reads and does not declare
+- c1532b0e Land NS-1049: close its register item
+- d6e74619 NS-1049: what came of the tries at Kyrie's push
+- 5e12a134 Baselines after NS-1046: 2276 tests
+- 941d9eab Land NS-1046: close its register item
+- ad20a134 NS-1046: the command files that reach files, git, SQLite or processes themselves are named, and only ever fewer
+- aa5a1403 Baselines after NS-1050: 2274 tests
+- 196b8d51 Land NS-1050: close its register item
+- 5daca102 NS-1050: the failed tests of a CI run without a report are read from its log
+- d4f84db1 File NS-1050 and NS-1051, met on the largest adopter, into S-50
+- df780883 Kyrie's push: what would have warned of CI's reds, and each file read once (NS-1049)
+- 74733c85 Open S-50: Kyrie's push first, then one way to list
+
 ## v0.7.4 (2026-12-30)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.4/install.sh | sh`
