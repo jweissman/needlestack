@@ -69,5 +69,13 @@ the spec that failed, and 5 times the one that turned it did not reach it at all
 **Running is sure, and it is not dear.** Failures share their cause: one commit turned all 9 on one branch, another 10 of 13. A culprit takes about 6 runs of one test by halves, and
 asking the one already found first saves 3 runs in 10 (243 for 345). All 49 took 16 minutes, four at a time. It also finds the failures that are not the stack's. That is NS-1013.
 
+**What was built from it, and a correction** (NS-1013, the same day). `hs proofs blame` was run on four of these branches, of 15, 18, 25 and 78 commits, and names 30 failures. 29 are laid
+where the measurement above has them. The last, `thread-census-wide.test.ts`, was counted above as red before the stack, and that was wrong: run by hand it passes there, and 231c5b493
+turned it. So at least 43 have a commit, and at most 4 were red before. A branch took 5 to 9 minutes, longer than above, since setup is made afresh at each commit and what is named is run twice.
+
+Two things misled earlier versions of it. A slow test was red once at the base while other suites ran, which had cleared the whole stack: the base is now asked twice. And worktrees
+side by side wrote over each other's `node_modules/.cache`, where Kyrie keeps its adventures' heads, so tests failed by chance: each worktree now has a cache of its own (NS-1019). The
+measurement above was made with that cache shared, and only these 30 of its 49 were looked at again.
+
 This is one day of one repository, and imports were read from the source, with the data files it names, and not from what a spec was seen to read.
 

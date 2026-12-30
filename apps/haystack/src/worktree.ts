@@ -115,18 +115,23 @@ function ownPackages(root: string, rel: string): Map<string, string> {
   return own;
 }
 
+/** Where tools keep what they built, inside a dependency directory. */
+const CACHE = ".cache";
+
 /**
  * NS-810: give a worktree the checkout's dependency directory `rel`, and return the workspace packages it takes from
- * itself. The directory is one symlink when it holds no such package. Otherwise it is a directory of its own, with one
+ * itself. The directory is one symlink when it holds no such package and no cache. Otherwise it is a directory of its own, with one
  * symlink per entry, so that what leads into the checkout's source leads to the same path in the worktree: a worktree
- * at another commit runs its own source, never the main checkout's.
+ * at another commit runs its own source, never the main checkout's. It has a `.cache` of its own too, empty at first: tools keep there what they
+ * built of the files they ran on, and two checkouts at different commits wrote over each other's (NS-1019).
  */
 export function linkDependencies(root: string, worktree: string, rel: string): string[] {
   const from = join(root, rel);
   const to = join(worktree, rel);
   mkdirSync(dirname(to), { recursive: true });
   const own = statSync(from).isDirectory() ? ownPackages(root, rel) : new Map<string, string>();
-  if (!own.size) {
+  const cached = existsSync(join(from, CACHE));
+  if (!own.size && !cached) {
     symlinkSync(from, to);
     return [];
   }
@@ -135,7 +140,8 @@ export function linkDependencies(root: string, worktree: string, rel: string): s
     for (const name of readdirSync(join(from, parent))) {
       const at = join(parent, name);
       const target = own.get(at);
-      if (target !== undefined) symlinkSync(relative(join(to, parent), join(worktree, target)), join(to, at));
+      if (at === CACHE) mkdirSync(join(to, at));
+      else if (target !== undefined) symlinkSync(relative(join(to, parent), join(worktree, target)), join(to, at));
       else if (!parent && [...own.keys()].some((k) => k.startsWith(`${name}/`))) fill(at);
       else symlinkSync(join(from, at), join(to, at));
     }

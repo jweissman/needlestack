@@ -142,6 +142,28 @@ describe("a working copy runs its own workspace packages NS-810", () => {
     expect(sh(copy, "status", "--porcelain")).toBe("");
   });
 
+  test("a tool's cache in the dependencies is each working copy's own, with or without workspace packages in them (NS-1019)", () => {
+    for (const plain of [false, true]) {
+      const root = plain ? realpathSync(mkdtempSync(join(tmpdir(), "hs-own-cache-"))) : workspace("old");
+      if (plain) {
+        sh(root, "init", "-q", "-b", "main");
+        write(root, ".gitignore", "node_modules\n");
+        write(root, "node_modules/dep/index.js", "1\n");
+        sh(root, "add", "-A");
+        sh(root, "commit", "-qm", "one");
+      }
+      write(root, "node_modules/.cache/tool/built", "of main");
+      const copy = join(mkdtempSync(join(tmpdir(), "hs-own-copy-")), "wt");
+      sh(root, "worktree", "add", "-q", "--detach", copy, "HEAD");
+      expect(prepareWorktree(root, copy, { link: ["node_modules"] }).ok).toBe(true);
+      expect(readdirSync(join(copy, "node_modules/.cache"))).toEqual([]);
+      write(copy, "node_modules/.cache/tool/built", "of the copy");
+      expect(readFileSync(join(root, "node_modules/.cache/tool/built"), "utf8")).toBe("of main");
+      // The dependencies themselves are still the main checkout's.
+      if (plain) expect(realpathSync(join(copy, "node_modules/dep"))).toBe(join(root, "node_modules/dep"));
+    }
+  });
+
   test("removing a prepared worktree leaves the main checkout intact", () => {
     const root = workspace("old");
     const { copy, before } = prepared(root, moveOn(root));

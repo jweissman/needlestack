@@ -57,7 +57,7 @@ failed at the base (where the branch left the trunk), then between the two by ha
 `[land]` or `[adopt]` `link` and `setup`. A commit that is found is asked first for the next failure, since failures share their cause.
 
 - `--tip REF` asks about a branch that is not checked out; `--base REF` says where the stack begins. A lane that was merged in is one commit, the merge.
-- What was red at the base is said to be so, and laid at nobody's door.
+- What was red at the base, in a second run too, is said to be so, and laid at nobody's door.
 - The commit that is named was red, and the one before it was not, in two runs each. Where the two differ the test comes and goes, and no commit is named.
 - It looks at commits only: what is not committed has no part in it, and nothing it runs is recorded as a proof of your files.
 

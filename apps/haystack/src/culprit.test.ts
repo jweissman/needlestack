@@ -114,6 +114,18 @@ test("a test that comes and goes names no commit", async () => {
   expect(out).toContain("1 failure that came and went: two runs of one commit differed, so no commit is named");
 }, 60_000);
 
+test("one red run at the base clears no commit: a test that ran out of time there once is asked again", async () => {
+  const late = join(root, ".git/late");
+  git("checkout", "-qb", "busy", "main");
+  const once = (then: string) => spec("busy", `const fs = require("node:fs"); if (lamp === "bright" && !fs.existsSync(${JSON.stringify(late)})) { fs.writeFileSync(${JSON.stringify(late)}, ""); throw new Error("too late"); } ${then}`);
+  const from = commit("before the stack", { "test/busy.test.ts": once('expect(lamp).toBe("bright")') });
+  const did = commit("lane 1 dims it", { "src/lamp.ts": 'export const lamp = "dim";\n' });
+  commit("lane 2", { "src/n.ts": "export {};\n" });
+  expect(JSON.parse((await hs("test/busy.test.ts", "--base", from, "--json")).out).failures).toMatchObject([{ test: "busy", verdict: "turned", commit: did }]);
+  expect(existsSync(late)).toBe(true);
+  git("checkout", "-q", "stack");
+}, 60_000);
+
 test("after the first look only the tests that failed are run, by their whole names; one that fails only behind another is still found", async () => {
   expect(["a (b) c.d $x", "top", "top two", "in top"].filter((n) => new RegExp(onlyThese(["a (b) > c.d $x", "top"])).test(n))).toEqual(["a (b) c.d $x", "top"]);
   const ran = join(root, ".git/ran");

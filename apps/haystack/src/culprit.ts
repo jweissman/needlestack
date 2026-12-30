@@ -91,13 +91,14 @@ export async function blame(root: string, base: string, commits: Commit[], specs
   const suspects: number[] = [];
   const left = [...specs];
   const trees = Array.from({ length: Math.min(o.workers, specs.length) }, (_, k) => join(temp, String(k)));
-  const keep = (o.setup?.link ?? []).flatMap((l) => ["-e", l.replace(/\/+$/, "")]);
+  // What was built at one commit is gone at the next, ignored by git or not; the dependencies stay.
+  const keep = ["node_modules", ...(o.setup?.link ?? [])].flatMap((l) => ["-e", l.replace(/\/+$/, "")]);
   const work = async (wt: string) => {
     let here = "";
     const go = (sha: string) => {
       if (here === sha) return;
       git(wt, "checkout", "-qf", "--detach", sha);
-      git(wt, "clean", "-fdq", ...keep);
+      git(wt, "clean", "-xfdq", ...keep);
       const ready = prepareWorktree(root, wt, o.setup, o.section);
       if (!ready.ok) throw new Error(`a throwaway worktree could not be made ready at ${sha.slice(0, 9)}: ${ready.problem?.join("; ")}`);
       here = sha;
@@ -132,7 +133,11 @@ export async function blame(root: string, base: string, commits: Commit[], specs
           ran.set(commits.length - 1, await runAt(commits.length - 1, new Map()));
         }
       }
-      for (const test of red.length ? red : [WHOLE]) {
+      const names = red.length ? red : [WHOLE];
+      const atBase = await runAt(-1);
+      // Red at the base clears the whole stack, so one run is not taken for it: a slow test on a busy machine runs out of time. The second look decides.
+      if (names.some((t) => endedAs(atBase, t) === "failed")) ran.set(-1, await runAt(-1, again));
+      for (const test of names) {
         let verdict = await turned(commits.length, async (k) => endedAs(await runAt(k), test), suspects);
         // A test that comes and goes would name any commit: the pair that is named is run a second time.
         if (isTurned(verdict) && (endedAs(await runAt(verdict.commit, again), test) !== "failed" || endedAs(await runAt(verdict.commit - 1, again), test) !== verdict.after)) verdict = "wavers";
