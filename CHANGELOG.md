@@ -2,6 +2,55 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.6.1 (2026-12-30)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.6.1/install.sh | sh`
+
+### Enhancements
+
+- NS-946: After two weeks of hs's own usage log, a list of the commands hardly used, each with its uses, lines and what…
+- NS-1011: hs sprint add says how many items were planned and how many are added, and once the added are as many as the…
+- NS-1012: Kyrie runs a current hs: its shadow job is pinned to hs 0.3.20 (haystack-shadow.yml, 7408d79f; seen…
+- NS-1015: The everyday reports have one form: the title first and nothing before it, one screen, nothing said twice…
+
+### Fixes
+
+- NS-957: A project in a folder of a larger repository (examples/orchard) shares hs's other records with it: receipts…
+
+### Friction
+
+- NS-1008: hs verify in a lane says nothing of a close note that hs land will refuse (Left: in words, or 'nothing' for…
+- NS-1010: hs note list writes a note that says 'list', where the person wanted the notes: five times on 2026-12-28 (hs…
+
+Commits since v0.6.0:
+
+- d6a608c4 S-44: the retro; the commands hardly used, for the owner to decide (NS-946)
+- 49329bbe A sheet for a reader who does not know hs: five pages, fourteen questions, and what counts as passing (NS-944)
+- 52f5ba22 Baselines after NS-1015: 2210 tests
+- d5038da6 Land NS-1015: close its register item
+- fa663bea NS-1015: the everyday reports have one form, and hs assess fits a screen
+- d7b1cb83 NS-1015 is split from NS-944: the pages' form, which needs no reader
+- 7274a090 NS-1014 is filed: assess's uncovered list asks imports alone
+- 9978ff42 Baselines after NS-957: 2209 tests
+- f84a7c12 Land NS-957: close its register item
+- 7f4d75c7 NS-957: a project in a folder of a larger repository keeps its records apart, in both programs
+- b20c78b7 Baselines after NS-1010: 2208 tests
+- a8b16a36 Land NS-1010: close its register item
+- 5e515fc8 NS-1010: hs note list writes nothing and says which command lists the notes
+- a366ac87 NS-1009 is a duplicate of NS-916
+- 699af8f5 NS-964 is measured and not built: the nearest commit is the wrong one four times of five; NS-1013 is filed
+- 14b24093 Baselines after NS-1011: 2207 tests
+- 0ecb6af2 Land NS-1011: close its register item
+- 66df6027 NS-1011: hs sprint add says how many items were planned, done and added, and when a sprint should end
+- 1fd937b0 Baselines after NS-1008: 2206 tests
+- 9d4ebb0f Land NS-1008 NS-1012: close their register items
+- 1e2689c3 NS-1012: what Kyrie gets from hs 0.3.20 to 0.6.0, and what it costs them
+- 62f7fcf7 NS-1008: hs verify in a lane says at once what a landing would refuse for its close
+- c799eb9b NS-1012, a first part: hs 0.6.0 passes every step of Kyrie's job on their main, and the change of pin is a patch
+- 41e91452 Operating: the release leaves a commit on main, so a cycle begins with a pull
+- 60bb4395 S-43 is closed with v0.6.0; S-44 is ten items: Kyrie runs a current hs
+- 788f4f3d Kyrie's pinned hs is filed for the next plan
+
 ## v0.6.0 (2026-12-29)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.6.0/install.sh | sh`
