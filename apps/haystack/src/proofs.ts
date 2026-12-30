@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirS
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { commonDirOf, inScope, ranSomething, recordsIn, statusZ } from "./gitmemo.ts";
+import { commonDirOf, counted, inScope, ranSomething, recordsIn, remembered, statusZ } from "./gitmemo.ts";
 import { headOf } from "./head.ts";
 import { taskOf } from "./invocations.ts";
 import { withLock, writeAtomic } from "./lock.ts";
@@ -677,13 +677,19 @@ function judge(world: World, store: Store, changes: Changes, moves: (inputs: Mar
 
 /** What `known` will look at for these specs (all of them, unless named), looked at together. */
 export function worldOf(root: string, store: Store, specs = Object.keys(store.specs), settled = false): Promise<World> {
+  counted("recorded world looked at");
   const need = Marks.none(store.inputs.length);
   for (const s of specs) for (const k of runsOf(store, s)) need.join(k.inputs);
   return new World(root, settled).all(need.places().map((i) => store.inputs[i]!));
 }
 
-/** `known`, with everything it needs looked at together first. */
+/** Where a command keeps the look at all that the recorded runs read, once a question has needed it (current.ts). */
+export const JUDGED = "specs as judged";
+
+/** `known`, with everything it needs looked at together first; where nothing ran since a question looked at it all, by that look: it is most of the cost (NS-1043). */
 export async function lookup(root: string, specs?: string[], also: string[] = [], settled = false): Promise<ReturnType<typeof known>> {
+  const looked = settled ? await remembered<Promise<{ record: { store: Store }; world: World }>>(root, JUDGED) : undefined;
+  if (looked) return known(root, specs, also, looked.record.store, looked.world);
   const store = load(root);
   return known(root, specs, also, store, await worldOf(root, store, specs, settled));
 }

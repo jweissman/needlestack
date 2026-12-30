@@ -173,6 +173,9 @@ export function memoized<T>(root: string, key: string, f: () => T): T {
   return scope.get(k) as T;
 }
 
+/** What `memoized` keeps under this key, where something has asked for it. */
+export const remembered = <T>(root: string, key: string): T | undefined => under()?.scope?.get(`${root}\0${key}`) as T | undefined;
+
 /** What each scope has asked git and has no answer to yet. */
 const asking = new WeakMap<object, Map<string, Promise<void>>>();
 

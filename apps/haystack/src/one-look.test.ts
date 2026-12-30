@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { safeGit } from "../../../test/safe-git.ts";
 import { asked } from "./asking.ts";
 import { context } from "./commands/kit.ts";
-import { memoScope, reads } from "./gitmemo.ts";
+import { memoScope, memoUntilRun, ranSomething, reads } from "./gitmemo.ts";
+import { lookup } from "./proofs.ts";
 
 const HS = new URL("../../../bin/hs", import.meta.url).pathname;
 const SPY = new URL("./git-spy.preload.ts", import.meta.url).pathname;
@@ -50,6 +51,27 @@ test("a command that reads the specs twice judges them once", async () => {
       for (let k = 0; k < 2; k++) await asked(ctx, "select count(*) from spec");
     });
     expect(reads["specs judged"]! - before).toBe(1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("how a promise's test ended is judged by the look a question took before it, until something runs (NS-1043)", async () => {
+  const root = changed();
+  try {
+    const ctx = await context(root);
+    const looks = () => reads["recorded world looked at"] ?? 0;
+    const before = looks();
+    await memoUntilRun(async () => {
+      await asked(ctx, "select count(*) from spec");
+      await lookup(root, undefined, [], true);
+      expect(looks() - before).toBe(1);
+      await lookup(root); // one who does not say that nothing ran looks for itself
+      expect(looks() - before).toBe(2);
+      ranSomething();
+      await lookup(root, undefined, [], true);
+      expect(looks() - before).toBe(3);
+    });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

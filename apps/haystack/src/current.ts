@@ -26,7 +26,7 @@ import { asksOf } from "./pin-syntax.ts";
 import { asReported } from "./effective.ts";
 import { checkAtlasProofs, proofKey } from "./pins.ts";
 import type { ProviderResult } from "./providers.ts";
-import { known, worldOf, recordedReads } from "./proofs.ts";
+import { JUDGED, known, worldOf, recordedReads } from "./proofs.ts";
 import { readRegister } from "./register.ts";
 import type { Coverage } from "./gold.ts";
 import { kindOf } from "./source-reads.ts";
@@ -89,7 +89,7 @@ async function accepted(root: string, config: RunContext["config"]) {
   return { register, atlas, providers, says: [...providers.map((p) => ({ missing: false, says: `provider ${p.provider}: ${provisional.includes(p.provider) ? "provisional, from its last run" : "as accepted"} at ${p.revision}` })), ...(providers.length ? without.map((n) => `provider ${n} has no accepted result yet: hs verify runs it`) : stale ? [stale] : []).map((says) => ({ missing: true, says }))] };
 }
 
-/** The records of what each spec read, and each judged against the files as they are. Nothing is run. */
+/** The records of what each spec read, and each judged against the files as they are. Nothing is run. `lookup` takes the look from here (NS-1043). */
 async function judgedNow(root: string) {
   counted("specs judged");
   const record = recordedReads(root);
@@ -199,7 +199,7 @@ class Reading {
   async facts(): Promise<void> {
     // Each spec on record is judged while git answers, which the facts below wait for (NS-780).
     // Judged once in a command: hs repo at-stake reads twice, for what must run and then for what that proves, and each look stats every file a spec read.
-    const looked = this.wanted.has("spec") ? await memoized(this.root, "specs as judged", () => judgedNow(this.root)) : undefined;
+    const looked = this.wanted.has("spec") ? await memoized(this.root, JUDGED, () => judgedNow(this.root)) : undefined;
     this.record = looked?.record;
     const world = looked?.world;
     const judged = looked?.judged;
