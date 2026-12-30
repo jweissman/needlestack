@@ -76,7 +76,7 @@ jobs:
           if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
             said="$(git show "v$VERSION:package.json" | jq -r .version)"
             test "$said" = "$VERSION" || { echo "the tag v$VERSION exists and names $said: a tag is never moved, so release the next version"; exit 1; }
-            assets="$(gh release view "v$VERSION" --json assets -q '.assets | length' 2>/dev/null || echo 0)"
+            assets="$(gh release view "v$VERSION" --json assets,isDraft -q 'if .isDraft then 0 else (.assets | length) end' 2>/dev/null || echo 0)"
             test "$assets" = 0 || { echo "v$VERSION is already released with $assets files: release the next version"; exit 1; }
             echo "v$VERSION is tagged at $(git rev-parse --short=7 "v$VERSION^{commit}") and names $VERSION, but has no release: building and publishing it"
             echo "resume=true" >> "$GITHUB_OUTPUT"
@@ -204,11 +204,14 @@ jobs:
             mkdir -p release-test && ln -s "$PWD/dist" "release-test/$HS_VERSION" && sh install.sh'
           test "$(./bin-test/hs --version)" = "$want"
           ./bin-test/hs --root "$PWD" register --json | jq -e '.items | length > 0' >/dev/null
-      - env:
+      - name: a draft gets every file, and only then is it public
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The notes are the tag's section of CHANGELOG.md; a hand-pushed tag with none says only its name.
           awk -v h="## $TAG" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
           test -s notes.md || echo "hs $TAG" > notes.md
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "hs $TAG" --notes-file notes.md
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "hs $TAG" --notes-file notes.md
           gh release upload "$TAG" dist/* install.sh --clobber
+          # releases/latest names it from here on: asked for a file before, GitHub goes on answering 404 when it is there (NS-1026).
+          gh release edit "$TAG" --draft=false

@@ -85,9 +85,10 @@ sprint's file, which the person commits like any other sprint write. Without `[s
    and the run commits `release vX.Y.Z`, tags it and pushes both.
 2. **Build** the binaries from that tag, and check each prints `hs <version> (<commit>)`, as does
    `bun install --global github:…#v<version>`.
-3. **Publish** the release with those notes, the binaries and one SHA256SUMS, once install.sh installs them.
+3. **Publish** the release with those notes, the binaries and one SHA256SUMS, once install.sh installs them. It is a draft until
+   every file is there, so `releases/latest` never names a release that cannot be installed yet (NS-1026).
 
 If a check fails, nothing is attached: fix it, and release the next version. If a run pushed its tag but never
 published (a build failed after prepare), run the workflow again with the same version: it checks the tag names that
-version and has no release, and builds and publishes from it without moving it. Pushing a `v*` tag by hand is
+version and has no release, or only a draft of one, and builds and publishes from it without moving it. Pushing a `v*` tag by hand is
 refused straight away unless package.json already names it; the workflow is the way to release.
