@@ -87,6 +87,17 @@ test("lint names a pin whose test name was cut short, and hints at backticks", a
   expect(bad[0]!.message).toContain("backticks");
 });
 
+test("the name lint gives for a test of describe.each can be used as written: %s is each example's own words (NS-1040)", async () => {
+  const { endOf, otherName } = await import("./test-ends.ts");
+  const given = otherName(["a %s lamp > is lit"], "a lamp is lit")!;
+  expect(given).toBe("a %s lamp is lit");
+  const ran = { "a red lamp > is lit": "passed", "a blue lamp > is lit": "passed", "a lamp > is lit": "failed" } as const;
+  expect(endOf(ran, given)).toBe("passed");
+  expect(endOf({ ...ran, "a blue lamp > is lit": "failed" }, given)).toBe("failed");
+  expect(endOf({ "uses 50% of it": "passed" }, "uses 50% of it")).toBe("passed");
+  expect(endOf(ran, "a %s door is lit")).toBeUndefined();
+});
+
 // NS-1030: what a provider vouches for is not judged by its names, so a wrong one is only said, and only where it is surely wrong.
 test("a provider's proof that names a test its spec has under another group is warned of, with the name to give; one found nowhere, or the end of a whole name, is not", async () => {
   writeFileSync(join(root, "v.test.ts"), [

@@ -5,13 +5,16 @@ export type TestEnd = "passed" | "failed" | "skipped";
 /** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, and a provider bun's own `group test`. */
 export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
 
+/** What each example fills in a test's name: `${x}` in a template, and %s and its like in one of test.each or describe.each (NS-1040). */
+const FILLED = /\$\{[^}]*\}|%[sdifjop#]/;
+
 /**
  * The names among these that answer to the name a pin gives. Where none is that name whole, those that end in it, from a group's start: a repository may leave
  * out the outer groups, as the largest adopter's own runner does (NS-1033).
  */
 export function namesOf(tests: Record<string, TestEnd>, test: string): string[] {
   const plain = plainName(test);
-  const made = /\$\{[^}]*\}/.test(plain) ? new RegExp(`^${plain.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
+  const made = FILLED.test(plain) ? new RegExp(`^${plain.split(FILLED).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
   const is = (n: string) => (made ? made.test(n) : n === plain);
   const whole = Object.keys(tests).filter((n) => is(plainName(n)));
   return whole.length ? whole : Object.keys(tests).filter((n) => n.split(" > ").some((_, i, parts) => i > 0 && is(parts.slice(i).join(" "))));
@@ -26,7 +29,7 @@ export function otherName(names: readonly string[], test: string): string | unde
 }
 
 /**
- * How the test a pin names ended, by its name however it is joined. One named by its template (`works on ${example}`) is every test made from it. Where
+ * How the test a pin names ended, by its name however it is joined. One named by its template (`works on ${example}`, `works on %s`) is every test made from it. Where
  * several answer to the name, one that did not pass is the answer.
  */
 export function endOf(tests: Record<string, TestEnd>, test: string): TestEnd | undefined {

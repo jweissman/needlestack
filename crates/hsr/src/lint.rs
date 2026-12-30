@@ -395,6 +395,9 @@ fn authored_pins(atlas: &Atlas) -> Vec<&crate::checks::Pin> {
 static JS_FILE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\.(m?[jt]sx?|cjs|mts|cts)$").unwrap());
 
+/// What each example fills in a test's name, in one of test.each or describe.each (test-ends.ts `FILLED`; `${x}` is handed over).
+static FILLED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"%[sdifjop#]").unwrap());
+
 /// Whether the TypeScript hs could word something about this proof file that lint cannot: its tests are read in a language
 /// this does not scan (pytest, Go, RSpec), or the file is held out of the suite (test/quarantine.json).
 /// The proofs a provider gives for its pins: the pin, its capability, the spec and the test.
@@ -442,12 +445,17 @@ fn vouched_names(root: &Path, source: &str, atlas: &Atlas, manifests: &Manifests
             )
         });
         let wanted = plain(test);
+        let made = FILLED.is_match(&wanted).then(|| {
+            let parts: Vec<_> = FILLED.split(&wanted).map(regex::escape).collect();
+            Regex::new(&format!("(?s)^{}$", parts.join(".+"))).unwrap()
+        });
+        let is = |name: &str| made.as_ref().map_or(name == wanted, |m| m.is_match(name));
         // Whole, or its end from a group's start, as pins.ts `namesOf` (NS-1033).
         let ends = |name: &str| {
             let parts: Vec<_> = name.split(" > ").collect();
-            (1..parts.len()).any(|from| parts[from..].join(" ") == wanted)
+            (1..parts.len()).any(|from| is(&parts[from..].join(" ")))
         };
-        if names.iter().any(|name| plain(name) == wanted || ends(name)) {
+        if names.iter().any(|name| is(&plain(name)) || ends(name)) {
             continue;
         }
         let own = |name: &str| name.rsplit(" > ").next().unwrap_or_default().to_owned();
