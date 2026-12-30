@@ -300,11 +300,12 @@ function fillRuns({ db }: Filling, mirror: string): void {
   const fileRow = db.prepare("insert into test_file (run, source, report, file, ms, timed, failed, earlier) values (?, ?, ?, ?, ?, ?, ?, ?)");
   const caseRow = db.prepare("insert into test_case values (?, ?, ?, ?)");
   const log = join(mirror, "runs.ndjson");
+  const holds = (r: { reports: string }) => r.reports === "kept" || r.reports === "log";
   for (const [key, r] of readRuns(mirror)) {
     const tests = testsFile(mirror, r);
     const was = have.get(key);
     // Its results are a file of their own: one that went, came back or could not be read is taken again, as a rebuild would take it.
-    if (was?.observed_at === r.observed_at && was.reports === (r.reports === "kept" && !onDisk.has(basename(tests)) ? "lost" : r.reports)) continue;
+    if (was?.observed_at === r.observed_at && was.reports === (holds(r) && !onDisk.has(basename(tests)) ? "lost" : r.reports)) continue;
     if (was) for (const s of ["delete from test_case where test_file in (select id from test_file where run = ?)", "delete from test_file where run = ?", "delete from ci_job where run = ?", "delete from ci_run where key = ?"]) db.run(s, [key]);
     let results: ReturnType<typeof readTests> = [];
     let reports: string = r.reports;
@@ -314,7 +315,7 @@ function fillRuns({ db }: Filling, mirror: string): void {
       } catch {
         reports = "unreadable";
       }
-    } else if (reports === "kept") reports = "lost"; // the mirror's file was deleted
+    } else if (holds(r)) reports = "lost"; // the mirror's file was deleted
     runRow.run(key, log, r.id, r.attempt, r.workflow, r.path, r.event, r.branch, r.sha, r.conclusion, r.created_at, r.completed_at, r.observed_at, reports);
     for (const j of r.jobs) jobRow.run(key, log, j.name, j.conclusion, j.started_at, j.started_at && j.completed_at ? Date.parse(j.completed_at) - Date.parse(j.started_at) : null, JSON.stringify(j.failed_steps));
     for (const t of results) {

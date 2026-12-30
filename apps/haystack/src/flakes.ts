@@ -69,6 +69,23 @@ export function failedTests(output: string, ran: ReadonlySet<string> = new Set()
   return failed.length && failed.length === count ? failed : undefined;
 }
 
+/**
+ * The same of a GitHub job's log (NS-1050), which may hold several runs, each judged by its own count; one that cannot be told names nothing. Under
+ * "N tests failed:" bun says every failure again, after the last file's header: those are not that file's. Pure.
+ */
+export function failedInLog(log: string): { file: string; test: string }[] {
+  const runs: string[][] = [[]];
+  let again = false;
+  for (const raw of log.split(/\r?\n/)) {
+    const line = raw.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\x1b\[[\d;]*m/g, "").replace(/^##\[group\]/, "");
+    if (/^\s*\d+ tests? failed:\s*$/.test(line)) again = true;
+    else if (/^\s*\d+ (pass|skip|todo|fail)\s*$/.test(line)) again = false;
+    if (!again) runs.at(-1)!.push(line);
+    if (/^\s*Ran \d+ tests? across /.test(line)) (again = false), runs.push([]);
+  }
+  return runs.flatMap((r) => failedTests(r.join("\n")) ?? []).map(({ file, test }) => ({ file, test }));
+}
+
 const MOST_WHY = 400;
 
 /** The error, what was expected and received, and the first place in a test file, as one line; undefined when no error was printed. */

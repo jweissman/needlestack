@@ -5,6 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync, inflateRawSync } from "node:zlib";
+import { failedInLog } from "./flakes.ts";
 import { commonDirOf } from "./gitmemo.ts";
 import { lookAtIssues } from "./issues.ts";
 import { refreshPulls, repoOf } from "./pulls.ts";
@@ -12,7 +13,8 @@ import { refreshPulls, repoOf } from "./pulls.ts";
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Whether a run's test results are here, and if not, why: a question about failures must be able to say what it cannot see. */
-export type Reports = "kept" | "none published" | "expired" | "unreadable";
+/** "log": no report is here, and the failed tests are those the failed jobs' logs name; what passed, and any time, is not known (NS-1050). */
+export type Reports = "kept" | "log" | "none published" | "expired" | "unreadable";
 
 export interface Job { id: number; name: string; conclusion: string; started_at: string | null; completed_at: string | null; failed_steps: string[] }
 export interface Run {
@@ -189,7 +191,17 @@ export function github(root: string, o: { env?: Record<string, string | undefine
     return out.slice(0, most);
   };
   const zip = async (artifact: number) => Buffer.from(await (await call(`/actions/artifacts/${artifact}/zip`, 60_000)).arrayBuffer());
-  return { repo, send, get, paged, zip };
+  /** The tests a failed job's log names, as a report would give them; none where GitHub no longer has the log. */
+  const logged = async (job: { id: number; name: string }): Promise<TestFile[]> => {
+    const text = await call(`/actions/jobs/${job.id}/logs`, 60_000).then((r) => r.text(), (e: Error) => {
+      if (/: (404|410)$/.test(e.message)) return "";
+      throw e;
+    });
+    return [...Map.groupBy(failedInLog(text), (f) => f.file)].map(([file, all]) => ({
+      report: `log of ${plain(job.name)}`, file: plain(file), ms: null, timed: null, cases: all.map((f) => ({ name: plain(f.test), status: "failed" as const, ms: null })),
+    }));
+  };
+  return { repo, send, get, paged, zip, logged };
 }
 
 /** Whether an artifact of this name holds test results. */
@@ -197,6 +209,32 @@ export const holdsReports = (name: string): boolean => REPORTS.test(name);
 
 /** The test results in one artifact, by file. */
 export const reported = (name: string, zip: Buffer): TestFile[] => unzip(zip).filter((f) => f.name.endsWith(".xml")).flatMap((f) => junit(`${plain(name)}/${plain(f.name)}`, f.text()));
+
+type Hub = Exclude<ReturnType<typeof github>, { problem: string }>;
+
+/** The test results of a run: from its published reports, else the failed tests its failed jobs' logs name. */
+async function resultsOf(hub: Hub, r: any, jobs: any[], artifacts: any[]): Promise<{ tests: TestFile[]; reports: Reports }> {
+  const published = artifacts.filter((a) => holdsReports(a.name));
+  // An artifact belongs to the run, not to one try of it. Of one name the newest counts: a second try writes its own over the first's.
+  const newest = new Map<string, any>();
+  for (const a of published.filter((a) => !a.expired)) if (!((newest.get(a.name)?.created_at ?? "") > (a.created_at ?? ""))) newest.set(a.name, a);
+  const live = [...newest.values()];
+  const earlier = (a: any) => r.run_attempt > 1 && !!a.created_at && !!r.run_started_at && Date.parse(a.created_at) < Date.parse(r.run_started_at);
+  const tests: TestFile[] = [];
+  let unreadable = 0;
+  // A report that will not come is an error and the run is asked for again; one that came and cannot be read never will be.
+  await pool(live, 4, async (a) => {
+    const zip = await hub.zip(a.id);
+    try {
+      tests.push(...reported(a.name, zip).map((t) => (earlier(a) ? { ...t, earlier: true as const } : t)));
+    } catch {
+      unreadable++;
+    }
+  });
+  const reports: Reports = unreadable ? "unreadable" : tests.length ? "kept" : published.length && !live.length ? "expired" : "none published";
+  if (!tests.length) await pool(jobs.filter((j) => j.conclusion === "failure"), 4, async (j) => void tests.push(...(await hub.logged(j))));
+  return { tests, reports: reports !== "kept" && tests.length ? "log" : reports };
+}
 
 export interface Refresh { ok: boolean; lines: string[] }
 
@@ -224,27 +262,11 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
     const done = await pool(fresh, 4, async (r): Promise<Run | undefined> => {
       try {
         const [jobs, artifacts] = await Promise.all([paged(`/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`, "jobs"), paged(`/actions/runs/${r.id}/artifacts`, "artifacts")]);
-        const published = artifacts.filter((a) => holdsReports(a.name));
-        // An artifact belongs to the run, not to one try of it. Of one name the newest counts: a second try writes its own over the first's.
-        const newest = new Map<string, any>();
-        for (const a of published.filter((a) => !a.expired)) if (!((newest.get(a.name)?.created_at ?? "") > (a.created_at ?? ""))) newest.set(a.name, a);
-        const live = [...newest.values()];
-        const earlier = (a: any) => r.run_attempt > 1 && !!a.created_at && !!r.run_started_at && Date.parse(a.created_at) < Date.parse(r.run_started_at);
-        const tests: TestFile[] = [];
-        let unreadable = 0;
-        // A report that will not come is an error and the run is asked for again; one that came and cannot be read never will be.
-        await pool(live, 4, async (a) => {
-          const zip = await hub.zip(a.id);
-          try {
-            tests.push(...reported(a.name, zip).map((t) => (earlier(a) ? { ...t, earlier: true as const } : t)));
-          } catch {
-            unreadable++;
-          }
-        });
+        const { tests, reports } = await resultsOf(hub, r, jobs, artifacts);
         const run: Run = {
           id: r.id, attempt: r.run_attempt, workflow: plain(r.name), path: plain(r.path), event: plain(r.event), branch: plain(r.head_branch), sha: plain(r.head_sha), conclusion: plain(r.conclusion),
           created_at: r.created_at, started_at: r.run_started_at ?? null, completed_at: r.updated_at, observed_at: at,
-          reports: unreadable ? "unreadable" : tests.length ? "kept" : published.length && !live.length ? "expired" : "none published",
+          reports,
           jobs: jobs.map((j) => ({ id: j.id, name: plain(j.name), conclusion: plain(j.conclusion), started_at: j.started_at ?? null, completed_at: j.completed_at ?? null, failed_steps: ((j.steps ?? []) as any[]).filter((s) => s.conclusion === "failure").map((s) => plain(s.name)) })),
         };
         if (tests.length) {
@@ -263,6 +285,8 @@ export async function refreshGithub(root: string, opts: { workflow?: string; eve
     const kept = done.filter((r) => r !== undefined);
     poll(listed, kept.length);
     lines.push(`recorded ${kept.length} new run${kept.length === 1 ? "" : "s"} of ${listed.length} looked at from github:${repo}`);
+    const logs = kept.filter((r) => r.reports === "log").length;
+    if (logs) lines.push(`  ${logs} with no test report, whose failed tests are read from the log`);
     for (const why of ["none published", "expired", "unreadable"] as const) {
       const n = kept.filter((r) => r.reports === why).length;
       if (n) lines.push(`  ${n} with test reports ${why}`);

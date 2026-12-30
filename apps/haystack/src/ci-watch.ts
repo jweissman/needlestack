@@ -74,6 +74,11 @@ export async function watch(root: string, o: WatchOptions): Promise<Watched | { 
         for (const f of files) for (const c of f.cases) if (c.status === "failed" && !known.has(`${f.file}\0${c.name}`)) known.add(`${f.file}\0${c.name}`), tests.push({ spec: f.file, test: c.name });
       }));
     }
+    // No report names a test of these: their logs may (NS-1050).
+    if (red.length && !tests.length) {
+      const said = (await Promise.all(red.map((j) => hub.logged(j)))).flat();
+      for (const f of said) for (const c of f.cases) if (!known.has(`${f.file}\0${c.name}`)) known.add(`${f.file}\0${c.name}`), tests.push({ spec: f.file, test: c.name });
+    }
     const failed = red.map((j) => ({ id: j.id, name: j.name, steps: ((j.steps ?? []) as any[]).filter((s) => s.conclusion === "failure").map((s) => String(s.name)), at: Math.round((Date.parse(j.completed_at) - began) / 1000) })).sort((a, b) => a.at - b.at);
     w.failed.push(...failed);
     w.tests.push(...tests);
@@ -107,7 +112,7 @@ export function endLines(w: Watched, stack = 0): string[] {
   const specs = [...new Set(w.tests.map((t) => t.spec))];
   return [
     `${w.run.workflow} ${w.run.id} on ${w.run.branch} at ${w.run.sha.slice(0, 9)}: ${w.conclusion || `still going, ${w.jobs.of - w.jobs.done} of ${many(w.jobs.of, "job")} to come: hs ci watch ${w.run.id} --all follows it to the end`}`,
-    ...(w.failed.length && !specs.length ? [`  no report of a failed job names a test: gh run view --job ${w.failed[0]!.id} --log-failed`] : []),
+    ...(w.failed.length && !specs.length ? [`  no report or log of a failed job names a test: gh run view --job ${w.failed[0]!.id} --log-failed`] : []),
     ...(specs.length ? [`  ${many(w.tests.length, "failed test")} in ${many(specs.length, "file")}: ${specs.join(" ")}`] : []),
     ...(specs.length && stack > 1 ? [`  which of its ${stack} commits did it: hs proofs blame ${specs.join(" ")} --tip ${w.run.sha.slice(0, 9)}`] : []),
   ];

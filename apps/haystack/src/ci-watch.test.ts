@@ -90,5 +90,12 @@ test("a report that cannot be read names nothing, and its job is said all the sa
   looks = [{ ...FIRST, reports: { "junit-one": Buffer.from("not a zip at all, but long enough") } }];
   const w = (await go()) as Watched;
   expect(w).toMatchObject({ failed: [{ name: "one" }], tests: [] });
-  expect(endLines(w)[1]).toBe("  no report of a failed job names a test: gh run view --job 1 --log-failed");
+  expect(endLines(w)[1]).toBe("  no report or log of a failed job names a test: gh run view --job 1 --log-failed");
+});
+
+test("where no report names a test, the failed job's log does (NS-1050)", async () => {
+  looks = [{ ...FIRST, reports: {} }];
+  const log = "##[group]a.test.ts:\n(fail) lights [1.00ms]\n 0 pass\n 1 fail\n";
+  const w = (await go({ fetch: (async (url: string) => (url.endsWith("/actions/jobs/1/logs") ? new Response(log) : fake(url))) as never })) as Watched;
+  expect(w.tests).toEqual([{ spec: "a.test.ts", test: "lights" }]);
 });

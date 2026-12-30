@@ -201,6 +201,24 @@ test("a run whose report cannot be fetched is not recorded, is said, and is aske
   expect(await rows("select reports from ci_run where run = 18")).toEqual([{ reports: "unreadable" }]);
 });
 
+test("the failed tests of a run without a report are read from its failed jobs' logs, and its other results stay unknown (NS-1050)", async () => {
+  const log = "2026-12-20T08:00:01.1Z ##[group]test/red.test.ts:\n2026-12-20T08:00:01.2Z (fail) breaks [1.00ms]\n2026-12-20T08:00:01.3Z  0 pass\n2026-12-20T08:00:01.4Z  1 fail\n";
+  const send = async (url: string) => (url.endsWith("/actions/jobs/1/logs") ? (calls.push("log"), new Response(log)) : fake(url));
+  answers["/actions/runs/19/artifacts"] = { artifacts: [] };
+  expect((await refresh({ fetch: send })).lines.slice(0, 2)).toEqual(["recorded 2 new runs of 2 looked at from github:acme/widgets", "  1 with no test report, whose failed tests are read from the log"]);
+  expect(calls.filter((c) => c === "log")).toHaveLength(1); // run 20 has its report
+  expect(await rows("select r.run, r.reports, f.report, f.file, f.ms, c.name, c.status from ci_run r join test_file f on f.run = r.key join test_case c on c.test_file = f.id where r.run = 19")).toEqual([
+    { run: 19, reports: "log", report: "log of suite", file: "test/red.test.ts", ms: null, name: "breaks", status: "failed" },
+  ]);
+});
+
+test("a log that GitHub fails to give is asked for again; one it no longer has is not (NS-1050)", async () => {
+  const send = (status: number) => async (url: string) => (url.endsWith("/logs") ? new Response("no", { status }) : fake(url));
+  expect((await refresh({ fetch: send(502) })).lines.join("\n")).toContain("could not record: run 19: GitHub /actions/jobs/1/logs: 502");
+  expect((await refresh({ fetch: send(410) })).ok).toBe(true);
+  expect(readRuns(mirrorDir(root)!).get("19-1")!.reports).toBe("expired");
+});
+
 test("a workflow, an event and a count narrow what is asked; no token asks nothing", async () => {
   answers["/actions/workflows/nightly.yml/runs"] = { workflow_runs: [run(20), run(19)] };
   await refresh({ workflow: "nightly.yml", event: "schedule", runs: 1 });

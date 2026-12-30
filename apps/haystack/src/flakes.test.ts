@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./run-context.ts";
-import { failedTests } from "./flakes.ts";
+import { failedInLog, failedTests } from "./flakes.ts";
 import { configChange } from "./land-loosening.ts";
 import { land } from "./land.ts";
 import { renderLanding } from "./landing-record.ts";
@@ -34,6 +34,21 @@ test("NS-656: a run's failed tests are named with their files, or not at all", (
   expect(failedTests(run.replace("2 fail", "3 fail"))).toBeUndefined(); // one it could not name
   expect(failedTests(`${run} 1 error\n`)).toBeUndefined(); // an error outside any test
   expect(failedTests("x/a.test.ts:\n 3 pass\n 0 fail\n")).toBeUndefined();
+});
+
+/** A job's log as GitHub gives it: two runs, and under "N tests failed:" each failure again, after the last file's header. */
+const LOG = [
+  "##[group]x/a.test.ts:", "(pass) fine [1.00ms]", "##[endgroup]", " 1 pass", " 0 fail", "Ran 1 test across 1 file. [2.00s]",
+  "##[group]x/b.test.ts:", "\x1b[31merror\x1b[0m: no", "(fail) d > breaks [5.00ms]", "##[endgroup]", "##[group]x/c.test.ts:", "(pass) well", "##[endgroup]", "",
+  "1 tests failed:", "(fail) d > breaks [5.00ms]", "", " 1 pass", " 1 fail", " 4 expect() calls", "Ran 2 tests across 2 files. [3.00s]",
+].map((l) => `2026-12-30T15:14:55.5125890Z ${l}`).join("\n");
+
+test("NS-1050: a job's log names each failed test once, under its own file, and a run that cannot be told names none", () => {
+  expect(failedInLog(LOG)).toEqual([{ file: "x/b.test.ts", test: "d > breaks" }]);
+  const other = LOG.replaceAll("b.test", "e.test").replaceAll("breaks", "falls");
+  expect(failedInLog(`${LOG}\n${other}`).map((f) => f.file)).toEqual(["x/b.test.ts", "x/e.test.ts"]);
+  expect(failedInLog(`${LOG.replace(" 1 fail", " 2 fail")}\n${other}`).map((f) => f.file)).toEqual(["x/e.test.ts"]);
+  expect(failedInLog("npm ERR! nothing of a test\n")).toEqual([]);
 });
 
 test("NS-723: a failed test carries the error, what was expected and received, and where, on one line", () => {
