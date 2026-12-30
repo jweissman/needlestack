@@ -2,6 +2,44 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.2 (2026-12-30)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.2/install.sh | sh`
+
+### Enhancements
+
+- NS-1027: A page that tells somebody to run the specs a change reaches says what that costs, and names a run that fits.…
+
+### Fixes
+
+- NS-1025: scripts/cold-trial.sh cannot fail: at the release of v0.7.1 (2026-12-30) the install answered 404, each of…
+- NS-1026: A release is public before its files are there: release.yml makes it with gh release create and then uploads…
+
+### Friction
+
+- NS-1028: hs repo at-stake on a clone where no spec was ever recorded says two things that do not go together: 472…
+- NS-1029: hs attention says 'nothing needs you' in its heading, and its first line is 'next: re-run gate verify: stale…
+
+Commits since v0.7.1:
+
+- c735f0f2 S-47: the retro
+- 038319e2 Land NS-1028: close its register item
+- 39bcbcb4 NS-1028: hs repo at-stake does not say of one file what is so of all, where no spec is on record
+- 063a13f0 Baselines after NS-1029: 2256 tests
+- 546dc3d5 Land NS-1029: close its register item
+- 0800e30f NS-1029: hs attention says a check grown old once, and its heading knows of a step that is next
+- 31ddce66 Baselines after NS-1027: 2255 tests
+- 6dea8297 Land NS-1027: close its register item
+- 66847d89 NS-1027: a page that says to run specs says what that takes, and names a run that fits a minute
+- 5dca9c91 Baselines after NS-1025: 2252 tests
+- d40e3fda Land NS-1025: close its register item
+- 44f0d770 NS-1025: the trial of a release fails when a step of it does, and stops where nothing was installed
+- d1342b95 Baselines after NS-1026: 2250 tests
+- 7790cbdb Land NS-1026: close its register item
+- dfe8db3d NS-1026: a release is a draft until every file is there, and only then public
+- c609810d Close S-46 and open S-47: a first hour that works, and says what it costs
+- 5eab8d7c File NS-1025 to NS-1029: a release that is whole, and a first hour that says its cost
+
 ## v0.7.1 (2026-12-30)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.1/install.sh | sh`
