@@ -1,7 +1,7 @@
 // hs provider check (NS-351, issue #5): run a provider the way hs will, and say everything wrong with it before
 // anything depends on it. It accepts nothing, writes no census and keeps no result: hs's state is untouched.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
@@ -57,6 +57,7 @@ export const RULES: Record<string, string> = {
   deterministic: "two runs over the same repository give the same manifest",
   order: "lists come in a stable order (hs sorts them either way)",
   worktree: "it gives the same manifest from a linked worktree",
+  inputs: "each file of the repository it reads is one of its declared inputs",
 };
 
 interface Run {
@@ -149,7 +150,7 @@ const head = (root: string) => gitText(root, "rev-parse", "HEAD") ?? "";
  * Checks a provider command in `root`: twice here, once from a temporary linked worktree at HEAD (removed after).
  * `worktree: false` skips the third run.
  */
-export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup; register?: RegisterConfig } = {}): Promise<ProviderCheck> {
+export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup; register?: RegisterConfig; inputs?: string[] } = {}): Promise<ProviderCheck> {
   const timeout = opts.timeout ?? 600;
   const revision = head(root);
   const t0 = performance.now();
@@ -194,6 +195,9 @@ export async function checkProvider(root: string, command: string, opts: { timeo
     put("order", same && !sameOrder ? "unknown" : "holds", same && !sameOrder ? ["lists came in a different order on the second run; hs sorts by ID, so this is harmless, but emit(manifest(…)) keeps them sorted"] : []);
   }
 
+  // hs runs it again when an input changes, so a file it reads and does not declare can leave an old answer standing (NS-1051).
+  if (opts.inputs) put("inputs", ...(await undeclared(root, command, opts.inputs, timeout)));
+
   // A linked worktree: the command must not assume the main checkout's paths or state.
   if (opts.worktree === false) put("worktree", "unknown", ["skipped (--no-worktree)"]);
   else {
@@ -223,6 +227,30 @@ export async function checkProvider(root: string, command: string, opts: { timeo
     }
   }
   return finish(command, revision, runs, checks, counts, opts.name, () => setupMs, t0);
+}
+
+/**
+ * The files it read that no input covers. Whether one changes what it says is not known (it may be a cache), so none is called a fault. A tracked file
+ * moves the revision when it is committed; one that git ignores never moves anything, so those come first. What a package reads of its own is left out.
+ */
+async function undeclared(root: string, command: string, inputs: string[], timeout: number): Promise<[Check["verdict"], string[]]> {
+  const read = await (await import("./proofs.ts")).readsOf(root, (env) => shell(command, root, env, undefined, undefined, timeout));
+  if (!read) return ["unknown", ["what it reads could not be recorded: only a bun program can be followed"]];
+  const globs = inputs.map((g) => new Bun.Glob(g));
+  const base = `${realpathSync(root)}/`;
+  const missed = read.map((p) => (p.startsWith(base) ? p.slice(base.length) : p.startsWith(`${root}/`) ? p.slice(root.length + 1) : ""))
+    .filter((p) => p && !/^\.git\/|(^|\/)node_modules\/(?!\.cache\/)/.test(p) && !globs.some((g) => g.match(p)));
+  if (!missed.length) return ["holds", []];
+  const tracked = new Set(lines(root, "ls-files", "--", ...missed));
+  const seen = missed.filter((p) => tracked.has(p));
+  // One that is not there now may be written later; what it only tried on the way to another file is not ignored by git, and is left out.
+  const ignored = new Set(lines(root, "check-ignore", "--", ...missed));
+  const hidden = missed.filter((p) => !tracked.has(p) && (ignored.has(p) || existsSync(join(root, p))));
+  if (!seen.length && !hidden.length) return ["holds", []];
+  return ["unknown", [
+    ...hidden.map((p) => `reads ${p}${existsSync(join(root, p)) ? "" : " (not there now)"}, which git does not track and inputs do not name: when it changes, the old answer stands`),
+    ...(seen.length ? [`reads ${seen.slice(0, 3).join(", ")}${seen.length > 3 ? ` and ${seen.length - 3} more tracked files` : ""}, which inputs do not name: an edit is not seen before it is committed`] : []),
+  ]];
 }
 
 /** Unknown-state findings for a manifest's items, exactly as the register reads them (grouped by state). */

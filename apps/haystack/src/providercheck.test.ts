@@ -210,3 +210,24 @@ test("the parts of a check's time never add up to more than its total (NS-717)",
     clock.mockRestore();
   }
 }, 60_000);
+
+test("a file it reads that its inputs do not name is said, one that git ignores first; what is declared, and a run without inputs, is not (NS-1051)", async () => {
+  const body = 'const fs = require("node:fs"); fs.readFileSync("a.txt"); fs.readFileSync("spec.txt"); fs.readFileSync("node_modules/.cache/last.json"); fs.existsSync("node_modules/.cache/next.json"); fs.existsSync("tried.txt");';
+  const root = repo(body, { "a.txt": "a", "spec.txt": "s", ".gitignore": "node_modules\n" });
+  mkdirSync(join(root, "node_modules/.cache"), { recursive: true });
+  writeFileSync(join(root, "node_modules/.cache/last.json"), "{}");
+  const of = async (inputs?: string[]) => (await checkProvider(root, "bun provide.ts", { worktree: false, inputs })).checks.find((c) => c.rule === "inputs");
+  expect(await of(["spec.txt"])).toEqual({ rule: "inputs", verdict: "unknown", detail: [
+    "reads node_modules/.cache/last.json, which git does not track and inputs do not name: when it changes, the old answer stands",
+    "reads node_modules/.cache/next.json (not there now), which git does not track and inputs do not name: when it changes, the old answer stands",
+    "reads a.txt, which inputs do not name: an edit is not seen before it is committed",
+  ] });
+  expect(await of(["*.txt", "node_modules/.cache/*.json"])).toEqual({ rule: "inputs", verdict: "holds", detail: [] });
+  expect(await of()).toBeUndefined();
+});
+
+test("a provider that is no bun program cannot be followed, and that is said (NS-1051)", async () => {
+  const root = repo();
+  writeFileSync(join(root, "kept.json"), Bun.spawnSync(["bun", "provide.ts"], { cwd: root }).stdout);
+  expect((await checkProvider(root, "cat kept.json", { worktree: false, inputs: ["kept.json"] })).checks.find((c) => c.rule === "inputs")).toMatchObject({ verdict: "unknown", detail: [expect.stringContaining("only a bun program")] });
+});

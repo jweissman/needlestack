@@ -437,6 +437,27 @@ function config(root: string, preload: string, specs = true): string {
   return Object.entries(c).map(([k, v]) => `${JSON.stringify(k)} = ${toml(v)}\n`).join("");
 }
 
+/**
+ * What a command of this repository read (NS-1051): each bun it is made of is followed as one that a spec starts is. The paths it opened
+ * or looked for, without the modules it loaded and directories; undefined where no bun of it left a record.
+ */
+export async function readsOf(root: string, start: (env: Record<string, string>) => Promise<unknown>): Promise<string[] | undefined> {
+  const tmp = mkdtempSync(join(tmpdir(), "haystack-reads-"));
+  try {
+    writeFileSync(join(tmp, "spec-reads.ts"), recorder as string);
+    writeFileSync(join(tmp, "kid.toml"), config(root, join(tmp, "spec-reads.ts"), false));
+    writeFileSync(join(tmp, "bare.toml"), `preload = ${toml([join(tmp, "spec-reads.ts")])}\n`);
+    await start({ HAYSTACK_READS: tmp, HAYSTACK_READS_OF: "command", HAYSTACK_READS_ROOT: root, BUN_OPTIONS: `--config=${join(tmp, "kid.toml")}` });
+    // One line for each bun, the last of a process whole; a program it started has a record of its own.
+    const seen = readdirSync(tmp).filter((f) => f.endsWith(".kid")).flatMap((f) => readFileSync(join(tmp, f), "utf8").trimEnd().split("\n").map((l) => JSON.parse(l) as { modules: string[]; reads: string[] }));
+    if (!seen.length) return undefined;
+    const modules = new Set(seen.flatMap((s) => s.modules));
+    return [...new Set(seen.flatMap((s) => s.reads).filter((r) => /^f[+-]/.test(r)).map((r) => r.slice(2)))].filter((p) => !modules.has(p) && (statSync(p, { throwIfNoEntry: false })?.isFile() ?? true)).sort();
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 const pack = (ends: number[]): string => ends.map((e, i) => (i ? e - ends[i - 1]! : e).toString(36)).join(",");
 const unpack = (s: string): number[] => {
   let at = 0;
