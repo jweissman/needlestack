@@ -914,7 +914,7 @@ Starting, adopting and leaving hs.
 
 What hs found here: one register, your tasks, CI (--apply keeps it).
 
-- `hs init [--apply] [--register PATH] [--all-support] [--wire-test] [--json]`<br>--wire-test also puts hs verify first in your own check script (package.json); without it that line is only proposed
+- `hs init [--apply] [--register PATH] [--all-support] [--wire-test] [--json]`<br>--wire-test also puts hs verify first in your own check script (package.json, Makefile or justfile); without it that is only proposed
 
 ```sh
 hs init

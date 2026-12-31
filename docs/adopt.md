@@ -35,6 +35,10 @@ The wiring is the integration in one step:
   first of `check:fast`, `check`, `verify`, `ci`, `test:ci`, `precommit`,
   `test`) is left as you wrote it: `hs init` prints the `hs verify && …` line it
   proposes, and `hs init --apply --wire-test` writes it if you want it;
+- **a Makefile or justfile**, where there is no `package.json` to wire, is left
+  as it is too: the change (a `haystack` target that runs `hs verify`, first in
+  your check target) is proposed, and `--wire-test` writes it. Where `hs` is not
+  installed, a target that needs it would not run;
 - **CI** gets `.github/workflows/haystack.yml`, unless a workflow already runs
   `hs verify`. On each pull request it installs hs
   (`bun install --global github:jweissman/needlestack`), runs `hs verify`, and
@@ -418,6 +422,7 @@ What a new version answers differently, or no longer takes. Everything else is i
   `docs/atlas.md` and the setting for it. A line of a checklist is now a feature, not a defect, unless a tag says its kind (`#defect` or `#bug`): in a repository with a checklist its items move from `hs defects` and `hs punchlist` to `hs features`. Tag the ones that are defects.
   A pin may name a test inside `describe` by its own name. Python: the methods of a unittest `TestCase` are read, and `hs check` runs them by unittest where there is no pytest. `won't do`, `not planned`, `rejected` and `declined` are read as closed,
   and as refused; `--state closed` never writes such a word, though it is the first in your `states`.
+  `hs init --apply` changes a Makefile or justfile only with `--wire-test`, as it does your check script; without it the change is proposed.
 - **0.8.1**: an `hs` that bun installed has the process that stays without being asked to: the second question within ten minutes starts it, and `hs help stays` says what it is. `HAYSTACK_STAYS=0` turns it off. It is off in CI, in a checkout of hs, and in the binaries
   of `install.sh`. In 0.8.0, where it was asked for by `HAYSTACK_STAYS=1`, it could rank `hs next` without the repository's `[plan]` just after a commit, and go on with old code after hs was changed; both are mended.
 - **0.8.0**: `hs help` is one screen of what you may want to ask or do; `hs help all` lists every command, as `hs help` did. `hs readiness` leads with whether main is red or green (what `[land] trunk_status` last said, and when) and, where `[plan]` names a slice, with that slice: its

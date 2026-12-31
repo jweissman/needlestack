@@ -739,7 +739,7 @@ const MAKEFILES = ["GNUmakefile", "makefile", "Makefile"];
 const JUSTFILES = ["justfile", "Justfile", ".justfile"];
 
 /**
- * A Makefile or justfile wired the way package.json is (NS-291): a haystack target that runs hs verify, made the
+ * A Makefile or justfile wired the way package.json is (NS-291), when asked (--wire-test): a haystack target that runs hs verify, made the
  * first prerequisite of the broadest check target, so `make check` (or `just test`) runs hs verify first. Nothing
  * when hs verify is already there; the rest of the file is kept as written.
  */
@@ -807,7 +807,9 @@ export async function wiring(root: string, d: Discovery, opts: { wireTest?: bool
       const name = names.find((n) => here.has(n));
       if (!name) continue;
       const wired = wireTasks(await Bun.file(join(root, name)).text(), kind);
-      if (wired) out.tasks = { path: name, ...wired };
+      // Theirs, as package.json's check is (NS-1116): where hs is not installed a target that needs it breaks `make test`.
+      if (wired && opts.wireTest) out.tasks = { path: name, ...wired };
+      else if (wired) (out.proposed ??= []).push(`${name}: ${wired.says.join("; ")}   (left as it is; hs init --apply --wire-test writes it, or run hs verify yourself)`);
       break;
     }
   }

@@ -216,7 +216,7 @@ test("a Makefile or justfile is wired like package.json: a haystack target, firs
   const root = await mkdtemp(join(tmpdir(), "hs-make-"));
   try {
     await Bun.write(join(root, "Makefile"), "check:\n\t@echo CHECK\n");
-    const w = await wiring(root, await discover(root));
+    const w = await wiring(root, await discover(root), { wireTest: true });
     expect(w.tasks?.path).toBe("Makefile");
     await Bun.write(join(root, w.tasks!.path), w.tasks!.next);
     await Bun.write(join(root, "bin", "hs"), "#!/bin/sh\necho HS \"$@\"\n");
@@ -354,5 +354,18 @@ test("test files that no known command runs are said, with what to write (NS-111
       const said = /^  tests +1 test file, and no command known that runs it: nothing will run it\. Write \[support\.test\] with command = "…" in \.haystack$/m;
       expect(typed(root).out).toMatch(said);
       expect(typed(root, "--apply").out).toContain("nothing will run it");
+    });
+});
+
+test("a Makefile or justfile is changed only with --wire-test; without it the change is proposed (NS-1116)", async () => {
+  for (const [name, text] of [["Makefile", "test:\n\t@echo T\n"], ["justfile", "test:\n  echo T\n"]] as const)
+    await repo({ [name]: text }, async (root) => {
+      const w = await wiring(root, await discover(root));
+      expect(w.tasks).toBeUndefined();
+      expect(w.proposed?.join("\n")).toContain(`${name}: add a haystack`);
+      const r = typed(root, "--apply");
+      expect(r.out).toContain("proposed, not written");
+      expect(await Bun.file(join(root, name)).text()).toBe(text);
+      expect((await wiring(root, await discover(root), { wireTest: true })).tasks?.path).toBe(name);
     });
 });
