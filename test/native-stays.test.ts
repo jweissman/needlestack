@@ -2,7 +2,7 @@
 // script that writes down every time it is run and passes the question on to this checkout's hs, so whoever answered is seen: a command it was not run
 // for was answered by the process or by the native hs. Needs a built hsr at least as new as crates/ (as test/native-truth.accept.test.ts).
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { ask, socketOf, type Question } from "../apps/haystack/src/stay-ask.ts";
@@ -179,7 +179,7 @@ describe.skipIf(!built)("the native hs asks the process that stays before it ans
     expect(binary).toBeDefined();
     const own = installed("release", (to) => copyFileSync(binary!, to));
     const native = (words: string[]) => run([own.hs, ...words]);
-    const asked = () => ask(own.socket, { cwd: repo, argv: ["help"], env: ENV, tty: { out: false, err: false } });
+    const asked = () => ask(own.socket, { cwd: repo, argv: ["help"], env: ENV, tty: { out: false, err: false } }, 20_000, 20_000);
     await native(["next"]);
     expect(await asked()).toBeUndefined();
     await native(["next"]);
@@ -187,13 +187,15 @@ describe.skipIf(!built)("the native hs asks the process that stays before it ans
       for (let i = 0; i < 400 && !(await asked()); i++) await Bun.sleep(25);
       expect(await asked()).toMatchObject({ code: 0 });
       for (const words of [["next"], ["show", "OR-5"], ["defects", "list"]]) {
-        const got = await ask(own.socket, { cwd: repo, argv: words, env: ENV, tty: { out: false, err: false } });
+        const got = await ask(own.socket, { cwd: repo, argv: words, env: ENV, tty: { out: false, err: false } }, 20_000, 20_000);
         const want = await run([own.ts, ...words], { ...ENV, HAYSTACK_STAYS: "0" });
         expect({ words, got }).toEqual({ words, got: want });
         expect({ words, ...(await native(words)) }).toEqual({ words, ...want });
       }
     } finally {
-      appendFileSync(own.ts, "\0"); // a changed hs ends its process at the next question (NS-1091)
+      // An hs that was replaced ends its process at the next question (NS-1091). Replaced and not written to: Linux refuses that for a program that runs.
+      copyFileSync(binary!, `${own.ts}.new`);
+      renameSync(`${own.ts}.new`, own.ts);
       await asked();
     }
   }, 120_000);
