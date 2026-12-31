@@ -2,6 +2,26 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.8 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.8/install.sh | sh`
+
+### Enhancements
+
+- NS-1054: A failing hs verify on the largest adopter spends some 0.4 s of its 1 s in git log -3 over the failed specs…
+- NS-1062: A red CI says what the failed test expected and got: on 30 December it kept only the name (hs check and a…
+
+Commits since v0.7.7:
+
+- f12b6410 S-53: the retro
+- 736cbf51 Baselines after spec-commits-kept
+- f7b94bfd Land NS-1054: close its register item
+- fb972b11 NS-1054: the commits behind a failed test are asked of git once for each revision
+- 82a4f5d1 Baselines after red-says-why
+- cbab9485 Land NS-1062: close its register item
+- 13a9087e NS-1062: a red CI says what the failed test expected and got, and a spec is repeated on Linux by name
+- db90ac49 Open S-53: a failure is told at once and whole
+
 ## v0.7.7 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.7/install.sh | sh`
