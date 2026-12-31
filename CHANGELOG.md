@@ -2,6 +2,61 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.8.0 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.8.0/install.sh | sh`
+
+### Enhancements
+
+- NS-1066: The adopter's whole suite and its browser specs, asked for on a branch, end when their longest share ends: 23…
+- NS-1076: A process that stays answers hs's reading commands for every working tree of one user, looking at the disk…
+- NS-1077: The hs that bun install --global gives asks that process through a small client and does the work itself…
+- NS-1078: hs context, info and repo at-stake keep their tables in the process that stays: under 100 ms on the adopter's…
+- NS-1079: hs help is one screen that says what you can ask and do and what to type; it is 328 lines, so nobody sees…
+- NS-1080: A page of a builder's day in the adopter's repository: each thing they do now by a script or a search, beside…
+- NS-1083: hs readiness and hs stats give a clear signal: first whether main and its last checks are red or green, what…
+
+### Fixes
+
+- NS-1075: A landing refused by a failed test keeps the test's name and not what it expected and got: test/twins.test.ts…
+- NS-1082: In a worktree just made hs knows no item of a provider until the whole of hs verify has run, though the tree…
+- NS-1088: hs ratchets answers that none is declared, in a repository whose provider holds 1,517 numbers that hs verify…
+- NS-1090: On Kyrie's main of 31 December (8,900 items, 2,491 of them named area/what-it-does) hs defects, list, info…
+
+Commits since v0.7.10:
+
+- 19f8dd2c S-56: the retro
+- 6607c8b0 Baselines after manyids
+- 9651f962 Land NS-1090 NS-1075 NS-1088 NS-1066: close their register items
+- 0c068961 NS-1090: thousands of ids of an adopter's own spelling cost no more than the texts they are looked for in
+- 193d9f00 NS-1075: a refused landing says what the failed test expected and got
+- 6ea97e93 NS-1088: said from the one place that prints a receipt
+- a9ab1262 NS-1066: the draft that deals Kyrie's long shares is sent, as their pull request 109
+- 008edcbe NS-1088: hs ratchets, where none is declared, says what numbers the repository holds of its own
+- c19a3bf2 S-56 takes three finds, and what 0.8.0 answers differently
+- 9f12fe40 Baselines after quicker
+- e3742fbf Land NS-1078: close its register item
+- 171c8f21 NS-1078: a process that stays walks no folder twice, and reads again only what changed
+- e367bb3b Land NS-1080: close its register item
+- 4cd6a650 NS-1080: a page of a builder's day in Kyrie: what is typed today, what hs answers, the time of both, and where hs is no use
+- 63a75ecc Two finds of a builder's day are filed (NS-1088, NS-1089)
+- 4af41c20 Baselines after signal
+- fea974bd Land NS-1083: close its register item
+- fc3a9eb4 NS-1083: hs and hs readiness say first whether main is red or green, and what stands before the milestone in hand
+- 180c43fb Baselines after answers
+- bc514148 Land NS-1077 NS-1076: close their register items
+- ba41b578 NS-1077: bin/hs asks the process that stays before it loads anything, and its launcher starts no program to find its own folder
+- b667bc32 NS-1076: a process that stays answers hs's reading commands, and looks at the disk before each answer
+- c7e9a7b0 What the process that stays has left to do is filed (NS-1086, NS-1087)
+- 957864a2 Baselines after stays
+- 57c6c759 Land NS-1082: close its register item
+- c54bc9c2 NS-1082: a working tree that has read nothing itself answers from what another tree of the clone accepted
+- 02b414c6 Baselines after help-one-screen
+- 12897949 Land NS-1079: close its register item
+- 69b35fa8 NS-1079: hs help is one screen of what you may want and what to type; hs help all is every command
+- 431d83d7 What Kyrie wrote down about hs is filed: a new worktree knows nothing (NS-1082), a clear signal (NS-1083), rulings and held numbers
+- 02cf4ac9 Open S-56: a process that stays to answer, and a product that can be seen; the marathon's retro
+
 ## v0.7.10 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.10/install.sh | sh`
