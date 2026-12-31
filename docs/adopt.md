@@ -502,6 +502,8 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.7.6**: an input that names a file under `node_modules` (`inputs = ["node_modules/.cache/tool/results.json"]`) is watched. It was passed over in silence, so a provider that reads such a file could go
+  on being believed after the file had changed. Name it as `hs provider check` says, and the first `hs verify` may find what was hidden. A pattern that only reaches `node_modules`, as `**/*.json` does, still leaves it out.
 - **0.7.5**: `hs list KIND` asks for the things of any kind, with the flags of `hs facts TABLE`. `hs facts refresh github` and `hs ci watch` read a failed job's log where a run published no test
   report; in the tables such a run has `reports = log`, with its failed tests and nothing of what passed. `hs provider check --name NAME` runs the command once more and says which files it
   reads that `inputs` leaves out: a `?`, which fails nothing.
