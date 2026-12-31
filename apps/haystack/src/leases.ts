@@ -3,9 +3,10 @@
 // the NS-423 lock: a lease is {lane, prefix, from, to, at}, a release is {lane, release: true, at}. Never committed.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { gitRaw, gitText } from "./git.ts";
+import { commonDirOf } from "./gitmemo.ts";
 import { withLock } from "./lock.ts";
 import { mainPrefix } from "./register-plan.ts";
 import { normalize, parseRegister } from "./register-parse.ts";
@@ -31,8 +32,7 @@ export function leaseRoot(root: string): string {
 
 const leaseFile = (root: string) => {
   const home = leaseRoot(root);
-  const common = gitText(home, "rev-parse", "--git-common-dir") ?? "";
-  return join(resolve(home, common), "haystack", "id-leases.ndjson");
+  return join(commonDirOf(home) ?? home, "haystack", "id-leases.ndjson");
 };
 
 /** Every lease ever recorded, and the live ones: a release ends the lane's earlier leases. Later leases are live again. */

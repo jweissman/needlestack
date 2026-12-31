@@ -200,6 +200,7 @@ const files = (dir: string, under = ""): string[] =>
     return e.isDirectory() ? files(dir, path) : [`${path}\0${readFileSync(join(dir, path), "utf8")}`];
   });
 const refs = (run: string) => ["repo", "remote.git"].flatMap((d) => git(join(run, d), "for-each-ref", "--format=%(refname) %(objectname)").split("\n").filter(Boolean).map((l) => `${d} ${l}`));
+let untouched: string[] | undefined; // a copy nothing has been done to has the template's refs, asked once (NS-1055)
 const said = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 const seen = new Map<string, Map<Act, string>>();
@@ -216,7 +217,7 @@ async function watch(c: Command, { words, before, stdin }: Run, k: number) {
   } finally {
     process.env.PATH = path;
   }
-  const [was, had] = [files(repo), refs(run)];
+  const [was, had] = [files(repo), before ? refs(run) : (untouched ??= refs(template))];
   const [marked, asked, gitted] = ["marks", "gh", "git"].map((f) => join(run, f)) as [string, string, string];
   // gh and fetch are the ones above.
   const env = { ...process.env, HAYSTACK_OFFLINE: undefined, GITHUB_TOKEN: "none", GIT_ALLOW_PROTOCOL: "file", HS_RELEASES: undefined, PATH: `${join(run, "bin")}:${process.env.PATH}`, HS_ACTS_MARKS: marked, HS_ACTS_GH: asked, HS_ACTS_GIT: gitted, HAYSTACK_TELEMETRY: undefined };

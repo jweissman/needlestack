@@ -2,7 +2,7 @@
 // edit counts as a change, and a closing-reason edit is an event: one event model for stats and per-item history.
 
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
@@ -21,27 +21,31 @@ const table = (rows: Row[], prose = "") =>
 function repo() {
   const root = mkdtempSync(join(tmpdir(), "hs-window-"));
   roots.push(root);
-  const git = (at: string | undefined, ...args: string[]) =>
-    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, ...(at ? { GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } : {}) } });
-  git(undefined, "init", "-q");
-  return {
-    root,
-    commit: (rows: Row[], msg: string, at: string, prose = "") => {
-      writeFileSync(join(root, "register.md"), table(rows, prose));
-      git(at, "add", "-A");
-      git(at, "commit", "-qm", msg);
-    },
+  const git = (args: string[], stdin?: string) => {
+    const r = Bun.spawnSync(["git", ...args], { cwd: root, stdin: stdin === undefined ? "ignore" : Buffer.from(stdin), stdout: "pipe", stderr: "pipe" });
+    if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${r.stderr}`);
   };
+  git(["init", "-q", "-b", "main"]);
+  let begun = false;
+  type Made = [rows: Row[], msg: string, at: string, prose?: string];
+  const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+  // However many commits, one process writes them and one puts the last in the working tree (NS-1055).
+  const commits = (made: Made[]) => {
+    git(["fast-import", "--quiet"], made.map(([rows, msg, at, prose], k) =>
+      `commit refs/heads/main\ncommitter t <t@example.invalid> ${Date.parse(at) / 1000} +0000\n${data(msg)}${!k && begun ? "from refs/heads/main^0\n" : ""}M 100644 inline register.md\n${data(table(rows, prose))}\n`).join(""));
+    git(["reset", "-q", "--hard", "main"]);
+    begun = true;
+  };
+  return { root, commits, commit: (...made: Made) => commits([made]) };
 }
 const config = { sources: ["register.md"] };
 const ctx = (root: string): RunContext => ({ root, runner: "test", revision: "r", fresh: true, config: { register: config } as unknown as HaystackConfig });
 const NOW = new Date("2026-12-10T12:00:00Z");
 
 test("after more prose-only commits than the window holds, its first snapshot is pre-existing, not new work (NS-428)", async () => {
-  const { root, commit } = repo();
+  const { root, commits } = repo();
   const rows: Row[] = [["A-1", "open"], ["A-2", "closed"]];
-  commit(rows, "start", "2026-01-01T10:00:00Z");
-  for (let k = 0; k < 200; k++) commit(rows, `prose ${k}`, "2026-12-09T10:00:00Z", `note ${k}`);
+  commits([[rows, "start", "2026-01-01T10:00:00Z"], ...Array.from({ length: 200 }, (_, k): [Row[], string, string, string] => [rows, `prose ${k}`, "2026-12-09T10:00:00Z", `note ${k}`])]);
   const versions = await registerVersions(root, config);
   expect(versions).toHaveLength(200);
   expect(versions[0]!.boundary).toBe(true);
