@@ -183,8 +183,9 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
   const inputs_digest = task?.cache_inputs?.length ? (await passFor(ctx.root, capability.name.slice(5), capability.command, task.cache_inputs, toolVersion().version, task)).digest : undefined;
   const said: string[] = [];
   const heard: string[] = [];
+  const { editedSince, editedWords, startOfRun } = await import("./edited.ts");
   let began = 0; // when it starts, and not when it began to wait for a slot
-  const told = (report: Record<string, string>, slot?: string) => (began = Date.now(), shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...report, ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
+  const told = async (report: Record<string, string>, slot?: string) => (began = await startOfRun(), shell(capability.command!, ctx.root, { ...env(req, capability, ctx), ...report, ...(slot ? { HAYSTACK_SLOT: slot } : {}) }, (line, stream) => {
       event("output", line, { stream });
       heard.push(line);
       if (inputs_digest && said.push(line) > 2 * KEPT_LINES) said.splice(0, KEPT_LINES);
@@ -210,7 +211,6 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
     keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said));
     for (const report of reports) await reported!.keepReport(ctx.root, inputs_digest, report);
   }
-  const { editedSince, editedWords } = await import("./edited.ts");
   const edited = r.exitCode !== 0 || r.timedOut ? await editedSince(ctx.root, began) : [];
   const under = editedWords(edited);
   for (const line of under) event("output", line);

@@ -1,9 +1,9 @@
 // A failure under which files were edited says so, whichever way they were (NS-1023).
 import { afterAll, expect, test } from "bun:test";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { editedSince, editedWords } from "./edited.ts";
+import { editedSince, editedWords, startOfRun } from "./edited.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-edited-")));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -37,12 +37,19 @@ test("edited, put back, moved in, new and gone are each seen; what was not touch
   git("checkout", "-q", "."), git("clean", "-qfd");
 });
 
-test("a file stamped up to a tick before the start is seen, as Linux may stamp one written after it; an older one is not (NS-1061)", async () => {
-  write("src/d.ts", "// at the start\n");
-  const at = lstatSync(join(root, "src/d.ts"));
-  const stamped = Math.max(at.mtimeMs, at.ctimeMs);
-  expect(await editedSince(root, stamped + 5)).toContain("src/d.ts");
-  expect(await editedSince(root, stamped + 15)).not.toContain("src/d.ts");
+test("a run starts once a file written now bears a later time, so an edit at its start is seen and one just before it is not (NS-1061)", async () => {
+  const stamps = [-3, 0, 2]; // a clock a tick behind, as Linux's may be: the start waits for the third
+  const asked = Date.now();
+  let looks = 0;
+  const began = await startOfRun(() => asked + 1000 * Number(looks > 1) + stamps[looks++]!);
+  expect([looks, began >= asked]).toEqual([3, true]);
+  for (let i = 0; i < 30; i++) {
+    write("src/c.ts", `// before ${i}\n`);
+    Bun.sleepSync(5); // more than a tick
+    const start = await startOfRun();
+    write("src/d.ts", `// after ${i}\n`);
+    expect(await editedSince(root, start)).toEqual(["src/d.ts"]);
+  }
   git("checkout", "-q", ".");
   Bun.sleepSync(20);
 });
