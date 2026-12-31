@@ -11,6 +11,9 @@ const touched = (path: string): number | undefined => {
   return at && Math.max(at.mtimeMs, at.ctimeMs); // a file moved into place keeps the time it was written
 };
 
+/** Linux stamps a file by a clock that moves once in a tick, of 10 ms at the most: what is written as a run starts bears a time from before it (NS-1061). */
+const TICK = 10;
+
 /** A file that is gone went when the nearest folder left was last changed, or before it. */
 const goneAt = (root: string, path: string): number => {
   for (let dir = dirname(path); ; dir = dirname(dir)) {
@@ -21,12 +24,12 @@ const goneAt = (root: string, path: string): number => {
 
 /**
  * The files git has here, and those it would, that were changed after BEGAN: edited, edited and put back, moved in, or gone. The run may have written some itself, which cannot be
- * told from here. A list where git cannot say is empty.
+ * told from here; nor can an edit in the last tick before it. A list where git cannot say is empty.
  */
 export async function editedSince(root: string, began: number): Promise<string[]> {
   const [had, unstaged] = await Promise.all([gitLater(root, "ls-files", "-z"), gitLater(root, "ls-files", "-z", "--others", "--exclude-standard")]);
   const names = [...new Set(`${had ?? ""}${unstaged ?? ""}`.split("\0").filter(Boolean))];
-  return names.filter((f) => (touched(join(root, f)) ?? goneAt(root, f)) > began).sort();
+  return names.filter((f) => (touched(join(root, f)) ?? goneAt(root, f)) > began - TICK).sort();
 }
 
 /** What is said of them beside a failure: the first few, and what to do. Nothing where none changed. */

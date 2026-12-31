@@ -1,6 +1,6 @@
 // A failure under which files were edited says so, whichever way they were (NS-1023).
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { editedSince, editedWords } from "./edited.ts";
@@ -35,6 +35,16 @@ test("edited, put back, moved in, new and gone are each seen; what was not touch
   write("out/log", "");
   expect(await editedSince(root, began)).toEqual(["moved.ts", "old/e.ts", "src/a.ts", "src/b.ts", "src/new.ts", "still.ts"]);
   git("checkout", "-q", "."), git("clean", "-qfd");
+});
+
+test("a file stamped up to a tick before the start is seen, as Linux may stamp one written after it; an older one is not (NS-1061)", async () => {
+  write("src/d.ts", "// at the start\n");
+  const at = lstatSync(join(root, "src/d.ts"));
+  const stamped = Math.max(at.mtimeMs, at.ctimeMs);
+  expect(await editedSince(root, stamped + 5)).toContain("src/d.ts");
+  expect(await editedSince(root, stamped + 15)).not.toContain("src/d.ts");
+  git("checkout", "-q", ".");
+  Bun.sleepSync(20);
 });
 
 test("the first few are named, and the rest counted", () => {
