@@ -1,14 +1,13 @@
-// NS-1057: the next lane is checked while CI judges the last one, and lands only when both hold.
+// NS-1057, NS-1109: lanes are checked as one batch while CI judges what landed last, and land only when both hold.
 import { expect, test } from "bun:test";
 import { landLanes, saidOf, type Steps } from "../scripts/land-lanes.ts";
 
-function world(o: { red?: string[]; broken?: string[]; takes?: Record<string, string[]>; moves?: boolean; hindered?: string } = {}) {
+function world(o: { red?: string[]; broken?: string[]; moves?: boolean; hindered?: string } = {}) {
   const log: string[] = [];
-  const lanes = new Set(["a", "b", "c"]);
   let head = "main0";
   const steps: Steps = {
     say: (l) => void log.push(l),
-    there: (l) => lanes.has(l),
+    there: (l) => ["a", "b", "c"].includes(l),
     head: async () => head,
     hindered: async () => o.hindered,
     async green(sha) {
@@ -17,16 +16,15 @@ function world(o: { red?: string[]; broken?: string[]; takes?: Record<string, st
       log.push(`ci ${sha}`);
       return !o.red?.includes(sha);
     },
-    async check(l) {
-      log.push(`check ${l} on ${head}`);
+    async check(lanes) {
+      log.push(`check ${lanes.join("+")} on ${head}`);
       await Bun.sleep(1);
       if (o.moves) head = "moved";
-      return !o.broken?.includes(l);
+      return !lanes.some((l) => o.broken?.includes(l));
     },
-    async land(l) {
-      log.push(`land ${l}`);
-      for (const x of [l, ...(o.takes?.[l] ?? [])]) lanes.delete(x);
-      head = `after-${l}`;
+    async land(lanes) {
+      log.push(`land ${lanes.join("+")}`);
+      head = `after-${lanes.join("+")}`;
       return true;
     },
   };
@@ -34,32 +32,30 @@ function world(o: { red?: string[]; broken?: string[]; takes?: Record<string, st
 }
 const landed = (log: string[]) => log.filter((l) => l.startsWith("land "));
 
-test("a lane is checked while CI judges what landed last, and lands after both", async () => {
+test("lanes are checked as one while CI judges what landed last, and land together after both (NS-1109)", async () => {
   const { log, steps } = world();
   expect(await landLanes(["a", "b"], steps)).toBe(true);
-  expect(log).toEqual(["ci? main0", "check a on main0", "ci main0", "land a", "ci? after-a", "check b on after-a", "ci after-a", "land b", "ci? after-b", "ci after-b"]);
+  expect(log).toEqual(["ci? main0", "check a+b on main0", "ci main0", "land a+b", "ci? after-a+b", "ci after-a+b"]);
 });
 
-test("nothing lands on a commit whose CI is not green, nor where a lane does not hold or main moved", async () => {
-  const red = world({ red: ["after-a"] });
-  expect(await landLanes(["a", "b", "c"], red.steps)).toBe(false);
-  expect(landed(red.log)).toEqual(["land a"]);
-  expect(red.log.at(-1)).toBe("stopped: CI is not green on after-a; b holds, and was not landed");
-  for (const o of [{ broken: ["a"] }, { moves: true }, { hindered: "main has uncommitted work" }]) {
+test("nothing lands on a commit whose CI is not green, nor where one lane does not hold, main moved, or a lane is not there", async () => {
+  const red = world({ red: ["main0"] });
+  expect(await landLanes(["a", "b"], red.steps)).toBe(false);
+  expect(red.log.at(-1)).toBe("stopped: CI is not green on main0; a, b would hold, and did not land");
+  for (const o of [{ red: ["main0"] }, { broken: ["b"] }, { moves: true }, { hindered: "main has uncommitted work" }]) {
     const w = world(o);
     expect(await landLanes(["a", "b"], w.steps)).toBe(false);
     expect(landed(w.log)).toEqual([]);
   }
-  expect(await landLanes(["a"], world({ red: ["after-a"] }).steps)).toBe(false);
-});
-
-test("a lane the queue took with the one before is passed over; one that never was is refused at once", async () => {
-  const { log, steps } = world({ takes: { a: ["b"] } });
-  expect(await landLanes(["a", "b", "c"], steps)).toBe(true);
-  expect(landed(log)).toEqual(["land a", "land c"]);
   const none = world();
   expect(await landLanes(["a", "z"], none.steps)).toBe(false);
   expect(none.log).toEqual(["stopped: no lane z"]);
+});
+
+test("a commit that landed and that CI then refuses is no success", async () => {
+  const w = world({ red: ["after-a"] });
+  expect(await landLanes(["a"], w.steps)).toBe(false);
+  expect(w.log.at(-1)).toBe("stopped: everything landed, and CI is not green on after-a");
 });
 
 test("of a command that failed the verdict is said, from its top, and not how it went; without one, the end of that", () => {

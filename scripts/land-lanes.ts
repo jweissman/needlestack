@@ -1,5 +1,6 @@
-// Lands lanes one after the other, and overlaps the two waits (NS-1057): while CI judges what landed last, the next lane is checked whole on that very
-// tree, and it lands only once that CI is green. No check is left out; a red CI costs the check of the lane behind it and lands nothing more.
+// Lands lanes as one batch, and overlaps the two waits (NS-1057, NS-1109): while CI judges what landed last, the lanes are checked whole, stacked on that very tree, and they land only once
+// that CI is green. No check is left out: the gate judges the tree that will be main, once for all of them, and where it fails hs finds whose fault it is. Then nothing lands: mend that
+// lane, or leave it out and ask again.
 //   bun scripts/land-lanes.ts LANE [LANE ...]
 
 import { existsSync } from "node:fs";
@@ -10,35 +11,29 @@ export interface Steps {
   /** Why nothing can land now: uncommitted work, or a main that is not where its remote is. */
   hindered(): Promise<string | undefined>;
   head(): Promise<string>;
-  /** False once a landing has taken the lane: the queue lands what stood in it before, too. */
   there(lane: string): boolean;
   /** CI on that very commit, waited for: true only when it ended green. */
   green(sha: string): Promise<boolean>;
-  /** Everything a landing would ask of the lane, on main as it is. */
-  check(lane: string): Promise<boolean>;
-  land(lane: string): Promise<boolean>;
+  /** Everything a landing would ask of the lanes, stacked in this order on main as it is. */
+  check(lanes: readonly string[]): Promise<boolean>;
+  land(lanes: readonly string[]): Promise<boolean>;
   say(line: string): void;
 }
 
-/** The order of it, without the doing. True when every lane landed and CI is green on the last. */
+/** The order of it, without the doing. True when every lane landed and CI is green on the last commit. */
 export async function landLanes(lanes: readonly string[], s: Steps): Promise<boolean> {
   const stop = (why: string) => (s.say(`stopped: ${why}`), false);
   const missing = lanes.filter((l) => !s.there(l));
   if (missing.length) return stop(`no lane ${missing.join(", ")}`);
-  for (const lane of lanes) {
-    if (!s.there(lane)) {
-      s.say(`${lane}: landed with the one before`);
-      continue;
-    }
-    const why = await s.hindered();
-    if (why) return stop(`${why}, before ${lane}`);
-    const head = await s.head();
-    const [green, holds] = await Promise.all([s.green(head), s.check(lane)]);
-    if (!holds) return stop(`${lane} does not hold`);
-    if (!green) return stop(`CI is not green on ${head.slice(0, 8)}; ${lane} holds, and was not landed`);
-    if ((await s.head()) !== head) return stop(`main moved while ${lane} was checked`);
-    if (!(await s.land(lane))) return stop(`${lane} did not land`);
-  }
+  const all = lanes.join(", ");
+  const why = await s.hindered();
+  if (why) return stop(why);
+  const head = await s.head();
+  const [green, holds] = await Promise.all([s.green(head), s.check(lanes)]);
+  if (!holds) return stop(`${all}: refused, and nothing landed`);
+  if (!green) return stop(`CI is not green on ${head.slice(0, 8)}; ${all} would hold, and did not land`);
+  if ((await s.head()) !== head) return stop(`main moved while ${all} was checked`);
+  if (!(await s.land(lanes))) return stop(`${all} did not land`);
   const last = await s.head();
   return (await s.green(last)) || stop(`everything landed, and CI is not green on ${last.slice(0, 8)}`);
 }
@@ -87,21 +82,24 @@ if (import.meta.main) {
       return (await git("rev-parse", "main")) === (await git("rev-parse", "origin/main")) ? undefined : "main is not where origin/main is";
     },
     green: (sha) => greenOn(root, sha, say),
-    async check(lane) {
-      if ((await $`git status --porcelain`.cwd(at(lane)).quiet().text()).trim()) return say(`${lane} has uncommitted work`), false;
-      if (!(await holds(`${lane}: rebased on main`, at(lane), "git", "rebase", "-q", "main"))) return await $`git rebase --abort`.cwd(at(lane)).quiet().nothrow(), false;
-      // What takes a second is asked before what takes minutes.
-      if (!(await holds(`${lane}: what takes seconds (bun run ready --quick)`, at(lane), "bun", join(root, "scripts/ready.ts"), "--quick"))) return false;
-      return holds(`${lane}: the gate, on the tree that would land`, root, "bun", "bin/hs", "land", lane, "--dry-run");
+    async check(lanes) {
+      // What takes seconds is asked of every lane, side by side, before what takes minutes; and each says all that is wrong with it.
+      const quick = await Promise.all(lanes.map(async (lane) => {
+        if ((await $`git status --porcelain`.cwd(at(lane)).quiet().text()).trim()) return say(`${lane} has uncommitted work`), false;
+        if (!(await holds(`${lane}: rebased on main`, at(lane), "git", "rebase", "-q", "main"))) return await $`git rebase --abort`.cwd(at(lane)).quiet().nothrow(), false;
+        return holds(`${lane}: what takes seconds (bun run ready --quick)`, at(lane), "bun", join(root, "scripts/ready.ts"), "--quick");
+      }));
+      return quick.every(Boolean) && holds(`${lanes.join(", ")}: the gate, on the tree that would land`, root, "bun", "bin/hs", "land", ...lanes, "--dry-run");
     },
-    async land(lane) {
-      if (!(await holds(`${lane}: queued`, root, "bun", "bin/hs", "landing", "enqueue", lane, "--apply"))) return false;
-      if (!(await holds(`${lane}: landed and pushed`, root, "bun", "bin/hs", "landing", "run", "--apply")) || existsSync(at(lane))) return false;
+    async land(lanes) {
+      const all = lanes.join(", ");
+      if (!(await holds(`${all}: queued`, root, "bun", "bin/hs", "landing", "enqueue", lanes.join(","), ...(lanes.length > 1 ? ["--batch"] : []), "--apply"))) return false;
+      if (!(await holds(`${all}: landed and pushed`, root, "bun", "bin/hs", "landing", "run", "--apply")) || lanes.some((l) => existsSync(at(l)))) return false;
       if (!(await holds("the baselines", root, "bun", "bin/hs", "ratchets", "--update"))) return false;
       if (await git("status", "--porcelain", "--", ".", ":!ratchets")) return say("more than baselines changed"), false;
       if (!(await git("status", "--porcelain"))) return true;
       await git("add", "ratchets");
-      await git("commit", "-q", "-m", `Baselines after ${lane}`);
+      await git("commit", "-q", "-m", `Baselines after ${all}`);
       return holds("the baselines pushed", root, "git", "push", "-q");
     },
   };
