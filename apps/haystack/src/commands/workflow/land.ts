@@ -42,7 +42,9 @@ async function landRun(call: Call): Promise<number | undefined> {
     if (!ctx.config.land?.support || names.length > 1 || (await (await import("../../land-batch.ts")).findChange(root, action))) {
       const began = new Date().toISOString();
       const l = await landing.land(ctx, names, { into: one(o, "into"), strategy: one(o, "strategy"), dryRun: dry, noGate, acceptConfig: o.flags.has("accept-config"), acceptReason: one(o, "reason"), allowReverts: one(o, "allow-reverts"), ...(dry ? {} : { say: (s: string) => console.error(`hs: ${s}`) }) });
-      console.log(json ? JSON.stringify(l, null, 2) : [(await import("../../landing-record.ts")).renderLanding(l), ...(await behindBlock(ctx, failedIn(l.gate?.evidence.verdicts ?? []), began))].join("\n"));
+      // NS-1124: the setting is the queue's; someone who has set it takes a landing for pushed.
+      const kept = l.status === "landed" && ctx.config.land?.publish === "push" ? [`  not pushed: ${l.trunk} moved here only; [land] publish is for the queue (hs landing run): git push`] : [];
+      console.log(json ? JSON.stringify(l, null, 2) : [(await import("../../landing-record.ts")).renderLanding(l), ...kept, ...(await behindBlock(ctx, failedIn(l.gate?.evidence.verdicts ?? []), began))].join("\n"));
       return ["landed", "dry-run", "ungated"].includes(l.status) ? 0 : l.status === "reverts-refused" ? 5 : 1;
     }
     if (noGate) throw new Error(`--no-gate: ${action} is no lane or branch, and [land] support has no gate of ours to leave out`);

@@ -695,7 +695,7 @@ export function propose(d: Discovery, all = false): string {
   if (!tasks.length) out.push(d.tests?.count ? `# ${unrun(d.tests.count)}` : "# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
   // NS-591: landing is where the README starts, so propose it. The gate is the default one written out (verify's checks, then the tests), so it can be edited; [land] publish is a comment until a person wants the push.
   const testTask = tasks.some(([n]) => n === "test" && whyOf.has(n));
-  const publish = '# publish = "push"   # after a landing, push trunk to its upstream; without it a landing stays on local trunk, not pushed';
+  const publish = '# publish = "push"   # the queue (hs landing run) pushes trunk to its upstream after a landing; hs land itself never pushes';
   if (testTask && !lander)
     out.push("# why proposed: hs land gates a change with verify's checks and your tests (what it does without this table); written out so you can edit it", "[gate.land]", `requires = [${[...DEFAULT_VERIFY.requires, "repo:test"].map(str).join(", ")}]`, "");
   if (lander) out.push(`[land]`, `support = ${str(lander)}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
