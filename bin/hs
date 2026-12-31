@@ -1,6 +1,9 @@
 #!/bin/sh
-//usr/bin/env true; h=$0; while [ -L "$h" ]; do d=$(cd "$(dirname "$h")" && pwd); h=$(readlink "$h"); case $h in /*) ;; *) h=$d/$h;; esac; done; exec bun --no-env-file --config="$(cd "$(dirname "$h")/.." && pwd)/bunfig.toml" "$h" "$@"
+":" //; h=$0; case $h in */*) ;; *) h=./$h;; esac; while [ -L "$h" ]; do l=$(readlink "$h"); case $l in /*) h=$l;; *) h=${h%/*}/$l;; esac; done; exec bun --no-env-file --config="${h%/*}/../bunfig.toml" "$h" "$@"
 // hs: the repository appliance. Works from any directory; finds the repository root itself.
 // Run as a program (./bin/hs, a symlink to it, the installed command), the line above re-runs this file under bun with needlestack's own
-// bunfig.toml and no .env (--no-env-file, NS-473), so a repository's bunfig.toml (its preload) is not loaded into hs (NS-466). `bun bin/hs` skips that line: use --root.
-import "../apps/haystack/src/cli.ts";
+// bunfig.toml and no .env (--no-env-file, NS-473), so a repository's bunfig.toml (its preload) is not loaded into hs (NS-466).
+// It starts no program but readlink, and that for a link alone: finding its own folder with dirname, cd and pwd took 40 ms of every command (NS-1077). `bun bin/hs` skips that line: use --root.
+// A process that stays may have the answer (NS-1076): it is asked before anything of hs is loaded.
+import { answered } from "../apps/haystack/src/stay-ask.ts";
+if (!(await answered(import.meta.path, process.argv.slice(2)))) await import("../apps/haystack/src/cli.ts");
