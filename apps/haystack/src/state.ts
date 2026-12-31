@@ -36,6 +36,7 @@ export const STORES: Store[] = [
   { path: "inputs-sets.json", class: "cache", version: 2, what: "per set of declared inputs, the stat fingerprint of its files and the content key it gave, so an unchanged set is not read again (NS-530)" },
   { path: "inputs-lists.json", class: "cache", version: 2, what: "per set of declared inputs, the files its globs matched and the mtime (integer nanoseconds) of each directory they were read from, so an unchanged tree is not globbed again (NS-550)" },
   { path: "inputs-files.json", class: "cache", version: 2, what: "per input file, its size, mtime (integer nanoseconds) and inode and its content hash, so only changed files are read again (NS-530)" },
+  { path: "content-by-blob.json", class: "cache", version: 1, what: "per blob of git, the content hash and size of the file it is, shared by the worktrees of a clone, so a fresh one reads only what is changed (NS-1058)" },
   { path: "citations.json", class: "cache", version: 1, what: "per id of the register's prefixes, the file:line places that cite it in HEAD's tree, rebuilt once per commit (NS-548)" },
   { path: "history.json", class: "cache", version: 1, what: "the register's committed history as changes per commit, so a command parses only commits it has not seen" },
   { path: "stats-cache.json", class: "cache", version: 1, what: "what hs stats computed, reused while HEAD, the refs and the files it reads are unchanged" },

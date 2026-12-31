@@ -77,16 +77,24 @@ export async function inputsKey(root: string, command: string, inputs: string[])
   const memo = readMemo<{ version?: number; files?: Record<string, [string, string]> }>(root, "inputs-files.json");
   const known = memo.version === FILE_MEMO_VERSION && memo.files ? memo.files : {};
   const stats = sorted.map((_, i) => (nums[i * 3] === -1n ? "gone" : `${nums[i * 3]}\0${nums[i * 3 + 1]}\0${nums[i * 3 + 2]}`));
+  // A fresh worktree knows none of its files: what git names as unchanged is looked up by its blob (NS-1058). Two git processes cost more than reading a few files.
+  const unread = sorted.filter((path, i) => nums[i * 3] !== -1n && known[path]?.[0] !== stats[i]).length;
+  const content = unread > 100 ? (await import("./known-content.ts")).knownContent(root) : undefined;
   for (const [i, path] of sorted.entries()) {
     const was = known[path];
-    let sum = was && was[0] === stats[i] ? was[1] : undefined;
+    let sum = (was && was[0] === stats[i] ? was[1] : undefined) ?? content?.of(path, Number(nums[i * 3]));
     if (!sum) {
-      sum = new Bun.CryptoHasher("sha256").update(await Bun.file(join(root, path)).arrayBuffer()).digest("hex").slice(0, 32);
+      const bytes = await Bun.file(join(root, path)).bytes();
+      sum = hashOf(bytes);
+      content?.learn(path, bytes, sum);
+    }
+    if (was?.[0] !== stats[i]) {
       known[path] = [stats[i]!, sum];
     }
     hasher.update(`\0${path}\0${sum}`);
   }
   const key = `${files.size}:${hasher.digest("hex").slice(0, 24)}`;
+  content?.keep();
   writeMemo(root, "inputs-files.json", () => ({ version: FILE_MEMO_VERSION, files: known }));
   writeSets<{ stat: string; key: string }>(root, "inputs-sets.json", (m) => ({ ...m, [setKey]: { stat: fingerprint, key } }));
   return key;
