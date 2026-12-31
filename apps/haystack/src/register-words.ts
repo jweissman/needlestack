@@ -12,7 +12,7 @@ export const STATE_WORDS: Record<string, string[]> = {
   open: ["open", "new", "todo", "to do", "triage", "backlog", "reopened", "ready", "wanted", "proposed"],
   active: ["active", "in progress", "in-progress", "doing", "wip", "started", "review", "in review"],
   held: ["held", "blocked", "on hold", "parked", "deferred", "later", "waiting", "paused", "someday"],
-  closed: ["closed", "fixed", "done", "resolved", "shipped", "merged", "wontfix", "won't fix", "wont fix", "duplicate", "invalid", "obsolete", "cancelled", "canceled", "met", "released", "migrated", "moved", "superseded"],
+  closed: ["closed", "fixed", "done", "resolved", "shipped", "merged", "wontfix", "won't fix", "wont fix", "won't do", "wont do", "not planned", "rejected", "declined", "duplicate", "invalid", "obsolete", "cancelled", "canceled", "met", "released", "migrated", "moved", "superseded"],
 };
 
 /** The repository's own words for each state, from [register] states plus the common ones. */
@@ -23,7 +23,7 @@ export function stateWords(config: RegisterConfig = {}): Record<string, string[]
     // The older form: each listed state is allowed as written; one that is not a known word is its own state.
     for (const s of declared) if (!stateOf(s, words)) (words[s] ??= []).push(s);
   } else if (declared) {
-    // The repository's words come first: the first word for a state is the one Haystack writes.
+    // The repository's words come first: the first word for a state is the one Haystack writes (register-plan.ts `wordFor`).
     for (const [state, list] of Object.entries(declared)) words[state] = [...list.map((w) => w.toLowerCase()), ...(words[state] ?? []).filter((w) => !list.includes(w))];
   }
   return words;
@@ -33,7 +33,7 @@ export function stateWords(config: RegisterConfig = {}): Record<string, string[]
 export function dispositionWord(word: string): string | undefined {
   const w = word.trim().toLowerCase();
   if (w === "delivered" || w === "duplicate" || w === "wontfix" || w === "superseded") return w;
-  if (w === "won't fix" || w === "wont fix" || w === "invalid" || w === "obsolete" || w === "cancelled" || w === "canceled") return "wontfix";
+  if (["won't fix", "wont fix", "won't do", "wont do", "not planned", "rejected", "declined", "invalid", "obsolete", "cancelled", "canceled"].includes(w)) return "wontfix";
   return undefined;
 }
 

@@ -107,8 +107,8 @@ fn disposition_word(word: &str) -> Option<&'static str> {
     Some(match word.trim().to_lowercase().as_str() {
         "delivered" => "delivered",
         "duplicate" => "duplicate",
-        "wontfix" | "won't fix" | "wont fix" | "invalid" | "obsolete" | "cancelled"
-        | "canceled" => "wontfix",
+        "wontfix" | "won't fix" | "wont fix" | "won't do" | "wont do" | "not planned" | "rejected"
+        | "declined" | "invalid" | "obsolete" | "cancelled" | "canceled" => "wontfix",
         "superseded" => "superseded",
         _ => return None,
     })
@@ -175,7 +175,7 @@ impl Reader {
             ),
             (
                 "closed",
-                "closed|fixed|done|resolved|shipped|merged|wontfix|won't fix|wont fix|duplicate|invalid|obsolete|cancelled|canceled|met|released|migrated|moved|superseded",
+                "closed|fixed|done|resolved|shipped|merged|wontfix|won't fix|wont fix|won't do|wont do|not planned|rejected|declined|duplicate|invalid|obsolete|cancelled|canceled|met|released|migrated|moved|superseded",
             ),
         ] {
             words.extend(

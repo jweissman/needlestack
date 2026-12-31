@@ -33,7 +33,8 @@ const BUILT_IN: [(&str, &[&str]); 4] = [
     (
         "closed",
         &[
-            "closed", "fixed", "done", "resolved", "shipped", "merged", "wontfix", "won't fix", "wont fix", "duplicate", "invalid", "obsolete",
+            "closed", "fixed", "done", "resolved", "shipped", "merged", "wontfix", "won't fix", "wont fix", "won't do", "wont do",
+            "not planned", "rejected", "declined", "duplicate", "invalid", "obsolete",
             "cancelled", "canceled", "met", "released", "migrated", "moved", "superseded",
         ],
     ),

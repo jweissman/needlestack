@@ -5,7 +5,7 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { dayOf } from "./calendar.ts";
 import type { Item, RegisterRow } from "./register-item.ts";
 import { ALIASES, escapeKinds, escapeMeta, FIELD, parseRegister, splitRow, tables, type Table } from "./register-parse.ts";
-import { checkClosure, checklistKind, DEFAULT_KINDS, leadingState, STATE_WORDS, stateOf, stateWords } from "./register-words.ts";
+import { checkClosure, checklistKind, DEFAULT_KINDS, dispositionWord, leadingState, STATE_WORDS, stateOf, stateWords } from "./register-words.ts";
 import { lookFor, readRegister, unreadWords } from "./register.ts";
 
 
@@ -225,16 +225,33 @@ const kept = (item: Item) => {
 };
 
 /** The item to change; throws when there is none, or it is kept elsewhere. */
-async function writable(root: string, config: RegisterConfig, id: string): Promise<Item> {
-  const item = lookFor(await readRegister(root, config), id);
+const writable = async (root: string, config: RegisterConfig, id: string): Promise<Item> => writableIn(await readRegister(root, config), id);
+
+function writableIn(register: Awaited<ReturnType<typeof readRegister>>, id: string): Item {
+  const item = lookFor(register, id);
   if (!item) throw new Error(`no item ${id}`);
   kept(item);
   return item;
 }
 
+/**
+ * The repository's word for a state asked for by hs's own: the first it gives in [register] states. Work that is done is not closed with a word for work that was
+ * refused ("won't do", "duplicate"): where only such are given, it is the closed word most of its items have, or "closed" (NS-1112).
+ */
+function wordFor(meant: string, config: RegisterConfig, words: Record<string, string[]>, items: readonly Item[]): string {
+  const given = Array.isArray(config.states) ? [] : (config.states?.[meant] ?? []);
+  if (!given.length) return words[meant]![0]!;
+  const done = (w: string) => meant !== "closed" || !dispositionWord(w) || dispositionWord(w) === "delivered";
+  const own = given.find(done);
+  if (own) return own.toLowerCase();
+  const used = Map.groupBy(items.flatMap((i) => (i.state === meant ? [i.said ?? i.state] : [])).filter(done), (w) => w);
+  return [...used].sort((a, b) => b[1].length - a[1].length)[0]?.[0] ?? meant;
+}
+
 /** Plans changing an item's state. */
 export async function planSetState(root: string, config: RegisterConfig = {}, id: string, state: string, written?: string, reason?: string): Promise<FilePatch> {
-  const item = await writable(root, config, id);
+  const register = await readRegister(root, config);
+  const item = writableIn(register, id);
   const words = stateWords(config);
   const meant = stateOf(state, words);
   if (!meant) throw new Error(`unknown state ${state} (expected ${Object.keys(words).join(", ")}, or a word for one in [register] states)`);
@@ -243,7 +260,7 @@ export async function planSetState(root: string, config: RegisterConfig = {}, id
   // a date ("open (2026-11-02)") carries today's.
   const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
   const before = rawCell(text, item, "state");
-  const word = state.toLowerCase() === meant && !(Array.isArray(config.states) || !config.states) ? words[meant]![0]! : state;
+  const word = state.toLowerCase() === meant ? (config.states && !Array.isArray(config.states) ? wordFor(meant, config, words, register.items) : state) : state;
   const today = dayOf();
   // A narrative cell ("open (2026-12-03): acceptance: …") keeps its evidence: only the leading word changes, and its
   // date, if it has one, becomes today's.
