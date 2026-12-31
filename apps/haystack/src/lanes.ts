@@ -9,6 +9,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { commonDirOf, memoized } from "./gitmemo.ts";
 import { releaseLeases } from "./leases.ts";
 import { trunkOf, trunkTip } from "./git-trunk.ts";
+import { withLock } from "./lock.ts";
 import { gitLater, gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 import { linkDependencies } from "./worktree.ts";
 import { commonDir, keepLandedTip, readLanes, stateFile, type LandedMark, type Lane, type LaneKind } from "./lane-state.ts";
@@ -107,9 +108,9 @@ export function lanesHome(root: string, configured?: string): string {
   return join(dirname(top), `${basename(top)}.lanes`);
 }
 
-async function writeLanes(root: string, lanes: Lane[]) {
-  await Bun.write(stateFile(root), `${JSON.stringify({ lanes }, null, 2)}\n`);
-}
+/** Changes the record of lanes as it is now: a working copy takes seconds to make, and what another made meanwhile was written over (NS-1122). */
+const changeLanes = (root: string, change: (lanes: Lane[]) => Lane[]) =>
+  withLock(root, "lanes", async () => void (await Bun.write(stateFile(root), `${JSON.stringify({ lanes: change(await readLanes(root)) }, null, 2)}\n`)));
 
 export const laneBranch = (id: string) => `lane/${id.toLowerCase()}`;
 
@@ -215,7 +216,7 @@ export function annotateLanes(views: LaneView[], states: Map<string, string>): L
 export async function markLanded(root: string, marks: Record<string, LandedMark>): Promise<void> {
   const lanes = await readLanes(root);
   if (!lanes.some((l) => marks[l.id])) return;
-  await writeLanes(root, lanes.map((l) => (marks[l.id] ? { ...l, landed: marks[l.id] } : l)));
+  await changeLanes(root, (now) => now.map((l) => (marks[l.id] ? { ...l, landed: marks[l.id] } : l)));
 }
 
 /** Where a lane put on `tip` leaves the trunk: all it has beyond that lands with it, so that is what it is counted from (NS-985). `on` is said where it is elsewhere (NS-988). */
@@ -226,7 +227,7 @@ export function cutFrom(root: string, trunk: string, tip: string): Pick<Lane, "b
 
 /** The commits these lanes are put on now (hs lane onto). */
 export async function setBases(root: string, tips: ReadonlyMap<string, string>, trunk: string): Promise<void> {
-  await writeLanes(root, (await readLanes(root)).map(({ on, ...l }) => {
+  await changeLanes(root, (now) => now.map(({ on, ...l }) => {
     const tip = tips.get(l.id);
     return { ...l, ...(tip ? cutFrom(root, trunk, tip) : on ? { on } : {}) };
   }));
@@ -275,16 +276,16 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   // A lane lives outside the repository, so installed dependencies no longer resolve from it: share them (NS-178), its workspace packages excepted (NS-810).
   if (existsSync(join(root, "node_modules")) && !existsSync(join(path, "node_modules"))) linkDependencies(root, path, "node_modules");
   const lane: Lane = { id, kind: small ? "clone" : "worktree", branch, path, ...cut, item: opts.item, created: new Date().toISOString(), ...(patterns ? { without: opts.without } : {}) };
-  await writeLanes(root, [...lanes, lane]);
+  await changeLanes(root, (now) => [...now, lane]);
   return lane;
 }
 
 /** A lane is adopted once; asked again with an item, it takes the item and keeps its name (NS-1024). */
-async function givenItem(root: string, lanes: Lane[], there: Lane, path: string, asked: { item?: string; id?: string }): Promise<Lane> {
+async function givenItem(root: string, there: Lane, path: string, asked: { item?: string; id?: string }): Promise<Lane> {
   if (asked.id && asked.id !== there.id) throw new Error(`${path} is already lane ${there.id}, and a lane keeps its name`);
   if (!asked.item) throw new Error(`${path} is already lane ${there.id}; --item I gives it an item`);
   const lane: Lane = { ...there, item: asked.item };
-  await writeLanes(root, lanes.map((l) => (l === there ? lane : l)));
+  await changeLanes(root, (now) => now.map((l) => (l.id === there.id ? lane : l)));
   return lane;
 }
 
@@ -292,7 +293,7 @@ async function givenItem(root: string, lanes: Lane[], there: Lane, path: string,
 export async function adoptLane(root: string, path: string, opts: LaneOptions & { item?: string; id?: string } = {}): Promise<Lane> {
   const lanes = await readLanes(root);
   const there = lanes.find((l) => resolve(l.path) === resolve(path));
-  if (there) return givenItem(root, lanes, there, path, opts);
+  if (there) return givenItem(root, there, path, opts);
   const w = worktrees(root).find((t) => resolve(t.path) === resolve(path));
   if (!w) throw new Error(`${path} is not a worktree of this repository (git worktree list)`);
   if (!w.branch) throw new Error(`${path} has a detached HEAD; check out a branch first`);
@@ -301,7 +302,7 @@ export async function adoptLane(root: string, path: string, opts: LaneOptions & 
   if (taken) throw new Error(`there is a lane ${id} already, at ${taken.path}: name this one with --id`);
   const base = git(root, "merge-base", trunkOf(root, opts.trunk), w.head).trim();
   const lane: Lane = { id, kind: "adopted", branch: w.branch, path: w.path, base, item: opts.item, created: new Date().toISOString() };
-  await writeLanes(root, [...lanes, lane]);
+  await changeLanes(root, (now) => [...now, lane]);
   return lane;
 }
 
@@ -372,7 +373,7 @@ export async function removeLane(root: string, id: string, opts: { deleteBranch?
   if (lane.kind === "clone" && existsSync(lane.path)) rmSync(lane.path, { recursive: true, force: true });
   if (opts.deleteBranch && lane.kind !== "adopted") git(root, "branch", "-D", lane.branch);
   else if (lane.landed && tryGit(root, "rev-parse", "--verify", "--quiet", `refs/heads/${lane.branch}`)?.trim() === lane.landed.tip) await keepLandedTip(root, lane.branch, lane.landed.tip);
-  await writeLanes(root, lanes.filter((l) => l !== lane));
+  await changeLanes(root, (now) => now.filter((l) => l.id !== lane.id));
   await releaseLeases(root, lane.id);
   return lane;
 }

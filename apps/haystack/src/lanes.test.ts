@@ -100,6 +100,14 @@ describe("hs lane", () => {
     await expect(adoptLane(root, root)).rejects.toThrow("not a worktree");
   });
 
+  test("lanes made at the same moment are all on record (NS-1122)", async () => {
+    const root = repo();
+    const ids = ["a", "b", "c", "d"];
+    const made = ids.map((id) => Bun.spawn([process.execPath, "-e", `import { newLane } from ${JSON.stringify(join(import.meta.dir, "lanes.ts"))}; await newLane(${JSON.stringify(root)}, ${JSON.stringify(id)}, { cloneUnderMb: 10 });`], { stdout: "ignore", stderr: "pipe" }));
+    expect(await Promise.all(made.map(async (p) => ((await p.exited) ? await new Response(p.stderr).text() : "")))).toEqual(["", "", "", ""]);
+    expect((await readLanes(root)).map((l) => l.id).sort()).toEqual(ids);
+  }, 30_000);
+
   test("a lane that is there takes an item by adopt, keeps its name and kind, and a refusal names the lane there is (NS-1024)", async () => {
     const root = repo();
     const made = await newLane(root, "same-files");
