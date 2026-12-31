@@ -32,6 +32,7 @@ An **observation** is something seen at one state of the files: a test's ending,
 - **1.2** What was not looked at is *unknown*. It is never *holds*, and never *fails*. [case: what counts a number fails] [case: what counts a number says none]
   [test: apps/haystack/src/pins.test.ts › a runner that leaves no report says nothing about the test: unknown (cause broke), never failed (NS-393)]
 - **1.3** Nothing to check is not a pass. [test: apps/haystack/src/check-nothing.test.ts › with nothing to check, hs check says so, names what would give it something, and does not pass]
+  [test: apps/haystack/src/less-is-no-better.test.ts › whatever is lost of a file, nothing that was wrong holds for it, or what stops hs names the file (NS-1144)]
 - **1.4** A command exits 0 when it did what was asked, 1 when a check failed or it could not, and 2 when it was not a use of the command.
   [test: apps/haystack/src/commands/plumbing.test.ts › a failing check exits 1, a refused use exits 2, an unknown capability exits 1; each is a declared code]
 

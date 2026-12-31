@@ -27,7 +27,10 @@ export const judgeLint: Judge = async ({ ctx, req, at }) => {
 };
 
 /** `pins`; `pins:ran`, where one never run is not known to hold. */
-export const judgePins: Judge = async ({ ctx, req, at }) => judgedBy(pinsVerdict(req, await checkPins(ctx), ctx.revision, at, "", req === "pins:ran"));
+export const judgePins: Judge = async ({ ctx, req, at }) => {
+  const unread = (await lintFacts(ctx)).errors.filter((i) => i.message.startsWith("pin is not nested")).map((i) => `${i.where}: ${i.message}, so it was not checked`);
+  return judgedBy(pinsVerdict(req, await checkPins(ctx), ctx.revision, at, "", req === "pins:ran", unread));
+};
 
 /** `pin: GLOB`. */
 export const judgePin: Judge = async ({ ctx, req, arg, at }) => {

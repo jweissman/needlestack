@@ -44,9 +44,9 @@ export function pinNexts(p: Pick<PinResult, "name" | "proof"> & { detail?: strin
 /**
  * The observations a set of pins gives, and the verdict over them: a pin that could not run is unknown, not false.
  * A pin held by reference alone (declared and present, never run) holds as the ontology defines (quasi-statically) and
- * says so in its observation; `ran` asks for more (the gate rule "pins:ran", NS-392): each such pin is unknown, cause "never run".
+ * says so in its observation. A line of the map that says a promise and could not be read (`unread`) leaves the set unknown: it may be the one that is broken. `ran` asks for more (the gate rule "pins:ran", NS-392): each such pin is unknown, cause "never run".
  */
-export function pinsVerdict(rule: string, pins: PinResult[], revision: string, at: string, prefix = "", ran = false) {
+export function pinsVerdict(rule: string, pins: PinResult[], revision: string, at: string, prefix = "", ran = false, unread: string[] = []) {
   const neverRun = (p: PinResult) => ran && p.holds && p.proof === "reference";
   const observations = pins.map((p) => ({ ...pinObservation(p, revision, at), ...(neverRun(p) ? { cause: p.stale ? ("stale" as const) : ("never run" as const) } : {}) }));
   const bad = pins.filter((p) => !p.holds);
@@ -54,8 +54,8 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
     rule,
     observations,
     bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)),
-    [...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
-    [...bad.flatMap(pinNexts), ...pins.filter(neverRun).map(pinNext)],
+    [...unread, ...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
+    [...(unread.length ? ["hs lint"] : []), ...bad.flatMap(pinNexts), ...pins.filter(neverRun).map(pinNext)],
   );
   const failed = bad.flatMap((p) => p.failed ?? []).map((f) => ({ rule, ...f }));
   return { observations, verdict: failed.length ? { ...verdict, failed } : verdict };
