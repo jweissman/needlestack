@@ -15,7 +15,7 @@ import type { Call, Command } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability, GLOBAL_BOOLEAN } from "./commands/kit.ts";
-import { applySynonyms, booleanFlags, helpAll, helpFrozen, manPage, nearestCommands, isGone, porcelainLine, unknownFlag, valueless } from "./commands/registry.ts";
+import { applySynonyms, booleanFlags, helpAll, helpFrozen, helpScreen, manPage, nearestCommands, isGone, HELP_LINE, unknownFlag, valueless } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
 import { unreadProviders, unreadSources } from "./register-unread.ts";
@@ -54,7 +54,7 @@ const sayUnread = () => {
 /** One line for a word that is no command (NS-326): the nearest command or commands, if any, and where the list is. */
 function unknownCommand(word: string, what = "command"): string {
   const near = nearestCommands(COMMANDS, word);
-  return `hs: no ${what} "${word}"${near.length ? ` (did you mean hs ${near.join(", hs ")}?)` : ""}; hs help lists every command`;
+  return `hs: no ${what} "${word}"${near.length ? ` (did you mean hs ${near.join(", hs ")}?)` : ""}; hs help all lists every command`;
 }
 
 /** `hs help`, `hs help all`, `hs help COMMAND` and `hs COMMAND --help`. */
@@ -65,7 +65,7 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   if (!topic || topic === "all") {
     // The repository's own words, when there is a .haystack that reads (help works without one).
     const aliases = await readHaystackConfig(root).then((c) => c.alias ?? {}, () => ({}));
-    return { text: helpAll(COMMANDS, aliases), code: 0 };
+    return { text: topic ? helpAll(COMMANDS, aliases) : helpScreen(aliases), code: 0 };
   }
   // hs help COMMAND WORD is that command's page where WORD is one of its own; any other word is refused and not dropped (NS-763).
   const more = first === "help" ? words.slice(2) : [];
@@ -246,7 +246,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
       mayMiss = answers && !SAYS_UNREAD.has(command.name);
     }
     if (code !== undefined) sayUnread();
-    if (bare && code === 0 && !call.json) console.log(porcelainLine(COMMANDS));
+    if (bare && code === 0 && !call.json) console.log(HELP_LINE);
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) {
       if (now) console.error(`hs: hs ${subject} is now hs ${now}; this name still works`);

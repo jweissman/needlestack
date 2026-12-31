@@ -64,21 +64,21 @@ const PORCELAIN = ["note", "bug", "feature", "decide", "next", "context", "check
 describe("NS-487: the porcelain is obvious", () => {
   const { root } = repo();
 
-  test("bare hs is a short status then one line naming the porcelain", async () => {
+  test("bare hs is a short status then one line that says where to see what hs does", async () => {
     const r = await hs(root);
     expect(r.code).toBe(0);
     const ls = lines(r.out);
     expect(ls.length).toBeLessThanOrEqual(8);
     expect(ls.length).toBeGreaterThanOrEqual(2);
     const last = ls[ls.length - 1]!;
-    for (const w of PORCELAIN) expect(last).toContain(w);
+    expect(last).toStartWith("  hs help · "); // twenty names said what none was for: hs help is the screen that does (NS-1079)
     // the status is what hs stats prints (its first line, the repo and trunk, is shared)
     const stats = await hs(root, "stats");
     expect(ls[0]).toBe(lines(stats.out)[0]!);
   });
 
-  test("hs help lists the porcelain first, before every other command", async () => {
-    const r = await hs(root, "help");
+  test("hs help all lists the porcelain first, before every other command", async () => {
+    const r = await hs(root, "help", "all");
     expect(r.code).toBe(0);
     const text = r.out;
     const pos = (name: string) => {

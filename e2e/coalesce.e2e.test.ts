@@ -55,10 +55,10 @@ test("each moved command gives the same stdout and exit code under its new home"
   }
 }, 240_000);
 
-test("hs help lists only the new homes; the old names still have pages and stats names its new sections", async () => {
+test("hs help all lists only the new homes; the old names still have pages and stats names its new sections", async () => {
   const f = fixture({ NO_COLOR: "1" }, "orchard");
   try {
-    const help = (await f.hs("help")).stdout;
+    const help = (await f.hs("help", "all")).stdout;
     for (const n of OLD) expect(help, n).not.toMatch(new RegExp(`^  ${n}\\b`, "m"));
     for (const home of ["stats news|attention|readiness|doctor", "register kanban|punchlist|streams|epics|tidy|paths", "sprint initiatives", "ratchets NAME --trend", "pins NAME", "lane ids", "repo tasks | domains | boundaries | hotspots | areas | authorship", "notes handoffs", "capabilities profile", "ratchets --baselines", "adopt shadow", "adopt offboard"]) expect(help, home).toContain(home);
     for (const n of OLD) {

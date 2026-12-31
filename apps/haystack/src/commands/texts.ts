@@ -19,7 +19,7 @@ export const START = `hs — the evidence for what your repository claims, from 
             hs decide "…"           write a decision down, and why (--because "…"; --apply keeps it)
 
   hs help ideas explains register, pin, ratchet, boundary, measure, gate and task.
-  hs help lists the porcelain, then every command by group; hs help COMMAND is its page.
+  hs help is what you can ask and do, on one screen; hs help COMMAND is a page, hs help all every command.
   Docs: docs/adopt.md (an existing repository), docs/haystack/README.md.`;
 
 /** Words hs prints that are ideas and not commands (NS-744): `hs help WORD`, `hs WORD help` and `hs WORD --help` explain each. */

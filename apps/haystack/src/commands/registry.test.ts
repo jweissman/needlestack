@@ -7,7 +7,8 @@ import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
 import { options } from "./kit.ts";
 import { IDEAS, START, TOPICS, topicOf } from "./texts.ts";
-import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, EVERYDAY, SYNONYMS, takesWord, GROUPS, helpAll, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, type Command } from "./registry.ts";
+import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, EVERYDAY, SYNONYMS, takesWord, GROUPS, helpAll, helpScreen, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, WANTS, type Command } from "./registry.ts";
+import { unknownWord } from "./words.ts";
 import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 
 // Every word hs answered to before the registry (cli.ts's switch, NS-295).
@@ -43,6 +44,20 @@ test("help is generated from the registry: hs help all lists every listed comman
   expect(bad.exitCode).toBe(2);
   expect(bad.stderr.toString()).toContain('hs lane does not take "frob"\n  it takes: list · add · ids · onto · adopt · prune · remove');
   expect((await Bun.file("apps/haystack/src/cli.ts").text()).split("\n").length).toBeLessThan(300);
+});
+
+test("hs help is one screen, and each line of it is a use its command takes (NS-1079)", () => {
+  const lines = helpScreen().split("\n");
+  expect(lines.length).toBeLessThanOrEqual(32);
+  expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(110);
+  for (const [want, type] of Object.values(WANTS).flat()) {
+    const argv = [...type.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]!).slice(1);
+    if (!argv.length) continue; // bare hs
+    const o = options(argv);
+    const c = COMMANDS.find(o.words[0]!)!;
+    expect({ want, listed: !!c && !c.hidden && !c.gone }).toEqual({ want, listed: true });
+    expect({ want, flag: unknownFlag(c, o), word: unknownWord(c, o.words.slice(1)) }).toEqual({ want, flag: undefined, word: undefined });
+  }
 });
 
 test("each command says what it is made of: kernel operations, tables of facts and acts by their real names, and what no plumbing gives (NS-295, NS-687)", () => {
@@ -179,7 +194,7 @@ test("hs refuses an unknown flag with exit 2 before the command runs; a support 
   }
 });
 
-test("the porcelain is obvious: bare hs is the summary and a line naming the porcelain; hs help leads with it, what a person would say first; frozen commands are hidden and still run (NS-487)", async () => {
+test("the porcelain is obvious: bare hs is the summary and a line naming the porcelain; hs help all leads with it, what a person would say first; frozen commands are hidden and still run (NS-487)", async () => {
   const { cpSync } = await import("node:fs");
   const cli = (cwd: string, ...args: string[]) => Bun.spawnSync([process.execPath, join(process.cwd(), "apps/haystack/src/cli.ts"), ...args], { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:scene", NO_COLOR: "1" } });
   const repo = mkdtempSync(join(tmpdir(), "hs-bare-"));
@@ -194,8 +209,6 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
     expect(out).toContain("more");
     const last = out.trimEnd().split("\n").pop()!;
     expect(last).toStartWith("  hs help · ");
-    expect(last).toContain("note · bug · feature · decide");
-    expect(last).toContain("register · atlas");
     const outside = cli(bare);
     expect(outside.exitCode).toBe(0);
     expect(outside.stdout.toString()).toStartWith("hs — the evidence for what your repository claims");
@@ -203,7 +216,7 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
     rmSync(repo, { recursive: true, force: true });
     rmSync(bare, { recursive: true, force: true });
   }
-  const help = cli(process.cwd(), "help").stdout.toString();
+  const help = cli(process.cwd(), "help", "all").stdout.toString();
   const at = (w: string) => help.indexOf(`\n    ${w.padEnd(10)}`);
   const order = Object.values(EVERYDAY).flat();
   expect(order.filter((n) => !COMMANDS.find(n))).toEqual([]);
@@ -317,11 +330,11 @@ test("an unknown command is one line: the nearest command if any, and where the 
   for (const args of [["verfy"], ["help", "verfy"]]) {
     const r = cli(...args);
     expect(r.exitCode).toBe(2);
-    expect(r.stderr.toString().trim().split("\n")).toEqual(['hs: no command' + (args[0] === "verfy" ? " or support task" : "") + ' "verfy" (did you mean hs verify?); hs help lists every command']);
+    expect(r.stderr.toString().trim().split("\n")).toEqual(['hs: no command' + (args[0] === "verfy" ? " or support task" : "") + ' "verfy" (did you mean hs verify?); hs help all lists every command']);
     expect(r.stdout.toString()).toBe("");
   }
   const far = cli("qqqqqqqq");
-  expect(far.stderr.toString().trim()).toBe('hs: no command or support task "qqqqqqqq"; hs help lists every command');
+  expect(far.stderr.toString().trim()).toBe('hs: no command or support task "qqqqqqqq"; hs help all lists every command');
   expect(START).not.toContain("hs health ");
   expect(START).toContain("hs readiness");
   expect(START).not.toContain("docs/haystack.md");
