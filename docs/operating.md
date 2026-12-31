@@ -83,6 +83,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
      gate missed (NS-600).
    - **Cycle.** `git pull --tags` (the release leaves a commit of its own on main), then `bun bin/hs sprint cycle --apply`. It freezes the sprint, tags
      `sprint/S-n` and drafts the next plan. Commit, then push both the commit and the tag.
+   - **Documents alone** (a filed item, a plan, a note) go to main by `bun scripts/push-docs.ts "MESSAGE"` (NS-1064): the push first, then the suite here and on CI at the same time; it is done when
+     both are green. It refuses a change of anything else. Nothing lands meanwhile.
    - **Tell adopters.** If the release answers an issue, reply on it with the version, the pinned install line, and
      what to run.
 

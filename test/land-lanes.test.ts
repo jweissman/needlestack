@@ -1,6 +1,6 @@
 // NS-1057: the next lane is checked while CI judges the last one, and lands only when both hold.
 import { expect, test } from "bun:test";
-import { landLanes, type Steps } from "../scripts/land-lanes.ts";
+import { landLanes, saidOf, type Steps } from "../scripts/land-lanes.ts";
 
 function world(o: { red?: string[]; broken?: string[]; takes?: Record<string, string[]>; moves?: boolean; hindered?: string } = {}) {
   const log: string[] = [];
@@ -60,4 +60,10 @@ test("a lane the queue took with the one before is passed over; one that never w
   const none = world();
   expect(await landLanes(["a", "z"], none.steps)).toBe(false);
   expect(none.log).toEqual(["stopped: no lane z"]);
+});
+
+test("of a command that failed the verdict is said, from its top, and not how it went; without one, the end of that", () => {
+  const went = Array.from({ length: 40 }, (_, i) => `step ${i}`).join("\n");
+  expect(saidOf("✗ gate land failed\n\n  culprit  a: (fail) it lights\n", went)).toBe("✗ gate land failed\n  culprit  a: (fail) it lights");
+  expect(saidOf("", went, 2)).toBe("step 38\nstep 39");
 });

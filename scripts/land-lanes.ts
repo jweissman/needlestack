@@ -43,6 +43,28 @@ export async function landLanes(lanes: readonly string[], s: Steps): Promise<boo
   return (await s.green(last)) || stop(`everything landed, and CI is not green on ${last.slice(0, 8)}`);
 }
 
+/** What a failed command said: hs gives its verdict on stdout, from the top, and how it went on stderr, which is only told where there is no verdict. */
+export function saidOf(stdout: string, stderr: string, most = 20): string {
+  const lines = (s: string) => s.split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  const verdict = lines(stdout);
+  return (verdict.length ? verdict.slice(0, most) : lines(stderr).slice(-most)).join("\n");
+}
+
+/** CI's run of the push that made SHA the tip of main, waited for: true only when it ended green. */
+export async function greenOn(root: string, sha: string, say: (line: string) => void): Promise<boolean> {
+  const began = Date.now();
+  for (;;) {
+    const r = await $`gh run list --commit ${sha} --branch main --event push --workflow haystack.yml --json status,conclusion`.cwd(root).quiet().nothrow();
+    const run = r.exitCode === 0 ? (r.json() as { status: string; conclusion: string }[])[0] : undefined;
+    const waited = (Date.now() - began) / 60_000;
+    if (run?.status === "completed" || waited > (run ? 30 : 3)) {
+      say(`CI on ${sha.slice(0, 8)}: ${run ? run.conclusion || run.status : "no run of it"}`);
+      return run?.conclusion === "success";
+    }
+    await Bun.sleep(15_000);
+  }
+}
+
 if (import.meta.main) {
   const root = (await $`git worktree list --porcelain`.text()).split("\n")[0]!.slice("worktree ".length);
   const at = (lane: string) => join(`${root}.lanes`, lane);
@@ -52,8 +74,7 @@ if (import.meta.main) {
   const holds = async (what: string, cwd: string, ...cmd: string[]) => {
     const began = Date.now();
     const r = await $`${cmd}`.cwd(cwd).quiet().nothrow();
-    const out = r.stdout.toString() + r.stderr.toString();
-    say(`${r.exitCode ? "✗" : "✓"} ${what}  ${Math.round((Date.now() - began) / 1000)} s${r.exitCode ? `\n${out.trimEnd().split("\n").slice(-15).join("\n")}` : ""}`);
+    say(`${r.exitCode ? "✗" : "✓"} ${what}  ${Math.round((Date.now() - began) / 1000)} s${r.exitCode ? `\n${saidOf(r.stdout.toString(), r.stderr.toString())}` : ""}`);
     return r.exitCode === 0;
   };
   const steps: Steps = {
@@ -65,19 +86,7 @@ if (import.meta.main) {
       await git("fetch", "-q", "origin");
       return (await git("rev-parse", "main")) === (await git("rev-parse", "origin/main")) ? undefined : "main is not where origin/main is";
     },
-    async green(sha) {
-      const began = Date.now();
-      for (;;) {
-        const r = await $`gh run list --commit ${sha} --branch main --event push --workflow haystack.yml --json status,conclusion`.cwd(root).quiet().nothrow();
-        const run = r.exitCode === 0 ? (r.json() as { status: string; conclusion: string }[])[0] : undefined;
-        const waited = (Date.now() - began) / 60_000;
-        if (run?.status === "completed" || waited > (run ? 30 : 3)) {
-          say(`CI on ${sha.slice(0, 8)}: ${run ? run.conclusion || run.status : "no run of it"}`);
-          return run?.conclusion === "success";
-        }
-        await Bun.sleep(15_000);
-      }
-    },
+    green: (sha) => greenOn(root, sha, say),
     async check(lane) {
       if ((await $`git status --porcelain`.cwd(at(lane)).quiet().text()).trim()) return say(`${lane} has uncommitted work`), false;
       if (!(await holds(`${lane}: rebased on main`, at(lane), "git", "rebase", "-q", "main"))) return await $`git rebase --abort`.cwd(at(lane)).quiet().nothrow(), false;
