@@ -2,6 +2,31 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.9 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.9/install.sh | sh`
+
+### Enhancements
+
+- NS-1063: For the adopter's last commits, say which specs hs check --changed would run beside their own test:changed…
+- NS-1064: A commit of documents alone waits for the whole suite twice, one after the other: hs ratchets --update ran it…
+
+### Fixes
+
+- NS-1065: hs list items --where "state = 'open'" says "no rows" where 9 items are open: a value in single quotes, as…
+
+Commits since v0.7.8:
+
+- a6bc6393 S-54: the retro
+- e5140db0 Baselines after quoted-values
+- f811d52e Land NS-1065: close its register item
+- 438a9942 NS-1065: a value in single quotes is the value, not the quotes
+- bfc5ff6e File NS-1065: a value in single quotes matches nothing, unsaid; in S-54
+- a4a11a16 Baselines after push-docs
+- d0165816 Land NS-1064: close its register item
+- 0c08670c NS-1064: a commit of documents is judged here and on CI at the same time
+- fa4ea236 Open S-54: the waits that are left overlap; no tables are kept between calls
+
 ## v0.7.8 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.8/install.sh | sh`
