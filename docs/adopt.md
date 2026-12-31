@@ -422,14 +422,15 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
-- **0.8.2**: `--compact` after any report is its `--json` for an agent: one line, long lists cut and what was left out counted ([how](haystack/plumbing.md)).
-  Bare `hs` ends with one line, and hints say `hs show` and `hs set`. Promises in `docs/atlas.md`, `doc/atlas.md` or `atlas.md` that no `[atlas] source` declares fail `hs verify` and `hs lint`, with the line to add: until now nothing read them, and nothing said so. `hs init`, in a repository with no list and no map, writes
-  `docs/atlas.md` and the setting for it. A line of a checklist is now a feature, not a defect, unless a tag says its kind (`#defect` or `#bug`): in a repository with a checklist its items move from `hs defects` and `hs punchlist` to `hs features`. Tag the ones that are defects.
-  A pin may name a test inside `describe` by its own name. Python: the methods of a unittest `TestCase` are read, and `hs check` runs them by unittest where there is no pytest. `won't do`, `not planned`, `rejected` and `declined` are read as closed,
-  and as refused; `--state closed` never writes such a word, though it is the first in your `states`.
-  `hs init --apply` changes a Makefile or justfile only with `--wire-test`, as it does your check script; without it the change is proposed.
-  Bare `hs` ends with one line, and hints say `hs show` and `hs set`. Promises in `docs/atlas.md`, `doc/atlas.md` or `atlas.md` that no `[atlas] source` declares fail `hs verify` and `hs lint`, with the line to add: until now nothing read them, and nothing said so. `hs init`, where no list names an area and there is no map (with `--register` too), writes
-  `hs init --apply` changes a Makefile or justfile only with `--wire-test`, as it does your check script; without it the change is proposed. The workflow it writes, and `hs ci --workflow`, run on pushes to your trunk too; a workflow you have already is not changed (`hs ci --workflow --apply` rewrites it).
+- **0.8.2**:
+  - *Lists.* A line of a checklist is a feature, not a defect, unless a tag says its kind (`#defect` or `#bug`; any kind of yours is one): its items move from `hs defects` and `hs punchlist` to `hs features`. `won't do`, `not planned`, `rejected` and
+    `declined` are read as closed, and as refused; `--state closed` never writes such a word, though it is the first in your `states`.
+  - *Promises.* Those in `docs/atlas.md`, `doc/atlas.md` or `atlas.md` that no `[atlas] source` declares fail `hs verify` and `hs lint`, with the line to add: until now nothing read them, and nothing said so. A pin may name a test inside `describe` by its own name.
+  - *Python.* The methods of a unittest `TestCase` are read, `hs check` runs them by unittest where there is no pytest, and `hs init` proposes the command that runs your tests.
+  - *`hs init`.* It changes a Makefile or justfile only with `--wire-test`, as it does your check script. Where no list names an area and there is no map it writes `docs/atlas.md`, with `--register` too. A list whose ids stand in a column by another name is named as not read.
+    The workflow it writes, and `hs ci --workflow`, run on pushes to your trunk too; one you have already is not changed (`hs ci --workflow --apply` rewrites it).
+  - *Landing.* One whose gate ran nothing of yours warns that no test ran.
+  - *Output.* `--compact` after any report is its `--json` for an agent: one line, long lists cut and what was left out counted ([how](haystack/plumbing.md)). Bare `hs` ends with one line, `hs show NAME` opens anything hs has a name for, and `hs info` still runs but is not taught.
 - **0.8.1**: an `hs` that bun installed has the process that stays without being asked to: the second question within ten minutes starts it, and `hs help stays` says what it is. `HAYSTACK_STAYS=0` turns it off. It is off in CI, in a checkout of hs, and in the binaries
   of `install.sh`. In 0.8.0, where it was asked for by `HAYSTACK_STAYS=1`, it could rank `hs next` without the repository's `[plan]` just after a commit, and go on with old code after hs was changed; both are mended.
 - **0.8.0**: `hs help` is one screen of what you may want to ask or do; `hs help all` lists every command, as `hs help` did. `hs readiness` leads with whether main is red or green (what `[land] trunk_status` last said, and when) and, where `[plan]` names a slice, with that slice: its

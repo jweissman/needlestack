@@ -937,7 +937,7 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
     console.log(`wrote ${wire.workflow.path}: hs verify on each pull request and push to ${wire.workflow.trunk}`);
   }
   // What a newcomer does next (a cold test found newcomers stopped here without ever seeing readiness).
-  console.log("\nnext: hs verify (the cheap gate) · hs readiness (what of the feature map is ready) · hs help ideas (what else hs can hold) · hs mcp setup (connect your agent)");
+  console.log("\nnext: commit these, then run hs: it says where things stand");
   return 0;
 }
 
