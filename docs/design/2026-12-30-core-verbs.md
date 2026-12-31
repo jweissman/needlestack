@@ -146,6 +146,12 @@ What a real one must keep to:
 **Later that day: [not built](../decisions/2026-12-30-no-tables-kept-between-calls.md), for nobody waits on it.** What stood here: So S-52 may keep tables for one question. This says when a kept answer is still good; it does not say that keeping it is worth it. What is left to show is the time of a whole answer, under 80 ms, and
 [the decision of 29 December](../decisions/2026-12-29-rust-does-not-fill-current-state-tables.md) stands until a newer one replaces it.
 
+## What the native half was missing (31 December)
+
+The adopter's repository had never had a native answer. The front door hands over whatever has a setting it does not list, theirs had five, and the fixture that stood for them had one too, so parity
+compared the TypeScript with itself (NS-1071). With that mended, and selectors picked natively (NS-1072), on their 6,311 items: `show` 170 → 71 ms, `register --where` 60 → 39, `sprint` 64 → 42.
+A shape in the parity suite is now asked with nothing to hand over to. `hs list items` still goes to the TypeScript: it answers from tables, which the native half does not have.
+
 ## Against it
 
 - **Two implementations of the core**, in TypeScript and Rust, until one goes. They are held together today by the same recorded questions; more verbs mean more of them.
