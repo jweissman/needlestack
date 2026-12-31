@@ -2,6 +2,51 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.10 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.10/install.sh | sh`
+
+### Enhancements
+
+- NS-1067: hs set changes a field of whatever has fields to change, by its name, and not of items alone: first a…
+
+### Fixes
+
+- NS-1069: The installed hs answers hs register show ID in its native kernel and hands hs show ID, the same question by…
+- NS-1071: The installed hs answers nothing natively on the adopter's repository: .haystack settings it does not list…
+- NS-1073: One setting the native kernel does not list turns every native answer off, unseen: 29 that hs knows were in…
+
+### Other
+
+- NS-1068: Two list reports are drawn from a description of the list and not by code of their own, as a trial: kept only…
+- NS-1070: A question that shows whole items reads every path and every other item out of every item's text: 47 ms of…
+- NS-1072: hs register --where is always handed to the TypeScript, though the native kernel reads the same selectors for…
+
+Commits since v0.7.9:
+
+- ee3266ab S-55: the retro
+- b202db74 Land NS-1073: close its register item
+- 8b259b45 NS-1073: every setting hs knows is read natively, or handed over on purpose
+- 2d375d39 File NS-1073 and NS-1074: a setting in no list turns the native answers off
+- cd808a76 Land NS-1072: close its register item
+- d684ed19 NS-1072: hs register --where is answered natively
+- 48d605d1 File NS-1072: a selector on the register is always the TypeScript's; what 0.7.10 changes
+- 5bb19cf0 Land NS-1071: close its register item
+- da4e855a NS-1071: a repository with a provider is answered natively, as it was meant to be
+- fe72930c File NS-1071: the adopter's repository is never answered natively
+- 9a0e98bd Baselines after cheap-scans
+- 2acf0320 Land NS-1070: close its register item
+- e4f233d8 NS-1070: what is read out of every item's text is found by less work
+- 8c391617 File NS-1070: whole items are read out of every text
+- 22ff65cd Land NS-1069: close its register item
+- faa1c63d NS-1069: hs show ID is answered natively, as hs register show ID is
+- 34222a6b File NS-1069: the general verbs are the slow way; NS-1068 tried, and lists stay as they are
+- 7fe929b9 Baselines after set-anything
+- 770b0ab3 Land NS-1067: close its register item
+- 8fad20bb NS-1067: hs set changes a sprint's goal, and hs reads it
+- 9d007bdd S-55 takes in our own architecture: set for more than items, lists from their description (NS-1067, NS-1068)
+- a117ae22 Open S-55: a draft that deals the adopter's long runs evenly (NS-1066)
+
 ## v0.7.9 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.9/install.sh | sh`
