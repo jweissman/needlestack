@@ -12,6 +12,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSy
 import { join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { commonDirOf, gitDirOf, recordsIn } from "./gitmemo.ts";
+import { siblingManifests } from "./providers.ts";
 import { haystackDir } from "./state.ts";
 
 export const TTL_MS = 30_000;
@@ -63,6 +64,7 @@ export function statsKey(root: string, config: HaystackConfig, extra: string): s
   // The past of a provider's register is part of the report (NS-811); the rest of the mirror is not.
   tree(join(recordsIn(common, root), "mirror", "register"), parts);
   for (const dir of new Set([recordsIn(git, root), recordsIn(common, root), join(common, "haystack")])) tree(dir, parts, SKIP);
+  parts.push(...siblingManifests(root).map(stamp));
   return createHash("sha1").update(parts.join("\n")).digest("hex");
 }
 

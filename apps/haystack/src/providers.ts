@@ -19,8 +19,8 @@ import { dirname, join } from "node:path";
 import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
 import { notePlace, SHOWN } from "./anatomy.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
-import { forget, headShaFromFiles, memoized } from "./gitmemo.ts";
-import { haystackDir, localState } from "./ledger.ts";
+import { commonDirOf, forget, gitDirOf, headShaFromFiles, memoized, recordsIn } from "./gitmemo.ts";
+import { haystackDir, isPure, localState } from "./state.ts";
 import { cached, ruleKey } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
 
@@ -266,9 +266,11 @@ export interface AcceptedManifest {
   snapshot?: unknown;
 }
 
-export function readAcceptedManifest(root: string): AcceptedManifest | undefined {
+export const readAcceptedManifest = (root: string): AcceptedManifest | undefined => manifestAt(acceptedManifestPath(root));
+
+function manifestAt(path: string): AcceptedManifest | undefined {
   try {
-    const m = JSON.parse(readFileSync(acceptedManifestPath(root), "utf8"));
+    const m = JSON.parse(readFileSync(path, "utf8"));
     if (m?.schema !== 2 || typeof m.generation !== "string" || !m.providers || typeof m.providers !== "object") return undefined;
     for (const f of Object.values(m.providers)) if (typeof f !== "string" || !/^gen-[\w.-]+\/[\w.-]+\.json$/.test(f)) return undefined;
     return m;
@@ -352,6 +354,7 @@ export function lastAttempt(root: string, name: string): ProviderResult | undefi
  *   accepted      the manifest names a result for it that can be read, and no such run is newer; nothing but verify's pass changes it (NS-394, NS-584)
  *   unavailable   the manifest cannot be read, or the result it names cannot: a fault, never "none yet", and nothing stands in for it
  *   provisional   nothing was ever accepted for it, and its last run has no fault, zero items included (NS-692)
+ *   provisional   nothing whole was ever read here, and another working tree of the clone has an accepted result: `from` names that tree (NS-1082)
  *   unavailable   otherwise: it has not run here, or its last run had a fault
  *
  * Only the last run is kept, so a faulty run after a whole one leaves nothing to show until something is accepted.
@@ -362,6 +365,8 @@ export interface Selected {
   result?: ProviderResult;
   /** When a newer run stands before it: what verify last accepted. */
   accepted?: ProviderResult;
+  /** Whose reading it is, when this working tree has none of its own (NS-1082): the folder of the tree that has. */
+  from?: string;
   /** When unavailable: whether what was kept cannot be read, the last run was at fault, or there is none; and that in words. */
   why?: "unreadable" | "faulty" | "never run";
   fault?: string;
@@ -379,6 +384,43 @@ function standsBefore(run: ProviderResult, accepted: ProviderResult, head?: stri
   return here(run) || !here(accepted);
 }
 
+/** Where the clone's other working trees keep what their providers said; the main one first. Files alone: no process (NS-1082). */
+function siblings(root: string): { tree: string; providers: string }[] {
+  const common = isPure() ? undefined : commonDirOf(root);
+  if (!common) return [];
+  const linked = join(common, "worktrees");
+  const gits = [common, ...(existsSync(linked) ? readdirSync(linked).sort().map((n) => join(linked, n)) : [])];
+  return gits.filter((git) => git !== gitDirOf(root)).map((git) => {
+    let tree = dirname(common);
+    if (git !== common) try { tree = dirname(readFileSync(join(git, "gitdir"), "utf8").trim()); } catch {}
+    return { tree, providers: join(recordsIn(git, root), "providers") };
+  });
+}
+
+/** The files that say what the other working trees accepted: while this one has nothing of its own, an answer moves with them. */
+export const siblingManifests = (root: string): string[] => (existsSync(acceptedManifestPath(root)) ? [] : siblings(root).map((n) => join(n.providers, "accepted.json")));
+
+/**
+ * What another working tree of this clone accepted, for one that has read nothing itself (NS-1082): a lane just made has the same commit as the tree it was made
+ * from. Read at this commit first, then at the newest one behind it, then the newest there is. Only reads are lent to: verify and every gate run the provider here.
+ */
+function lent(root: string, provider: string): { result: ProviderResult; from: string } | undefined {
+  const all = siblings(root).flatMap(({ tree, providers }) => {
+    const file = manifestAt(join(providers, "accepted.json"))?.providers[provider];
+    try {
+      const result = file ? keptResult(root, join(providers, file)) : undefined;
+      return result && !result.faults.length ? [{ result, from: tree }] : [];
+    } catch {
+      return [];
+    }
+  }).sort((a, b) => (a.result.at < b.result.at ? 1 : -1));
+  if (all.length < 2) return all[0];
+  const commit = (r: ProviderResult) => r.revision.replace(/\+dirty$/, "");
+  const head = headShaFromFiles(root) ?? "";
+  const behind = (sha: string) => memoized(root, `behind\0${head}\0${sha}`, () => Bun.spawnSync(["git", "merge-base", "--is-ancestor", sha, "HEAD"], { cwd: root, stdout: "ignore", stderr: "ignore" }).exitCode === 0);
+  return all.find((x) => head.startsWith(commit(x.result))) ?? all.find((x) => behind(commit(x.result))) ?? all[0];
+}
+
 export function selectProviders(root: string, names: string[]): Selected[] {
   const manifest = readAcceptedManifest(root);
   const broken = !manifest && existsSync(acceptedManifestPath(root));
@@ -392,6 +434,8 @@ export function selectProviders(root: string, names: string[]): Selected[] {
     }
     if (manifest?.providers[provider]) return { provider, basis: "unavailable", why: "unreadable", fault: `the accepted result cannot be read (providers/${manifest.providers[provider]})` };
     const last = lastAttempt(root, provider);
+    const other = !last || last.faults.length ? lent(root, provider) : undefined;
+    if (other) return { provider, basis: "provisional", ...other };
     if (!last) return { provider, basis: "unavailable", why: "never run", fault: "no items yet" };
     return last.faults.length ? { provider, basis: "unavailable", why: "faulty", fault: `its last run had a fault: ${last.faults[0]}` } : { provider, basis: "provisional", result: last };
   });

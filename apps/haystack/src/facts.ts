@@ -223,7 +223,7 @@ async function readAtlasNow(root: string, config: HaystackConfig, items: Paramet
   const selected = selectProviders(root, providersOf(config).map(([name]) => name));
   for (const s of selected) providerRead(s.provider, s.result ? undefined : s.fault);
   const results = selected.flatMap((s) => (s.result ? [s.result] : []));
-  const provisional = selected.filter((s) => s.basis === "provisional").map((s) => s.provider);
+  const provisional = selected.filter((s) => s.basis === "provisional" && !s.from).map((s) => s.provider);
   const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
   const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results));
   const providers = Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command);

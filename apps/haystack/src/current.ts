@@ -178,9 +178,17 @@ class Reading {
     for (const t of words) k.having.set(t, (k.having.get(t) ?? 0) + 1);
   }
 
+  /** What the providers say now. Where one fails here, what a read shows of them all stands in, beside why (NS-1082): a tree not set up yet had "no rows". */
+  private async collected() {
+    const f = await factsOf(this.ctx);
+    const says = f.providers.flatMap((p) => p.faults.slice(0, 1).map((says) => ({ missing: true, says })));
+    const kept = f.providers.some((p) => p.faults.length && !p.items) ? await accepted(this.root, this.config) : undefined;
+    return kept?.providers.length ? { ...kept, says: [...says, ...kept.says] } : { ...f, says };
+  }
+
   /** The register and the atlas, and the rows of the work items. */
   private async work() {
-    const { register, atlas, providers, says } = observing(this.ctx) ? await accepted(this.root, this.config) : await factsOf(this.ctx).then((f) => ({ ...f, says: f.providers.flatMap((p) => p.faults.slice(0, 1).map((says) => ({ missing: true, says }))) }));
+    const { register, atlas, providers, says } = observing(this.ctx) ? await accepted(this.root, this.config) : await this.collected();
     for (const s of says) this.say("provider", s.says, s.missing);
     // A file of the register that was committed and is gone, or cannot be read: what is counted leaves its items out.
     for (const p of register.partial) this.say("register", `${p.source} is ${p.why}, so its items are not here: ${p.restore}`);

@@ -1,4 +1,4 @@
-import { acceptedManifestPath } from "./providers.ts";
+import { acceptedManifestPath, siblingManifests } from "./providers.ts";
 // The kernel contract (NS-339): Haystack's plumbing as a few query-shaped operations over one snapshot, the same
 // whichever implementation answers (this one, or hsr). It is what porcelain and models are built on, and what a
 // parity harness compares. docs/haystack/kernel.md is the contract in words.
@@ -121,7 +121,7 @@ function watched(root: string, globs: string[]): string[] {
 /** The files a snapshot reads: the configuration, the register sources, the atlas and every provider's inputs. */
 function inputsOf(ctx: RunContext): string[] {
   const globbed = Object.values(ctx.config.provider ?? {}).flatMap((p) => (p as { inputs?: string[] }).inputs ?? []);
-  const accepted = [acceptedManifestPath(ctx.root)];
+  const accepted = [acceptedManifestPath(ctx.root), ...siblingManifests(ctx.root)];
   const provided = globbed.flatMap((g) => [...new Bun.Glob(g).scanSync({ cwd: ctx.root, onlyFiles: true })]);
   const sprints = [...new Bun.Glob(`${sprintDir(ctx.config)}/*.md`).scanSync({ cwd: ctx.root, onlyFiles: true })];
   const mission = ctx.config.missions;

@@ -17,14 +17,18 @@ export interface StaleNote {
   basis: "accepted" | "provisional";
   /** Its declared inputs against the ones it was made from; unknown when it declares none to compare. */
   inputs: "match" | "changed" | "unknown";
+  /** The working tree that read it, when this one has read nothing itself (NS-1082). */
+  from?: string;
 }
 /** By provider, as the last read found each: a later read in the same process replaces it, so a server never repeats an old one. */
 const notes = new Map<string, StaleNote>();
 export const staleNotes = (): StaleNote[] => [...notes.values()];
 /** One line for each, to stand under an answer and not above it (NS-997): what the answer is as of, and what to run. */
 export const staleLines = (): string[] =>
-  staleNotes().map(({ provider, snapshot_revision: at, basis, inputs }) =>
-    basis === "accepted"
+  staleNotes().map(({ provider, snapshot_revision: at, basis, inputs, from }) =>
+    from
+      ? `  (${provider}: as ${from} read it, at ${at}${inputs === "changed" ? "; its files are not the same here" : ""}; hs verify reads it here)`
+      : basis === "accepted"
       ? `  (${provider}: as of ${at}, when hs verify last passed; ${inputs === "changed" ? "its files have changed since" : "that is older than it may be"})`
       : `  (${provider}: as of its last run, at ${at}; hs verify has not passed on it${inputs === "changed" ? ", and its files have changed since" : ""})`);
 
@@ -35,16 +39,17 @@ async function freshenProviders(root: string, config?: HaystackConfig): Promise<
   const cfg = config ?? (await readHaystackConfig(root).catch(() => undefined));
   if (!cfg) return;
   const declared = new Map(providersOf(cfg));
-  for (const { provider: name, basis, result, accepted } of selectProviders(root, [...declared.keys()])) {
+  for (const { provider: name, basis, result, accepted, from } of selectProviders(root, [...declared.keys()])) {
     notes.delete(name);
     if (!result || basis === "unavailable") continue;
     const p = declared.get(name)!;
     const same = await sameInputs(root, name, p, result);
     const old = same === true && !youngEnough(result.at, p);
-    if (basis === "accepted" && !old && same !== false) continue;
+    // Another working tree's, made from the very files that are here: there is nothing to say (NS-1082).
+    if ((basis === "accepted" || from) && !old && same !== false) continue;
     const why = old ? `it is older than its cache_ttl, ${p.cache_ttl}` : same === false ? "inputs changed since " : "";
-    const reason = basis === "accepted" ? (old ? why : `${why}verify accepted this snapshot`) : `${accepted ? `verify last passed at ${accepted.revision}, and has not on this run` : NOT_PASSED}${why ? `; ${old ? why : `${why}that run`}` : ""}`;
-    notes.set(name, { provider: name, snapshot_revision: result.revision, reason, basis, inputs: same === undefined ? "unknown" : same ? "match" : "changed" });
+    const reason = from ? `read by another working tree of this clone, ${from}` : basis === "accepted" ? (old ? why : `${why}verify accepted this snapshot`) : `${accepted ? `verify last passed at ${accepted.revision}, and has not on this run` : NOT_PASSED}${why ? `; ${old ? why : `${why}that run`}` : ""}`;
+    notes.set(name, { provider: name, snapshot_revision: result.revision, reason, basis, inputs: same === undefined ? "unknown" : same ? "match" : "changed", ...(from ? { from } : {}) });
   }
 }
 
