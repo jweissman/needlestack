@@ -2,6 +2,111 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.9.0 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.9.0/install.sh | sh`
+
+### Enhancements
+
+- NS-1101: What a landing refuses in its first seconds, and what bun run rules finds in a minute, is asked by one…
+- NS-1102: The docs as a ladder, each written after the last and each run as it is written: a tutorial, getting started…
+- NS-1104: A page or its JSON for an agent that pays for each token, by the option compact: no indentation, no empty…
+- NS-1109: Our landings take one lane at a time: scripts/land-lanes.ts ran a gate of 230 to 330 s and a wait of some 4…
+
+### Fixes
+
+- NS-1098: In a repository just set up by hs init a promise tied to a test in docs/atlas.md is read by nothing: the test…
+- NS-1103: hs init answers a newcomer with 20 lines of permissions_inferred and effects_why, before saying what it will…
+- NS-1105: Every line of a checklist register is read as a defect, so a wish on a to-do list is one: hs defects and hs…
+- NS-1106: A failed landing names the test that failed and not the error under it, though hs keeps it…
+- NS-1110: A landing whose gate runs no test does not say so. Python with tests/test_one.py (unittest): hs init --apply…
+- NS-1111: hs init finds no test command for Python unittest, though tests/test_*.py are there: the summary has no tests…
+- NS-1112: Work that is done is closed with a word that means it was refused: with states = { closed = ["won't do"] }…
+- NS-1113: The advice of hs lint on an unknown state breaks the settings where states is there already: it prints a…
+- NS-1114: A unittest method is read as no test: a pin on tests/test_litres.py › test_two_coats (a method of a TestCase)…
+- NS-1115: A test inside describe is "gone" by its own name, and hs check says in one report both "its test is gone" and…
+- NS-1116: hs init --apply changes the Makefile unasked: "test:" becomes "test: haystack", and make test fails with…
+- NS-1117: hs init says "every push .github/workflows/haystack.yml, which runs hs verify" and the workflow has only on…
+- NS-1118: hs next keeps a failure that is no more: after a pin on a missing test failed hs check and was taken out…
+- NS-1119: A backlog table with columns of its own is passed over in silence: docs/backlog.md with Key, Title, Status…
+- NS-1120: hs init --register leaves out the atlas: no docs/atlas.md and no [atlas], so the two lines of Getting started…
+- NS-1122: Lanes made at the same moment lose their record: hs lane add reads .git/haystack/lanes.json, makes a working…
+- NS-1123: What stands below a blank line, a stray line or conflict markers in a register table is not read, and nothing…
+- NS-1124: hs land with [land] publish = "push" lands on the local trunk, pushes nothing, says nothing of it and exits…
+- NS-1125: On a trunk called master without [land] trunk the queue names the trunk HEAD: hs landing enqueue docs --apply…
+- NS-1126: hs register --owner bob is taken and ignored: it prints every item, where no bob is. --where "owner=bo" gives…
+
+### Other
+
+- NS-1107: The receipts of landings here are 124 MB in 485 files (.git/haystack/landings, du -sh): some 256 KB each, so…
+- NS-1108: The older pages say again what the five new ones say (tutorial, getting started, manual, reference…
+
+Commits since v0.8.1:
+
+- e626083d Baselines after whole
+- 5c502018 Land NS-1124 NS-1126 NS-1125 NS-1123: close their register items
+- 40b61aac NS-1124: hs land says that it does not push, where the settings ask for a push
+- ff9a71d7 NS-1126: hs register --owner picks that person's items
+- 0140cffa NS-1125: a trunk called master is called so by the queue, and can be pushed
+- 9bb610b9 NS-1123: a row that no table holds is a fault with its line
+- 6489f303 S-58 takes in the three P1s of the second trial
+- 68dc0696 S-58: the retro, and a second trial's twelve finds are filed
+- 43d35ce4 Baselines after initwide
+- e925e253 Land NS-1107 NS-1106 NS-1120 NS-1119 NS-1117 NS-1116 NS-1111 NS-1118: close their register items
+- bd79d32f The warning that no test ran reads what a receipt keeps
+- 0ff397d0 NS-1107: a landing's receipt keeps what the gate saw once, and no indent
+- 4e06c033 NS-1106: a refused landing says each failed test's error, and whether it failed here before
+- 00ff7116 A Python lane that breaks its test is blamed for it, and main is not
+- 5cb38757 hs init ends with one next step, and the notes on 0.8.2 say each change once
+- 245ce398 NS-1120: init --register sets up the atlas as plain init does
+- d1784ccd NS-1119: a list with its ids in a column by another name is named as not read
+- c0879801 NS-1117: the workflow hs writes runs on pushes to the trunk too
+- 5e6a641c NS-1116: a Makefile or justfile is changed only with --wire-test
+- 3515d507 NS-1111: hs init finds Python tests, and says when nothing will run a test
+- 43512cdd Pages with next to nothing on them say what is so
+- eb2d6cd8 Help on a word ends in how to see yours, and a lane removed says what its branch still has
+- 3214cfd9 NS-1118: hs next forgets a failure of a claim the map no longer makes
+- d876e7b7 Baselines after names
+- b0446ac1 Land NS-1110 NS-1122 NS-1115 NS-1114 NS-1112 NS-1113 NS-1105: close their register items
+- f8f78a83 NS-1110: a landing that ran no test says so
+- 6bc0c476 NS-1122: lanes made at the same moment are all on record
+- 4687b79c NS-1115: a test inside describe is found by its own name
+- fe4a19f6 NS-1114: a unittest TestCase holds a promise in Python
+- 489cc4dd NS-1112: work that is done is not closed with a word for work that was refused
+- e68deda1 NS-1113: the advice on an unknown state is a line that works
+- fd50a6f9 NS-1105: a line of a checklist is a feature, unless a tag says its kind
+- 010b8254 S-58 takes in what a stranger met, and a lane's lost record is filed
+- 7819a0d3 Baselines after once
+- 01b55567 Land NS-1109 NS-1108 NS-1102: close their register items
+- 8d4c0b15 NS-1109: lanes given together land as one batch
+- 774feb40 NS-1108: what the five pages say is said once
+- a2f2a974 NS-1102: The specification: numbered rules, each with the case or test that holds it
+- 0e604178 The reference is made for reading, and says what all commands share once
+- b2ca0d52 A stranger's trial in Python, Node and Ruby: twelve finds are filed
+- 0ccdcb39 S-58: the day's finds are filed
+- 37a2e590 Baselines after manual
+- 87836223 The manual, run as a test: each everyday thing, and what to type for it
+- 15e724fe One word to look at a thing: hs show
+- a9a608db Baselines after started
+- e4b51e03 Getting started, run as a test: from a list and a test to a change that landed
+- 0fb01d48 A first hour is told what it needs: the list that was not read, the tests that are run, the first step
+- db1982ac Baselines after compact
+- 97442fcb Land NS-1104: close its register item
+- 186dca16 The twins test no longer turns on which check ended first
+- 5859c5d6 NS-1104: --compact is --json for a reader who pays by the word
+- c93a747d The front page says what matters and stops, and every hint uses the word the help teaches
+- cebf63b7 Baselines after ready
+- 4026a299 Land NS-1101: close its register item
+- 68282325 NS-1101: bun run ready says in a minute whether a lane is fit to land
+- c5f18bf0 Baselines after first-promise
+- d7838841 Land NS-1098 NS-1103: close their register items
+- 1db6adc7 hs init prints once where it printed four times
+- 5d1dd216 A sprint's goal is the repository's own sentence, and hs explains no word of it
+- 0a242db5 The tutorial, run as a test: from an empty folder to a kept promise
+- f0b4ce25 NS-1098 NS-1103: in a repository just set up, a promise is read from the first minute
+- f18dff8e S-58: the goal in words that both hs print alike
+- 9c956b96 S-58 begins: ten minutes to a kept promise, one word for each act
+
 ## v0.8.1 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.8.1/install.sh | sh`
