@@ -14,14 +14,7 @@ async function ratchetsRun(call: Call): Promise<number | undefined> {
   }
   // At hand it answers from what is kept, and starts no suite to read a number from (NS-836). A CI run is asked for evidence, so there it does.
   ctx.still = !o.flags.has("run") && !process.env.CI;
-  const code = await memoUntilRun(() => runCapability(ctx, "ratchets", o));
-  if (!call.json && o.words.length === 1 && !Object.keys(ctx.config.ratchet ?? {}).length) {
-    // None of ours is not none at all: an adopter's own checks may hold thousands (NS-1088).
-    const files = (await (await import("../../init.ts")).heldNumbers(ctx.root, ctx.config)).filter((f) => f.held.length);
-    const n = files.reduce((sum, f) => sum + f.held.length, 0);
-    if (n) console.log(`This repository does hold ${n} number${n === 1 ? "" : "s"} in ${files.length} file${files.length === 1 ? "" : "s"} of its own, which hs reads and does not measure: hs ratchets --baselines lists them`);
-  }
-  return code;
+  return memoUntilRun(() => runCapability(ctx, "ratchets", o));
 }
 
 export const command: Command = {

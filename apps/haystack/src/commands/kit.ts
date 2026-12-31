@@ -194,6 +194,14 @@ const sawNothing = (r: Receipt) => {
   return r.status === "passed" && r.capability.name in NONE && of.every((k) => Array.isArray(o?.[k]) && !o[k].length);
 };
 
+/** None of ours is not none at all: an adopter's own checks may hold thousands of numbers (NS-1088). */
+async function heldElsewhere(ctx: RunContext, name: string): Promise<string[]> {
+  if (name !== "ratchets") return [];
+  const files = (await (await import("../init.ts")).heldNumbers(ctx.root, ctx.config)).filter((f) => f.held.length);
+  const n = files.reduce((sum, f) => sum + f.held.length, 0);
+  return n ? [`This repository does hold ${n} number${n === 1 ? "" : "s"} in ${files.length} file${files.length === 1 ? "" : "s"} of its own, which hs reads and does not measure: hs ratchets --baselines lists them`] : [];
+}
+
 /** The tests that failed, as the verdicts that do not hold carry them (NS-942). */
 export const failedIn = (verdicts: readonly { outcome: string; failed?: FailedTest[] }[]): FailedTest[] => verdicts.flatMap((v) => (v.outcome === "holds" ? [] : v.failed ?? []));
 
@@ -222,7 +230,7 @@ export async function behindBlock(ctx: RunContext, failed: readonly Asked[], bef
 }
 
 export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false, behind: string[] = []) {
-  if (sawNothing(r)) return console.log(NONE[r.capability.name]!);
+  if (sawNothing(r)) return console.log([NONE[r.capability.name]!, ...behind].join("\n"));
   const verdicts = verdictsOf(r);
   const bad = verdicts.filter((v) => v.outcome !== "holds");
   const failures = failuresOf(bad);
@@ -284,7 +292,7 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
     json ? console.log(JSON.stringify(e)) : e.kind === "started" && !verbose ? pending.push(e) : folds && e.kind === "finding" ? held.push(e) : folds && e.kind === "notice" ? notices.push(e) : printEvent(e),
   ).finally(() => clearTimeout(timer));
   if (json) console.log(JSON.stringify({ schema: RECEIPT_SCHEMA, ...(mission ? { mission, ...receipt } : receipt) }));
-  else printReceipt(receipt, held, verbose, await behindBlock(ctx, folds ? failedIn(verdictsOf(receipt)) : [], receipt.started_at));
+  else printReceipt(receipt, held, verbose, sawNothing(receipt) ? await heldElsewhere(ctx, name) : await behindBlock(ctx, folds ? failedIn(verdictsOf(receipt)) : [], receipt.started_at));
   for (const e of notices) printEvent(e);
   return exitOfStatus(receipt.status);
 }
