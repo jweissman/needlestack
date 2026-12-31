@@ -597,15 +597,15 @@ pub fn settings_need_typescript(root: &Path, config: &Value) -> bool {
     if ["missions", "support", "alias", "assess", "initiative", "gate"]
         .iter()
         .any(|name| table(name).is_some())
-        || any_with("land", &["publish", "queue_support", "trunk_status", "ci_status", "ci_poll", "ci_timeout"])
+        || any_with("land", &["publish", "queue_support", "trunk_status", "ci_status", "ci_poll", "ci_timeout", "support", "offload", "merge"])
         || any_with("register", &["closes_say"])
         || any_with("adopt", &["link", "setup", "mutations"])
         || any_with("plan", &["urgent"])
         || any_with("sprint", &["retro"])
         || any_with("landing", &["external"])
-        || entries_with("pin", &["command"])
+        || entries_with("pin", &["command", "cache_env", "cache_ttl"])
         || entries_with("measure", &["command"])
-        || entries_with("ratchet", &["command", "from", "pattern", "plus"])
+        || entries_with("ratchet", &["command", "from", "pattern", "plus", "cache_env", "cache_ttl"])
         || unknown_key(config, &KNOWN)
         || names_nothing(root, config)
         || table("ratchet").is_some_and(|table| {

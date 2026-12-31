@@ -450,6 +450,9 @@ inputs = ["given.json"]
   return [["provider adopted", root]];
 }
 
+/** The shapes whose settings and register are sound, so that hsr answers for them itself. */
+const NOT_HANDED = ["needlestack", "kestrel", "orchard", "widget-repo", "magpie verified", "census held", "sprint running", "show pins run"];
+
 /** What hsr must answer by itself on a provider's verified repository. A dated item, a flag and lint with [support] are the TypeScript's. */
 export const ALONE: string[][] = [["register"], ["register", "--json"], ["atlas", "--json"], ["register", "--state", "open"], ["register", "--where", "id = K-1 or needs = K-1"], ["register", "show", "K-1", "K-2", "K-3", "K-4", "K-5"], ["show", "K-1"]];
 
@@ -563,11 +566,11 @@ export async function porcelain(native: string): Promise<{ name: string; command
       if (command.includes("show") && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
       out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
     }
-    if (name === "provider adopted")
-      for (const command of ALONE) {
-        const [a, b] = [await go([...HS, "--root", root, ...command], root), await go([native, "--root", root, ...command], root, { HS_FALLBACK: "/usr/bin/false" })];
-        out.push({ name, command: `${command.join(" ")}, alone`.slice(0, 60), ms: [a.ms, b.ms], diffs: b.out === "" ? ["handed over"] : a.out === b.out && a.code === b.code ? [] : ["not the same"] });
-      }
+    // NS-1073: a shape that is handed over whole compares the TypeScript hs with itself, as these once did.
+    for (const command of name === "provider adopted" ? ALONE : NOT_HANDED.includes(name) ? [["register"]] : []) {
+      const [a, b] = [await go([...HS, "--root", root, ...command], root), await go([native, "--root", root, ...command], root, { HS_FALLBACK: "/usr/bin/false" })];
+      out.push({ name, command: `${command.join(" ")}, alone`.slice(0, 60), ms: [a.ms, b.ms], diffs: b.out === "" ? ["handed over"] : a.out === b.out && a.code === b.code ? [] : ["not the same"] });
+    }
     // NS-903: the kernel's verify judges lint and pins too. The front door hands every `kernel` call over, so hsr is asked by
     // itself (no HS_FALLBACK), on the shapes whose lint the front door answers: elsewhere hsr alone lacks the rules.
     const answersLint = async () => (await go([native, "--root", root, "lint", "--json"], root, { HS_FALLBACK: "/usr/bin/false" })).out !== "";

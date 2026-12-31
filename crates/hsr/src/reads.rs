@@ -17,23 +17,23 @@ use Shape::{Entries, Keys, Whole};
 
 /// Every top-level table or key hsr reads, and what it reads inside it.
 const READ: &[(&str, Shape)] = &[
-    ("register", Keys(&["sources", "prefixes", "states", "kinds", "intake", "census", "homes", "closes_say"])),
+    ("register", Keys(&["sources", "prefixes", "states", "kinds", "intake", "census", "homes", "closes_say", "adapter"])),
     ("atlas", Keys(&["source", "aliases", "kinds"])),
     // days and scope: read only when a sprint file is written (plan --apply) or a landing is judged against it (funnel).
     ("sprint", Keys(&["dir", "retro", "days", "scope"])),
     // about is prose that hs sprint plan copies into the sprint file it writes; the board reads the file.
     ("stream", Entries(&["where", "about"])),
-    ("epic", Entries(&["where"])),
+    ("epic", Entries(&["where", "about"])),
     ("missions", Keys(&["register", "dir", "brief", "asks"])),
     ("punchlist", Keys(&["kinds"])),
     ("health", Whole),
     // description is prose for whoever reads the file.
-    ("provider", Entries(&["command", "patch", "inputs", "census", "description"])),
+    ("provider", Entries(&["command", "patch", "inputs", "census", "description", "timeout", "tighten"])),
     // Named gates ([gate.land], [gate.release]...) are run by verify, land and release; lint hands over on any [gate].
     ("gate", Whole),
     // description is prose, shell is how a run command executes: no native answer runs one.
-    ("pin", Entries(&["command", "inputs", "description", "shell"])),
-    ("ratchet", Entries(&["command", "from", "pattern", "baseline", "source", "compare", "directions", "slack", "inputs", "plus", "description", "shell"])),
+    ("pin", Entries(&["command", "inputs", "description", "shell", "cache_env", "cache_ttl", "timeout"])),
+    ("ratchet", Entries(&["command", "from", "pattern", "baseline", "source", "compare", "directions", "slack", "inputs", "plus", "description", "shell", "cache_env", "cache_ttl", "timeout"])),
     ("measure", Whole),
     ("metric", Whole),
     ("support", Whole),
@@ -41,14 +41,19 @@ const READ: &[(&str, Shape)] = &[
     ("alias", Whole),
     ("assess", Whole),
     ("initiative", Whole),
-    ("land", Keys(&["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout", "reverts_days", "tidy", "trunk", "ci_status"])),
-    ("landing", Keys(&["external"])),
+    ("land", Keys(&["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout", "reverts_days", "tidy", "trunk", "ci_status",
+        "support", "clone_under_mb", "strategy", "gate", "batch", "link", "setup", "merge", "offload"])),
+    ("landing", Keys(&["external", "trunk_status"])),
     // [adopt] link and setup are judged the same way; provider, oracle and mutations only the `adopt` commands read.
-    ("adopt", Keys(&["link", "setup", "provider", "oracle", "mutations"])),
+    ("adopt", Keys(&["link", "setup", "provider", "oracle", "mutations", "revisions", "explained"])),
     ("supportDir", Whole),
     // plan: only next, attention and the advisor read it (lint judges `urgent`). report: questions of hs facts.
     ("plan", Whole),
     ("report", Whole),
+    // doctor: the limits hs doctor judges by. facts: where hs decide looks. cold_dir: where cold trials are written.
+    ("doctor", Whole),
+    ("facts", Whole),
+    ("cold_dir", Whole),
     // Tables no native answer consults: only commands that run or write read them (machine: support slots;
     // repository: profile; cold: cold trials). Lint judges none
     // of them, and hsr answered repositories that have them before this list existed, with parity holding.
@@ -63,6 +68,17 @@ const READ: &[(&str, Shape)] = &[
         "boundary",
         Entries(&["language", "modules", "ignore", "files", "types", "complete", "allow", "baseline", "roots", "inputs", "capabilities"]),
     ),
+];
+
+/// The settings hs knows that are handed over on purpose, each since it can change a native answer (or is gone). With READ this is
+/// every setting there is: a test holds the two to config-keys.json, for one in neither turned the native answers off unseen (NS-1073).
+#[cfg(test)]
+const HANDED: &[&str] = &[
+    "burnzone",               // gone since 0.7.0
+    "missions.phases",        // what names a mission, whose scope show reads
+    "pins",                   // where the quarantine is
+    "provider.*.cache_env",   // part of what an accepted result was made under
+    "provider.*.cache_ttl",   // an accepted result grows old
 ];
 
 /// Whether every table and key of the parsed .haystack is one hsr reads.
@@ -101,6 +117,20 @@ mod tests {
 
     fn parsed(text: &str) -> serde_json::Value {
         serde_json::to_value(toml::from_str::<toml::Table>(text).unwrap()).unwrap()
+    }
+
+    /// A setting of each kind hs knows (config-keys.json), as a .haystack that has them all.
+    fn every_setting(keys: &serde_json::Value) -> serde_json::Value {
+        match keys.as_object() {
+            Some(under) => under.iter().map(|(key, next)| (key.clone(), every_setting(next))).collect(),
+            None => json!("x"),
+        }
+    }
+
+    #[test]
+    fn every_setting_hs_knows_is_read_or_handed_over_on_purpose() {
+        let known = serde_json::from_str(include_str!("../../../packages/protocol/src/config-keys.json")).unwrap();
+        assert_eq!(super::unread(&every_setting(&known)), super::HANDED, "a setting in neither READ nor HANDED turns every native answer off");
     }
 
     // This repository's own .haystack stays native (S-12's speed work): a new key here fails this test, naming it, until it
