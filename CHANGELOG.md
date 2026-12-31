@@ -2,6 +2,38 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.6 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.6/install.sh | sh`
+
+### Enhancements
+
+- NS-1047: The twenty slowest test files hold 42 % of the suite's 1,571 s, most of them tests of landing and adopting…
+- NS-1052: What every command must keep to is asked in one quick run: some twenty spec files ask something of every…
+- NS-1055: The suite waits on the machine starting processes, not on its cores: the whole suite keeps 5.5 of 12 cores…
+
+### Fixes
+
+- NS-1056: A provider's input that is named under node_modules is passed over in silence, so hs verify keeps an old…
+
+Commits since v0.7.5:
+
+- 62b8f780 S-51: the retro
+- 4cfb4430 Land NS-1055: close its register item
+- 5de5100d NS-1055: what starts the suite's processes is counted, and the one outlier is cut
+- a5c6c2c2 File NS-1057: the two waits of a landing overlap; NS-1055 in S-51
+- 3b12ec15 Baselines after NS-1056: 2284 tests
+- 834fe6dd Land NS-1056: close its register item
+- e0444abc NS-1056: an input named under node_modules is an input
+- 6c3649df File NS-1056: an input named under node_modules is passed over
+- 607688aa Baselines after NS-1052: 2283 tests
+- 7f548299 Land NS-1052: close its register item
+- 310935e8 NS-1052: bun run rules asks every rule of a command in one run
+- 1ba2b7c8 Land NS-1047: close its register item
+- 3f7ae1eb NS-1047: a question asked of an unchanged repository is asked once
+- b2753389 File NS-1054 and NS-1055: what a failing verify and the suite wait on
+- 87d83009 Open S-51: a shorter wait
+
 ## v0.7.5 (2026-12-30)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.5/install.sh | sh`
