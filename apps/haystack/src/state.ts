@@ -65,6 +65,7 @@ export const STORES: Store[] = [
   { path: "invocations-earlier.ndjson", class: "history", version: 1, what: "the same, from before the log was last started again" },
   { path: "readings.ndjson", class: "history", version: 1, what: "every measure, ratchet and pin reading" },
   { path: "landings", class: "history", version: 1, what: "what each landing did" },
+  { path: "landing-failures.ndjson", class: "history", version: 1, what: "the tests that failed in a landing or its dry run, the newest, so a refusal says which failed before (NS-1106)" },
   { path: "landing-queue.ndjson", class: "history", version: 1, what: "the landing queue: entries and their state transitions, appended" },
   { path: "trials.ndjson", class: "history", version: 1, what: "each agent attempt on the ladder, and its cost" },
   { path: "evolution.ndjson", class: "history", version: 1, what: "evolution runs" },

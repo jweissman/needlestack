@@ -12,6 +12,7 @@ import { gitRaw } from "./git.ts";
 import { checkedOut, git, lines, nothingFound, ok, once, openBatch, PLAIN, prepare, RefusedEarly, remake, SetupFailed, stackAll, stage, type Batch, type Found, type LandOptions } from "./land-batch.ts";
 import { afterPassing, judgeBatch, loosens, noteOwnSource, refuseEarly } from "./land-judge.ts";
 import { landGate } from "./land-loosening.ts";
+import { noteRed } from "./landing-history.ts";
 import { citing, type Landing } from "./landing-record.ts";
 import { markLanded, readLanes, type LandedMark } from "./lanes.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
@@ -69,10 +70,12 @@ export async function land(asked: RunContext, names: string[], opts: LandOptions
   const uncommitted = opts.dryRun ? await uncommittedIn(b) : [];
   const again = status === "landed" || status === "dry-run" ? await citedAgain(b, f, base) : [];
   const behind = behindTrunk(b);
+  const at = new Date().toISOString();
+  const before = noteRed(b.dir, { at, head: f.head, dry: opts.dryRun }, f.red, f.flakes);
   const some = <K extends string, T>(key: K, list: T[]) => (list.length ? ({ [key]: list } as { [P in K]?: T[] }) : {});
   const landing: Landing = {
     id: b.id,
-    at: new Date().toISOString(),
+    at,
     trunk: b.trunk,
     strategy: b.strategy,
     from: base,
@@ -85,6 +88,7 @@ export async function land(asked: RunContext, names: string[], opts: LandOptions
     gateRuns: f.gateRuns,
     ...some("stalled", f.stalls),
     ...some("flakes", f.flakes),
+    ...some("before", before),
     ...(f.gateMs.length ? { timing: timingOf(f) } : {}),
     status,
     changes: f.results,

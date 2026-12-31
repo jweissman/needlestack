@@ -108,7 +108,9 @@ hs land --dry-run --no-gate   # about a second: only what would be refused befor
 
 It is the real landing minus the last step: the same integration worktree, strategy, batch, register closures and
 gate, so a failure names the same requirement (`gate: ...`) a landing would. It moves no trunk, closes no item, changes
-no lane and writes no receipt, so `hs landing history` and `hs stats` never count it. Uncommitted changes in the
+no lane and writes no receipt, so `hs landing history` and `hs stats` never count it. A refusal says under each failed
+test its error, and whether it failed here before: the tests that failed in a landing or a dry run are kept, the
+newest only, in `<git common dir>/haystack/landing-failures.ndjson` (NS-1106). Uncommitted changes in the
 lane are named in the output (`warning: lane X has uncommitted changes (...)`), because they do not land and the
 verdict does not include them. With `--no-gate` it stops where the gate would start (NS-873): it lists what a landing would
 refuse for certain (an item outside the sprint, a loosened gate, lost identities, deleted files), or says that nothing

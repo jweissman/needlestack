@@ -10,7 +10,7 @@ import type { GateResult } from "./gate.ts";
 import { closesSay, leftProblem, noteText, trailers, type CloseNote } from "./close-note.ts";
 import { makers, matching } from "./generated.ts";
 import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
-import { idPrefix, leadingIds, STRATEGIES, type Change, type ChangeResult, type ConfigChange, type Landing, type Strategy } from "./landing-record.ts";
+import { idPrefix, leadingIds, STRATEGIES, type Change, type ChangeResult, type ConfigChange, type Landing, type Strategy, type FailedTest } from "./landing-record.ts";
 import { commonDir, laneHere, readLanes, trunkTip } from "./lanes.ts";
 import { expandSources, readRegister, type Item, type RegisterFacts } from "./register.ts";
 import { planSetState } from "./register-plan.ts";
@@ -116,6 +116,8 @@ export interface Found {
   bounds: string[];
   stalls: string[];
   flakes: Flake[];
+  /** NS-1106: the tests that failed in any run of the gate: the batch's, a part's, or the trunk's. */
+  red: FailedTest[];
   /** A failed suite's failed files, by task. */
   failedFiles: Map<string, string[]>;
   gateMs: number[];
@@ -125,7 +127,7 @@ export interface Found {
 }
 
 export const nothingFound = (from: string): Found => ({
-  results: [], head: from, whole: from, gateRuns: 0, proposed: [], warnings: [], refusals: [], unsaid: [], leaseRefusals: [], leaseWarnings: [], bounds: [], stalls: [], flakes: [],
+  results: [], head: from, whole: from, gateRuns: 0, proposed: [], warnings: [], refusals: [], unsaid: [], leaseRefusals: [], leaseWarnings: [], bounds: [], stalls: [], flakes: [], red: [],
   failedFiles: new Map(), gateMs: [], began: performance.now(), slotBefore: slotWaited(),
 });
 

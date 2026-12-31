@@ -10,7 +10,7 @@ import { crossedBounds } from "./release-bounds.ts";
 import { gitText } from "./git.ts";
 import { git, ok, RefusedEarly, remake, restack, stack, stage, type Batch, type Found, type Staged } from "./land-batch.ts";
 import { baselineLoosening, configChange, landGate, revertedFiles } from "./land-loosening.ts";
-import { failureDigest, type ChangeResult, type ConfigChange } from "./landing-record.ts";
+import { failedIn, failureDigest, type ChangeResult, type ConfigChange } from "./landing-record.ts";
 import { commonDir, readLanes } from "./lanes.ts";
 import { measureTime, readings } from "./measure.ts";
 import { GateSlot } from "./slots.ts";
@@ -124,6 +124,7 @@ async function judge(b: Batch, f: Found, head: string, failFast = false, asked?:
     f.stalls.push(failureDigest(result.failures).first);
     result = await run();
   }
+  if (!result.passed) f.red.push(...failedIn(result));
   return { gate: result, change: found };
 }
 

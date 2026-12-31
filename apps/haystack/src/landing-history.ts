@@ -1,8 +1,9 @@
 // NS-416: what landed, read from the landing receipts (<git common dir>/haystack/landings/*.json).
 
-import { existsSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { closedOf, leftOut, proposedOf, type Landing } from "./landing-record.ts";
+import { closedOf, leftOut, proposedOf, type FailedTest, type Landing } from "./landing-record.ts";
+import type { Flake } from "./flakes.ts";
 import { commonDir } from "./lanes.ts";
 import { gitRaw, gitText } from "./git.ts";
 
@@ -18,6 +19,54 @@ export async function landingHistory(root: string, since: Date): Promise<Landing
     } catch {}
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** A test that failed in a landing's gate or a dry run's, or passed only alone (NS-1106): one line of landing-failures.ndjson. */
+interface Red {
+  at: string;
+  head: string;
+  dry?: boolean;
+  spec?: string;
+  test: string;
+  why?: string;
+  /** It passed when its file ran alone, at this load per core. */
+  alone?: number;
+}
+
+/** A small file of its own: receipts are too large to read them all, and a dry run leaves none. */
+const RED_KEPT = 500;
+
+/**
+ * Keeps what failed in this landing, and says of each failed test whether it did so in an earlier one here: when last, how often, and why
+ * then if that is known.
+ */
+export function noteRed(dir: string, run: { at: string; head: string; dry?: boolean }, failed: FailedTest[], flakes: Flake[]): NonNullable<Landing["before"]> {
+  const file = join(dir, "landing-failures.ndjson");
+  const kept = (existsSync(file) ? readFileSync(file, "utf8").split("\n") : []).flatMap((line) => {
+    try {
+      return line ? [JSON.parse(line) as Red] : [];
+    } catch {
+      return [];
+    }
+  });
+  const same = (a: { spec?: string; test: string }, b: { spec?: string; test: string }) => a.test === b.test && (!a.spec || !b.spec || a.spec === b.spec);
+  const tests = [...failed, ...flakes.map((f) => ({ spec: f.file, test: f.test, why: f.why, alone: f.load }))];
+  const now = tests
+    .filter((t, i) => tests.findIndex((o) => same(o, t)) === i)
+    .map((t): Red => ({ at: run.at, head: run.head.slice(0, 8), ...(run.dry ? { dry: true } : {}), ...(t.spec ? { spec: t.spec } : {}), test: t.test, ...(t.why ? { why: t.why } : {}), ...("alone" in t ? { alone: t.alone } : {}) }));
+  if (!now.length) return [];
+  const text = now.map((r) => `${JSON.stringify(r)}\n`).join("");
+  if (kept.length < 2 * RED_KEPT) appendFileSync(file, text);
+  else writeFileSync(file, kept.slice(-RED_KEPT).map((r) => `${JSON.stringify(r)}\n`).join("") + text);
+  return now.flatMap((t) => {
+    const earlier = kept.filter((r) => same(r, t));
+    const last = earlier.at(-1);
+    if (!last) return [];
+    const how = [last.dry ? "a dry run" : "a landing", `at ${last.head}`].join(" ");
+    const times = earlier.length > 1 ? `, ${earlier.length} times in all` : "";
+    const alone = last.alone === undefined ? "" : `, and passed alone at a load of ${last.alone}`;
+    return [{ test: t.test, words: `failed here before: ${localStamp(last.at)} (${how})${times}${alone}${last.why ? `: ${last.why}` : ""}` }];
+  });
 }
 
 /** A closure read back from git (NS-429): the "Land ID…: close its register item" commit a landing makes on trunk. */

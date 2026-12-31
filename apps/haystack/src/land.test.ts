@@ -631,3 +631,23 @@ describe("a failed repo:test names the failing test (NS-389)", () => {
     expect(rh).toContain("proposed by (not closed) landing land-old");
   });
 });
+
+test("NS-1106: a refusal says each failed test's error under its name, not the suite's counts, and that it failed here before", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-land-why-")));
+  sh(root, "init", "--quiet", "-b", "main");
+  // What bun prints of one failed test, when the batch adds the file that breaks it.
+  const said = (got: number) => `t.test.ts:\nerror: expect(received).toBe(expected)\n\nExpected: 1\nReceived: ${got}\n\n      at <anonymous> (/x/t.test.ts:3:1)\n(fail) it lights [1.00ms]\n\n 0 pass\n 1 fail\n 108756 expect() calls\nRan 1 test across 1 file. [1.00s]\n`;
+  commit(root, "suite.sh", "[ -f bad.txt ] || exit 0\ncat bad.txt\nexit 1\n");
+  const config: HaystackConfig = { support: { test: { command: "sh suite.sh", permissions: ["repository:read"] } }, gate: { land: { requires: ["repo:test"] } } };
+  const ctx = { root, config, runner: "test", revision: "test" };
+  const lane = await newLane(root, "NS-1");
+  commit(lane.path, "bad.txt", said(2));
+  const first = renderLanding(await land(ctx, ["NS-1"], { dryRun: true }));
+  expect(first).toMatch(/gate: repo:test: \(fail\) it lights.*\n  gate:     error: expect\(received\)\.toBe\(expected\) · Expected: 1 · Received: 2 · at t\.test\.ts:3\n/);
+  expect(first).not.toContain("expect() calls");
+  expect(first).not.toContain(" 1 fail");
+  expect(first).not.toContain("failed here before");
+  commit(lane.path, "bad.txt", said(3));
+  const again = renderLanding(await land(ctx, ["NS-1"], { dryRun: true }));
+  expect(again).toMatch(/Received: 3 · at t\.test\.ts:3\n  gate:     failed here before: \d{4}-\d\d-\d\d \d\d:\d\d \(a dry run at [0-9a-f]{8}\): error: .*Received: 2/);
+});

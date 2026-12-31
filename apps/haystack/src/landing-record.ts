@@ -3,7 +3,7 @@
 
 import { basename } from "node:path";
 import { failureLines, failuresOf, verdictWords } from "./anatomy.ts";
-import type { Flake } from "./flakes.ts";
+import { failsWithWhy, type Flake } from "./flakes.ts";
 import type { GateResult } from "./gate.ts";
 import type { Item } from "./register.ts";
 
@@ -43,6 +43,8 @@ export interface Landing {
   stalled?: string[];
   /** NS-656: tests that failed in the gate's suite and passed when their file ran alone. The landing did not fail for them. */
   flakes?: Flake[];
+  /** NS-1106: of the tests that failed here, those that failed in an earlier landing too, and what is known of the last time. */
+  before?: { test: string; words: string }[];
   /** NS-612: where the time went, in ms: waiting for the machine slot, stacking and preparing the candidate up to the first gate attempt, and each gate attempt (stall retries and bisect trials included). */
   timing?: { slotMs: number; candidateMs: number; gateMs: number[] };
   status: "landed" | "dry-run" | "ungated" | "gate-failed" | "setup-failed" | "config-refused" | "reverts-refused" | "refused" | "lease-refused" | "nothing-to-land" | "ff-failed";
@@ -167,12 +169,35 @@ const FAIL_SHOWN = 8;
 const TAIL_SHOWN = 3;
 const isFail = (f: string) => /(^|: )\(fail\) /.test(f);
 const isHeader = (f: string) => /\.(test|spec)\.[cm]?[jt]sx?:?\s*$/.test(f);
+/** NS-1106: a runner's counts, group marks and empty lines say nothing of why. */
+const isCount = (f: string) => /^(repo:[^:]+: )?(\s*\d+ (pass|fail|skip|todo|errors?|expect\(\) calls|filtered out)\s*$|Ran \d+ tests? across |::(end)?group::|killed \d+ dangling process|\s*$)/.test(f);
+
+export interface FailedTest {
+  /** Its (fail) line as the gate's failures have it, after the requirement. */
+  line: string;
+  spec?: string;
+  test: string;
+  why?: string;
+}
+
+/** The tests a gate says failed, each with what went wrong: as the run named them over its whole output, else as its kept lines show. Pure. */
+export function failedIn(g: GateResult): FailedTest[] {
+  return g.requirements.filter((r) => !r.passed && !r.notRun && r.requirement.startsWith("repo:")).flatMap((r) =>
+    failsWithWhy(r.detail).map(({ line, why }) => {
+      const test = line.trim().replace(/^\(fail\) /, "").replace(/ \[[\d.]+m?s\]$/, "");
+      const named = r.failed?.find((f) => f.test === test);
+      const said = named?.why ?? why;
+      return { line: `${r.requirement}: ${line}`, test, ...(named?.spec ? { spec: named.spec } : {}), ...(said ? { why: said } : {}) };
+    }),
+  );
+}
 
 /**
  * NS-464: a failed gate's lines as a landing shows them: each "(fail) ..." line first (with the test file's header line before it, when there is one),
  * then at most a few lines of tail. The whole list stays in the receipt. `first` is the one line that names what failed, for the culprit line.
+ * A requirement whose every (fail) line is `explained` needs no tail (NS-1106).
  */
-export function failureDigest(failures: string[]): { lines: string[]; first: string } {
+export function failureDigest(failures: string[], explained: (fail: string) => boolean = () => false): { lines: string[]; first: string } {
   const fails = failures.map((f, i) => ({ f, i })).filter((x) => isFail(x.f));
   const blank = (f: string) => !f.replace(/^[^:]*:\s?/, "").trim();
   if (!fails.length) {
@@ -186,7 +211,10 @@ export function failureDigest(failures: string[]): { lines: string[]; first: str
     lines.push(x.f);
   }
   if (fails.length > FAIL_SHOWN) lines.push(`... ${fails.length - FAIL_SHOWN} more (fail) lines in the receipt`);
-  const tail = failures.filter((f) => !isFail(f) && !blank(f)).slice(-TAIL_SHOWN);
+  // An error outside every test is in no test's words, so then the tail stays.
+  const of = (f: string) => f.split(": ")[0]!;
+  const told = new Set(fails.map((x) => of(x.f)).filter((r) => fails.every((x) => of(x.f) !== r || explained(x.f)) && !failures.some((f) => of(f) === r && /: \s*\d+ errors?\s*$/.test(f))));
+  const tail = failures.filter((f) => !isFail(f) && !blank(f) && !isCount(f) && !told.has(of(f))).slice(-TAIL_SHOWN);
   lines.push(...tail.filter((t) => !lines.includes(t)));
   return { lines, first: fails[0]!.f };
 }
@@ -279,7 +307,13 @@ export function renderLanding(l: Landing): string {
   for (const u of l.uncommitted ?? []) lines.push(`  warning: lane ${u.name} has uncommitted changes (${u.files.slice(0, 5).join(", ")}${u.files.length > 5 ? `, +${u.files.length - 5} more` : ""}) that a landing would not take: commit them, then predict again`);
   // NS-484: a pin, ratchet or boundary that broke says its claim and its reason; a failing task keeps its own (fail) lines (NS-464).
   lines.push(...failureLines(gateFailures(l).map(({ more: _, ...f }) => f)));
-  for (const f of failureDigest((l.gate?.failures ?? []).filter((x) => /^repo:/.test(x))).lines) lines.push(`  gate: ${f}`);
+  // NS-1106: under each failed test its error, and whether it has failed here before.
+  const failed = new Map((l.gate ? failedIn(l.gate) : []).map((t) => [t.line, t]));
+  for (const f of failureDigest((l.gate?.failures ?? []).filter((x) => /^repo:/.test(x)), (x) => !!failed.get(x)?.why).lines) {
+    const t = failed.get(f);
+    const before = t && l.before?.find((b) => b.test === t.test);
+    lines.push(`  gate: ${f}`, ...[t?.why, before?.words].flatMap((w) => (w ? [`  gate:     ${w}`] : [])));
+  }
   if (l.prepare?.ok) lines.push(`  ${l.prepare.line}`);
   if (l.stalled?.length) lines.push(`  the machine stalled: every failing test timed out together (${l.stalled[0]}), so the gate ran again`);
   for (const f of l.flakes ?? []) lines.push(`  flake: ${f.file} › ${f.test} failed in repo:${f.task} at a load of ${f.load} per core and passed alone (hs facts report landing-flakes)`, ...(f.why ? [`    ${f.why}`] : []));
