@@ -2,6 +2,46 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.8.1 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.8.1/install.sh | sh`
+
+### Enhancements
+
+- NS-1084: hs info NAME finds a ruling a provider gives, with its state and what replaced it: hs info DR-676 finds…
+- NS-1086: An installed hs uses the process that stays without being asked to, once it has been used for some days with…
+- NS-1096: A clean check counts once it has been seen to fail: a soak is run `--blind` too.
+
+### Fixes
+
+- NS-1091: With HAYSTACK_STAYS=1 a process whose hs has changed goes on answering with the old code: it is known by the…
+- NS-1092: With HAYSTACK_STAYS=1 hs next on Kyrie's clone says the plan command failed, and ranks without the plan…
+- NS-1093: hs in a working tree that shows what another tree read says so the first time and not when it is asked again…
+- NS-1094: hs register show NOPE-1 --json prints the word undefined where a reader expects JSON or nothing; the native…
+
+### Other
+
+- NS-1087: The process that stays holds 440 MB after a round of questions on the adopter's clone (31 December, 6,311…
+
+Commits since v0.8.0:
+
+- 6e7811e3 Baselines after rulings
+- 56780da0 Land NS-1084: close its register item
+- 2293b96b NS-1084: hs info opens a ruling that is a heading of a document
+- b919aa4f S-57: the retro, and what the soak found
+- f5e87979 Baselines after on-by-default
+- 4dfe4085 Land NS-1086: close its register item
+- 757cd0e2 NS-1086: an hs that bun installed has the process that stays without being asked to
+- ad818fae Baselines after brief
+- 0c3bc557 Land NS-1094 NS-1092 NS-1093 NS-1091: close their register items
+- d0fe2175 scripts/soak.ts: is a process that stays ever wrong?
+- 41db9a18 NS-1094: of an item that is not there --json prints nothing, and not the word undefined
+- 29039901 NS-1092 NS-1093: what the process leaves to the asker is never answered, and a kept page keeps its caveat
+- 1e8abd05 NS-1091: a process that stays ends when the hs it was started from has changed
+- 5cd58381 The brief of a path is asked over the places that name the path, and by the index of its commits
+- 326ff923 S-57 takes a find of the soak
+- f8ed5fc9 S-57 begins: the process that stays, on without asking, once a soak trusts it
+
 ## v0.8.0 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.8.0/install.sh | sh`
