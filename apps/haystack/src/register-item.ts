@@ -22,6 +22,8 @@ export interface RegisterRow {
   cells: Record<string, string>;
   /** How the row is written (NS-218); a table row when absent. */
   shape?: "table" | "checklist" | "heading" | "frontmatter";
+  /** A checklist line's tags, in order, each with the line's words should it say the kind (NS-1105). */
+  tagged?: { tag: string; what: string }[];
   /** Where to point a reader when `source:line` is not a place (a provider's item has an index): its own file and line. */
   at?: string;
   /** For heading and front-matter shapes: the line each field is written on, by its own name. */

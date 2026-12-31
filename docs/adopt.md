@@ -413,7 +413,7 @@ What a new version answers differently, or no longer takes. Everything else is i
 
 - **0.8.2**: `--compact` after any report is its `--json` for an agent: one line, long lists cut and what was left out counted ([how](haystack/plumbing.md)).
   Bare `hs` ends with one line, and hints say `hs show` and `hs set`. Promises in `docs/atlas.md`, `doc/atlas.md` or `atlas.md` that no `[atlas] source` declares fail `hs verify` and `hs lint`, with the line to add: until now nothing read them, and nothing said so. `hs init`, in a repository with no list and no map, writes
-  `docs/atlas.md` and the setting for it.
+  `docs/atlas.md` and the setting for it. A line of a checklist is now a feature, not a defect, unless a tag says its kind (`#defect` or `#bug`): in a repository with a checklist its items move from `hs defects` and `hs punchlist` to `hs features`. Tag the ones that are defects.
 - **0.8.1**: an `hs` that bun installed has the process that stays without being asked to: the second question within ten minutes starts it, and `hs help stays` says what it is. `HAYSTACK_STAYS=0` turns it off. It is off in CI, in a checkout of hs, and in the binaries
   of `install.sh`. In 0.8.0, where it was asked for by `HAYSTACK_STAYS=1`, it could rank `hs next` without the repository's `[plan]` just after a commit, and go on with old code after hs was changed; both are mended.
 - **0.8.0**: `hs help` is one screen of what you may want to ask or do; `hs help all` lists every command, as `hs help` did. `hs readiness` leads with whether main is red or green (what `[land] trunk_status` last said, and when) and, where `[plan]` names a slice, with that slice: its

@@ -394,6 +394,8 @@ export function faultShapes(): [string, string, string[][]][] {
     ["read register windows", { "register.md": crlf(REG) }, [atlas, items, show]],
     ["read register marked", { "register.md": `\ufeff${REG}` }, [atlas, items, show]],
     ["read checklist windows", { "register.md": crlf("# Todo\n\n## Parser\n\n- [ ] T-1 A thing P1\n- [x] T-3 Another @me\n") }, [lint, items]],
+    ["read checklist kinds", { "register.md": "# Todo\n\n- [ ] T-1 A wish\n- [ ] T-3 A fault #defect P1\n- [ ] T-4 The #bug among words #money\n- [ ] T-5 Sweep #debt #parser @me\n- [ ] T-6 Keep \\#debt and \\@scope and \\P0 as words\n- [ ] T-7 in brackets (#defect)\n- [ ] T-8 #Feature #defect\n" }, [lint, items, show, ["register", "show", "T-4", "T-6"]]],
+    ["read checklist kinds without feature", { ".haystack": `${CONFIG.replace("[register]", '[register]\nkinds = ["initiative", "defect", "requirement"]')}`, "register.md": "- [ ] T-1 A wish\n- [ ] T-3 A fault #bug\n" }, [lint, items]],
     ["read columns moved", { "register.md": moved }, [lint, items, show]],
     // A stream picks alike in both: the last word of a path, never of a sentence, and a letter outside A to Z (NS-1018).
     ["read stream picks", { ".haystack": `${CONFIG}[stream.sentence]\nwhere = "what = b"\n[stream.letters]\nwhere = "what ~ éclair"\n[stream.path]\nwhere = "capability = b"\n`, "register.md": `${row("P-1", "a/b", "defect", "open", "P1", "cap-one", "", "")}| P-2 | b | defect | open | P1 | cap-one | | |\n| P-3 | Éclair | defect | open | P1 | cap-one | | |\n| P-4 | A thing | defect | open | P1 | lamp/b | | |\n` }, [["register", "show", "P-1", "P-2", "P-3", "P-4"]]],

@@ -22,7 +22,7 @@ $ hs bug "Zero coats still asks for a tin"
   take it back: delete its line in TODO.md
 ```
 
-`--pri P1` says it matters more, from P0 (stop everything) to P3. `hs note "…"` keeps a thought you do not want to sort yet, and `hs notes` shows them.
+In a checklist a line is a wish (a feature) unless it says otherwise, so a defect is marked with a tag: `#defect`, or `#bug`. `--pri P1` says it matters more, from P0 (stop everything) to P3. `hs note "…"` keeps a thought you do not want to sort yet, and `hs notes` shows them.
 
 ### See what is open, and what to do next
 
@@ -55,8 +55,8 @@ read: state closed
 $ hs set T-4 --pri P1
 dry run: set T-4 pri P2 → P1
   TODO.md:6 (section "To do")
-  - - [ ] T-4 Zero coats still asks for a tin P2
-  + - [ ] T-4 Zero coats still asks for a tin P1
+  - - [ ] T-4 Zero coats still asks for a tin #defect P2
+  + - [ ] T-4 Zero coats still asks for a tin #defect P1
 re-run with --apply
 $ hs set T-4 --pri P1 --apply
 set T-4 pri P2 → P1

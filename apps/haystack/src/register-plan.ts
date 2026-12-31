@@ -4,8 +4,8 @@
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { dayOf } from "./calendar.ts";
 import type { Item, RegisterRow } from "./register-item.ts";
-import { ALIASES, escapeMeta, FIELD, parseRegister, splitRow, tables, type Table } from "./register-parse.ts";
-import { checkClosure, DEFAULT_KINDS, leadingState, STATE_WORDS, stateOf, stateWords } from "./register-words.ts";
+import { ALIASES, escapeKinds, escapeMeta, FIELD, parseRegister, splitRow, tables, type Table } from "./register-parse.ts";
+import { checkClosure, checklistKind, DEFAULT_KINDS, leadingState, STATE_WORDS, stateOf, stateWords } from "./register-words.ts";
 import { lookFor, readRegister, unreadWords } from "./register.ts";
 
 
@@ -38,13 +38,14 @@ function pickTable(all: Table[], section?: string): Table | undefined {
   return some.at(-1);
 }
 
-/** Appends an item in the file's own shape: a table row, a checklist line, or a heading with its fields. */
-export function insertRow(text: string, source: string, values: Record<string, string>, section?: string): string {
+/** Appends an item in the file's own shape: a table row, a checklist line, or a heading with its fields. `asked` is the kind that was asked for, if one was. */
+export function insertRow(text: string, source: string, values: Record<string, string>, section?: string, kinds = DEFAULT_KINDS, asked?: string): string {
   if (!tables(text).length) {
     const rows = parseRegister(text, source);
     const last = rows.at(-1);
     if (last?.shape === "checklist") {
-      const line = `- [ ] ${values.id} ${escapeMeta(values.what!)}${values.pri ? ` ${values.pri}` : ""}${values.owner ? ` @${values.owner}` : ""}`;
+      const kind = asked && asked !== checklistKind(kinds) ? ` #${asked}` : "";
+      const line = `- [ ] ${values.id} ${escapeKinds(escapeMeta(values.what!), kinds)}${kind}${values.pri ? ` ${values.pri}` : ""}${values.owner ? ` @${values.owner}` : ""}`;
       const lines = text.split("\n");
       insertLine(lines, last.line, line);
       return lines.join("\n");
@@ -214,7 +215,7 @@ export async function planAdd(
     id: values.id, what: values.what, kind, state: "open", pri: values.pri ?? "P2", capability: values.capability ?? "",
     initiative: values.initiative ?? "", needs: (values.needs ?? "").split(/[\s,]+/).filter(Boolean).join(" "), owner: values.owner ?? "",
   };
-  return { path: source, next: insertRow(text, source, row, values.section), description: `add ${values.id} to ${source}` };
+  return { path: source, next: insertRow(text, source, row, values.section, kinds, values.kind), description: `add ${values.id} to ${source}` };
 }
 
 /** An item a provider keeps is changed only through the repository's adapter. */

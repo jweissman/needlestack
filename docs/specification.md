@@ -43,6 +43,9 @@ An **observation** is something seen at one state of the files: a test's ending,
 - **2.5** *open* does not count what is held; a report says what is held beside it. [test: apps/haystack/src/one-word.test.ts › open is one number in every report, and what is held is said beside it, never in it (NS-816)]
 - **2.6** A key of the settings that hs does not read is named, and changes no verdict. [case: a check has a key nobody reads]
   [test: apps/haystack/src/lint.test.ts › a key hs does not read is named with those it does; a baseline that is not a file is an error (NS-708)]
+- **2.7** A line of a checklist is a *feature* unless a tag says another kind (`#defect`, or `#bug` for the same). Where the settings' kinds have no `feature`, it is a requirement, or else a defect.
+  [test: apps/haystack/src/register-fidelity.test.ts › a checklist line is a feature unless a tag says another kind, and a written line reads back as asked (NS-1105)]
+  [test: apps/haystack/src/register-fidelity.test.ts › where the settings' kinds have no feature, a checklist line is the nearest of them (NS-1105)]
 
 ## 3. Pins
 
@@ -121,5 +124,4 @@ Let *T* be the trunk, *L* a list of lanes, and *T ⊕ L* the trunk with their co
 
 - **A pin deleted from the map is noticed only where the repository keeps a census** (`[register] census`): then a vanished id fails by name. Without one, a promise can be taken away in silence.
 - **3.4 is as good as the record of what a test read.** What hs cannot see a test read (the network, the clock) is not in it.
-- **An item of a checklist has no kind of its own**, and is read as a defect.
 - **Where a rule here names a test and not a case, only the TypeScript is held to it.** The Rust answers the everyday questions, and hands over the rest.

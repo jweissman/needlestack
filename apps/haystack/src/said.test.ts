@@ -50,8 +50,11 @@ test("a list with no column for what hs fills in still takes the sentence, and h
   // Such a list reads every item as a defect, so a wish is told that it will be one of them.
   expect(hs("feature", "gift cards at the till")).toMatchObject({ code: 0, out: expect.stringContaining("no place for a kind or a priority, so neither is kept there: hs features cannot tell this item from the rest") });
   writeFileSync(join(root, "r.md"), "# List\n\n- [ ] A-1 one\n");
-  expect(hs("bug", "a stair creaks")).toMatchObject({ code: 0, out: expect.stringContaining("filed") });
-  expect(readFileSync(join(root, "r.md"), "utf8")).toContain("a stair creaks");
+  // A checklist line says its kind by a tag, so nothing of either is lost (NS-1105).
+  expect(hs("bug", "a stair creaks")).toMatchObject({ code: 0, out: expect.stringMatching(/^✓ A-2 filed: P2 defect in r\.md\n  take it back: delete its line/) });
+  expect(hs("feature", "gift cards at the till")).toMatchObject({ code: 0, out: expect.stringMatching(/^✓ A-3 filed: P2 feature in r\.md\n  take it back: delete its line/) });
+  expect(readFileSync(join(root, "r.md"), "utf8")).toBe("# List\n\n- [ ] A-1 one\n- [ ] A-2 a stair creaks #defect P2\n- [ ] A-3 gift cards at the till P2\n");
+  expect(hs("bug", "A stair creaks").out).toStartWith("· not filed: A-2 is open");
 }, 60_000);
 
 test("what an open item already says is not filed twice, unless asked; a closed one does not stand in the way, and saying nothing is refused", () => {

@@ -114,3 +114,9 @@ export const within = (a: string, b: string, max: number): boolean => Math.abs(a
 export const statesOf = (config: RegisterConfig = {}) => Object.keys(stateWords(config));
 
 export const DEFAULT_KINDS = ["initiative", "defect", "requirement", "direction", "support", "feature", "debt"];
+
+/** What a checklist line is when no tag says (NS-1105): something wanted, or the nearest of the repository's own kinds. */
+export const checklistKind = (kinds: string[]) => ["feature", "requirement", "defect"].find((k) => kinds.includes(k)) ?? kinds.find((k) => k !== "initiative") ?? "feature";
+
+/** The kind a checklist line's tag says, when it says one: a kind by its name, and #bug as the defect it is. */
+export const kindOfTag = (tag: string, kinds: string[]) => (kinds.includes(tag) ? tag : tag === "bug" && kinds.includes("defect") ? "defect" : undefined);

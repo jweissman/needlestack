@@ -2,7 +2,7 @@
 
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { hashtags, inOrder, type Item, type RegisterRow } from "./register-item.ts";
-import { DEFAULT_KINDS, dispositionOfReason, dispositionWord, leadingState, stateOf, stateWords, within } from "./register-words.ts";
+import { checklistKind, DEFAULT_KINDS, dispositionOfReason, dispositionWord, kindOfTag, leadingState, stateOf, stateWords, within } from "./register-words.ts";
 
 export const ALIASES: Record<string, keyof Item> = {
   id: "id",
@@ -86,7 +86,12 @@ const META_ESCAPE = /(^|\s)\\(?=\(?P[0-3]\)?(?:\s|$)|@[\w.-]+)/g;
 
 export const escapeMeta = (text: string) => text.replace(/(^|\s)(\(?P[0-3]\)?(?=\s|$)|@[\w.-]+)/g, "$1\\$2");
 
-/** `- [ ] KS-1 what #tag P1 @dana`: the box is the state; a P-token is the priority; an @name the owner. */
+/** The same for a tag among the words that would say a kind (NS-1105). */
+export const escapeKinds = (text: string, kinds: string[]) => text.replace(/(^|[\s(])#([A-Za-z][\w-]*)/g, (all, before: string, tag: string) => (kindOfTag(tag.toLowerCase(), kinds) ? `${before}\\#${tag}` : all));
+
+const plainWords = (text: string) => text.replace(META_ESCAPE, "$1").replace(/(^|[\s(])\\(?=#[A-Za-z])/g, "$1").trim();
+
+/** `- [ ] KS-1 what #tag P1 @dana`: the box is the state; a P-token is the priority; an @name the owner; a tag that is a kind, the kind. */
 function checklistRow(line: string, n: number, source: string, section: string): RegisterRow | undefined {
   const m = CHECK.exec(line);
   if (!m) return undefined;
@@ -94,12 +99,17 @@ function checklistRow(line: string, n: number, source: string, section: string):
   const pri = /(?:^|\s)\(?(P[0-3])\)?(?=\s|$)/.exec(rest)?.[1];
   const owner = /(?:^|\s)@([\w.-]+)/.exec(rest)?.[1];
   rest = rest.replace(/(?:^|\s)\(?P[0-3]\)?(?=\s|$)/, "").replace(/(?:^|\s)@[\w.-]+/, "").trim();
-  // A backslash before a P-token or @name keeps it as words (`\@scope/pkg`, `\P0`): the writer escapes them, and old lines have none.
-  rest = rest.replace(META_ESCAPE, "$1");
-  const cells: Record<string, string> = { id: m[2]!, what: rest, state: m[1] === " " ? "open" : "closed" };
+  // Which tag says the kind is for the settings to say, so each is kept. One with only tags after it is a mark, not one of the words.
+  const tagged = [...rest.matchAll(/(^|[\s(])#([A-Za-z][\w-]*)/g)].map((t) => {
+    const end = t.index + t[0].length;
+    const mark = t[1] !== "(" && /^(\s+#[A-Za-z][\w-]*)*\s*$/.test(rest.slice(end));
+    return { tag: t[2]!.toLowerCase(), what: plainWords(mark ? rest.slice(0, t.index) + rest.slice(end) : rest) };
+  });
+  // A backslash before a P-token, @name or #kind keeps it as words (`\@scope/pkg`, `\P0`): the writer escapes them, and old lines have none.
+  const cells: Record<string, string> = { id: m[2]!, what: plainWords(rest), state: m[1] === " " ? "open" : "closed" };
   if (pri) cells.pri = pri;
   if (owner) cells.owner = owner;
-  return { source, line: n, section, cells, shape: "checklist" };
+  return { source, line: n, section, cells, shape: "checklist", ...(tagged.length ? { tagged } : {}) };
 }
 
 /** A file of `---` front matter with an id: one item per file (`issues/KS-1.md`). */
@@ -255,7 +265,12 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): { i
       if (d) item.disposition = d;
       else delete item.disposition;
     } else delete item.disposition;
-    item.kind = (item.kind || "defect").toLowerCase();
+    if (row.shape === "checklist") {
+      // NS-1105: the line's tags stay its tags; the first that names a kind says the kind.
+      const said = row.tagged?.find((t) => kindOfTag(t.tag, kinds));
+      item.kind = said ? kindOfTag(said.tag, kinds)! : checklistKind(kinds);
+      if (said) item.what = said.what;
+    } else item.kind = (item.kind || "defect").toLowerCase();
     if (row.cells.__width) faults.push(`${where}: row has ${row.cells.__width} cells, header has fewer or more`);
     if (!item.id) {
       faults.push(`${where}: row has no id`);

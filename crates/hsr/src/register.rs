@@ -150,6 +150,8 @@ fn tokens(text: &str) -> impl Iterator<Item = &str> {
 struct Reader {
     words: Vec<(String, String)>,
     kinds: HashSet<String>,
+    /// What a checklist line is when no tag says (NS-1105).
+    checklist_kind: String,
     date: Regex,
     tags: Regex,
     facts: Facts,
@@ -203,7 +205,7 @@ impl Reader {
             }
         }
         words.sort_by_key(|(word, _)| std::cmp::Reverse(word.len()));
-        let kinds = match config["kinds"].as_array() {
+        let kinds: Vec<String> = match config["kinds"].as_array() {
             Some(kinds) => kinds
                 .iter()
                 .filter_map(Value::as_str)
@@ -214,9 +216,22 @@ impl Reader {
                 .map(str::to_owned)
                 .collect(),
         };
+        // Something wanted, or the nearest of the repository's own kinds.
+        let checklist_kind = ["feature", "requirement", "defect"]
+            .into_iter()
+            .find(|want| kinds.iter().any(|kind| kind == want))
+            .or_else(|| {
+                kinds
+                    .iter()
+                    .map(String::as_str)
+                    .find(|kind| *kind != "initiative")
+            })
+            .unwrap_or("feature")
+            .to_owned();
         Self {
             words,
-            kinds,
+            kinds: kinds.into_iter().collect(),
+            checklist_kind,
             date: Regex::new(r"\((\d{4}-\d{2}-\d{2})\)").unwrap(),
             tags: Regex::new(r"(?:^|[\s(])#([A-Za-z][A-Za-z0-9_-]*)").unwrap(),
             facts: Facts {
@@ -390,6 +405,16 @@ impl Reader {
         self.facts.items.push(item);
     }
 
+    fn kind_of_tag(&self, tag: &str) -> Option<String> {
+        if self.kinds.contains(tag) {
+            Some(tag.to_owned())
+        } else if tag == "bug" && self.kinds.contains("defect") {
+            Some("defect".to_owned())
+        } else {
+            None
+        }
+    }
+
     fn state<'a>(&'a self, raw: &'a str) -> (&'a str, Option<&'a str>) {
         let normalized = raw.trim_start_matches(['*', '_']);
         if let Some((word, state)) = self.words.iter().find(|(word, _)| {
@@ -465,7 +490,22 @@ impl Reader {
         let found = table.is_some() || !extra.is_empty();
         self.facts.tables.extend(table);
         if !extra.is_empty() {
-            for row in extra {
+            for mut row in extra {
+                // A checklist line's kind is said by its first tag that names one (NS-1105).
+                let mut words = None;
+                if let Some(tagged) = row.tagged.take() {
+                    let said = tagged
+                        .into_iter()
+                        .find_map(|(tag, what)| Some((self.kind_of_tag(&tag)?, what)));
+                    let kind = match said {
+                        Some((kind, what)) => {
+                            words = Some(what);
+                            kind
+                        }
+                        None => self.checklist_kind.clone(),
+                    };
+                    row.cells.push(("kind", kind));
+                }
                 let cells: Vec<_> = row
                     .cells
                     .iter()
@@ -478,6 +518,10 @@ impl Reader {
                     false,
                     cells.iter().map(|(key, value)| (key.as_str(), *value)),
                 );
+                // After the tags were read from the whole line: the kind's stays one of them.
+                if let (Some(what), Some(item)) = (words, self.facts.items.last_mut()) {
+                    item.what = what;
+                }
             }
             self.facts.items[first..].sort_by_key(|item| item.line);
         }
@@ -725,6 +769,52 @@ struct Form<'a> {
     line: usize,
     section: &'a str,
     cells: Vec<(&'a str, String)>,
+    /// A checklist line's tags, each with the line's words should it say the kind; None for any other shape.
+    tagged: Option<Vec<(String, String)>>,
+}
+
+/// A checklist line's words: a backslash before a P-token, @name or #kind kept them words, and is not one of them.
+fn plain_words(text: &str) -> String {
+    use std::sync::LazyLock;
+    static META: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:\(?P[0-3]\)?(?:\s|$)|@[A-Za-z0-9_.-]+)").unwrap()
+    });
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[A-Za-z]").unwrap());
+    let mut out = String::with_capacity(text.len());
+    let mut before = None;
+    for (at, ch) in text.char_indices() {
+        let rest = &text[at + ch.len_utf8()..];
+        let space = before.is_none_or(char::is_whitespace);
+        let escape = ch == '\\'
+            && ((space && META.is_match(rest))
+                || ((space || before == Some('(')) && TAG.is_match(rest)));
+        if !escape {
+            out.push(ch);
+        }
+        before = Some(ch);
+    }
+    out.trim().to_owned()
+}
+
+fn tagged_words(rest: &str) -> Vec<(String, String)> {
+    use std::sync::LazyLock;
+    static TAGS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(^|[\s(])#([A-Za-z][A-Za-z0-9_-]*)").unwrap());
+    static AFTER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^(\s+#[A-Za-z][A-Za-z0-9_-]*)*\s*$").unwrap());
+    TAGS.captures_iter(rest)
+        .map(|found| {
+            let all = found.get(0).unwrap();
+            // One with only tags after it is a mark, not one of the words.
+            let mark = &found[1] != "(" && AFTER.is_match(&rest[all.end()..]);
+            let words = if mark {
+                plain_words(&format!("{}{}", &rest[..all.start()], &rest[all.end()..]))
+            } else {
+                plain_words(rest)
+            };
+            (found[2].to_lowercase(), words)
+        })
+        .collect()
 }
 
 fn forms(text: &str) -> Vec<Form<'_>> {
@@ -750,6 +840,7 @@ fn forms(text: &str) -> Vec<Form<'_>> {
             line: 1,
             section: "",
             cells: Vec::new(),
+            tagged: None,
         };
         let mut closed = false;
         for line in lines.by_ref() {
@@ -802,6 +893,7 @@ fn forms(text: &str) -> Vec<Form<'_>> {
                             line: line_number,
                             section,
                             cells: vec![("id", m[2].to_owned()), ("what", m[3].trim().to_owned())],
+                            tagged: None,
                         },
                     ));
                 } else {
@@ -841,11 +933,13 @@ fn forms(text: &str) -> Vec<Form<'_>> {
                 cells.push(("owner", owner[1].to_owned()));
                 rest.replace_range(span, "");
             }
-            cells.push(("what", rest.trim().to_owned()));
+            let rest = rest.trim();
+            cells.push(("what", plain_words(rest)));
             forms.push(Form {
                 line: line_number,
                 section,
                 cells,
+                tagged: Some(tagged_words(rest)),
             });
         }
     }

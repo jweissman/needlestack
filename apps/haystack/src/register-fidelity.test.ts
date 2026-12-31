@@ -82,3 +82,39 @@ test("a dry run names the destination and shows the changed lines", async () => 
   expect(out).toContain("  + | A-2 | fresh | open | P1 |");
   expect(readFileSync(join(root, "register.md"), "utf8")).not.toContain("fresh");
 });
+
+test("a checklist line is a feature unless a tag says another kind, and a written line reads back as asked (NS-1105)", async () => {
+  put("r.md", "- [ ] T-1 Say the price\n- [ ] T-2 Zero coats asks for a tin #defect P2\n- [ ] T-3 The till #bug sells half an apple #money\n- [ ] T-4 Sweep #debt #parser @dana\n- [ ] T-5 Keep \\#debt as a word\n");
+  const config = cfg("r.md");
+  const read = async () => (await readRegister(root, config.register)).items.map((i) => [i.id, i.kind, i.what, i.tags]);
+  expect(await read()).toEqual([
+    ["T-1", "feature", "Say the price", []],
+    ["T-2", "defect", "Zero coats asks for a tin", ["defect"]],
+    // Among the words a tag stays; at the end it is a mark, as a priority is.
+    ["T-3", "defect", "The till #bug sells half an apple #money", ["bug", "money"]],
+    ["T-4", "debt", "Sweep #parser", ["debt", "parser"]],
+    ["T-5", "feature", "Keep #debt as a word", ["debt"]],
+  ]);
+  const file = async (c: Change) => commitChange(root, config, c, await planChange(root, config, c), await seeRegister(root, config));
+  await file(add({ what: "Count the #defect marks", kind: "feature" }));
+  await file(add({ what: "A stair creaks", kind: "defect", pri: "P1" }));
+  await file(add({ what: "No word on its kind" }));
+  expect(readFileSync(join(root, "r.md"), "utf8").split("\n").slice(5, 8)).toEqual([
+    "- [ ] T-6 Count the \\#defect marks P2",
+    "- [ ] T-7 A stair creaks #defect P1",
+    "- [ ] T-8 No word on its kind P2",
+  ]);
+  expect((await read()).slice(5).map((i) => i.slice(0, 3))).toEqual([["T-6", "feature", "Count the #defect marks"], ["T-7", "defect", "A stair creaks"], ["T-8", "feature", "No word on its kind"]]);
+});
+
+test("where the settings' kinds have no feature, a checklist line is the nearest of them (NS-1105)", async () => {
+  put("r.md", "- [ ] T-1 one\n- [ ] T-2 two #feature\n");
+  const kindsOf = async (kinds: string[]) => {
+    const read = await readRegister(root, { sources: ["r.md"], kinds });
+    expect(read.faults).toEqual([]);
+    return read.items.map((i) => i.kind);
+  };
+  expect(await kindsOf(["defect", "requirement"])).toEqual(["requirement", "requirement"]);
+  expect(await kindsOf(["defect", "chore"])).toEqual(["defect", "defect"]);
+  expect(await kindsOf(["initiative", "chore"])).toEqual(["chore", "chore"]);
+});

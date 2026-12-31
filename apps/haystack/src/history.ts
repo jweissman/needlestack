@@ -318,7 +318,8 @@ const CHUNK = 20;
 function rowsOf(parsed: ReturnType<typeof parseRegister>, config: RegisterConfig, memo: Map<string, Row | undefined>): Map<string, Row> {
   const now = new Map<string, Row>();
   for (const r of parsed) {
-    const key = JSON.stringify(r.cells);
+    // Its shape and tags too: a checklist line and a table row of the same cells are of different kinds (NS-1105).
+    const key = JSON.stringify([r.shape, r.cells, r.tagged]);
     if (!memo.has(key)) {
       const item = normalize([r], config).items[0];
       memo.set(key, item && rowOf(item, r.cells));

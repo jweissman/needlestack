@@ -151,15 +151,15 @@ async function planByAdapter(root: string, config: HaystackConfig, name: string,
 const flat = (v: string) => v.replace(/\s+/g, " ").trim();
 const words = (v: string | undefined) => (v ?? "").split(/[\s,]+/).filter(Boolean).sort().join(" ");
 
-/** A row with no place for this field: a checklist line, or a table without the column. */
+/** A row with no place for this field: a checklist line (which holds a kind, as a tag), or a table without the column. */
 function noPlace(flag: string, row: RegisterRow | undefined): boolean {
-  if (row?.shape === "checklist") return true;
+  if (row?.shape === "checklist") return flag !== "kind";
   return (!row?.shape || row.shape === "table") && !Object.keys(row?.cells ?? {}).some((h) => h !== "__width" && (h === flag || ALIAS_OF(h) === flag));
 }
 
 /** Why a requested field did not survive, in terms of the shape it was written into. */
 function cannotHold(id: string, flag: string, row: RegisterRow | undefined, got: string, want: string): string {
-  if (row?.shape === "checklist") return `--${flag}: a checklist line holds only a state, a priority (P0-P3) and an owner (@name); use a table, or leave --${flag} out`;
+  if (row?.shape === "checklist") return `--${flag}: a checklist line holds only a state, a kind (#tag), a priority (P0-P3) and an owner (@name); use a table, or leave --${flag} out`;
   if (noPlace(flag, row)) return `--${flag}: this table has no \`${flag}\` column; add one (| ${flag} |) or leave --${flag} out`;
   return `${id} ${flag} reads ${got || "nothing"}, not ${want}`;
 }
