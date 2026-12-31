@@ -1,12 +1,12 @@
 // Same-checkout write discipline (NS-423): one writer at a time, and a file is replaced whole or not at all.
 // The lock is a file created with O_EXCL under <git common dir>/haystack/locks/ (outside the work tree, so it never
 // shows in git status), named for the checkout and the thing locked. Separate clones are not covered: git's merge
-// driver (NS-95) handles those. A lock is stale when its process is gone or it is older than the TTL; it is broken
-// with a note on stderr. Never hold it across a network call.
+// driver (NS-95) handles those. A lock is stale when its process is gone or has not said for a TTL that it is at work
+// (withLock says so as it goes, NS-1139); it is broken with a note on stderr. Never hold it across a network call.
 
 import { commonDirOf } from "./gitmemo.ts";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -83,25 +83,28 @@ export function breakStale(path: string, seen: string): boolean {
 }
 
 /** One try at the lock file `path`. Not taken: who holds it, or, when that one was stale, whether this call broke it and why. */
-export function tryLock(path: string, ttl: number): { taken: boolean; pid?: number; stale?: string; broke?: boolean } {
+export function tryLock(path: string, ttl: number): { taken: boolean; pid?: number; stale?: string; broke?: boolean; mine?: string } {
   try {
     const fd = openSync(path, "wx");
-    writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    const mine = JSON.stringify({ pid: process.pid, at: Date.now() });
+    writeFileSync(fd, mine);
     closeSync(fd);
-    return { taken: true };
+    return { taken: true, mine };
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
   }
   let seen = "";
   let held: { pid?: number; at?: number } = {};
+  let lately = 0; // when its holder last said that it is at work
   try {
     seen = readFileSync(path, "utf8");
     held = JSON.parse(seen);
+    lately = statSync(path).mtimeMs;
   } catch {
     // Empty or half-written: its owner is mid-create; the caller's clock judges it.
   }
   const dead = typeof held.pid === "number" && !alive(held.pid);
-  const old = typeof held.at === "number" && Date.now() - held.at > ttl;
+  const old = typeof held.at === "number" && Date.now() - Math.max(held.at, lately) > ttl;
   if (!dead && !old) return { taken: false, pid: held.pid };
   return { taken: false, pid: held.pid, stale: dead ? `pid ${held.pid} is gone` : `older than ${Math.round(ttl / 1000)}s`, broke: breakStale(path, seen) };
 }
@@ -114,15 +117,34 @@ export async function withLock<T>(root: string, name: string, fn: () => Promise<
   const path = lockPath(root, name);
   mkdirSync(dirname(path), { recursive: true });
   const until = Date.now() + (opts.waitMs ?? WAIT_MS);
-  for (let t = tryLock(path, opts.ttlMs ?? LOCK_TTL_MS); !t.taken; t = tryLock(path, opts.ttlMs ?? LOCK_TTL_MS)) {
+  const ttl = opts.ttlMs ?? LOCK_TTL_MS;
+  let t = tryLock(path, ttl);
+  for (; !t.taken; t = tryLock(path, ttl)) {
     if (t.broke) console.error(`note: broke a stale lock ${path} (${t.stale})`);
     else if (!t.stale && Date.now() > until) throw new Error(`could not take ${path}: held by pid ${t.pid ?? "?"}; try again, or remove it if that process is gone`);
     else await new Promise((r) => setTimeout(r, t.stale ? 5 : 15));
   }
+  // Only while it is still ours: one that was broken all the same is another's now, and is neither kept alive nor removed.
+  const ours = () => {
+    try {
+      return readFileSync(path, "utf8") === t.mine;
+    } catch {
+      return false;
+    }
+  };
+  const working = setInterval(() => {
+    try {
+      if (ours()) utimesSync(path, new Date(), new Date());
+    } catch {
+      // Removed since: nothing to keep.
+    }
+  }, Math.min(ttl / 4, 60_000));
+  working.unref?.();
   try {
     return await fn();
   } finally {
-    unlock(path);
+    clearInterval(working);
+    if (ours()) unlock(path);
   }
 }
 
