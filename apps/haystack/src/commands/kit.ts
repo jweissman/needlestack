@@ -18,7 +18,7 @@ import { censusGone, failureLines, failuresOf, pinsOfReceipt, proofWords, verdic
 import type { Item } from "../register.ts";
 import { isPure } from "../state.ts";
 import type { Asked, Behind } from "../views/behind.ts";
-import { gitLater, gitText } from "../git.ts";
+import { gitText } from "../git.ts";
 import { plainName } from "../test-ends.ts";
 
 export interface Options {
@@ -197,16 +197,6 @@ const sawNothing = (r: Receipt) => {
 /** The tests that failed, as the verdicts that do not hold carry them (NS-942). */
 export const failedIn = (verdicts: readonly { outcome: string; failed?: FailedTest[] }[]): FailedTest[] => verdicts.flatMap((v) => (v.outcome === "holds" ? [] : v.failed ?? []));
 
-/** The last three commits that touched a spec, as of the revision it failed at; of HEAD where that names no commit. */
-async function touchedBy(root: string, { spec, revision }: { spec: string; revision?: string }) {
-  const log = async (at: string) => (await gitLater(root, "log", "-3", "--format=%h%x09%cI%x09%s", at, "--", spec))?.trim();
-  const said = (revision && await log(revision.replace(/\+.*$/, ""))) ?? await log("HEAD") ?? "";
-  return said.split("\n").filter(Boolean).map((l) => {
-    const [sha, at, ...subject] = l.split("\t");
-    return { sha: sha!, at: at!, subject: subject.join("\t") };
-  });
-}
-
 /** Each failed test once: bun puts a space or " > " between a describe and its test, and the first name given stands (NS-998). */
 export const eachOnce = <T extends Asked>(failed: readonly T[]): T[] => [...Map.groupBy(failed, (f) => `${f.spec}\0${plainName(f.test)}`).values()].map(([f]) => f!);
 
@@ -215,15 +205,10 @@ export async function knownOf(ctx: RunContext, all: readonly Asked[], before: st
   const failed = eachOnce(all);
   if (!failed.length || isPure()) return { known: [], lines: [] };
   try {
-    const [{ askPlan }, { behind, behindLines }, { sharedWork }, { trunkTip }] = [await import("../asking.ts"), await import("../views/behind.ts"), await import("../shared-work.ts"), await import("../git-trunk.ts")];
-    // Once for a spec, however many of its tests failed, and four at a time: a large repository takes 150 ms for each.
-    const specs = [...new Map(failed.map((f) => [`${f.spec}\0${f.revision}`, f]))];
-    const touched = new Map<string, Awaited<ReturnType<typeof touchedBy>>>();
-    await Promise.all([0, 1, 2, 3].map(async () => {
-      for (let next = specs.pop(); next; next = specs.pop()) touched.set(next[0], await touchedBy(ctx.root, next[1]));
-    }));
+    const [{ askPlan }, { behind, behindLines }, { sharedWork }, { trunkTip }, { askedAs, lastCommits }] = [await import("../asking.ts"), await import("../views/behind.ts"), await import("../shared-work.ts"), await import("../git-trunk.ts"), await import("../spec-commits.ts")];
+    const touched = await lastCommits(ctx.root, failed);
     const branch = gitText(ctx.root, "symbolic-ref", "--short", "-q", "HEAD");
-    const known = (await behind((plan, params) => askPlan(ctx, plan, params), failed.map((f) => ({ branch, ...f })), before, (f) => touched.get(`${f.spec}\0${f.revision}`)!, sharedWork(ctx.root, trunkTip(ctx.root, ctx.config.land?.trunk)))) ?? [];
+    const known = (await behind((plan, params) => askPlan(ctx, plan, params), failed.map((f) => ({ branch, ...f })), before, (f) => touched.get(askedAs(f))!, sharedWork(ctx.root, trunkTip(ctx.root, ctx.config.land?.trunk)))) ?? [];
     return { known, lines: behindLines(known) };
   } catch (e) {
     return { known: [], lines: [`what hs knows of it could not be read: ${(e as Error).message.split("\n")[0]}`] };
