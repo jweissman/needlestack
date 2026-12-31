@@ -1,0 +1,289 @@
+diff --git a/.github/workflows/lanes.yml b/.github/workflows/lanes.yml
+index af48bc0c51..60dbd9be31 100644
+--- a/.github/workflows/lanes.yml
++++ b/.github/workflows/lanes.yml
+@@ -53,10 +53,10 @@ jobs:
+         run: |
+           # Quarantined specs (test/quarantine.json) are in neither lane; quarantine.yml runs them, optionally.
+           # Asked for on a branch, without the few that measure the corpus rather than a change (test/lanes.json's night).
+-          files=$(bun scripts/test-lane.ts ${{ inputs.only && 'branch' || 'all' }} | tr '\n' ' ')
++          files=$(bun scripts/test-lane.ts ${{ inputs.only && 'branch' || 'all' }} --shard=${{ matrix.shard }}/16 | tr '\n' ' ')
+           test -n "$files" || { echo "the whole lane is empty"; exit 1; }
+           status=0
+-          bun test --parallel --timeout=30000 --shard=${{ matrix.shard }}/16 --timings=test/timings.json --reporter=junit --reporter-outfile=junit.xml $files || status=$?
++          bun test --parallel --timeout=30000 --timings=test/timings.json --reporter=junit --reporter-outfile=junit.xml $files || status=$?
+           # Each adventure's own specs, sharded by adventure (test/adventures.test.ts is in no lane: scripts/test-adventures.sh).
+           scripts/test-adventures.sh all ${{ matrix.shard }}/16 || status=$?
+           exit $status
+@@ -775,10 +775,14 @@ jobs:
+           restore-keys: kyrie-parse-${{ hashFiles('kyrie/packages/kyr-lang/src/**', 'kyrie/src/canon/**', 'kyrie/src/rules/catalog-schema.ts', 'kyrie/src/rules/background-catalog.ts', 'kyrie/data/catalog/**') }}-
+       - run: bun scripts/heads-build.ts
+       - run: bunx playwright-core install --with-deps chromium
+-      - run: bun test --shard=${{ matrix.shard }}/6 $(bun scripts/test-lane.ts browser) --reporter=junit --reporter-outfile=junit.xml
++      - run: bun test $(bun scripts/test-lane.ts browser --shard=${{ matrix.shard }}/6) --reporter=junit --reporter-outfile=junit.xml
+         env: { KYRIE_BROWSER: "1" }
+       - if: always()
+         run: bun scripts/test-summary.ts junit.xml --title "Browser specs, shard ${{ matrix.shard }} of 6" --none-skipped
++      # Kept as the suite's are, by a name scripts/timings-from-ci.ts reads, so that a new browser spec gets its time.
++      - if: always()
++        uses: actions/upload-artifact@v4
++        with: { name: "junit-shard-browser-${{ matrix.shard }}", path: "kyrie/junit.xml", retention-days: 14, if-no-files-found: ignore }
+   # The first hour in Playwright's WebKit (OR-9664): set out, a life begun and its first press answered as the site is
+   # served (OR-13485: opened from its file, no world made ahead is taken), the gold walked on the page. A
+   # rehearsal of Safari's engine for the owner's iPad hang (OR-9660), never the iPad itself: WebKit's APIs and its
+diff --git a/scripts/test-lane.ts b/scripts/test-lane.ts
+index bd758974e5..c8ee995a61 100644
+--- a/scripts/test-lane.ts
++++ b/scripts/test-lane.ts
+@@ -9,8 +9,12 @@
+ // `quarantine`, the specs held out of all of them (test/quarantine.json), run only by the optional quarantine workflow.
+ // The adventures' own specs (test/adventures.test.ts) are in none of them: scripts/test-adventures.sh shards them.
+ //   bun scripts/test-lane.ts push|rest|all|branch|browser|images|quarantine [--sum]
++//   … --shard=k/n   the k-th of n shares, dealt by the kept times, the dearest first (SmallLane.dealt): bun's own
++//                   --shard with --timings gives each share neighbours by name, so that dear neighbours stay together
+ import { Glob } from 'bun';
+ import { readFileSync } from 'node:fs';
++import { SmallLane } from './small-lane';
++import { TimingsFromCi } from './timings-from-ci';
+ 
+ interface Held { files: Record<string, { since: string; why: string; lower: string }> }
+ interface Lanes {
+@@ -22,7 +26,8 @@ class TestLane {
+   static run(args: string[]): number {
+     const lane = args.find(a => !a.startsWith('--')) ?? 'push';
+     const lanes = JSON.parse(readFileSync('test/lanes.json', 'utf8')) as Lanes;
+-    const kept = (JSON.parse(readFileSync('test/timings.json', 'utf8')) as { files: Record<string, number> }).files;
++    const timings = JSON.parse(readFileSync(TimingsFromCi.path, 'utf8')) as { files: Record<string, number> };
++    const kept = timings.files;
+     // Browser specs are their own job's (KYRIE_BROWSER), and skip without it.
+     const held = Object.keys((JSON.parse(readFileSync('test/quarantine.json', 'utf8')) as Held).files);
+     // The adventures' own specs' runner is sharded by adventure, not by file, and is in no lane: each of CI's shards
+@@ -36,7 +41,8 @@ class TestLane {
+     if (lane === 'quarantine') { return this.print(held, lane, kept, args); }
+     if (lane === 'browser' || lane === 'images') {
+       const own = lane === 'browser' ? this.browser : this.images;
+-      return this.print(every.filter(s => own(s) && !held.includes(s)), lane, kept, args);
++      const times = lane === 'browser' ? (JSON.parse(readFileSync(TimingsFromCi.browser, 'utf8')) as typeof timings).files : kept;
++      return this.print(every.filter(s => own(s) && !held.includes(s)), lane, times, args);
+     }
+     const specs = every.filter(s => !this.browser(s) && !this.images(s) && !held.includes(s));
+     const missing = Object.keys(lanes.push.sentinels).filter(s => !specs.includes(s));
+@@ -50,7 +56,11 @@ class TestLane {
+   private static browser(spec: string): boolean { return /-browser\.test\.ts$/.test(spec); }
+   // The paintings' and sheets' own bytes (KYRIE_IMAGES), on the one job that checks assets/ out.
+   private static images(spec: string): boolean { return /-images\.test\.ts$/.test(spec); }
+-  private static print(chosen: string[], lane: string, kept: Record<string, number>, args: string[]): number {
++  private static print(lot: string[], lane: string, kept: Record<string, number>, args: string[]): number {
++    const shard = args.find(a => a.startsWith('--shard='));
++    const [k, n] = (/^--shard=(\d+)\/(\d+)$/.exec(shard ?? '--shard=1/1') ?? []).slice(1).map(Number);
++    if (!k || !n || k > n) { console.error(`${shard}: a share is k/n, k from 1 to n`); return 2; }
++    const chosen = shard ? SmallLane.dealt(lot, kept, n)[k - 1]! : lot;
+     if (args.includes('--sum')) {
+       const minutes = chosen.reduce((n, s) => n + (kept[s] ?? 0), 0) / 60000;
+       console.log(`${lane}: ${chosen.length} files, ${minutes.toFixed(0)} kept CI-minutes`);
+diff --git a/scripts/timings-from-ci.ts b/scripts/timings-from-ci.ts
+index 3bde6e20b8..bedaa989bd 100644
+--- a/scripts/timings-from-ci.ts
++++ b/scripts/timings-from-ci.ts
+@@ -12,6 +12,14 @@ import { join } from 'node:path';
+ interface Timings { version: number; files: Record<string, number> }
+ export class TimingsFromCi {
+   static readonly path = 'test/timings.json';
++  // The browser specs' own, by which their job's shares are dealt: a run without a browser skips them in no time, so
++  // that a time read from any other job is none of theirs.
++  static readonly browser = 'test/timings-browser.json';
++  private static keep(path: string, times: Map<string, number>, all: boolean): string {
++    const { timings, changed } = this.merge(JSON.parse(readFileSync(path, 'utf8')) as Timings, times, all);
++    writeFileSync(path, `${JSON.stringify(timings, null, 2)}\n`);
++    return `${changed} written to ${path}`;
++  }
+   // Each file's whole time, from its file-level suite (bun names it by the file).
+   static times(xml: string): Map<string, number> {
+     const out = new Map<string, number>();
+@@ -42,16 +50,17 @@ export class TimingsFromCi {
+     try {
+       const got = Bun.spawnSync(['gh', 'run', 'download', run, '--pattern', 'junit-shard-*', '--dir', dir]);
+       if (got.exitCode !== 0) { console.error(got.stderr.toString()); return 1; }
+-      const times = new Map<string, number>();
++      const times = new Map<string, number>(), browser = new Map<string, number>();
+       for (const shard of readdirSync(dir)) {
+         for (const report of ['junit.xml', 'junit-adventures.xml'].filter(r => existsSync(join(dir, shard, r)))) {
+-          for (const [file, ms] of this.times(readFileSync(join(dir, shard, report), 'utf8'))) { times.set(file, ms); }
++          for (const [file, ms] of this.times(readFileSync(join(dir, shard, report), 'utf8'))) {
++            (shard.startsWith('junit-shard-browser-') ? browser : times).set(file, ms);
++          }
+         }
+       }
+-      const kept = JSON.parse(readFileSync(this.path, 'utf8')) as Timings;
+-      const { timings, changed } = this.merge(kept, times, args.includes('--all'));
+-      writeFileSync(this.path, `${JSON.stringify(timings, null, 2)}\n`);
+-      console.log(`${times.size} files timed in run ${run}; ${changed} written to ${this.path}`);
++      const said = [[this.path, times], [this.browser, browser]] as const;
++      console.log(`${times.size + browser.size} files timed in run ${run}; ${said.filter(([, t]) => t.size)
++        .map(([path, t]) => this.keep(path, t, args.includes('--all'))).join(', ')}`);
+       return 0;
+     } finally { rmSync(dir, { recursive: true, force: true }); }
+   }
+diff --git a/test/lane-shares.test.ts b/test/lane-shares.test.ts
+new file mode 100644
+index 0000000000..552591ef55
+--- /dev/null
++++ b/test/lane-shares.test.ts
+@@ -0,0 +1,20 @@
++import { expect, test } from 'bun:test';
++import { readFileSync } from 'node:fs';
++
++const lane = (...args: string[]) => {
++  const p = Bun.spawnSync([process.execPath, 'scripts/test-lane.ts', ...args]);
++  return { code: p.exitCode, specs: p.stdout.toString().split('\n').filter(Boolean) };
++};
++const { files } = JSON.parse(readFileSync('test/timings-browser.json', 'utf8')) as { files: Record<string, number> };
++
++test('the browser lane\'s shares hold each spec once, and none much more than its part', () => {
++  const whole = lane('browser').specs, shares = [1, 2, 3, 4, 5, 6].map(k => lane('browser', `--shard=${k}/6`).specs);
++  expect(shares.flat().sort()).toEqual([...whole].sort());
++  const cost = (specs: string[]) => specs.reduce((n, s) => n + (files[s] ?? 1000), 0);
++  const dearest = Math.max(...whole.map(s => files[s] ?? 1000));
++  expect(Math.max(...shares.map(cost))).toBeLessThanOrEqual(Math.max(dearest, cost(whole) / 6 * 1.25));
++});
++
++test('a share there is none of is refused', () => {
++  for (const shard of ['0/6', '7/6', 'six']) { expect(lane('browser', `--shard=${shard}`).code).toBe(2); }
++});
+diff --git a/test/timings-browser.json b/test/timings-browser.json
+new file mode 100644
+index 0000000000..228dc5a90c
+--- /dev/null
++++ b/test/timings-browser.json
+@@ -0,0 +1,118 @@
++{
++  "version": 1,
++  "files": {
++    "test/action-census-browser.test.ts": 66323,
++    "test/backstage-tabs-browser.test.ts": 25193,
++    "test/board-browser.test.ts": 45315,
++    "test/cl33-four-browser.test.ts": 89591,
++    "test/class-page-browser.test.ts": 79887,
++    "test/company-faces-browser.test.ts": 44938,
++    "test/composed-creation-browser.test.ts": 66239,
++    "test/creation-root-steady-browser.test.ts": 39085,
++    "test/creation-sideways-browser.test.ts": 14671,
++    "test/darkness-and-light-browser.test.ts": 25816,
++    "test/door-browser.test.ts": 26872,
++    "test/encyclopedia-browser.test.ts": 9690,
++    "test/encyclopedia-press-browser.test.ts": 42075,
++    "test/ending-reach-browser.test.ts": 17993,
++    "test/fight-fit-browser.test.ts": 411343,
++    "test/fight-geometry-browser.test.ts": 66458,
++    "test/fight-hand-room-browser.test.ts": 119091,
++    "test/fight-rows-clear-browser.test.ts": 100414,
++    "test/fight-rows-hold-browser.test.ts": 127752,
++    "test/first-goal-said-browser.test.ts": 148804,
++    "test/first-scene-browser.test.ts": 78862,
++    "test/folio-browser.test.ts": 15999,
++    "test/follow-offered-browser.test.ts": 103758,
++    "test/foreground-browser.test.ts": 89292,
++    "test/frame-browser.test.ts": 64007,
++    "test/glance-browser.test.ts": 114341,
++    "test/gold-on-the-page-browser.test.ts": 29744,
++    "test/grave-browser.test.ts": 17356,
++    "test/half-the-hive-browser.test.ts": 81227,
++    "test/handbook-browser.test.ts": 7285,
++    "test/hold-browser.test.ts": 74480,
++    "test/hold-commit-browser.test.ts": 70272,
++    "test/hold-fill-browser.test.ts": 21916,
++    "test/hold-hint-browser.test.ts": 15408,
++    "test/hollins-browser.test.ts": 12235,
++    "test/hover-holds-browser.test.ts": 73225,
++    "test/indicator-steady-browser.test.ts": 20964,
++    "test/input-answered-browser.test.ts": 176488,
++    "test/interaction-contract-browser.test.ts": 49874,
++    "test/interior-walk-browser.test.ts": 45024,
++    "test/journey-scene-browser.test.ts": 9704,
++    "test/kept-browser.test.ts": 24838,
++    "test/kept-kinds-browser.test.ts": 12833,
++    "test/landing-fold-browser.test.ts": 17647,
++    "test/lens-acts-only-browser.test.ts": 21649,
++    "test/lens-all-browser.test.ts": 29988,
++    "test/lit-anew-browser.test.ts": 38429,
++    "test/long-man-browser.test.ts": 25757,
++    "test/low-water-browser.test.ts": 31025,
++    "test/map-browser.test.ts": 52174,
++    "test/map-charted-browser.test.ts": 30796,
++    "test/menu-placement-browser.test.ts": 109137,
++    "test/menu-still-browser.test.ts": 33772,
++    "test/mono-hour-browser.test.ts": 301759,
++    "test/names-steady-browser.test.ts": 17293,
++    "test/naming-browser.test.ts": 56035,
++    "test/opening-browser.test.ts": 137638,
++    "test/opening-read-browser.test.ts": 67404,
++    "test/page-walk-browser.test.ts": 94809,
++    "test/plan-browser.test.ts": 18363,
++    "test/play-ahead-browser.test.ts": 24292,
++    "test/play-first-act-browser.test.ts": 279942,
++    "test/portrait-browser.test.ts": 46786,
++    "test/portrait-geometry-browser.test.ts": 21666,
++    "test/prepare-browser.test.ts": 11162,
++    "test/presenting-cards-browser.test.ts": 21871,
++    "test/press-guard-browser.test.ts": 31633,
++    "test/press-place-browser.test.ts": 42272,
++    "test/press-through-browser.test.ts": 25909,
++    "test/quiet-in-the-sky-browser.test.ts": 30284,
++    "test/reader-browser.test.ts": 102878,
++    "test/reply-in-view-browser.test.ts": 21542,
++    "test/rest-browser.test.ts": 30962,
++    "test/resting-grounds-browser.test.ts": 46669,
++    "test/reticle-browser.test.ts": 17491,
++    "test/riddle-door-browser.test.ts": 13036,
++    "test/riddle-engaged-browser.test.ts": 38670,
++    "test/roster-browser.test.ts": 15207,
++    "test/route-preview-browser.test.ts": 39693,
++    "test/row-aside-browser.test.ts": 28045,
++    "test/row-spacing-browser.test.ts": 46351,
++    "test/safe-zone-browser.test.ts": 112385,
++    "test/scale-browser.test.ts": 36907,
++    "test/scenes-browser.test.ts": 62315,
++    "test/second-look-browser.test.ts": 16679,
++    "test/serial-browser.test.ts": 17041,
++    "test/set-out-now-browser.test.ts": 31381,
++    "test/sign-zoom-browser.test.ts": 37871,
++    "test/skeel-browser.test.ts": 166376,
++    "test/sky-drift-browser.test.ts": 24713,
++    "test/sky-focus-browser.test.ts": 154714,
++    "test/spatial-journey-browser.test.ts": 106634,
++    "test/spectrum-browser.test.ts": 318188,
++    "test/spectrum-hour-browser.test.ts": 797036,
++    "test/standing-set-out-browser.test.ts": 57262,
++    "test/steady-start-browser.test.ts": 33082,
++    "test/studio-first-frame-browser.test.ts": 5679,
++    "test/studio-mark-browser.test.ts": 13200,
++    "test/talk-composed-browser.test.ts": 77123,
++    "test/talk-digit-browser.test.ts": 18038,
++    "test/talk-reached-browser.test.ts": 183502,
++    "test/tap-browser.test.ts": 28030,
++    "test/the-lull-browser.test.ts": 9033,
++    "test/title-geometry-browser.test.ts": 137326,
++    "test/title-restraint-browser.test.ts": 17660,
++    "test/toasts-still-browser.test.ts": 54542,
++    "test/told-newest-browser.test.ts": 132904,
++    "test/way-out-browser.test.ts": 83228,
++    "test/ways-in-browser.test.ts": 53552,
++    "test/what-tessary-owes-browser.test.ts": 21184,
++    "test/world-browser.test.ts": 74143,
++    "test/world-door-browser.test.ts": 16624,
++    "test/world-in-the-page-browser.test.ts": 100949
++  }
++}
+diff --git a/test/timings.json b/test/timings.json
+index f25d9e23f6..5413428074 100644
+--- a/test/timings.json
++++ b/test/timings.json
+@@ -3220,6 +3220,7 @@
+     "test/stately-home.test.ts": 4500,
+     "test/country-handed-over.test.ts": 20500,
+     "test/ways-shut.test.ts": 4000,
+-    "test/narrator-books.test.ts": 26691
++    "test/narrator-books.test.ts": 26691,
++    "test/lane-shares.test.ts": 700
+   }
+ }
