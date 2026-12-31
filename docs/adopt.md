@@ -17,6 +17,8 @@ words, and your own landing script keeps working while you try `hs`'s. `hs` adds
 - grooming help;
 - one door that a person, a script or an agent can use the same way.
 
+[A builder's day in Kyrie, with hs and without](adopt/kyrie-a-builders-day.md): eight questions, what is typed for each today, what hs answers, the time of both, and where hs is no use.
+
 ## Try landing with your existing check
 
 In a Git repository, create or extend `.haystack`:
