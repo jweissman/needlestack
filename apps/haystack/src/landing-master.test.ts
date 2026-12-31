@@ -25,7 +25,7 @@ function repo() {
   writeFileSync(join(root, "B.md"), "# B\n\n| id | what | kind | state | pri | owner |\n|---|---|---|---|---|---|\n| A-1 | one | defect | open | P2 | ana |\n| A-2 | two | defect | open | P2 | bo |\n");
   git("add", "-A"), git("commit", "-qm", "start"), git("remote", "add", "origin", join(dir, "origin.git")), git("push", "-q", "-u", "origin", "master");
   const branch = (name: string) => (git("checkout", "-q", "-b", name), writeFileSync(join(root, `${name}.txt`), name), git("add", "-A"), git("commit", "-qm", name), git("checkout", "-q", "master"));
-  return { git, branch, hs: (...a: string[]) => run(root, "bun", BIN, ...a) };
+  return { root, git, branch, hs: (...a: string[]) => run(root, "bun", BIN, ...a) };
 }
 
 test("the queue lands on master by its name and pushes it", () => {
@@ -55,4 +55,11 @@ test("hs register --owner lists that person's items, and a name nobody has is re
   expect(bo.out).toContain("A-2");
   expect(bo.out).not.toContain("A-1");
   expect(r.hs("register", "--owner", "bob")).toEqual({ code: 2, out: expect.stringContaining("no item is bob's (ana, bo)") });
+}, 30_000);
+
+test("a landing that left a named lane out exits 1, though the other landed (NS-1128)", () => {
+  const r = repo();
+  r.branch("docs"), r.git("checkout", "-q", "-b", "clash"), writeFileSync(join(r.root, "docs.txt"), "other words"), r.git("add", "-A"), r.git("commit", "-qm", "clash"), r.git("checkout", "-q", "master");
+  expect(r.hs("land", "docs", "clash")).toEqual({ code: 1, out: expect.stringContaining("LEFT OUT: clash") });
+  expect(r.git("ls-tree", "--name-only", "master")).toContain("docs.txt");
 }, 30_000);

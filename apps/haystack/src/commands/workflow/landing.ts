@@ -64,7 +64,7 @@ async function landingRun(call: Call): Promise<number | undefined> {
     const report = await run.runQueue(ctx, landsOn(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), verbose: o.flags.has("verbose"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
     console.log(json ? JSON.stringify(report, null, 2) : [run.renderRun(report), ...(await behindBlock(ctx, report.failed ?? [], began))].join("\n"));
     if (report.code) return report.code;
-    return report.status === "drained" || report.status === "idle" ? (report.steps.some((s) => s.outcome === "failed") ? 1 : 0) : 1;
+    return report.status === "drained" || report.status === "idle" ? (report.partly || report.steps.some((s) => s.outcome === "failed") ? 1 : 0) : 1;
   }
   if (action === "batches") {
     const B = await import("../../landing-batches.ts");

@@ -49,6 +49,8 @@ export interface RunReport {
   stopped?: string;
   /** The exit code: 0 drained or idle; 1 a failure, a refusal or an unpublished entry; 3 trunk red before; 4 pushed or landed and trunk red; 6 CI still running at the timeout (the entry waits, resumable; 5 a landing the reverts guard refused, NS-559, as in Kyrie's land.sh: that entry fails, the run goes on). */
   code?: number;
+  /** An entry landed without all its lanes: the run ends with 1 (NS-1128). */
+  partly?: boolean;
   steps: Step[];
   /** The tests that failed the gate of an entry, for what else is known of them (NS-942). */
   failed?: FailedTest[];
@@ -445,6 +447,7 @@ class QueueRun {
     const full = [...how.filter(Boolean), ...said, ...(done.landing?.bounds ?? [])].join("; ");
     this.move(item.id, "landed", full);
     this.step(item, "landed", full);
+    if (out.length) this.report.partly = true;
     if (out.length) this.report.notes.push(`${item.id}: left out ${out.map((o) => o.name).join(", ")}; re-queued as ${requeued.split(" ")[0]}`);
     this.say(`${item.id}  ${full}`);
     return "moved";

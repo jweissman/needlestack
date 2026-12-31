@@ -257,6 +257,7 @@ describe("hs landing run (NS-363)", () => {
     enqueue("alpha,clash", "--batch");
     const r = hs(root, "landing", "run", "--apply");
     expect(r.out).toContain("PARTLY landed");
+    expect(r.code).toBe(1); // NS-1128
     expect(r.out).toContain("alpha landed; LEFT OUT clash (does not apply on the batch with rebase-ff: alpha.txt)");
     const items = readQueue(root).items;
     const first = items.find((i) => i.refs.length === 2)!;
