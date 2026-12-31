@@ -51,8 +51,9 @@ if (import.meta.main) {
   // Written before the registry is loaded: a new command was missing from its own page until this ran twice.
   if (!check) await Bun.write(target, text);
   const { COMMANDS } = await import("../apps/haystack/src/commands/index.ts");
-  const { commandsDoc, manFaults, pairFaults } = await import("../apps/haystack/src/commands/registry.ts");
-  const doc = commandsDoc(COMMANDS) + "\n";
+  const { manFaults, pairFaults } = await import("../apps/haystack/src/commands/registry.ts");
+  const { reference } = await import("./reference.ts");
+  const doc = `${reference(COMMANDS).trimEnd()}\n`;
   if (check) {
     const read = async (f: string) => ((await Bun.file(f).exists()) ? await Bun.file(f).text() : "");
     const faults = [...manFaults(COMMANDS), ...pairFaults(COMMANDS)];

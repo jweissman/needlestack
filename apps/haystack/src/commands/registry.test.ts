@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { COMMANDS_DIR, commandFiles, render } from "../../../../scripts/gen-commands.ts";
 import { OPS } from "../kernel.ts";
 import { COMMANDS } from "./index.ts";
+import { reference } from "../../../../scripts/reference.ts";
 import { options } from "./kit.ts";
 import { IDEAS, START, TOPICS, topicOf } from "./texts.ts";
-import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, commandsDoc, EVERYDAY, SYNONYMS, takesWord, GROUPS, helpAll, helpScreen, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, WANTS, type Command } from "./registry.ts";
+import { ACTS, FAMILIES, pairFaults, acceptedFlags, applySynonyms, booleanFlags, EVERYDAY, SYNONYMS, takesWord, GROUPS, helpAll, helpScreen, manFaults, manPage, nearestCommands, MODES, ordered, registry, unknownFlag, WANTS, type Command } from "./registry.ts";
 import { unknownWord } from "./words.ts";
 import { CURRENT, FACT_TABLES } from "../fact-tables.ts";
 
@@ -319,7 +320,7 @@ test("lint fails a listed command without a summary, usage, group or examples; h
 
 test("docs/haystack/commands.md is the registry, by group, one page per listed command (NS-326)", async () => {
   const doc = (await Bun.file("docs/haystack/commands.md").text()).trimEnd();
-  expect(doc).toBe(commandsDoc(COMMANDS).trimEnd());
+  expect(doc).toBe(reference(COMMANDS).trimEnd());
   for (const c of COMMANDS.all.filter((x) => !x.hidden)) expect(doc).toContain(`### hs ${c.name}\n`);
 });
 
