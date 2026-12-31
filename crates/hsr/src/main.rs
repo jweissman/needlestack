@@ -20,6 +20,7 @@ mod show;
 mod snapshot;
 mod sprint;
 mod state;
+mod stay;
 
 use serde_json::json;
 use std::{
@@ -45,6 +46,10 @@ fn run() -> Result<u8> {
     let args: Vec<_> = env::args().skip(1).collect();
     let original = args.clone();
     if front::active() {
+        // A process that stays may have the answer (NS-1095): it is asked before anything of the repository is read.
+        if let Some(code) = stay::answered(&args) {
+            return Ok(code);
+        }
         match front::native(&args) {
             Some(explicit) => {
                 let began = std::time::Instant::now();

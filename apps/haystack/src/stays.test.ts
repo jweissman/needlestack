@@ -15,7 +15,7 @@ const alone = (cwd: string, argv: string[], env: Record<string, string | undefin
   const r = Bun.spawnSync([process.execPath, CLI, ...argv], { cwd, stdout: "pipe", stderr: "pipe", env });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 };
-const stayed = (cwd: string, argv: string[], env: Record<string, string | undefined> = ENV) => ask(socket, { cwd, argv, env, tty: { out: false, err: false } });
+const stayed = (cwd: string, argv: string[], env: Record<string, string | undefined> = ENV) => ask(socket, { cwd, argv, env, tty: { out: false, err: false } }, 20_000, 20_000); // a full machine is no reason to answer elsewhere
 /** Both, the process that stays first: it is asked the moment after whatever was changed. */
 async function same(cwd: string, ...argv: string[]): Promise<string> {
   const got = await stayed(cwd, argv);
@@ -126,6 +126,8 @@ test("working trees are not mixed: each answers for its own files, also asked at
   const text = readFileSync(register(), "utf8");
   writeFileSync(join(other, "docs/register.md"), text.replace("apple:x", "apple:other"));
   const both = await Promise.all(Array.from({ length: 12 }, (_, i) => stayed(i % 2 ? other : main, ["show", "OR-5"])));
+  // It takes one of them and leaves those that come meanwhile to their askers.
+  for (let i = 0; i < both.length; i++) if ("self" in both[i]!) both[i] = await stayed(i % 2 ? other : main, ["show", "OR-5"]);
   both.forEach((r, i) => expect((r as { out: string }).out).toContain(i % 2 ? "apple:other" : "apple:x"));
   git(main, "worktree", "remove", "--force", other);
   mkdirSync(other);
@@ -143,7 +145,7 @@ test("the asker's environment and terminal are its own, and gone with its questi
 }, 60_000);
 
 test("what writes, waits or runs one of the repository's own commands is left to the asker", async () => {
-  for (const words of ["bug x", "verify", "check", "land a", "note x", "nosuchword", "atlas --open"]) expect({ words, reads: onlyReads(words.split(" ")) }).toEqual({ words, reads: false });
+  for (const words of ["bug x", "verify", "check", "land a", "note x", "nosuchword", "atlas --open", "--update", "--update --wait 0", "--foreground verify", "--root /x --update"]) expect({ words, reads: onlyReads(words.split(" ")) }).toEqual({ words, reads: false });
   for (const words of ["", "show A-1", "--root /x next", "stats --json"]) expect({ words, reads: onlyReads(words.split(" ").filter(Boolean)) }).toEqual({ words, reads: true });
   const on = { HAYSTACK_STAYS: "1" };
   expect(mayAsk(["next"], CLI, {})).toBe(false);
@@ -181,6 +183,31 @@ test("an installed hs has one without being asked to, from the second question o
   expect([askedLately(at, now), askedLately(at, now + 1_000)]).toEqual([false, true]);
   expect(askedLately(at, now + 11 * 60_000)).toBe(false);
 });
+
+test("one question at a time: at work for one, it leaves another to its asker at once, and does nothing for an asker who has gone (NS-1095)", async () => {
+  const at = join(dir, "busy.sock");
+  const asked: string[] = [];
+  let finish = () => {};
+  const ends = serve(at, (q) => (asked.push(q.argv[0]!), new Promise((r) => (finish = () => r({ code: 0, out: q.argv[0]!, err: "" })))), () => asked.length > 2);
+  const put = (word: string, taken?: number, patience?: number) => ask(at, { cwd: main, argv: [word], env: {}, tty: { out: false, err: false } }, taken, patience);
+  while (!existsSync(at)) await Bun.sleep(5);
+  const one = put("one", 20_000, 20_000);
+  while (!asked.length) await Bun.sleep(5);
+  expect(await put("two", 20_000)).toEqual({ self: true });
+  finish();
+  expect(await one).toEqual({ code: 0, out: "one", err: "" });
+  // Taken, and then too slow: no answer.
+  expect(await put("three", 20_000, 50)).toBeUndefined();
+  finish();
+  expect(asked).toEqual(["one", "three"]);
+  // One that says nothing at all is at work for somebody else: that is not the same as none being there.
+  const mute = Bun.listen({ unix: join(dir, "mute.sock"), socket: { data: () => {} } });
+  expect(await ask(join(dir, "mute.sock"), { cwd: main, argv: ["next"], env: {}, tty: { out: false, err: false } })).toEqual({ self: true });
+  mute.stop(true);
+  asked.push("changed"); // and with that this one ends
+  while (existsSync(at)) (await put("four", 20_000), await Bun.sleep(5));
+  expect(await ends).toBe(0);
+}, 60_000);
 
 test("no process, one that was killed, or half an answer is no answer; and each hs has a socket of its own", async () => {
   expect(await ask(join(dir, "none.sock"), { cwd: main, argv: ["next"], env: ENV, tty: { out: false, err: false } })).toBeUndefined();

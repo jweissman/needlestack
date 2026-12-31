@@ -49,3 +49,7 @@ yet (NS-1089). It holds 90 to 130 MB after many questions, and 311 at the most w
 1. **`hs help` is one screen**: what you may want to know or do, in your words, and what to type. Every command stays under `hs help all`.
 2. **One page of a builder's day in Kyrie**: each thing they do now with a script or a search, beside the one question of hs that does it, with its time; and what hs is no use for.
 3. **Then it is tried**: somebody building Kyrie works a day with it, and what stopped them is the next work.
+
+## At work for one, it leaves the others to themselves
+
+It answers one question at a time. Six commands at once took 600 to 710 ms when they queued for it, and 300 to 350 ms when each did its own work; and while it read a repository for the first time, all waited for 4 to 6 seconds. So it says by a first byte that it has taken a question (1.7 ms in the median and 5 at most, of 600), and leaves any that come while it is at work. Without that byte within 50 ms, or without an answer a second after it, the command does its own work. Six at once then take 154 to 160 ms, and 147 to 160 alone.

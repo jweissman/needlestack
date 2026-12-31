@@ -6,6 +6,7 @@ import { createServer, type Socket } from "node:net";
 import { format } from "node:util";
 import { COMMANDS } from "./commands/index.ts";
 import { options } from "./commands/kit.ts";
+import { booleanFlags } from "./commands/registry.ts";
 import { ask, type Question, type Reply } from "./stay-ask.ts";
 import { builtFrom } from "./self.ts";
 import { isLeft, nextQuestion, RunItYourself, stay } from "./stays.ts";
@@ -20,8 +21,10 @@ type Reads = (argv: string[]) => boolean;
 const DOES_MORE = ["open", "watch", "refresh", "web", "serve", "live"];
 /** What it may answer: a command whose whole work is to read and say. Any other word, a repository's own task among them, is the asker's to run. */
 export const onlyReads: Reads = (argv) => {
-  const o = options(argv[0] === "--root" ? argv.slice(2) : argv);
-  if (DOES_MORE.some((f) => o.flags.has(f))) return false;
+  const said = argv[0] === "--root" ? argv.slice(2) : argv;
+  // Parsed as cli.ts parses it: a flag that takes no value must not swallow the command after it. And `hs --update` is `hs update`, not bare hs (NS-1095).
+  const o = options(said, booleanFlags(COMMANDS));
+  if (said[0] === "--update" || DOES_MORE.some((f) => o.flags.has(f))) return false;
   const [word] = o.words;
   const c = word === undefined ? undefined : COMMANDS.find(word);
   return word === undefined || word === "status" || word === "help" ? true : !!c && !c.gone && (c.mode === "show" || c.mode === "plan");
@@ -94,14 +97,19 @@ export async function serve(socket: string, answer: (q: Question) => Promise<Rep
       s.on("data", (d: string) => {
         text += d;
         if (!text.endsWith("\n")) return;
+        const leave = () => s.end(JSON.stringify({ self: true } satisfies Reply));
+        if (busy) return void leave(); // sooner done by the one who asks than after another's question
         clearTimeout(idle);
-        if (changed()) return void (s.end(JSON.stringify({ self: true } satisfies Reply)), end());
-        void Promise.resolve()
-          .then(() => answer(JSON.parse(text) as Question))
+        busy = true;
+        if (changed()) return void (leave(), end());
+        // The first byte says that the question is taken (`ask`). Then one look at whether the asker is still there: it may have asked while another's was answered.
+        void new Promise<void>((sent) => s.write(" ", () => setImmediate(sent)))
+          .then(() => (s.destroyed || s.readableEnded ? { self: true as const } : answer(JSON.parse(text) as Question)))
           .catch((): Reply => ({ self: true }))
-          .then((r) => (s.end(JSON.stringify(r)), (idle = setTimeout(end, IDLE_MS))));
+          .then((r) => (s.end(JSON.stringify(r)), (busy = false), (idle = setTimeout(end, IDLE_MS))));
       });
     });
+    let busy = false;
     let ending = false;
     const end = () => {
       if (ending) return; // by now another may listen there

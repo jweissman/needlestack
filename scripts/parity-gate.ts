@@ -10,7 +10,7 @@ import { join } from "node:path";
 export const UNKNOWN = 3;
 
 /** The tests that skip themselves without a built hsr: a landing's suite runs before the build, so they run here (NS-704). CI's hsr job runs them too. */
-export const NEED_HSR = ["test/native-truth.accept.test.ts", "test/lint-parity.accept.test.ts", "test/front-provider-scale.accept.test.ts"];
+export const NEED_HSR = ["test/native-truth.accept.test.ts", "test/lint-parity.accept.test.ts", "test/front-provider-scale.accept.test.ts", "test/native-stays.test.ts"];
 
 export interface GateIO {
   /** Whether cargo can be run. */

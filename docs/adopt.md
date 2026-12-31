@@ -423,6 +423,8 @@ control plane stays as it was.
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
 - **0.9.1**:
+  - *A process that stays.* The binaries of `install.sh` have one too, as an hs installed by bun has: from the second question within ten minutes it answers what only reads. `HAYSTACK_STAYS=0` turns it off, and CI has none. When it is at work for one command, the others do their own work at once and no longer wait for it.
+  - *A baseline that is not JSON*, as after a merge conflict, is named, with how to restore it; and a gate that asks for `pins` alone says unknown of a promise that stands under no capability.
   - *Exit codes.* `hs land A B` and `hs landing run` exit 1 where a lane was left out, though the others landed.
   - *Kinds.* In a table with no kind column a tag says the kind (`#feature`, `#debt`), as on a line of a checklist: such a row was read as a defect, and `hs feature` writes one. An unknown kind is one line however many items use it, and `hs init` names yours.
   - *Filing.* `hs bug` and `hs feature` refuse a single word (`--new` files it): `hs defect list` had filed a defect called "list".

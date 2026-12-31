@@ -23,7 +23,8 @@ async function updateRun(call: Call): Promise<number | undefined> {
   if (o.flags.has("check")) return say(`hs ${from} → ${to}: hs update installs it in ${at.dir}`, { updated: false }), 0;
   const wait = one(o, "wait");
   if (wait !== undefined && !/^\d+$/.test(wait)) throw new Error("--wait takes a number of seconds");
-  const serves = (word: string) => commands.find(word)?.mode === "serve";
+  // The process that stays is no command, and nothing is lost by ending it (NS-1095).
+  const serves = (word: string) => word === "stay" || commands.find(word)?.mode === "serve";
   const done = await U.update(at.dir, from, tag, { waitMs: Number(wait ?? 120) * 1000, stop: o.flags.has("stop"), running: (files) => U.running(files, serves), say: (l) => console.error(l) });
   const ended = done.ended.map((p) => `hs ${p.words} (pid ${p.pid})`);
   say(`hs ${from} → ${to} in ${at.dir}${ended.length ? `\nended ${ended.join(", ")}: what started ${ended.length > 1 ? "them" : "it"} starts the new one` : ""}`, { updated: true, ended: done.ended });

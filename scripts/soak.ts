@@ -1,11 +1,12 @@
 // Is a process that stays ever wrong? (NS-1086) In a throwaway clone of ROOT: change something at random, ask the process first and then hs alone, and compare every
 // byte. One that differs is a wrong answer, and is printed with the changes before it.
 //   bun scripts/soak.ts ROOT [--minutes 5] [--seed 1]
+//   … --native PATH   ask through that built hsr (NS-1095), with this checkout's hs as its hs-ts
 //   … --blind   the process does not look at files again (stays.ts), to show that a soak finds the old answers that gives; it must fail
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { ask, type Reply } from "../apps/haystack/src/stay-ask.ts";
+import { ask, socketOf, type Reply } from "../apps/haystack/src/stay-ask.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name: string, or: number) => (argv.includes(`--${name}`) ? Number(argv[argv.indexOf(`--${name}`) + 1]) : or);
@@ -21,11 +22,12 @@ const HS = join(import.meta.dir, "../bin/hs"); // and not cli.ts: bun would load
 const env: Record<string, string | undefined> = { ...process.env, HAYSTACK_STAYS: undefined, CLAUDECODE: undefined, HAYSTACK_TELEMETRY: "off", HAYSTACK_RUNNER: "local:soak" };
 const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=soak", "-c", "user.email=soak@example.com", "-c", "core.hooksPath=/dev/null", ...a], { cwd: root, stderr: "pipe" });
 const lines = (...a: string[]) => git(...a).stdout.toString().split("\n").filter(Boolean);
-const alone = async (words: string[], cwd: string): Promise<Reply> => {
-  const p = Bun.spawn([HS, ...words], { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+const run = async (argv: string[], cwd: string, env: Record<string, string | undefined>): Promise<Reply> => {
+  const p = Bun.spawn(argv, { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   return { code: await p.exited, out, err };
 };
+const alone = (words: string[], cwd: string) => run([HS, ...words], cwd, env);
 
 if (Bun.spawnSync(["git", "clone", "-q", "--local", from, root], { stderr: "inherit" }).exitCode) process.exit(2);
 // What was read of the repository before, so that a provider's items are there without its command being run.
@@ -66,7 +68,10 @@ const questions = (): string[][] => [
   ["list", "doc"], ["list", "file", "--where", `path=${pick(texts)}`], ["register", "show", pick(ids), "--json"], ["register", "--state", "open", "--json"], ["stats", "register"], ["help"],
 ];
 
-const socket = join(home, "s.sock");
+const native = argv.includes("--native") ? resolve(argv[argv.indexOf("--native") + 1]!) : undefined;
+// Its own temporary folder, so that the socket the native hs looks for is no other process's.
+if (native) env.TMPDIR = process.env.TMPDIR = home;
+const socket = native ? socketOf(HS)! : join(home, "s.sock");
 /** stays.ts with a stamp that says only that the file is there: put in as the process loads, so hs itself has no such switch. */
 const blind = join(home, "blind.ts");
 const STAMP = "${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}";
@@ -77,8 +82,13 @@ writeFileSync(blind, `Bun.plugin({ name: "blind", setup: (b) => void b.onLoad({ 
   return { contents, loader: "ts" };
 }) });\n`);
 const server = Bun.spawn([process.execPath, ...(argv.includes("--blind") ? ["--preload", blind] : []), CLI, "stay", socket], { cwd: home, env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-const stayed = (words: string[], cwd: string) => ask(socket, { cwd, argv: words, env, tty: { out: false, err: false } });
-for (let i = 0; i < 400 && !(await stayed(["help"], root)); i++) await Bun.sleep(25);
+const direct = (words: string[], cwd: string) => ask(socket, { cwd, argv: words, env, tty: { out: false, err: false } });
+// Through the native hs only what the process answers: what it leaves would be run by the hs behind it, which may run the repository's commands and so change it.
+const stayed = native ? async (words: string[], cwd: string) => {
+  const reply = await direct(words, cwd);
+  return !reply || "self" in reply ? reply : run([native, ...words], cwd, { ...env, HS_FALLBACK: HS, HAYSTACK_STAYS: "1" });
+} : direct;
+for (let i = 0; i < 400 && !(await direct(["help"], root)); i++) await Bun.sleep(25);
 
 /** The two are asked some seconds apart, so how long ago a thing was is left out; and work being done is said on stderr by whoever does it: the second finds it done. */
 const plain = (r: Reply) => ("self" in r ? r : { code: r.code, out: r.out.replace(/\b\d+[smhd] ago/g, "… ago"), err: r.err.split("\n").filter((l) => !l.startsWith("hs: reading ")).join("\n") });

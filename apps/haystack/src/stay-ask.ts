@@ -19,7 +19,7 @@ export type Reply = { code: number; out: string; err: string } | { self: true };
 
 /**
  * Where the process of this very hs listens: another version, or the same one installed again, is another file, so no process ever answers for a newer hs.
- * The folder is this user's alone; one that somebody else made is not used.
+ * The folder is this user's alone; one that somebody else made is not used. The native program names it the same way (crates/hsr/src/stay.rs).
  */
 export function socketOf(program: string): string | undefined {
   try {
@@ -30,7 +30,9 @@ export function socketOf(program: string): string | undefined {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const d = statSync(dir);
     if (uid >= 0 && (d.uid !== uid || (d.mode & 0o077) !== 0)) return undefined;
-    return join(dir, `${Bun.hash(`${at}\0${s.size}\0${s.mtimeNs}\0${s.ino}`).toString(36)}.sock`);
+    // sha256, which the native program has too.
+    const of = new Bun.CryptoHasher("sha256").update(`${at}\0${s.size}\0${s.mtimeNs}\0${s.ino}`).digest("hex");
+    return join(dir, `${of.slice(0, 16)}.sock`);
   } catch {
     return undefined;
   }
@@ -40,6 +42,7 @@ type Env = Record<string, string | undefined>;
 /**
  * Whether this hs has a process that stays (NS-1086): HAYSTACK_STAYS=1 and 0 say so, whatever else. Left unsaid, one that bun installed has, and a checkout, whose
  * code is being changed, and CI, where nobody asks twice, have not. `program` is the real path: a checkout linked into a node_modules is still a checkout.
+ * The binaries of install.sh have one too: there the native program asks, and counts its hs-ts as installed (NS-1095).
  */
 export const stays = (program: string, env: Env): boolean => (env.HAYSTACK_STAYS ? env.HAYSTACK_STAYS === "1" : !env.CI && !env.GITHUB_ACTIONS && /[\\/]node_modules[\\/]/.test(program));
 
@@ -47,18 +50,29 @@ export const stays = (program: string, env: Env): boolean => (env.HAYSTACK_STAYS
 export const mayAsk = (argv: string[], program: string, env: Env): boolean =>
   stays(program, env) && process.platform !== "win32" && !argv.some((a) => a === "-" || a === "--apply" || a === "--pure" || a === "--fresh" || a === "stay");
 
-/** How long to wait for an answer before doing the work here. The process answers one question at a time. */
-const PATIENCE_MS = 10_000;
+/**
+ * The process answers one question at a time, and says by a first byte that it has taken this one. Without that byte this soon it is at work for somebody else:
+ * six commands at once were done later by one process in turn than by each alone, so then the work is done here (NS-1095).
+ */
+const TAKEN_MS = 50;
+/** How long to wait for an answer to a question that was taken, before doing the work here. */
+const PATIENCE_MS = 1_000;
 
-export function ask(socket: string, question: Question): Promise<Reply | undefined> {
+/** What the process says; undefined where there is none, or none that can answer. */
+export function ask(socket: string, question: Question, taken = TAKEN_MS, patience = PATIENCE_MS): Promise<Reply | undefined> {
   return new Promise((done) => {
     const got: Buffer[] = [];
     const s = connect(socket);
     const none = () => (s.destroy(), done(undefined));
-    s.setTimeout(PATIENCE_MS, none);
     s.on("error", none);
-    s.on("connect", () => s.write(`${JSON.stringify(question)}\n`));
-    s.on("data", (d) => got.push(d as Buffer));
+    s.on("connect", () => {
+      s.write(`${JSON.stringify(question)}\n`);
+      s.setTimeout(taken, () => (s.destroy(), done({ self: true })));
+    });
+    s.on("data", (d) => {
+      if (!got.length) s.removeAllListeners("timeout").setTimeout(patience, none);
+      got.push(d as Buffer);
+    });
     s.on("end", () => {
       try {
         done(JSON.parse(Buffer.concat(got).toString("utf8")) as Reply);

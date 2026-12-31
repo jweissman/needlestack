@@ -34,7 +34,7 @@ export const TOPICS: Record<string, string> = {
             writes what any hs does, its own caches under .git, and none of yours
   ends      after half an hour without a question, or when hs is updated
   off       HAYSTACK_STAYS=0 in the environment; =1 turns it on where it is off: in CI, and in a checkout of hs
-  whose     an hs that bun installed; the binaries of install.sh do not have it yet
+  whose     an hs that bun installed, and the binaries of install.sh on Linux and macOS
   sure?     a wrong answer is a bug: ask again with HAYSTACK_STAYS=0, and report where the two differ`,
   cold: `cold tests — can someone who has never seen this project do a task in it?
 

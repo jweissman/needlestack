@@ -104,9 +104,11 @@ test("the installed hs replaces itself: hs mcp is ended, a job under way is name
     const refused = await run("--update", "--wait", "0");
     expect(refused.out).toContain(`still running: hs slow (pid ${job.pid})`);
     expect(refused.code).toBe(2);
+    expect(refused.out).not.toContain("hs stay"); // the process that stays is not work under way (NS-1095)
     expect([job.exitCode, mcp.exitCode, mcp.signalCode]).toEqual([null, null, null]);
     const done = await run("--update", "--stop");
     expect(done.out).toContain(`→ 9.9.9 in ${realpathSync(at)}\nended hs slow (pid ${job.pid}), hs mcp (pid ${mcp.pid})`);
+    if (native) expect(done.out).toContain("hs stay "); // the native hs started one, and it is ended with the rest
     expect(done.code).toBe(0);
     await Promise.all([mcp.exited, job.exited]);
     expect((await run("--version")).out).toBe("hs 9.9.9 (abc1234)\n");
