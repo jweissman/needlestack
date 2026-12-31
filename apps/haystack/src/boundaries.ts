@@ -19,10 +19,11 @@
 
 import { idOf, memoized, snap } from "./gitmemo.ts";
 import { readSources } from "./source-reads.ts";
+import { baselineIn } from "./lost.ts";
 import { filesOf, plainName } from "./plain-name.ts";
 import { shapeProblems } from "./requirements.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { forgetBetween } from "./stays.ts";
 
@@ -419,7 +420,7 @@ export interface BoundaryBaseline {
 
 export function readBaseline(root: string, b: BoundaryConfig): BoundaryBaseline | undefined {
   if (!b.baseline || !existsSync(join(root, b.baseline))) return undefined;
-  return JSON.parse(readFileSync(join(root, b.baseline), "utf8")) as BoundaryBaseline;
+  return baselineIn<BoundaryBaseline>(root, b.baseline);
 }
 
 /** `checkBoundary`, for a report of which several parts want the same one: judged once in its snapshot (NS-943). */

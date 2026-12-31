@@ -4,7 +4,8 @@ import type { HaystackConfig, Ratchet } from "../../../packages/protocol/src/ind
 import { noteRatchets } from "./anatomy.ts";
 import { runCheck } from "./check-command.ts";
 import { failsWithWhy } from "./flakes.ts";
-import { lostAt } from "./lost.ts";
+import { existsSync } from "node:fs";
+import { baselineIn, lostAt } from "./lost.ts";
 import { cached, mistakenDirection, noBaseline, passFor, readings, recordReading } from "./measure.ts";
 import { observing } from "./observation.ts";
 import { against, judge, ratchetNotes, type RatchetResult } from "./ratchet-verdict.ts";
@@ -92,9 +93,8 @@ function lostBaseline(root: string, ratchet: Ratchet): { detail: string; lost: s
 
 export async function readBaseline(root: string, ratchet: Ratchet): Promise<number | undefined> {
   if (!ratchet.baseline) return undefined;
-  const file = Bun.file(`${root}/${ratchet.baseline}`);
-  if (!(await file.exists())) return undefined;
-  const value = (await file.json()) as { value?: number };
+  if (!existsSync(`${root}/${ratchet.baseline}`)) return undefined;
+  const value = baselineIn<{ value?: number }>(root, ratchet.baseline);
   return typeof value.value === "number" ? value.value : undefined;
 }
 
