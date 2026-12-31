@@ -2,16 +2,18 @@
 
 **Haystack (`hs`) is the product.** It reads a repository's own sources of truth (the backlog, the tests, the
 baselines, git), turns the claims and constraints you choose into evidence, and gives the same facts and verdicts to
-people, CI and agents, without moving anything out of Markdown and git. needle (the project front door and its
-server) is **frozen** in this repository until hs integrates with an outside repository
-([decision, 2026-12-09](decisions/2026-12-09-haystack-alone.md)); pals (companions) was retired on 2026-12-17
-([decision](decisions/2026-12-17-retire-pals.md); the `pals-final` tag holds it). needle's pages are under
-[Frozen: needle](#frozen-needle-and-pals) below.
+people, CI and agents, without moving anything out of Markdown and git.
 
-**New here? [The tutorial](tutorial.md)**: ten minutes, from an empty folder to a promise that is kept. It is run as a test.
-**You have a repository and a list?** [Getting started](getting-started.md): from there to a change that landed. It is run as a test, too.
-**You want to do one thing?** [The manual](manual.md): each everyday thing, and what to type for it. So is this.
-**You are looking something up?** [The reference](haystack/commands.md): every command, generated from the commands themselves.
+| You want | Read | |
+| --- | --- | --- |
+| to see what this is about | [The tutorial](tutorial.md) | ten minutes, from an empty folder to a promise that is kept |
+| to use it in a repository you have | [Getting started](getting-started.md) | from your list and one test to a change that landed |
+| to do one thing | [The manual](manual.md) | each everyday thing, and what to type for it |
+| to look something up | [The reference](haystack/commands.md) | every command, generated from the commands |
+| to know exactly what it promises | [The specification](specification.md) | numbered rules, each with what holds it |
+
+The first three are run as tests, so they say what hs does today. What follows is for those who work on hs. (Pages about needle and pals, which are retired, are under
+[History](#history-needle-and-pals).)
 
 ## 1. What hs is
 
