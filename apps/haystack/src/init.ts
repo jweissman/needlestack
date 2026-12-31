@@ -14,7 +14,7 @@ import { isBuiltin } from "./support-scripts.ts";
 import { leaves } from "./held.ts";
 import { leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
 import { parseRegister } from "./register-parse.ts";
-import { testsOf, trunkName, type Tests } from "./init-find.ts";
+import { noIdColumn, otherIdColumn, testsOf, trunkName, type Tests } from "./init-find.ts";
 
 export interface Discovery {
   manager: "bun" | "npm" | "pnpm" | "yarn" | undefined;
@@ -31,6 +31,8 @@ export interface Discovery {
   candidates?: Candidate[];
   /** Lists of open tasks (`- [ ] words`) that hs cannot follow, for no task has an id. */
   unnumbered?: { file: string; open: number }[];
+  /** Lists whose ids are in a column by another name, so that nothing of them is read (NS-1119). */
+  unread?: { file: string; column: string }[];
   /** Every state word the registers use, and which state it means (undefined: nobody knows yet). */
   states: { word: string; state: string | undefined; count: number }[];
   /** A feature map: a Markdown file of `- \`capability\`` lines under headings, pinned ones first. */
@@ -410,6 +412,7 @@ export async function discover(root: string): Promise<Discovery> {
   // Registers: any Markdown table with an id column and a status column, or any id table in a file named like one.
   const candidates: Candidate[] = [];
   const unnumbered: NonNullable<Discovery["unnumbered"]> = [];
+  const unread: NonNullable<Discovery["unread"]> = [];
   let atlas: Discovery["atlas"];
   const cells = new Map<string, string[]>();
   for (const file of await count(root, "**/*.md", 2000, listed)) {
@@ -424,6 +427,11 @@ export async function discover(root: string): Promise<Discovery> {
     const rows = all.filter((r) => "status" in r.cells || "state" in r.cells);
     const tasks = all.length || !REGISTER_NAMES.test(file) || HISTORY.test(file) ? 0 : (text.match(/^\s*[-*] \[ \] \S/gm) ?? []).length;
     if (tasks) unnumbered.push({ file, open: tasks });
+    const column = !all.length && REGISTER_NAMES.test(file) && !HISTORY.test(file) && !INCIDENTAL.test(file) ? otherIdColumn(text) : undefined;
+    if (column) {
+      unread.push({ file, column });
+      continue;
+    }
     if (!rows.length && !(REGISTER_NAMES.test(file) && (all.length || /^\|.*\bid\b/im.test(text)))) continue;
     const states = rows.map((r) => r.cells.status ?? r.cells.state ?? "");
     const open = states.filter((c) => (leadingState(c, STATE_WORDS)?.state ?? stateOf(c.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase(), STATE_WORDS)) !== "closed").length;
@@ -488,7 +496,7 @@ export async function discover(root: string): Promise<Discovery> {
   const tasks = await taskSources(root, listed, wrapper?.path);
   const baselines = await baselineFiles(root, listed);
   const tests = await testsOf(root, listed ?? (await count(root, "**/*", 100_000)));
-  return { manager, scripts, testFiles, tests, ci, register: registers[0], registers, candidates, ...(unnumbered.length ? { unnumbered } : {}), states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
+  return { manager, scripts, testFiles, tests, ci, register: registers[0], registers, candidates, ...(unnumbered.length ? { unnumbered } : {}), ...(unread.length ? { unread } : {}), states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
 }
 
 /** `hs init --register PATH`: the person names the authority; hs reads only that. */
@@ -635,6 +643,7 @@ export function propose(d: Discovery, all = false): string {
     const seen = (d.candidates ?? []).slice(0, 20);
     if (seen.length) out.push("# Tables found, not read:", ...seen.map((c) => `#   ${c.file}: ${c.kind}, ${c.why}`), "");
   } else if (!registers.length) out.push("[register]", 'sources = ["docs/register.md"]   # not there yet: hs register add --id ID --what "…" --apply starts it', "");
+  for (const u of d.unread ?? []) out.push(`# not read: ${noIdColumn(u.file, u.column)}`, "");
   if (registers.length) {
     // Why each register was chosen, and what was left for a person to add (NS-268).
     for (const c of (d.candidates ?? []).filter((c) => c.chosen)) out.push(`# reading ${c.file}: ${c.why}`);
@@ -841,7 +850,8 @@ const unrun = (n: number) => `${n} test file${n === 1 ? "" : "s"}, and no comman
 function passedOver(d: Discovery): [string, string][] {
   const { proposed, lander } = supportPlan(d);
   const unran = d.tests?.count && !lander && !d.controlPlane && !proposed.some((p) => p.name === "test");
-  return unran ? [["tests", unrun(d.tests!.count)]] : [];
+  const lists = (d.unread ?? []).slice(0, 3).map((u): [string, string] => ["not read", noIdColumn(u.file, u.column)]);
+  return [...lists, ...(unran ? [["tests", unrun(d.tests!.count)] as [string, string]] : [])];
 }
 
 /** What setting up comes to, for someone who has never seen hs: each file, and what it is for. The .haystack itself is under it. */
@@ -863,6 +873,12 @@ function inShort(root: string, d: Discovery, wire: Awaited<ReturnType<typeof wir
 
 export async function init(root: string, apply: boolean, only: string[] = [], all = false, json = false, wireTest = false): Promise<number> {
   const d = await discover(root);
+  // A list named but not readable is refused, not taken for one with nothing in it (NS-1119).
+  for (const file of only) {
+    const text = await Bun.file(join(root, file)).text().catch(() => "");
+    const column = parseRegister(text, file).length ? undefined : otherIdColumn(text);
+    if (column) throw new Error(noIdColumn(file, column));
+  }
   if (only.length) choose(d, only);
   // Without a map a promise written where the README says would be read by nothing, and hs verify would pass (NS-1098).
   // Where there is a list, its own areas are the map until someone writes one; lint says so if a page of promises is then read by nothing.

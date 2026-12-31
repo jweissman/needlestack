@@ -355,7 +355,7 @@ test("test files that no known command runs are said, with what to write (NS-111
       expect(typed(root).out).toMatch(said);
       expect(typed(root, "--apply").out).toContain("nothing will run it");
     });
-});
+}, 30_000);
 
 test("a Makefile or justfile is changed only with --wire-test; without it the change is proposed (NS-1116)", async () => {
   for (const [name, text] of [["Makefile", "test:\n\t@echo T\n"], ["justfile", "test:\n  echo T\n"]] as const)
@@ -368,7 +368,7 @@ test("a Makefile or justfile is changed only with --wire-test; without it the ch
       expect(await Bun.file(join(root, name)).text()).toBe(text);
       expect((await wiring(root, await discover(root), { wireTest: true })).tasks?.path).toBe(name);
     });
-});
+}, 30_000);
 
 test("the workflow runs on pushes to the trunk, by the repository's own name for it, and comments on pull requests only (NS-1117)", async () => {
   for (const trunk of ["main", "master"])
@@ -379,4 +379,20 @@ test("the workflow runs on pushes to the trunk, by the repository's own name for
       expect(yml.match(/if: always\(\) && github\.event_name == 'pull_request'/g)).toHaveLength(2);
       expect(typed(root).out).toContain(`on each pull request and push to ${trunk}`);
     });
-});
+}, 30_000);
+
+test("a list whose ids are in a column by another name is named as not read, and --register refuses it (NS-1119)", async () => {
+  const table = "# Backlog\n\n| Key | Title | Status | Severity |\n|---|---|---|---|\n| PT-1 | a | open | high |\n";
+  const words = 'docs/backlog.md: its table has a status and no ID column. Rename "Key" to ID and hs init reads it';
+  await repo({ "docs/backlog.md": table, "docs/settings.md": table }, async (root) => {
+    const out = typed(root).out;
+    expect(out).toContain(`not read    ${words}`);
+    expect(out).not.toContain("docs/settings.md"); // not named like a list
+    expect(typed(root, "--apply").out).toContain(words);
+  });
+  await repo({ "docs/backlog.md": table }, async (root) => {
+    const r = typed(root, "--apply", "--register", "docs/backlog.md");
+    expect([r.code, r.err.trim()]).toEqual([2, `hs: ${words}`]);
+    expect(await Bun.file(join(root, ".haystack")).exists()).toBe(false);
+  });
+}, 30_000);

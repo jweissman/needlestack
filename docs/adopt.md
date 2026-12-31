@@ -52,6 +52,7 @@ Nothing that is already there is added again.
 | It finds | It proposes |
 | --- | --- |
 | Markdown tables with an `id` column and a status column (or any id table in a file named like a register: bugs, backlog, issues, todo…) | `[register] sources` |
+| A list named like one (backlog, bugs, todo…) with a status column and its ids under `Key`, `Ref`, `Ticket`, `No.` or `#` | nothing: a `not read` line says to rename that column to `ID`, and `--register` refuses the file with the same words |
 | The words your register uses for states | `states = { closed = ["fixed", "wontfix"] }`; it lists unknown words for you to place |
 | Where each kind is filed (a defect in `bugs.md`, the rest in the register) | `homes = { defect = "doc/architecture/bugs.md" }`; each home is one of `sources` (NS-573) |
 | A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""`, for the shortlist below |

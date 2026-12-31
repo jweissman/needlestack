@@ -2,6 +2,27 @@
 
 import { join } from "node:path";
 import { gitRaw as tryGit } from "./git.ts";
+import { splitRow } from "./register-parse.ts";
+
+/** Names a list's id column goes by that hs does not read (NS-1119). */
+const ID_BY_ANOTHER_NAME = new Set(["key", "ref", "ticket", "#", "no", "no."]);
+
+/** The column that holds the ids, where a table has a status and no `id` column: the list hs would pass over. */
+export function otherIdColumn(text: string): string | undefined {
+  const lines = text.split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
+    if (!line.trim().startsWith("|") || !/^\s*\|[\s|:-]*-{2}[\s|:-]*$/.test(lines[i + 1] ?? "")) continue;
+    const header = splitRow(line);
+    const names = header.map((h) => h.toLowerCase());
+    if (names.includes("id") || !names.some((h) => h === "status" || h === "state")) continue;
+    const found = header.find((_, k) => ID_BY_ANOTHER_NAME.has(names[k]!));
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** What init says of such a list, and what --register refuses it with. */
+export const noIdColumn = (file: string, column: string) => `${file}: its table has a status and no ID column. Rename "${column}" to ID and hs init reads it`;
 
 /** A test file by its name, in the languages hs knows the habit of. */
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?|(^|\/)test_[^/]*\.(py|rb)|_(test|spec)\.(py|rb|go|exs)|[^/]Test\.(java|kt|php))$/;
