@@ -81,6 +81,13 @@ fn accepted_files(directory: &Path) -> Option<Map<String, Value>> {
     Some(files)
 }
 
+/// When a run was made, without the rest of it: most attempts are older than the result that stands.
+#[derive(serde::Deserialize)]
+struct Dated {
+    #[serde(default)]
+    at: String,
+}
+
 /// Whether two runs were made from different inputs; where none are declared, whether they say different things.
 fn differs(run: &Value, accepted: &Value) -> bool {
     if run["input"].is_string() || accepted["input"].is_string() {
@@ -122,12 +129,13 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
         // The views say so when the last attempt failed after this result was accepted (readAtlas's words), and may show a
         // newer run made from something else in its place (providers.ts standsBefore, NS-1004): not native.
         if let Ok(bytes) = fs::read(directory.join(format!("{name}.attempt.json")))
+            && serde_json::from_slice::<Dated>(&bytes)
+                .is_ok_and(|attempt| attempt.at.as_str() > saved["at"].as_str().unwrap_or_default())
             && let Ok(attempt) = serde_json::from_slice::<Value>(&bytes)
             && (attempt["faults"]
                 .as_array()
                 .is_some_and(|faults| !faults.is_empty())
                 || differs(&attempt, &saved))
-            && attempt["at"].as_str().unwrap_or_default() > saved["at"].as_str().unwrap_or_default()
         {
             return None;
         }
@@ -157,32 +165,33 @@ pub fn read(root: &Path, config: &Value) -> Option<Manifests> {
                 return None;
             }
         }
-        let manifest = manifest_of(&saved, &head);
-        let checked = crate::providers::manifest(root, provider, &head, &manifest.to_string());
+        let checked = crate::providers::checked(root, provider, &head, manifest_of(saved, &head));
         manifests.insert(name.clone(), checked.ok()?);
     }
     Some(manifests)
 }
 
 /// The schema-1 manifest an accepted result was made from, as far as hsr reads one.
-fn manifest_of(saved: &Value, head: &str) -> Value {
+fn manifest_of(mut saved: Value, head: &str) -> Value {
     let mut manifest = Map::new();
     manifest.insert("schema".into(), json!(1));
     manifest.insert("revision".into(), json!(head));
-    let pins: Vec<Value> = saved["pins"]
+    let mut proofs = saved["proofs"].take();
+    let given = saved["pins"].take();
+    let pins: Vec<Value> = given
         .as_array()
         .into_iter()
         .flatten()
         .map(|pin| {
+            let proofs = proofs.get_mut(pin["name"].as_str().unwrap_or_default()).map(Value::take);
             json!({"id":pin["name"],"capability":pin["capability"],"claim":pin["claim"],
-                "proofs":saved["proofs"][pin["name"].as_str().unwrap_or_default()],
-                "holds":pin["holds"],"detail":pin["detail"]})
+                "proofs":proofs,"holds":pin["holds"],"detail":pin["detail"]})
         })
         .collect();
     manifest.insert("pins".into(), Value::Array(pins));
     for key in ["items", "capabilities", "ratchets"] {
-        if saved.get(key).is_some() {
-            manifest.insert(key.into(), saved[key].clone());
+        if let Some(list) = saved.get_mut(key) {
+            manifest.insert(key.into(), list.take());
         }
     }
     Value::Object(manifest)
@@ -226,8 +235,8 @@ fn remembered_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String>
     }
     let mut fingerprint = Sha256::new();
     fingerprint.update(listed["hash"].as_str()?.as_bytes());
-    for path in listed["files"].as_array()? {
-        let (size, nanos, inode) = file_stat(&root.join(path.as_str()?)).unwrap_or((-1, 0, 0));
+    let files: Vec<&str> = listed["files"].as_array()?.iter().map(Value::as_str).collect::<Option<_>>()?;
+    for (size, nanos, inode) in stats(root, &files) {
         for number in [size, nanos, inode] {
             fingerprint.update(number.to_le_bytes());
         }
@@ -237,6 +246,18 @@ fn remembered_key(root: &Path, command: &str, inputs: &[&str]) -> Option<String>
         return None;
     }
     Some(kept["key"].as_str()?.to_owned())
+}
+
+/// What each file is on disk, in the order given; many are asked by a few threads, since it is the disk that is waited for.
+fn stats(root: &Path, files: &[&str]) -> Vec<(i64, i64, i64)> {
+    let of = |part: &[&str]| -> Vec<_> { part.iter().map(|path| file_stat(&root.join(path)).unwrap_or((-1, 0, 0))).collect() };
+    if files.len() < 512 {
+        return of(files);
+    }
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = files.chunks(files.len().div_ceil(6)).map(|part| scope.spawn(move || of(part))).collect();
+        parts.into_iter().flat_map(|part| part.join().unwrap_or_default()).collect()
+    })
 }
 
 #[cfg(unix)]

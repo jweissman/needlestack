@@ -573,6 +573,15 @@ fn misshapen(config: &Value) -> bool {
 /// Whether the TypeScript hs has lint rules this front door does not carry (NS-619): [missions] (lintMissions), and the config tables whose rules are TypeScript-only. The front door
 /// hands lint over whenever one could fire, so it never answers differently. The parity shapes (scripts/parity.ts) hold this.
 pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas) -> bool {
+    // A selector hsr reads exactly is judged here (selector_errors, epic_uncovered); any other shape is the TypeScript's.
+    settings_need_typescript(root, config)
+        || !selectors_readable(config)
+        || epic_uncovered(config, facts).is_err()
+        || config["atlas"]["source"].as_str().is_some_and(|source| pin_proofs_need_typescript(root, source, atlas))
+}
+
+/// The part of it that the settings alone decide, asked before a provider's result is read, which would be for nothing (NS-1071).
+pub fn settings_need_typescript(root: &Path, config: &Value) -> bool {
     let table = |name: &str| config[name].as_object().filter(|table| !table.is_empty());
     let any_with = |name: &str, keys: &[&str]| {
         table(name).is_some_and(|table| keys.iter().any(|key| table.contains_key(*key)))
@@ -588,7 +597,7 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
     if ["missions", "support", "alias", "assess", "initiative", "gate"]
         .iter()
         .any(|name| table(name).is_some())
-        || any_with("land", &["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout"])
+        || any_with("land", &["publish", "queue_support", "trunk_status", "ci_status", "ci_poll", "ci_timeout"])
         || any_with("register", &["closes_say"])
         || any_with("adopt", &["link", "setup", "mutations"])
         || any_with("plan", &["urgent"])
@@ -603,10 +612,6 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
             table.values().any(|r| r.get("baseline").is_some_and(|b| !b.is_string()))
         })
     {
-        return true;
-    }
-    // A selector hsr reads exactly is judged here (selector_errors, epic_uncovered); any other shape is the TypeScript's.
-    if !selectors_readable(config) || epic_uncovered(config, facts).is_err() {
         return true;
     }
     // support-script-undescribed and support-name-collision read the support directory's tracked executables.
@@ -629,9 +634,7 @@ pub fn needs_typescript(root: &Path, config: &Value, facts: &Facts, atlas: &Atla
             return true;
         }
     }
-    config["atlas"]["source"]
-        .as_str()
-        .is_some_and(|source| pin_proofs_need_typescript(root, source, atlas))
+    false
 }
 
 /// The `where` of each entry of [stream] or [epic], when every entry is a table and every `where` is a string or absent.

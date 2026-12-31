@@ -33,7 +33,11 @@ pub fn load(root: &Path, config: &Value, revision: &str) -> (Manifests, Vec<Valu
 }
 
 pub(crate) fn manifest(root: &Path, config: &Value, revision: &str, output: &str) -> Result<Value> {
-    let value: Value = serde_json::from_str(output)?;
+    checked(root, config, revision, serde_json::from_str(output)?)
+}
+
+/// The same of a manifest already read: 3 MB written out and read again was a third of an answer (NS-1071).
+pub(crate) fn checked(root: &Path, config: &Value, revision: &str, value: Value) -> Result<Value> {
     if value["schema"] != 1 {
         return Err("manifest schema must be 1".into());
     }

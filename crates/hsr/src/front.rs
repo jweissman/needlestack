@@ -163,14 +163,12 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
     if !crate::reads::all_read(&config) {
         return None;
     }
-    // Human porcelain (NS-350): a terminal's width cuts lines, and a repository with a provider waits for NS-606 (docs/decisions/2026-12-16-reads-are-observations.md).
+    // Human porcelain (NS-350): a terminal's width cuts lines. A provider's stale or unaccepted result, which the text says, is handed over below (accepted.rs).
     if rest.first().is_some_and(|word| word == "register" || word == "sprint")
         && !rest.iter().any(|word| word == "--json")
     {
         use std::io::IsTerminal;
-        if (std::io::stdout().is_terminal() && !showing)
-            || config["provider"].as_object().is_some_and(|table| !table.is_empty())
-        {
+        if std::io::stdout().is_terminal() && !showing {
             return None;
         }
     }
@@ -185,6 +183,9 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
         .as_object()
         .is_some_and(|table| !table.is_empty())
     {
+        if rest[0] == "lint" && crate::lint::settings_need_typescript(&root, &config) {
+            return None;
+        }
         let manifests = crate::accepted::read(&root, &config)?;
         ACCEPTED.set(manifests).ok()?;
     }

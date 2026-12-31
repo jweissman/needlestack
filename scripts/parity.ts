@@ -394,6 +394,56 @@ export function faultShapes(): [string, string, string[][]][] {
 }
 
 /**
+ * A provider's repository with the settings its adopter has (NS-1071): one setting the front door did not list handed every command
+ * over, so what was compared here was the TypeScript hs with itself. These are asked of hsr with nothing to hand over to as well.
+ */
+export function providerShapes(): [string, string][] {
+  const item = (id: string, over: object = {}) => ({ id, what: `what ${id} is`, state: "open", kind: "defect", pri: "P1", capability: "fights", ...over });
+  const pin = (id: string, capability: string, file = "test/a.txt") => ({ id, capability, claim: `it is so of ${id}, which is said at some length to be cut`, holds: true, proofs: [{ file, test: "t" }] });
+  const manifest = {
+    schema: 1,
+    items: [item("K-1"), item("K-2", { file: "doc/b.md", line: 7, section: "Two" }), item("K-3", { file: "doc/b.md", needs: ["K-1"] }), item("K-4", { state: "held", capability: "" }), item("K-5", { state: "closed", kind: "requirement", pri: "" }), item("K-6", { date: "2026-12-01" }), item("K-7", { state: "wanted", owner: "a" })],
+    pins: [pin("K-5", "fights"), ...["p1", "p2", "p3", "p4"].map((id) => pin(id, "fights")), pin("p5", "roads", "test/b.txt")],
+    capabilities: [{ id: "fights", title: "Fights", path: ["Play"] }, { id: "roads", title: "Roads", path: ["World", "Land"] }],
+  };
+  const config = `[register]
+sources = ["provider:native"]
+[atlas]
+source = "provider:native"
+[provider.native]
+description = "its own control plane"
+command = "bun provide.ts"
+inputs = ["*.json", "test/**"]
+[land]
+trunk = "main"
+ci_status = "ci"
+[support.ci]
+description = "what CI says"
+command = "true"
+permissions = ["repository:read"]
+[report.cost]
+description = "one"
+sql = "select 1 one"
+[plan]
+command = "true"
+inputs = ["given.json"]
+`;
+  const root = shapeRepo({
+    ".haystack": config,
+    "given.json": JSON.stringify(manifest),
+    "provide.ts": 'const m = await Bun.file("given.json").json();\nconst revision = Bun.spawnSync(["git", "rev-parse", "HEAD"]).stdout.toString().trim();\nconsole.log(JSON.stringify({ ...m, revision }));\n',
+    "test/a.txt": "K-3 is cited here\n",
+    "test/b.txt": "K-1 is cited here, and K-2\n",
+    "test/quarantine.json": '{"test/a.txt": "flaky"}',
+  });
+  Bun.spawnSync([...HS, "--root", root, "verify"], { cwd: root, stdout: "ignore", stderr: "ignore", stdin: "ignore", env: { ...process.env, HAYSTACK_TELEMETRY: "off" } });
+  return [["provider adopted", root]];
+}
+
+/** What hsr must answer by itself on a provider's verified repository. A dated item, a flag and lint with [support] are the TypeScript's. */
+export const ALONE: string[][] = [["register"], ["register", "--json"], ["atlas", "--json"], ["register", "--state", "open"], ["register", "show", "K-1", "K-2", "K-3", "K-4", "K-5"], ["show", "K-1"]];
+
+/**
  * Sprint boards (NS-350): orchard with streams declared and a running sprint that has every kind of line a board counts
  * (open, delivered, held, held under a held initiative, closed as won't-fix, an id the register lacks, a wide stream name),
  * one whose dates are past, one closed, and one with no streams declared. The kernel suite runs on the first of them too.
@@ -472,7 +522,7 @@ export async function porcelain(native: string): Promise<{ name: string; command
   const built = await compiledHs(tmpdir());
   if (built) HS = [built];
   // This repository first: it takes the longest, and started last it ran on alone (NS-994).
-  const roots: [string, string, string[][]?][] = [["needlestack", REPO], ["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ...faultShapes()];
+  const roots: [string, string, string[][]?][] = [["needlestack", REPO], ["synthetic 1k", synthetic(1000, 10)], ...["magpie", "kestrel", "orchard", "widget-repo"].map((e) => [e, adopted(e)] as [string, string]), ...censusShapes(), ...providerShapes(), ...sprintShapes(), ...showShapes(), ...lintShapes(), ...faultShapes()];
   const env = { ...process.env, TZ: "UTC", HAYSTACK_TELEMETRY: "off" };
   const go = async (argv: string[], root: string, extra: Record<string, string> = {}) => {
     const t = performance.now();
@@ -503,6 +553,11 @@ export async function porcelain(native: string): Promise<{ name: string; command
       if (command.includes("show") && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
       out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
     }
+    if (name === "provider adopted")
+      for (const command of ALONE) {
+        const [a, b] = [await go([...HS, "--root", root, ...command], root), await go([native, "--root", root, ...command], root, { HS_FALLBACK: "/usr/bin/false" })];
+        out.push({ name, command: `${command.join(" ")}, alone`.slice(0, 60), ms: [a.ms, b.ms], diffs: b.out === "" ? ["handed over"] : a.out === b.out && a.code === b.code ? [] : ["not the same"] });
+      }
     // NS-903: the kernel's verify judges lint and pins too. The front door hands every `kernel` call over, so hsr is asked by
     // itself (no HS_FALLBACK), on the shapes whose lint the front door answers: elsewhere hsr alone lacks the rules.
     const answersLint = async () => (await go([native, "--root", root, "lint", "--json"], root, { HS_FALLBACK: "/usr/bin/false" })).out !== "";

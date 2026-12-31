@@ -634,6 +634,7 @@ struct ProviderPin<'a> {
     id: &'a Value,
     claim: &'a Value,
     proofs: &'a Value,
+    holds: &'a Value,
 }
 
 pub struct CapView {
@@ -772,6 +773,7 @@ fn project_items<'a>(
                 id: &pin["id"],
                 claim: &pin["claim"],
                 proofs: &pin["proofs"],
+                holds: &pin["holds"],
             });
         }
     }

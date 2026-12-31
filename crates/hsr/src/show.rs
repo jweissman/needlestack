@@ -1,13 +1,14 @@
 // `hs register show ID...` as the TypeScript hs prints it (apps/haystack/src/explain.ts, commands/kit.ts, NS-613): the
 // item's line, its source, the short explanation (state as read, where it lands in each view) and the proof on record.
-// Everything is derived from the files; a repository or an item this reads differently from the TypeScript (a provider,
-// a row that is not a table row, a pin that does not hold, a selector it cannot evaluate) is `None`, and the front door
+// Everything is derived from the files; a repository or an item this reads differently from the TypeScript (a provider's
+// item whose state is read from another word, a row that is not a table row, a pin that does not hold, a selector it cannot evaluate) is `None`, and the front door
 // hands the command over. `--why`, `--verbose` and `--json` are the TypeScript's.
 
 use crate::{
     atlas::{Atlas, Capability, Node as AtlasNode},
     checks::Pin,
     plan,
+    providers::Manifests,
     register::{self, Facts, Item},
     select::{self, Field},
     sprint,
@@ -162,7 +163,28 @@ fn leaf_capabilities(atlas: &Atlas) -> Vec<&Capability> {
     order.into_iter().map(|id| last[id]).collect()
 }
 
-fn proof_of(root: &Path, item: &Item, atlas: &Atlas) -> Option<Proofs> {
+/// What the providers vouch for: each pin with its capability, those of one capability together, as the atlas has them.
+struct Vouched<'a> {
+    by: HashMap<&'a str, Vec<&'a Value>>,
+    /// The ids of items: a pin with one is about that item, and not about the rest under its capability (NS-819).
+    items: HashSet<&'a str>,
+}
+
+impl<'a> Vouched<'a> {
+    fn of(manifests: &'a Manifests, facts: &'a Facts) -> Self {
+        let mut by: HashMap<&str, Vec<&Value>> = HashMap::new();
+        for pin in manifests.values().flat_map(|m| m["pins"].as_array().into_iter().flatten()) {
+            by.entry(pin["capability"].as_str().unwrap_or_default()).or_default().push(pin);
+        }
+        Self { by, items: facts.items.iter().map(|i| i.id.as_str()).collect() }
+    }
+
+    fn under(&self, capability: &str) -> &[&'a Value] {
+        self.by.get(capability).map_or(&[], Vec::as_slice)
+    }
+}
+
+fn proof_of(root: &Path, item: &Item, atlas: &Atlas, vouched: &Vouched) -> Option<Proofs> {
     let caps = leaf_capabilities(atlas);
     let mut pins: Vec<(&str, &Pin)> = Vec::new();
     for cap in &caps {
@@ -182,6 +204,22 @@ fn proof_of(root: &Path, item: &Item, atlas: &Atlas) -> Option<Proofs> {
     let at = |revision: &str| if revision.is_empty() { String::new() } else { format!(" (at {})", revision.chars().take(7).collect::<String>()) };
     let mut lines = Vec::new();
     let mut done: HashSet<&str> = HashSet::new();
+    let mut given: Vec<&str> = Vec::new();
+    let files = |pin: &'_ Value| pin["proofs"].as_array().into_iter().flatten().filter_map(|p| p["file"].as_str()).map(str::to_owned).collect::<Vec<_>>();
+    let provided: Vec<(&str, &Value, Vec<String>)> = caps.iter().flat_map(|cap| vouched.under(&cap.id).iter().map(|pin| (cap.id.as_str(), *pin, files(pin)))).collect();
+    for (capability, pin, files) in &provided {
+        given.extend(files.iter().map(String::as_str));
+        let id = pin["id"].as_str()?;
+        let named = id == item.id;
+        if !named && (item.capability.as_deref() != Some(*capability) || vouched.items.contains(id)) {
+            continue;
+        }
+        let holds = pin["holds"].as_bool()?;
+        let via = if named { "names this item".to_owned() } else { format!("under capability {capability}") };
+        let says = format!("{}, as its provider says", if holds { "holds" } else { "does not hold" });
+        lines.push(("pin".to_owned(), pin["claim"].as_str()?.to_owned(), via, Some(holds), says));
+        done.extend(files.iter().map(String::as_str));
+    }
     for (capability, pin) in &pins {
         let named = pin.item.as_deref() == Some(item.id.as_str());
         if !named && !(item.capability.as_deref() == Some(*capability) && pin.item.is_none()) {
@@ -207,7 +245,7 @@ fn proof_of(root: &Path, item: &Item, atlas: &Atlas) -> Option<Proofs> {
             done.insert(&proof.file);
         }
     }
-    let mut known: Vec<&str> = pins.iter().flat_map(|(_, p)| p.proofs.iter().map(|x| x.file.as_str())).collect::<HashSet<_>>().into_iter().collect();
+    let mut known: Vec<&str> = pins.iter().flat_map(|(_, p)| p.proofs.iter().map(|x| x.file.as_str())).chain(given).collect::<HashSet<_>>().into_iter().collect();
     known.sort_unstable();
     for file in known {
         if done.contains(file) {
@@ -251,8 +289,15 @@ fn proof_lines(p: &Proofs) -> Vec<String> {
     if p.lines.is_empty() {
         return vec!["proof: no pin or test proves this yet".to_owned()];
     }
-    let mut out = vec![if p.proven { "proof: passed when last run" } else { "proof: nothing passing on record" }.to_owned()];
-    let all: Vec<String> = p.lines.iter().map(|(kind, label, via, _, says)| format!("  {kind} {} ({via}): {says}", cut(label, 60))).collect();
+    let broken = p.lines.iter().filter(|l| l.3 == Some(false)).count();
+    let mut out = vec![match (broken, p.proven) {
+        (0, true) => "proof: passed when last run".to_owned(),
+        (0, false) => "proof: nothing passing on record".to_owned(),
+        _ => format!("proof: {broken} of {} does not hold", p.lines.len()),
+    }];
+    // What fails comes first: only three are shown.
+    let (failing, rest): (Vec<_>, Vec<_>) = p.lines.iter().partition(|l| l.3 == Some(false));
+    let all: Vec<String> = failing.into_iter().chain(rest).map(|(kind, label, via, _, says)| format!("  {kind} {} ({via}): {says}", cut(label, 60))).collect();
     out.extend(all.iter().take(3).cloned());
     if all.len() > 3 {
         out.push(format!("  … {} more", all.len() - 3));
@@ -279,6 +324,9 @@ fn row_cells(root: &Path, facts: &Facts, item: &Item) -> Option<Vec<(String, Str
 fn read_line(root: &Path, config: &Value, facts: &Facts, item: &Item) -> Option<String> {
     if item.state.is_empty() {
         return None;
+    }
+    if item.source.starts_with("provider:") {
+        return (item.said.is_none() && item.since.is_none() && item.disposition.is_none()).then(|| format!("read: state {}", item.state));
     }
     let cells = row_cells(root, facts, item)?;
     let from = cells
@@ -425,15 +473,16 @@ fn mission_scope(root: &Path, config: &Value) -> Option<Option<String>> {
     Some(scope.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()))
 }
 
-pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[String], today: chrono::NaiveDate) -> Option<Shown> {
+pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, manifests: &Manifests, ids: &[String], today: chrono::NaiveDate) -> Option<Shown> {
     let health = config.get("health").cloned().unwrap_or(Value::Null);
-    if config["provider"].as_object().is_some_and(|table| !table.is_empty())
-        || root.join("test/quarantine.json").exists()
+    // A quarantine changes only how a pin written in the atlas is judged.
+    if (root.join("test/quarantine.json").exists() && leaf_capabilities(atlas).iter().any(|cap| !cap.pins.is_empty()))
         || !sprint::plain_directory(config)
     {
         return None;
     }
     let views = views(config)?;
+    let vouched = Vouched::of(manifests, facts);
     let kinds: Vec<String> = match config.get("punchlist").and_then(|p| p.get("kinds")) {
         Some(list) => list.as_array()?.iter().map(|k| k.as_str().map(str::to_owned)).collect::<Option<_>>()?,
         None => vec!["defect".to_owned(), "friction".to_owned()],
@@ -519,7 +568,7 @@ pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[Str
             };
             let entry = place.flatten().and_then(|cap| leaf(&cap));
             lands.push(match entry {
-                Some(cap) => format!("atlas {name} ({} pins)", cap.pins.len()),
+                Some(cap) => format!("atlas {name} ({} pins)", cap.pins.len() + vouched.under(&cap.id).len()),
                 None => format!("atlas: {name} is unmapped"),
             });
         }
@@ -544,7 +593,7 @@ pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[Str
                 lands.push(format!("mission {active}"));
             }
         }
-        let proof = proof_of(root, item, atlas)?;
+        let proof = proof_of(root, item, atlas, &vouched)?;
         let read = read_line(root, config, facts, item)?;
         if shown > 0 {
             out.push('\n');
@@ -552,7 +601,19 @@ pub fn run(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, ids: &[Str
         shown += 1;
         out.push_str(&item_line(item));
         out.push('\n');
-        out.push_str(&format!("source: {}:{}{}\n", item.source, item.line, if item.section.is_empty() { String::new() } else { format!(" ({})", item.section) }));
+        let source = match item.source.strip_prefix("provider:") {
+            Some(name) => {
+                // A place only where the provider names one: the line here is a count of its list.
+                let given = &manifests.get(name)?["items"][item.line.checked_sub(1)?];
+                match (given["file"].as_str().filter(|file| !file.is_empty()), given["line"].as_u64().filter(|line| *line > 0)) {
+                    (Some(file), Some(line)) => format!("{file}:{line}"),
+                    (Some(file), None) => file.to_owned(),
+                    _ => format!("provider {name}"),
+                }
+            }
+            None => format!("{}:{}", item.source, item.line),
+        };
+        out.push_str(&format!("source: {source}{}\n", if item.section.is_empty() { String::new() } else { format!(" ({})", item.section) }));
         out.push_str(&format!("{read}\nlands: {}\n", lands.join(" · ")));
         for line in proof_lines(&proof) {
             out.push_str(&line);

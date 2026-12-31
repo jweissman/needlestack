@@ -27,7 +27,8 @@ const READ: &[(&str, Shape)] = &[
     ("missions", Keys(&["register", "dir", "brief", "asks"])),
     ("punchlist", Keys(&["kinds"])),
     ("health", Whole),
-    ("provider", Entries(&["command", "patch", "inputs", "census"])),
+    // description is prose for whoever reads the file.
+    ("provider", Entries(&["command", "patch", "inputs", "census", "description"])),
     // Named gates ([gate.land], [gate.release]...) are run by verify, land and release; lint hands over on any [gate].
     ("gate", Whole),
     // description is prose, shell is how a run command executes: no native answer runs one.
@@ -40,11 +41,14 @@ const READ: &[(&str, Shape)] = &[
     ("alias", Whole),
     ("assess", Whole),
     ("initiative", Whole),
-    ("land", Keys(&["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout", "reverts_days", "tidy"])),
+    ("land", Keys(&["publish", "queue_support", "trunk_status", "ci_poll", "ci_timeout", "reverts_days", "tidy", "trunk", "ci_status"])),
     ("landing", Keys(&["external"])),
     // [adopt] link and setup are judged the same way; provider, oracle and mutations only the `adopt` commands read.
     ("adopt", Keys(&["link", "setup", "provider", "oracle", "mutations"])),
     ("supportDir", Whole),
+    // plan: only next, attention and the advisor read it (lint judges `urgent`). report: questions of hs facts.
+    ("plan", Whole),
+    ("report", Whole),
     // Tables no native answer consults: only commands that run or write read them (machine: support slots;
     // repository: profile; cold: cold trials). Lint judges none
     // of them, and hsr answered repositories that have them before this list existed, with parity holding.
@@ -116,6 +120,9 @@ mod tests {
         assert!(!all_read(&parsed("[stream.s]\nwhere = \"pri = P1\"\ncolour = \"red\"\n")), "unknown entry key");
         assert!(!all_read(&parsed("[stream]\nwhere = \"pri = P1\"\n")), "entries expected");
         assert!(!all_read(&json!(3)));
+        // What an adopter with a provider sets, each of which handed every command over (NS-1071).
+        let adopted = "[provider.native]\ndescription = \"d\"\ncommand = \"x\"\n[land]\ntrunk = \"main\"\nci_status = \"ci\"\n[plan]\ncommand = \"x\"\n[report.r]\nsql = \"select 1\"\n";
+        assert_eq!(super::unread(&parsed(adopted)), Vec::<String>::new());
     }
 
     // The list stays honest: every table and key the source names through the parsed config is on it.

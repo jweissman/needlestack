@@ -151,17 +151,22 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
         return Ok(u8::from(!ok));
     }
     // The front door answers from the accepted results (NS-595); hsr itself runs the providers.
+    let loaded;
     let (manifests, verdicts) = match front::accepted() {
         Some(manifests) => {
             let verdicts = manifests
                 .keys()
                 .map(|name| checks::verdict(&format!("provider:{name}"), "holds", String::new()))
                 .collect();
-            (manifests.clone(), verdicts)
+            (manifests, verdicts)
         }
-        None => providers::load(root, &config, &revision),
+        None => {
+            let (manifests, verdicts) = providers::load(root, &config, &revision);
+            loaded = manifests;
+            (&loaded, verdicts)
+        }
     };
-    let mut facts = register::load(root, &config["register"], &manifests);
+    let mut facts = register::load(root, &config["register"], manifests);
     let provider_faults: Vec<_> = verdicts
         .iter()
         .filter(|v| v["verdict"] != "holds")
@@ -171,7 +176,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
     // The one rule for a fault (README.md): the TypeScript hs words what is wrong with a register or a map, so a question
     // whose answer would meet one is handed over whole. Run by itself, hsr reports faults in its own words.
     let atlas = (showing || matches!(words[0], "atlas" | "lint"))
-        .then(|| atlas::load(root, &config["atlas"], &manifests, &facts.items));
+        .then(|| atlas::load(root, &config["atlas"], manifests, &facts.items));
     if front::active() && (!facts.faults.is_empty() || atlas.as_ref().is_some_and(|atlas| !atlas.faults.is_empty())) {
         return front::hand_over(&original);
     }
@@ -182,7 +187,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
             let atlas = atlas.expect("show reads the atlas");
             let today = sprint::today();
             let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
-            let Some(shown) = show::run(root, &config, &facts, &atlas, &ids, today) else {
+            let Some(shown) = show::run(root, &config, &facts, &atlas, manifests, &ids, today) else {
                 return front::hand_over(&original);
             };
             use std::io::Write;
@@ -311,7 +316,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                         &atlas,
                         &mut facts.items,
                         &config["atlas"]["aliases"],
-                        &manifests,
+                        manifests,
                         |view| write_json(&Numbered { hs: envelope, schema: JSON_SCHEMA, view }),
                     )?;
                     return Ok(read_exit(ok));
@@ -319,12 +324,12 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                 "lint" => {
                     // NS-619: rules only the TypeScript hs has: hand over where one could fire.
                     if front::active()
-                        && (lint::vouched_need_typescript(root, &manifests)
+                        && (lint::vouched_need_typescript(root, manifests)
                             || lint::needs_typescript(root, &config, &facts, &atlas))
                     {
                         return front::hand_over(&original);
                     }
-                    let output = lint::report(root, &config, &facts, &atlas, &manifests);
+                    let output = lint::report(root, &config, &facts, &atlas, manifests);
                     ok = output["errors"].as_array().is_some_and(Vec::is_empty)
                         && verdicts.iter().all(|v| v["verdict"] == "holds");
                     if let Some(envelope) = &mut envelope {
