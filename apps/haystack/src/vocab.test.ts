@@ -88,11 +88,14 @@ test("hs status is bare hs; the old and new words for lanes both run", () => {
   expect(help).toContain("lane add ID");
   expect(help).toContain("lane remove ID");
   expect(help).not.toMatch(/lane (new|rm)\b/);
-  const made = hs(root, "lane", "add", "alpha", "--path", join(root, "..", `alpha-${Date.now()}`));
+  const alpha = join(root, "..", `alpha-${Date.now()}`);
+  const made = hs(root, "lane", "add", "alpha", "--path", alpha);
   expect(made.code).toBe(0);
   expect(hs(root, "lane", "ls").out).toContain("alpha");
+  Bun.spawnSync(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-q", "--allow-empty", "-m", "work"], { cwd: alpha });
   const gone = hs(root, "lane", "rm", "alpha");
-  expect(gone.out).toContain("removed lane alpha");
+  expect(gone.out).toContain("removed lane alpha; branch lane/alpha is still there, with 1 commit that main does not have"); // NS-1121
+  expect(hs(root, "help", "pin").out).toMatch(/^a claim [^]*hs pins shows yours$/m);
   const again = hs(root, "lane", "new", "beta", "--path", join(root, "..", `beta-${Date.now()}`));
   expect(again.code).toBe(0);
   expect(hs(root, "lane", "remove", "beta").out).toContain("removed lane beta");

@@ -325,6 +325,10 @@ function receiptsFor(root: string, lane: Lane): { id: string; at: string; status
  * NS-453: why deleting this lane's branch would lose work, or undefined when it is safe. Safe means the branch
  * holds nothing trunk lacks, or a landing that moved trunk took its tip (a later commit is not covered).
  */
+/** How many commits a branch has that the trunk lacks; 0 where there is no such branch. */
+export const aheadOf = (root: string, branch: string, trunk?: string): number => count(root, `${trunkOf(root, trunk)}..${branch}`) || 0;
+export const trunkName = trunkOf;
+
 function unlandedReason(root: string, lane: Lane, trunk: string): string | undefined {
   const tip = tryGit(root, "rev-parse", "--verify", "--quiet", `refs/heads/${lane.branch}`)?.trim();
   if (!tip) return undefined;

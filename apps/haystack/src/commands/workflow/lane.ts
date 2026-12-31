@@ -62,7 +62,8 @@ async function laneRun(call: Call): Promise<Report | number | undefined> {
   }
   if (action === "remove" && name) {
     const l = await lanes.removeLane(root, name, { deleteBranch: o.flags.has("delete-branch"), force: o.flags.has("force"), discard: o.flags.has("discard"), trunk: opts.trunk });
-    console.log(`removed lane ${l.id}${l.kind === "adopted" ? " (released; the worktree stays)" : ""}${o.flags.has("delete-branch") && l.kind !== "adopted" ? ` and branch ${l.branch}` : ""}`);
+    const kept = l.landed || o.flags.has("delete-branch") ? 0 : lanes.aheadOf(root, l.branch, opts.trunk);
+    console.log(`removed lane ${l.id}${l.kind === "adopted" ? " (released; the worktree stays)" : ""}${o.flags.has("delete-branch") && l.kind !== "adopted" ? ` and branch ${l.branch}` : ""}${kept ? `; branch ${l.branch} is still there, with ${kept} commit${kept === 1 ? "" : "s"} that ${lanes.trunkName(root, opts.trunk)} does not have` : ""}`);
     return 0;
   }
   return undefined;

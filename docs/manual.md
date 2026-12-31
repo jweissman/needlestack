@@ -10,7 +10,7 @@ This page is run as a test, on the repository that [Getting started](getting-sta
 
 ## Which writes happen at once
 
-`hs bug`, `hs feature` and `hs note` write at once, and say how to take it back. Everything else that would change your files shows you what it would do, until you add `--apply`.
+`hs bug`, `hs feature` and `hs note` write at once, and say how to take it back. `hs lane add`, `hs lane remove` and `hs land` do what they say, too. Everything else that would change your files shows you what it would do, until you add `--apply`.
 
 ## Your list
 

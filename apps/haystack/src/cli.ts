@@ -15,7 +15,7 @@ import type { Call, Command } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
 import { context, options, runCapability, GLOBAL_BOOLEAN } from "./commands/kit.ts";
-import { applySynonyms, booleanFlags, helpAll, helpFrozen, helpScreen, manPage, nearestCommands, isGone, HELP_LINE, unknownFlag, valueless } from "./commands/registry.ts";
+import { applySynonyms, booleanFlags, helpAll, helpFrozen, helpScreen, manPage, nearestCommands, isGone, HELP_LINE, typedAs, unknownFlag, valueless } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
 import { unreadProviders, unreadSources } from "./register-unread.ts";
@@ -78,7 +78,7 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   if (about?.name === "ideas") return { text: IDEAS, code: 0 };
   // A word the help itself uses is explained, whether or not a command once had its name (NS-1098).
   const said = about?.gone ? (topicOf(topic) ?? ideaOf(topic)) : undefined;
-  if (about?.gone) return said ? { text: `${said}\n\n  ${isGone(about, topic)}`, code: 0 } : { text: isGone(about, topic), code: 2 };
+  if (about?.gone) return said ? { text: `${said}\n\n  hs ${typedAs(about, [])} shows yours`, code: 0 } : { text: isGone(about, topic), code: 2 };
   const stray = more.length ? (about ? unknownWord(about, more) : `hs: hs help ${topic} does not take "${more[0]}"`) : undefined;
   if (stray) return { text: stray, code: 2 };
   if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };
