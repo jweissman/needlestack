@@ -74,6 +74,17 @@ describe("hs land", () => {
     expect(await said(["pins", "repo:test"])).not.toContain("no test ran");
   });
 
+  test.skipIf(!Bun.which("python3"))("a Python lane that breaks its test is the one to blame, though the broken file is as long and as old as the right one", async () => {
+    const ctx = repo({ support: { test: { command: "python3 -m unittest discover -s tests", permissions: ["repository:read"] } }, gate: { land: { requires: ["repo:test"] } } });
+    mkdirSync(join(ctx.root, "tests"));
+    writeFileSync(join(ctx.root, "one.py"), "def one():\n    return 1\n");
+    commit(ctx.root, "tests/test_one.py", "import unittest\nfrom one import one\n\nclass T(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(one(), 1)\n");
+    commit((await newLane(ctx.root, "brk")).path, "one.py", "def one():\n    return 2\n");
+    const l = await land(ctx, ["brk"]);
+    expect([l.status, l.changes[0]!.status]).toEqual(["gate-failed", "culprit"]);
+    expect(renderLanding(l)).not.toContain("fails on main itself");
+  });
+
   test("NS-408: a fast-forward that fails after the gate passed is not a success and names the batch head", async () => {
     const ctx = repo();
     // The gate itself moves trunk, every time it runs: the batch head is no longer a descendant when the fast-forward runs, and so

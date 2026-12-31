@@ -80,6 +80,9 @@ function env(req: Request, capability: Capability, ctx: RunContext): Record<stri
   };
   for (const [k, v] of Object.entries(req.inputs ?? {})) out[`HAYSTACK_INPUT_${k.toUpperCase()}`] = v;
   if (req.inputs?.change) out.HAYSTACK_CHANGE = req.inputs.change;
+  // A landing puts one version of a file after another in one folder, within a second: Python takes what it compiled of the first for the second, where both are
+  // as long, and trunk was blamed for what a lane broke.
+  if (ctx.excuses) out.PYTHONDONTWRITEBYTECODE = "1";
   return out;
 }
 
