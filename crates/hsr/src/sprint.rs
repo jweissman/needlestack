@@ -13,6 +13,7 @@ pub struct Sprint {
     path: String,
     start: String,
     end: String,
+    goal: Option<String>,
     pub streams: Vec<(String, Vec<String>)>,
 }
 
@@ -51,6 +52,7 @@ pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> 
         LazyLock::new(|| Regex::new(r"(?m)^_Closed on \d{4}-\d{2}-\d{2}").unwrap());
     static STREAM: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^## (\S.*?)(?:\s+[—-]\s+(.*))?\s*$").unwrap());
+    static GOAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\*\*Goal[^:*\n]*:\s*(.*?)\*\*").unwrap());
     static ITEM: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^\s*- \[[ xX]\] \*{0,2}([A-Z][A-Z0-9]*-\d+)").unwrap());
     let dir = directory(config);
@@ -69,6 +71,8 @@ pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> 
             if today.as_str() < &head[2] || today.as_str() > &head[3] || CLOSED.is_match(&text) {
                 return None;
             }
+            let preface = text.split("\n## ").next().unwrap_or_default();
+            let goal = GOAL.captures(preface).map(|found| found[1].trim().to_owned()).filter(|goal| !goal.is_empty());
             let mut streams = Vec::<(String, Vec<String>)>::new();
             for line in text.lines() {
                 if let Some(heading) = STREAM.captures(line) {
@@ -90,6 +94,7 @@ pub fn running(root: &Path, config: &Value, today: NaiveDate) -> Option<Sprint> 
                 path: Path::new(dir).join(name).to_string_lossy().into_owned(),
                 start: head[2].to_owned(),
                 end: head[3].to_owned(),
+                goal,
                 streams,
             })
         })
@@ -170,6 +175,9 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
         sprint.end,
         sprint.path
     );
+    if let Some(goal) = &sprint.goal {
+        out.push_str(&format!("  {goal}\n"));
+    }
     // The frame (frame.ts): aspects in one column, at least eight wide, and no line ends in a space.
     let wide = |name: &str| name.encode_utf16().count();
     let pad = sprint.streams.iter().map(|(name, _)| wide(name)).max().unwrap_or(0).max(8) + 1;

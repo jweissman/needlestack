@@ -20,7 +20,7 @@ the work: items, the notes they come from, and the views of them
 
 - [`hs register`](#hs-register): the register: list, show one, add or set (dry run unless --apply)
 - [`hs show`](#hs-show): look at anything by its name: an item, a file, a lane, a landing, a sprint, a decision, a capability, a word; alone, the item made last
-- [`hs set`](#hs-set): change an item (hs register set); a dry run unless --apply
+- [`hs set`](#hs-set): change an item, as hs register set does, or a sprint's goal; a dry run unless --apply
 - [`hs defects`](#hs-defects): the defects of the register: how many, and one a line
 - [`hs features`](#hs-features): the features of the register: how many, and one a line
 - [`hs lint`](#hs-lint): can every downstream tool read the register and atlas?
@@ -338,19 +338,21 @@ hs list — the things of any kind that fit: items, pins, files, lanes, commits,
 ### hs set
 
 ```
-hs set — change an item (hs register set); a dry run unless --apply
+hs set — change an item, as hs register set does, or a sprint's goal; a dry run unless --apply
 
   hs set ID [ID ...] [--where SELECTOR] [--state S] [--duplicate-of ID] [--pri P] [--capability C] [--owner O] [--what TEXT | --append TEXT] [--reason WHY] [--shown WORDS --left none|IDS] [--apply] [--json]
                                            as hs register set: a dry run unless --apply
+  hs set S-N --goal TEXT [--apply] [--json]   what a sprint is for: the sentence hs sprint and hs show S-N say first
 
   family    register: the work: items, the notes they come from, and the views of them
   mode      plan: reads; writes only with --apply
-  needs     kernel items, item
+  needs     kernel items, item, sprint
   does      write files
 
   examples  hs set NS-326 --state closed --reason "delivered"
             hs set NS-326 --pri P1 --apply
-  see also  hs show, hs register
+            hs set S-55 --goal "fewer ways to say the same thing"
+  see also  hs show, hs register, hs sprint
   near      hs defects, hs features, hs lint, hs bug, hs feature, hs note, hs notes
   undo      none: set it back with hs set; an item is closed with a reason, never deleted
   exits     0  done · 1  it could not do what was asked · 2  not a use of the command, or hs itself failed

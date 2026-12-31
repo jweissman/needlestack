@@ -32,7 +32,7 @@ test("hs show and hs set answer as hs register show and set do, with the same ex
   expect(readFileSync(join(root, "r.md"), "utf8")).toContain(row("A-1", "one"));
   expect(hs("set", "A-1", "--pri", "P1", "--apply").code).toBe(0);
   expect(readFileSync(join(root, "r.md"), "utf8")).toContain("| A-1 | one | defect | open | P1 |");
-  expect(hs("set")).toMatchObject({ code: 2, err: expect.stringContaining("name an item and what to change") });
+  expect(hs("set")).toMatchObject({ code: 2, err: expect.stringContaining("name what to change and how") });
   expect(hs("show", "--bogus")).toMatchObject({ code: 2, err: expect.stringContaining("does not take --bogus") });
 }, 60_000);
 
@@ -82,4 +82,45 @@ test("hs show S-1 is the sprint of that name, unless the register has an item so
   expect(hs("show", "S-1")).toEqual(hs("info", "S-1"));
   register(row("A-1", "one"), row("S-1", "an item"));
   expect(hs("show", "S-1").out).toMatch(/^S-1 .*an item/);
+}, 60_000);
+
+test("hs set writes a sprint's goal, and hs sprint, show and list say it (NS-1067)", () => {
+  register(row("A-1", "one"));
+  writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n\n[stream.lamps]\nwhere = "capability = lamp"\n');
+  mkdirSync(join(root, "docs/sprints"), { recursive: true });
+  const file = join(root, "docs/sprints/S-2.md");
+  const body = "\nWhy, in prose.\n\n## lamps\n\n- [ ] **A-1** P2 defect: one\n\n## Retro\n\n**Goal: a word of the retro's.**\n";
+  writeFileSync(file, `# Sprint S-2: 2020-01-01 → 2999-01-01\n${body}`);
+  writeFileSync(join(root, "docs/sprints/S-1.md"), "# Sprint S-1: 2019-01-01 → 2019-01-02\n\n_Closed on 2019-01-02_\n\n## lamps\n");
+  commit();
+  const before = readFileSync(file, "utf8");
+  expect(hs("sprint").out).not.toContain("retro's");
+  expect(hs("set", "S-2", "--goal", "brighter  lamps")).toMatchObject({ code: 0, out: expect.stringContaining("+ **Goal: brighter lamps**") });
+  expect(readFileSync(file, "utf8")).toBe(before);
+  expect(hs("set", "S-2", "--goal", "brighter lamps", "--apply")).toMatchObject({ code: 0, out: "set S-2 goal\n" });
+  expect(readFileSync(file, "utf8")).toBe(`# Sprint S-2: 2020-01-01 → 2999-01-01\n\n**Goal: brighter lamps**\n${body}`);
+  // Said again, with what a pattern would read as its own.
+  expect(JSON.parse(hs("set", "s-2", "--goal", "$& lamps, $1 each", "--apply", "--json").out)).toMatchObject({ schema: 1, applied: true, id: "S-2", ids: ["S-2"], description: "set S-2 goal" });
+  expect(readFileSync(file, "utf8")).toBe(`# Sprint S-2: 2020-01-01 → 2999-01-01\n\n**Goal: $& lamps, $1 each**\n${body}`);
+  expect(hs("set", "S-2", "--goal", "$& lamps, $1 each", "--apply").out).toBe("S-2 says so already\n");
+  expect(hs("sprint").out).toContain("\n  $& lamps, $1 each\n");
+  expect(hs("show", "S-2").out).toContain("its goal: $& lamps, $1 each");
+  expect(hs("list", "sprints", "--ids").out).toBe("S-2\nS-1\n");
+  expect(hs("list", "items", "--where", "sprint (id = S-2)", "--ids").out).toBe("A-1\n");
+}, 60_000);
+
+test("hs set refuses what a thing has not, and says what it has (NS-1067)", () => {
+  register(row("A-1", "one"));
+  mkdirSync(join(root, "docs/sprints"), { recursive: true });
+  writeFileSync(join(root, "docs/sprints/S-1.md"), "# Sprint S-1: 2019-01-01 → 2019-01-02\n\n_Closed on 2019-01-02_\n\n## lamps\n");
+  commit();
+  const said = (...a: string[]) => hs("set", ...a);
+  expect(said("S-1", "--goal", "x")).toMatchObject({ code: 2, err: expect.stringContaining("S-1 closed on 2019-01-02") });
+  expect(said("S-9", "--goal", "x")).toMatchObject({ code: 2, err: expect.stringContaining("no sprint S-9: the newest is S-1") });
+  expect(said("S-1", "--pri", "P1")).toMatchObject({ code: 2, err: expect.stringContaining("--pri is no field of a sprint: --goal TEXT") });
+  expect(said("S-1", "S-2", "--goal", "x")).toMatchObject({ code: 2, err: expect.stringContaining("one sprint at a time") });
+  expect(said("A-1", "--goal", "x")).toMatchObject({ code: 2, err: expect.stringContaining("--goal is no field of an item") });
+  // A register may write its own ids so.
+  register(row("S-1", "an item"));
+  expect(said("S-1", "--pri", "P1")).toMatchObject({ code: 0, out: expect.stringContaining("| S-1 | an item | defect | open | P1 |") });
 }, 60_000);

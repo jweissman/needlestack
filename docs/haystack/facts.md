@@ -167,6 +167,7 @@ A question can also name the current state of this checkout, and join it to the 
 | `question` | question that needs a person's ruling, as `hs decide` lists them (without `--all`) |
 | `doc` | document, with the items it names and its text: those `[facts] docs = ["guide/**"]` names, else `docs/design` and `docs/decisions`, else (where there is neither) every Markdown file but the register |
 | `lease` | range of ids a lane holds, and how many it has used |
+| `sprint` | sprint, with what it is for (`goal`), its days and its file |
 | `sprint_item` | item a sprint planned, with its stream |
 | `term` | word that an item, pin, document or file can be found by, with how many of its kind have it (`things`) and how many have any word (`kind_things`), and how much its own words weigh together (`norm`) |
 | `measure` | watched number: its last reading, when and at which revision it was taken, and the one before |

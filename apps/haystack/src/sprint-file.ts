@@ -12,10 +12,25 @@ export interface Sprint {
   end: string;
   /** Cycled: frozen as a record, no longer running. */
   closed?: string;
+  /** What it is for: the bold sentence that starts "Goal:", above its streams. */
+  goal?: string;
   streams: { name: string; about?: string; ids: string[] }[];
 }
 
 export const sprintDir = (config: HaystackConfig) => (config as { sprint?: { dir?: string } }).sprint?.dir ?? "docs/sprints";
+
+/** `**Goal: a sentence.**`, and an aside before the colon where there is one. */
+const GOAL = /^\*\*Goal([^:*\n]*):\s*(.*?)\*\*/m;
+const preface = (text: string) => text.split(/^## /m, 1)[0]!;
+
+/** The sprint file with this goal: in place of the one it has, else under its title. */
+export function withGoal(text: string, goal: string): string {
+  const said = goal.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  if (!said) throw new Error("a goal is a sentence: --goal TEXT");
+  const top = preface(text);
+  const next = GOAL.test(top) ? top.replace(GOAL, (_, aside: string) => `**Goal${aside}: ${said}**`) : top.replace(/^# Sprint .*$/m, (title) => `${title}\n\n**Goal: ${said}**`);
+  return next + text.slice(top.length);
+}
 
 /** A heading of several words is a stream when items are under it, and prose when none are. */
 const holds = (s: Sprint["streams"][number]) => s.ids.length > 0 || !/\s/.test(s.name);
@@ -33,7 +48,8 @@ export function parseSprint(text: string, path: string): Sprint | null {
     if (item && streams.length) streams.at(-1)!.ids.push(item[1]!);
   }
   const closed = /^_Closed on (\d{4}-\d{2}-\d{2})/m.exec(text)?.[1];
-  return { id: head[1]!, path, start: head[2]!, end: head[3]!, ...(closed ? { closed } : {}), streams: streams.filter(holds) };
+  const goal = GOAL.exec(preface(text))?.[2]?.trim();
+  return { id: head[1]!, path, start: head[2]!, end: head[3]!, ...(closed ? { closed } : {}), ...(goal ? { goal } : {}), streams: streams.filter(holds) };
 }
 
 /** All sprints, oldest first. */

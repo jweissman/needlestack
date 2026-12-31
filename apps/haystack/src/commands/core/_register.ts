@@ -251,15 +251,12 @@ async function warnAlike({ ctx, facts }: Asked, item: Extract<Change, { op: "add
   await warnCapability(ctx, item.capability, facts.items);
 }
 
-function printPlan(plan: ChangePlan): void {
-  console.log(`dry run: ${plan.description}`);
-  if (plan.adapter) for (const f of plan.files) console.log(`  would write ${f.path}`);
-  for (const d of plan.diff) {
-    console.log(`  ${d.created ? "new file " : ""}${d.path}:${d.line}${d.section ? ` (section "${d.section}")` : ""}`);
-    for (const l of d.removed) console.log(`  - ${l}`);
-    for (const l of d.added) console.log(`  + ${l}`);
-  }
-}
+/** A planned change as a dry run says it. */
+export const planLines = (plan: ChangePlan): string[] => [
+  `dry run: ${plan.description}`,
+  ...(plan.adapter ? plan.files.map((f) => `  would write ${f.path}`) : []),
+  ...plan.diff.flatMap((d) => [`  ${d.created ? "new file " : ""}${d.path}:${d.line}${d.section ? ` (section "${d.section}")` : ""}`, ...d.removed.map((l) => `  - ${l}`), ...d.added.map((l) => `  + ${l}`)]),
+];
 
 /** hs register add and set: one way to change the register, in place or through the repository's adapter (NS-274). */
 async function change(asked: Asked): Promise<number> {
@@ -289,8 +286,7 @@ async function change(asked: Asked): Promise<number> {
       console.log(JSON.stringify({ schema: 1, applied: apply, id: ids[0], ids, description }));
       continue;
     }
-    if (plan) printPlan(plan);
-    else console.log(description);
+    console.log(plan ? planLines(plan).join("\n") : description);
     if (c.op === "set" && closing.has(c.id)) await warnNoProof(asked, c.id, apply);
   }
   if (!apply && !json) console.log("re-run with --apply");

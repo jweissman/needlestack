@@ -410,7 +410,7 @@ modules = { core = [
   "apps/haystack/src/landing-external.ts",
   "apps/haystack/src/landing-history.ts",
   "apps/haystack/src/leases.ts",
-  "apps/haystack/src/register-write.ts",
+  "apps/haystack/src/register-write.ts", "apps/haystack/src/settable.ts",
   "apps/haystack/src/register-history.ts",
   "apps/haystack/src/kernel.ts",
   "apps/haystack/src/adapters.ts",

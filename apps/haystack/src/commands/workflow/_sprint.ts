@@ -91,7 +91,7 @@ async function planRun(asked: Asked): Promise<number> {
   const text = S.renderSprintFile("S-?", new Date(), ctx.config, streams, sprint);
   if (o.flags.has("apply")) {
     const path = S.writeSprint(ctx.root, ctx.config, text);
-    console.log(`wrote ${path}: ${[...sprint.values()].flat().length} items in ${sprint.size} streams. Edit it freely; hs reads the ids.`);
+    console.log(`wrote ${path}: ${[...sprint.values()].flat().length} items in ${sprint.size} streams. Edit it freely; hs reads the ids. Say what it is for: hs set ${basename(path, ".md")} --goal "…" --apply`);
   } else console.log(`${text}\n(dry run: --apply writes it to ${S.sprintDir(ctx.config)}/)`);
   return 0;
 }
@@ -151,7 +151,7 @@ async function cycleRun(asked: Asked): Promise<number> {
   appendFileSync(join(ctx.root, closing.path), recorded.before + c.review.replace(/\n$/, `\n${recorded.after}`));
   const tag = Bun.spawnSync(["git", "tag", `sprint/${closing.id}`], { cwd: ctx.root });
   const path = S.writeSprint(ctx.root, ctx.config, c.next.text);
-  console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}`);
+  console.log(`\nfroze ${closing.path} with its review${tag.exitCode === 0 ? `, tagged sprint/${closing.id}` : " (not tagged: " + tag.stderr.toString().trim() + ")"}, wrote ${path}\nsay what it is for: hs set ${basename(path, ".md")} --goal "…" --apply`);
   return 0;
 }
 
@@ -217,6 +217,7 @@ async function runningRun({ call: { o, json }, ctx, S, items }: Asked, sp: Runni
       {
         name: "SPRINT",
         about: `${basename(ctx.root)} · ${sp.id} · ${sp.start} → ${sp.end} · ${sp.path}`,
+        ...(sp.goal ? { lede: [sp.goal] } : {}),
         aspects: prog.map((p, n) => ({ name: p.stream, theirs: true, value: `${said[n]!.padEnd(wide)}  ${p.open.join(" ")}`.trimEnd() })),
         after: held.length ? [`held: ${held.join(" ")} (held on purpose; not counted)`] : [],
       },

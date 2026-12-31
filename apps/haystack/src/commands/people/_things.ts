@@ -18,9 +18,10 @@ const ASKED: Record<Thing, string> = {
     union all select d.name, 'stands', 'replaced on ' || n.date || ' by: ' || n.title, n.path from d join decision n on n.supersedes in (d.name, d.path)
     union all select d.name, 'has', ${ITEM} from d join item i on i.state like '%' || d.name || '%' or i.what like '%' || d.name || '%'
     union all select name, 'more', 'context ' || path, null from d union all select name, 'more', 'decisions', null from d`,
-  sprint: `with s as (select * from sprint_item where sprint = $name)
-    select sprint name, 'what' part, 'a sprint, from ' || min(started) || ' to ' || max(ends) text, (select path from file where path like '%/' || $name || '.md') source from s group by 1
-    union all select sprint, 'stands', coalesce('closed on ' || max(closed), 'not closed yet') || ': ' || sum(i.state = 'closed') || ' of its ' || count(*) || ' items are closed', null from s left join item i on i.id = s.item group by 1
+  sprint: `with s as (select * from sprint_item where sprint = $name), p as (select * from sprint where id = $name)
+    select id name, 'what' part, 'a sprint, from ' || started || ' to ' || ends text, path source from p
+    union all select id, 'stands', 'its goal: ' || goal, path from p where goal is not null
+    union all select id, 'stands', coalesce('closed on ' || closed, 'not closed yet') || ': ' || (select coalesce(sum(i.state = 'closed'), 0) || ' of its ' || count(*) from s left join item i on i.id = s.item) || ' items are closed', null from p
     union all select * from (select sprint, 'has', ${ITEM} from s join item i on i.id = s.item order by i.state = 'closed', i.pri)
     union all select $name, 'more', 'facts sprint_item --where "sprint = ' || $name || '"', null union all select $name, 'more', 'sprint', null`,
   // By its own key, by the queue entry it was, or by the commit it made trunk.

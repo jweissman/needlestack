@@ -51,6 +51,8 @@ export const CURRENT = {
   doc: "path, title, date, proposed, items, text",
   /** The ranges of ids lanes hold, and how many of each are used. */
   lease: "lane, prefix, first, last, used, live, at",
+  /** goal: what it is for, as its file says; closed: the day it was, and empty while it runs. */
+  sprint: "id, goal, started, ends, closed, path",
   /** Each item a sprint planned; closed is the day the sprint was, and empty while it runs. */
   sprint_item: "sprint, item, stream, started, ends, closed",
   /** Each kept number (a ratchet's baseline, or a file [facts] numbers names) that differs from the trunk's. */
@@ -83,6 +85,7 @@ export const LINKS: Link[] = [
   { by: [["item", "capability"], ["capability", "id"]] },
   { by: [["item", "id"], ["lane", "item"]] },
   { by: [["item", "id"], ["sprint_item", "item"]] },
+  { by: [["item", "id"], ["sprint_item", "item"], ["sprint_item", "sprint"], ["sprint", "id"]] },
   { by: [["item", "id"], ["question", "holds"]] },
   { by: [["item", "id"], ["doc", "items"]] },
   { by: [["item", "id"], ["item_event", "item"]] },

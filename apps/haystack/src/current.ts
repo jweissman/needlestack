@@ -323,6 +323,7 @@ class Reading {
       const seen = new Map(await Promise.all([...new Set(all.map((l) => l.prefix))].map(async (p) => [p, [...(await idsSeen(this.root, this.config.register, p))]] as const)));
       this.rows.lease.push(...all.map((l) => [l.lane, l.prefix, l.from, l.to, seen.get(l.prefix)!.filter((n) => n >= l.from && n <= l.to).length, live.includes(l) ? 1 : 0, l.at]));
     }
+    if (this.wanted.has("sprint")) this.rows.sprint.push(...readSprints(this.root, this.config).reverse().map((s) => [s.id, s.goal, s.start, s.end, s.closed, s.path]));
     if (this.wanted.has("sprint_item")) for (const s of readSprints(this.root, this.config)) for (const t of s.streams) this.rows.sprint_item.push(...t.ids.map((id) => [s.id, id, t.name, s.start, s.end, s.closed]));
   }
 

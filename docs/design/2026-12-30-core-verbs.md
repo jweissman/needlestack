@@ -116,7 +116,7 @@ answer told quickly, so each kept table is compared with one made afresh, in the
 | 2. Items, pins and files kept between runs, read natively, by the way of `at-stake` (NS-1038, S-49) | the same answer as today, in under 80 ms from 802 |
 | 3. `list` and `show` read those tables | the limits above hold |
 | 4. The list of commands that read for themselves, held by a test | it exists, and falls |
-| 5. `set` for pins, sprints and decisions | one way to change each, and `register set` is one case of it |
+| 5. `set` for pins, sprints and decisions | one way to change each, and `register set` is one case of it. Begun 31 December (NS-1067): a sprint's goal. Decisions and pins wait: a decision's later edits are prose, and a pin has no name to call it by |
 | 6. The lists with an order become data | each move takes away more code than it adds |
 
 **Step 2 decides.** If kept tables cannot be shown to be right, or the time does not fall by most of itself, stop there: the verbs are still worth having, and the speed is not to be had this way.
