@@ -46,12 +46,24 @@ export function componentsOf(config: RunContext["config"]): BoundaryConfig | und
 /** The other items an item's text names, each as a word of its own: NS-36 is not in NS-366. Read out of each text once: looking for every id in every text was 0.5 s of a brief (NS-788). */
 export function namesIn(all: string[]): (item: { id: string; what: string }) => string {
   const ids = new Set(all);
-  // An id with a dot or a space in it is more than one word, and is looked for.
-  const odd = all.filter((id) => !/^[\w-]+$/.test(id)).map((id) => [id, new RegExp(`(?<![\\w-])${RegExp.escape(id)}(?![\\w-])`)] as const);
+  // An id with a dot, a stroke or a space in it is more than one word. It is looked for where its first word stands before such a mark: a pattern for each of an
+  // adopter's 2,491 ids, tried on each of 8,900 texts, took 2.6 s of every question (NS-1090).
+  const odd = all.filter((id) => !/^[\w-]+$/.test(id));
+  const place = new Map(odd.map((id, i) => [id, i]));
+  const byFirst = Map.groupBy(odd.filter((id) => /^[\w-]/.test(id)), (id) => /^[\w-]+/.exec(id)![0]);
+  const marks = new Set([...byFirst].flatMap(([first, some]) => some.map((id) => id[first.length]!)));
+  const starts = marks.size ? new RegExp(`(?<![\\w-])[\\w-]+(?=[${[...marks].map((c) => RegExp.escape(c)).join("")}])`, "g") : undefined;
+  const alone = odd.filter((id) => !/^[\w-]/.test(id)).map((id) => [id, new RegExp(`(?<![\\w-])${RegExp.escape(id)}(?![\\w-])`)] as const);
+  const oddIn = (text: string): string[] => {
+    if (!odd.length) return [];
+    const found = new Set(alone.filter(([, it]) => it.test(text)).map(([id]) => id));
+    if (starts) for (const m of text.matchAll(starts)) for (const id of byFirst.get(m[0]) ?? []) if (text.startsWith(id, m.index) && !/[\w-]/.test(text[m.index + id.length] ?? "")) found.add(id);
+    return found.size > 1 ? [...found].sort((a, b) => place.get(a)! - place.get(b)!) : [...found];
+  };
   // Every word of every text was 20 ms of 6,300 items: only what is written as an id is, is looked at, unless many ids are written in ways of their own (NS-1070).
   const own = all.filter((id) => /^[\w-]+$/.test(id) && !/^[A-Z][A-Z0-9]*-\d+$/.test(id));
   const word = own.length > 200 ? /[\w-]+/g : new RegExp(`(?<![\\w-])(?:${["[A-Z][A-Z0-9]*-\\d+", ...own].join("|")})(?![\\w-])`, "g");
-  return ({ id, what }) => [...new Set([...(what.match(word) ?? []).filter((w) => ids.has(w)), ...odd.filter(([, found]) => found.test(what)).map(([o]) => o)])].filter((w) => w !== id).join(" ");
+  return ({ id, what }) => [...new Set([...(what.match(word) ?? []).filter((w) => ids.has(w)), ...oddIn(what)])].filter((w) => w !== id).join(" ");
 }
 
 /** The paths git has, what is staged of each plain file that is as staged, and whether a path is there to read. One `ls-files` and the status already asked

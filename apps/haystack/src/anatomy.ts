@@ -27,12 +27,19 @@ export interface Failure {
 }
 
 /** The last readings of this process, so a verdict's one-line words can be said with the claim and the detail behind them. */
-const seen = { pins: new Map<string, PinResult>(), ratchets: new Map<string, RatchetResult>(), places: new Map<string, string>() };
+const seen = { pins: new Map<string, PinResult>(), ratchets: new Map<string, RatchetResult>(), places: (_: string): string | undefined => undefined };
 export const notePins = (pins: PinResult[]) => void pins.forEach((p) => seen.pins.set(p.name, p));
 export const noteRatchets = (rs: RatchetResult[]) => void rs.forEach((r) => seen.ratchets.set(r.name, r));
 
-/** NS-720: where the repository still names an ID that disappeared (FILE:LINE), so its source is not searched for by hand. */
-export const notePlace = (id: string, place: string) => void seen.places.set(id, place);
+/**
+ * NS-720: where the repository still names an ID that disappeared (FILE:LINE), so its source is not searched for by hand. `look` searches the whole tree, 2.4 s on a large
+ * one, so it is asked once and only by a page that shows what disappeared (NS-1090).
+ */
+export function notePlaces(look: () => Map<string, string>): void {
+  let found: Map<string, string> | undefined;
+  const before = seen.places;
+  seen.places = (id) => (found ??= look()).get(id) ?? before(id);
+}
 
 const first = (s: string) => s.split("\n")[0]!;
 
@@ -70,7 +77,7 @@ export function censusNext(g: { ids: string[]; more: number; path: string }): st
 export const SHOWN = 3;
 
 function censusFailures(g: NonNullable<ReturnType<typeof censusGone>>): Failure[] {
-  const out: Failure[] = g.ids.slice(0, SHOWN).map((id) => ({ mark: "✗" as const, claim: `${id} disappeared from provider ${g.provider}`, id: `census ${g.path}`, ...(seen.places.has(id) ? { reason: `still named at ${seen.places.get(id)}` } : {}) }));
+  const out: Failure[] = g.ids.slice(0, SHOWN).map((id) => ({ mark: "✗" as const, claim: `${id} disappeared from provider ${g.provider}`, id: `census ${g.path}`, ...((at) => (at ? { reason: `still named at ${at}` } : {}))(seen.places(id)) }));
   const rest = g.ids.length - SHOWN + g.more;
   if (rest > 0) out.push({ mark: "✗", claim: `+${rest} more disappeared from provider ${g.provider}`, id: `census ${g.path}` });
   return out;

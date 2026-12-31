@@ -17,7 +17,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
-import { notePlace, SHOWN } from "./anatomy.ts";
+import { notePlaces, SHOWN } from "./anatomy.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { commonDirOf, forget, gitDirOf, headShaFromFiles, memoized, recordsIn } from "./gitmemo.ts";
 import { haystackDir, isPure, localState } from "./state.ts";
@@ -647,7 +647,7 @@ function takeCensus(root: string, path: string, r: ProviderResult) {
       r.faults.push(`provider ${r.provider}: ${gone.length} ${what} in ${path} are missing: ${gone.slice(0, MOST).join(", ")}${gone.length > MOST ? ` and ${gone.length - MOST} more` : ""} (retire one by removing it from the census)`);
     r.added[what] = now[what].filter((id) => !held.has(id));
   }
-  if (believed) for (const [id, place] of stillNamed(root, [...new Set(vanished)], path)) notePlace(id, place);
+  if (believed && vanished.length) notePlaces(() => stillNamed(root, [...new Set(vanished)], path));
 }
 
 /** The census after an update: what it held, plus what the provider added. Nothing is ever removed here. */

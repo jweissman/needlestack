@@ -23,6 +23,20 @@ test("the items a text names are its words that are ids, however the ids are wri
   expect(namesIn(slugs)({ id: "", what: "after lamp-7-x and lamp-7-xy, lamp-299-x" })).toBe("lamp-7-x lamp-299-x");
 });
 
+test("ids of more than one word are found where a pattern for each would find them, and thousands take no longer than the text (NS-1090)", () => {
+  const odd = ["fights/a-thief", "fights/a-thief-wins", "fights", "a/b", "a/b/c", "v1.2", "1.2", "The lamp", ".hidden", "(x)", "b/c", "fights/a-thief.2"];
+  const names = namesIn(odd);
+  const by = odd.filter((id) => !/^[\w-]+$/.test(id)).map((id) => [id, new RegExp(`(?<![\\w-])${RegExp.escape(id)}(?![\\w-])`)] as const);
+  for (const t of texts([...odd, "/", " ", " ", "-", "x", ".", "é", "lamp", "thief"], 20_000)) {
+    const words = [...new Set((t.match(/[\w-]+/g) ?? []).filter((w) => w === "fights"))];
+    expect([t, names({ id: "", what: t })]).toEqual([t, [...words, ...by.filter(([, it]) => it.test(t)).map(([id]) => id)].join(" ")]);
+  }
+  const many = namesIn(Array.from({ length: 3_000 }, (_, n) => `part-${n % 300}/what-it-does-${n}`));
+  const began = performance.now();
+  for (let k = 0; k < 3_000; k++) many({ id: "", what: `after part-${k % 300}/what-it-does-${k}, ${"the lamp is lit and nobody looks. ".repeat(8)}` });
+  expect(performance.now() - began).toBeLessThan(1_000); // it was some 3 s
+});
+
 test("a text is said to have a path wherever the pattern finds one, and nowhere else", () => {
   const PATHS = /[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@*-]+)+\/?|[A-Za-z0-9_-]+\.(?:ts|tsx|js|mjs|py|md|toml|json)\b/;
   const found = [0, 0];
