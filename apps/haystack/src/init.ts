@@ -12,7 +12,7 @@ import { pinnable } from "./version.ts";
 import { DEFAULT_VERIFY } from "./requirements.ts";
 import { isBuiltin } from "./support-scripts.ts";
 import { leaves } from "./held.ts";
-import { leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
+import { DEFAULT_KINDS, leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
 import { aliasOf, parseRegister } from "./register-parse.ts";
 import { noIdColumn, otherIdColumn, testsOf, trunkName, type Tests } from "./init-find.ts";
 
@@ -35,6 +35,8 @@ export interface Discovery {
   unread?: { file: string; column: string }[];
   /** Every state word the registers use, and which state it means (undefined: nobody knows yet). */
   states: { word: string; state: string | undefined; count: number }[];
+  /** The words the chosen registers use for a kind that hs does not know of itself (NS-1130). */
+  kinds?: string[];
   /** A feature map: a Markdown file of `- \`capability\`` lines under headings, pinned ones first. */
   atlas?: { file: string; capabilities: number; pins: number };
   /** Tasks from a Makefile, justfile or Rakefile, and per-task scripts (script/test, bin/setup) (NS-213). */
@@ -415,6 +417,7 @@ export async function discover(root: string): Promise<Discovery> {
   const unread: NonNullable<Discovery["unread"]> = [];
   let atlas: Discovery["atlas"];
   const cells = new Map<string, string[]>();
+  const kindsIn = new Map<string, string[]>();
   for (const file of await count(root, "**/*.md", 2000, listed)) {
     if (/(^|\/)(CHANGELOG|LICENSE)/i.test(file)) continue;
     const text = await Bun.file(join(root, file)).text();
@@ -441,6 +444,7 @@ export async function discover(root: string): Promise<Discovery> {
     const confidence = REGISTER_NAMES.test(file) && rows.length ? "high" : "low";
     candidates.push({ file, rows: rows.length || all.length, open, kind, confidence, stated: rows.length, ...(all.some((r) => Object.entries(r.cells).some(([name, v]) => aliasOf(name) === "capability" && v)) ? { areas: true as const } : {}), ...(retired ? { retired } : {}), chosen: false, why: "" });
     cells.set(file, states);
+    kindsIn.set(file, all.flatMap((r) => Object.entries(r.cells).flatMap(([name, v]) => (aliasOf(name) === "kind" && v.trim() ? [v.trim().toLowerCase()] : []))));
   }
   // Observe one authority first: current registers, named like one, with the most still open, a few at most.
   const rank = (c: Candidate) => [Number(REGISTER_NAMES.test(c.file)), c.open, c.rows];
@@ -483,6 +487,7 @@ export async function discover(root: string): Promise<Discovery> {
       if (word) said.set(word, (said.get(word) ?? 0) + 1);
     }
   const states = [...said].map(([word, n]) => ({ word, state: stateOf(word, STATE_WORDS), count: n })).sort((a, b) => b.count - a.count);
+  const kinds = [...new Set(registers.flatMap((f) => kindsIn.get(f) ?? []))].filter((k) => !DEFAULT_KINDS.includes(k));
   let wrapper: Discovery["wrapper"];
   let wrapperBodies: Record<string, string> | undefined;
   for (const path of WRAPPERS) {
@@ -496,7 +501,7 @@ export async function discover(root: string): Promise<Discovery> {
   const tasks = await taskSources(root, listed, wrapper?.path);
   const baselines = await baselineFiles(root, listed);
   const tests = await testsOf(root, listed ?? (await count(root, "**/*", 100_000)));
-  return { manager, scripts, testFiles, tests, ci, register: registers[0], registers, candidates, ...(unnumbered.length ? { unnumbered } : {}), ...(unread.length ? { unread } : {}), states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
+  return { manager, scripts, testFiles, tests, ci, register: registers[0], registers, candidates, ...(unnumbered.length ? { unnumbered } : {}), ...(unread.length ? { unread } : {}), ...(kinds.length ? { kinds } : {}), states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
 }
 
 /** `hs init --register PATH`: the person names the authority; hs reads only that. */
@@ -660,6 +665,7 @@ export function propose(d: Discovery, all = false): string {
       const shown = unknown.slice(0, 12).map((s) => str(s.word)).join(", ");
       if (unknown.length) out.push(`# These words are not known yet; add each under the state it means: ${shown}${unknown.length > 12 ? `, and ${unknown.length - 12} more` : ""}`);
     }
+    if (d.kinds?.length) out.push(`kinds = [${[...DEFAULT_KINDS, ...d.kinds].map(str).join(", ")}]   # those hs knows, and yours: ${d.kinds.join(", ")}`);
     out.push('# census = "ratchets/identities.json"   # NS-391: hold every item, capability and pin ID; hs ratchets --update writes it, a vanished ID then fails verify by name');
     out.push("");
     const left = (d.candidates ?? []).filter((c) => !c.chosen);

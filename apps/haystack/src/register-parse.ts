@@ -228,6 +228,7 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): { i
   const items: Item[] = [];
   // Unknown states, one finding per state (R2 provider): the first sighting holds the place, the rest are counted.
   const unknown = new Map<string, { at: number; ids: string[]; where: string; near?: string }>();
+  const strange = new Map<string, { at: number; ids: string[]; where: string }>(); // kinds nobody named, in the same way
   for (const row of rows) {
     const where = row.at ?? `${row.source}:${row.line}`;
     const item: Item = {
@@ -288,7 +289,15 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): { i
         faults.push("");
       }
     }
-    if (!kinds.includes(item.kind)) faults.push(`${where}: ${item.id} has unknown kind "${item.kind}"`);
+    if (!kinds.includes(item.kind)) {
+      // One word that 26 items use is one fault, not 26 (NS-1130).
+      const seenKind = strange.get(item.kind);
+      if (seenKind) seenKind.ids.push(item.id);
+      else {
+        strange.set(item.kind, { at: faults.length, ids: [item.id], where });
+        faults.push("");
+      }
+    }
     const fixed = inOrder(item);
     seen.set(fixed.id, fixed);
     items.push(fixed);
@@ -306,6 +315,12 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): { i
       u.ids.length === 1
         ? `${u.where}: ${u.ids[0]} has unknown state "${state}" (${fix})`
         : `${u.where}: ${u.ids.length} items have unknown state "${state}", e.g. ${u.ids.slice(0, 3).join(", ")} (${fix})`;
+  }
+  for (const [kind, u] of strange) {
+    const near = kinds.find((k) => k.length > 3 && within(kind, k, 2));
+    const line = `kinds = ${list([...kinds, ...strange.keys()])}`;
+    const fix = near ? `did you mean "${near}"?` : config.kinds ? `a kind of your own? in .haystack, under [register], make the line that is there ${line}` : `a kind of your own? say so in .haystack, under [register]: ${line}`;
+    faults[u.at] = u.ids.length === 1 ? `${u.where}: ${u.ids[0]} has unknown kind "${kind}" (${fix})` : `${u.where}: ${u.ids.length} items have unknown kind "${kind}", e.g. ${u.ids.slice(0, 3).join(", ")} (${fix})`;
   }
   // Long-horizon structure: references must resolve and dependencies must not loop.
   for (const item of items) {
