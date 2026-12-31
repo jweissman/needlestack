@@ -396,3 +396,14 @@ test("a list whose ids are in a column by another name is named as not read, and
     expect(await Bun.file(join(root, ".haystack")).exists()).toBe(false);
   });
 }, 30_000);
+
+test("init --register sets up the atlas as plain init does: where the list names no area (NS-1120)", async () => {
+  await repo({ "docs/backlog.md": "| id | what | status |\n|---|---|---|\n| T-1 | a | open |\n" }, async (root) => {
+    expect(typed(root, "--apply", "--register", "docs/backlog.md").code).toBe(0);
+    expect((await readHaystackConfig(root)).atlas?.source).toBe("docs/atlas.md");
+    expect(await Bun.file(join(root, "docs/atlas.md")).text()).toContain("## The product");
+  });
+  await repo({ "docs/backlog.md": "| id | what | status | area |\n|---|---|---|---|\n| T-1 | a | open | paint |\n" }, async (root) => {
+    expect(typed(root, "--register", "docs/backlog.md").out).not.toContain("[atlas]");
+  });
+}, 30_000);

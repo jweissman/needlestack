@@ -47,6 +47,9 @@ The wiring is the integration in one step:
 
 Nothing that is already there is added again.
 
+Where there is no map and no list you read names an area, `--apply` also writes `docs/atlas.md`, the page a
+promise is tied to its test on, and declares it; with `--register PATH` as without.
+
 `hs init` proposes only what is already there:
 
 | It finds | It proposes |
@@ -425,6 +428,7 @@ What a new version answers differently, or no longer takes. Everything else is i
   A pin may name a test inside `describe` by its own name. Python: the methods of a unittest `TestCase` are read, and `hs check` runs them by unittest where there is no pytest. `won't do`, `not planned`, `rejected` and `declined` are read as closed,
   and as refused; `--state closed` never writes such a word, though it is the first in your `states`.
   `hs init --apply` changes a Makefile or justfile only with `--wire-test`, as it does your check script; without it the change is proposed.
+  Bare `hs` ends with one line, and hints say `hs show` and `hs set`. Promises in `docs/atlas.md`, `doc/atlas.md` or `atlas.md` that no `[atlas] source` declares fail `hs verify` and `hs lint`, with the line to add: until now nothing read them, and nothing said so. `hs init`, where no list names an area and there is no map (with `--register` too), writes
   `hs init --apply` changes a Makefile or justfile only with `--wire-test`, as it does your check script; without it the change is proposed. The workflow it writes, and `hs ci --workflow`, run on pushes to your trunk too; a workflow you have already is not changed (`hs ci --workflow --apply` rewrites it).
 - **0.8.1**: an `hs` that bun installed has the process that stays without being asked to: the second question within ten minutes starts it, and `hs help stays` says what it is. `HAYSTACK_STAYS=0` turns it off. It is off in CI, in a checkout of hs, and in the binaries
   of `install.sh`. In 0.8.0, where it was asked for by `HAYSTACK_STAYS=1`, it could rank `hs next` without the repository's `[plan]` just after a commit, and go on with old code after hs was changed; both are mended.

@@ -13,7 +13,7 @@ import { DEFAULT_VERIFY } from "./requirements.ts";
 import { isBuiltin } from "./support-scripts.ts";
 import { leaves } from "./held.ts";
 import { leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
-import { parseRegister } from "./register-parse.ts";
+import { aliasOf, parseRegister } from "./register-parse.ts";
 import { noIdColumn, otherIdColumn, testsOf, trunkName, type Tests } from "./init-find.ts";
 
 export interface Discovery {
@@ -53,8 +53,8 @@ export interface Discovery {
 }
 
 export interface Candidate {
-  /** Boxes alone: such a list names no area, so no map can be drawn from it. */
-  boxes?: true;
+  /** Some row names an area (capability): such a list is its own map until someone writes one. */
+  areas?: true;
   file: string;
   rows: number;
   open: number;
@@ -439,7 +439,7 @@ export async function discover(root: string): Promise<Discovery> {
     const retired = head.match(RETIRED)?.[0];
     const kind: Candidate["kind"] = GENERATED.test(text.split("\n").slice(0, 12).join("\n")) ? "generated" : retired || HISTORY.test(file) ? "history" : INCIDENTAL.test(file) ? "incidental" : "current";
     const confidence = REGISTER_NAMES.test(file) && rows.length ? "high" : "low";
-    candidates.push({ file, rows: rows.length || all.length, open, kind, confidence, stated: rows.length, ...(all.length && all.every((r) => r.shape === "checklist") ? { boxes: true as const } : {}), ...(retired ? { retired } : {}), chosen: false, why: "" });
+    candidates.push({ file, rows: rows.length || all.length, open, kind, confidence, stated: rows.length, ...(all.some((r) => Object.entries(r.cells).some(([name, v]) => aliasOf(name) === "capability" && v)) ? { areas: true as const } : {}), ...(retired ? { retired } : {}), chosen: false, why: "" });
     cells.set(file, states);
   }
   // Observe one authority first: current registers, named like one, with the most still open, a few at most.
@@ -881,9 +881,9 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
   }
   if (only.length) choose(d, only);
   // Without a map a promise written where the README says would be read by nothing, and hs verify would pass (NS-1098).
-  // Where there is a list, its own areas are the map until someone writes one; lint says so if a page of promises is then read by nothing.
+  // A list that names areas is its own map until someone writes one. One that names none (NS-1120: a table as much as boxes) gets the page.
   const chosen = (d.candidates ?? []).filter((c) => c.chosen);
-  const map = !d.atlas && !d.controlPlane && (chosen.length ? chosen.every((c) => c.boxes) : !d.register && !d.registers?.length);
+  const map = !d.atlas && !d.controlPlane && (chosen.length ? !chosen.some((c) => c.areas) : !d.register && !d.registers?.length);
   const text = `${propose(d, all).trimEnd()}\n${map ? `\n# what the product does, and the test that proves each promise\n[atlas]\nsource = ${str(MAP)}\n` : ""}`;
   if (json) {
     const { proposed, found } = supportPlan(d, all);
