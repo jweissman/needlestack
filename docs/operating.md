@@ -54,9 +54,9 @@ itself, and whatever hs gets wrong becomes a note or an item.
    S-42 two landings failed after 13 and 17 minutes on end-to-end tests that no edited file names.
 
    **One lane or several: `bun scripts/land-lanes.ts LANE LANE …`** (NS-1057, NS-1109). It does all of this for them as one batch: one gate on the tree that will be main, while CI judges what
-   Where main's CI is red, `bun scripts/land-lanes.ts --mend LANE` lands the one lane that mends it, once CI holds for its very commit on a branch of its own (NS-1151).
    landed last, and they land together only when both are green, so a red main has nothing put on top of it. Six lanes in turn took an hour on 31 December. Where the gate fails hs names the
    lane at fault and nothing lands: mend it, or leave it out. Run `bun run ready` in each lane first.
+   Where main's CI is red, `bun scripts/land-lanes.ts --mend LANE` lands the one lane that mends it, once CI holds for its very commit on a branch of its own (NS-1151).
 
    **A fault that only Linux shows** is repeated there before and after its cure, with the specs beside it: push the branch, then
    `gh workflow run haystack.yml --ref BRANCH -f spec="A.test.ts B.test.ts" -f times=100` (NS-1062). S-52's first cure was tried with its own spec alone, and turned main red.
