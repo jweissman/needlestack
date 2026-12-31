@@ -143,7 +143,7 @@ What a real one must keep to:
 - **The runs' own inputs are not all of it.** An answer rests on the register, the atlas, `.haystack`, the record of runs and the version of hs too, and those must be on the list.
 - **Not tried**: a machine whose disk cache is cold, Linux, a network disk, and a clock set back.
 
-So S-52 may keep tables for one question. This says when a kept answer is still good; it does not say that keeping it is worth it. What is left to show is the time of a whole answer, under 80 ms, and
+**Later that day: [not built](../decisions/2026-12-30-no-tables-kept-between-calls.md), for nobody waits on it.** What stood here: So S-52 may keep tables for one question. This says when a kept answer is still good; it does not say that keeping it is worth it. What is left to show is the time of a whole answer, under 80 ms, and
 [the decision of 29 December](../decisions/2026-12-29-rust-does-not-fill-current-state-tables.md) stands until a newer one replaces it.
 
 ## Against it
