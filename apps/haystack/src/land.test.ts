@@ -6,7 +6,7 @@ import { readHaystackConfig, type HaystackConfig } from "../../../packages/proto
 import type { RunContext } from "./run-context.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import { configChange, landGate } from "./land-loosening.ts";
-import { failureDigest, renderLanding, type Landing } from "./landing-record.ts";
+import { failureDigest, receiptText, renderLanding, type Landing } from "./landing-record.ts";
 import { land } from "./land.ts";
 import { ownSourceChanged } from "./land-judge.ts";
 import { commonDir, newLane } from "./lanes.ts";
@@ -63,15 +63,19 @@ describe("hs land", () => {
   });
 
   test("a landing whose gate runs nothing of the repository's own says that no test ran (NS-1110)", async () => {
-    const said = async (requires: string[]) => {
+    const landed = async (requires: string[]) => {
       const ctx = repo({ ...CONFIG, gate: { land: { requires } } });
       commit((await newLane(ctx.root, "NS-1")).path, "b.txt");
       const l = await land(ctx, ["NS-1"]);
       expect(l.status).toBe("landed");
-      return renderLanding(l);
+      return l;
     };
+    const said = async (requires: string[]) => renderLanding(await landed(requires));
     expect(await said(["pins", "ratchets", "boundaries"])).toContain("warning: no test ran: the gate asks for pins, ratchets, boundaries, which read and run nothing of yours");
     expect(await said(["pins", "repo:test"])).not.toContain("no test ran");
+    // As its receipt is read back, too, where what a requirement saw is kept once (NS-1107).
+    const kept = JSON.parse(receiptText(await landed(["pins", "ratchets"]))) as Awaited<ReturnType<typeof land>>;
+    expect(renderLanding(kept)).toContain("no test ran");
   });
 
   test.skipIf(!Bun.which("python3"))("a Python lane that breaks its test is the one to blame, though the broken file is as long and as old as the right one", async () => {

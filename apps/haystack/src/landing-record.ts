@@ -272,7 +272,7 @@ export function whyNothing(l: Pick<Landing, "trunk" | "changes" | "behind">): st
 
 /** Whether the gate ran anything of the repository's own: its lists, promises by name and imports are read, and say nothing of whether the code works (NS-1110). */
 const ranNothing = (g: NonNullable<Landing["gate"]>): boolean =>
-  g.requirements.every((r) => ["lint", "lint:strict", "boundaries"].includes(r.requirement) || (r.requirement === "pins" && !r.observations?.some((o) => o.proof === "runner")) || (r.requirement === "ratchets" && !r.observations?.length));
+  g.requirements.every((r) => ["lint", "lint:strict", "boundaries", "pins", "ratchets"].includes(r.requirement)) && !g.evidence.observations.some((o) => o.proof === "runner" || o.id.startsWith("ratchet:"));
 
 export function renderLanding(l: Landing): string {
   const verdict = {
