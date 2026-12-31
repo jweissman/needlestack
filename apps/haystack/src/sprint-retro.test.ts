@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { dayStart, releaseFacts, describeRelease, matchRun, actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
+import { itemFor, dayStart, releaseFacts, describeRelease, matchRun, actionsOf, ask, DEFAULT_QUESTIONS, howCameIn, parseAnswers, retroConfig, retroState, addedOf, renderRetro, type RetroReport } from "./sprint-retro.ts";
 import type { Item } from "./register.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -412,4 +412,10 @@ test("sprint cycle: with release = required it refuses without a release, --no-r
   const done = await hs("sprint", "cycle", "--apply", "--force", "--no-release", "--reason", "owner cut none this week");
   expect(done.code).toBe(0);
   expect(read("docs/sprints/S-1.md")).toContain("Closed without a release:** owner cut none this week");
+});
+
+test("an action that names its item last has it already, with a full stop after or without", () => {
+  const items = [{ id: "NS-7", what: "a red CI says why" }];
+  for (const end of ["(NS-7)", "(NS-7).", "(ns-7); #retro"]) expect(itemFor(`CI says what failed ${end}`, items)).toBe("NS-7");
+  for (const action of ["CI says what (NS-7) asked", "CI says what failed (NS-8)."]) expect(itemFor(action, items)).toBeUndefined();
 });

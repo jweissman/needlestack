@@ -371,7 +371,7 @@ export function itemFor(action: string, items: { id: string; what: string }[]): 
   const norm = (t: string) => t.replace(/(^|\s)#retro\b/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
   const same = items.find((i) => norm(i.what) === norm(action));
   if (same) return same.id;
-  const cited = /\(([A-Za-z]+-\d+)\)\s*$/.exec(action.replace(/(^|\s)#retro\b/g, "").trim())?.[1];
+  const cited = /\(([A-Za-z]+-\d+)\)[.;]?\s*$/.exec(action.replace(/(^|\s)#retro\b/g, "").trim())?.[1];
   return cited ? items.find((i) => i.id.toLowerCase() === cited.toLowerCase())?.id : undefined;
 }
 

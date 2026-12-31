@@ -10,7 +10,7 @@
 //   and   := unary ("and" unary)*
 //   unary := "not" unary | "(" expr ")" | field op value | field "in" "(" value ("," value)* ")"
 //   op    := = | != | < | <= | > | >= | ~        (~ contains, ignoring case)
-//   value := word | "quoted words"
+//   value := word | "quoted words" | 'quoted words'   (an apostrophe inside a word is part of it)
 //
 // Priorities order as urgency: P0 < P1 < P2 < P3, so `pri <= P1` is P0 or P1. A field with several values (tags,
 // needs) matches when any of them does. The last word of a path stands for it, but not in a sentence (`what`, `claim`). A selector is data: it is parsed, never evaluated as code.
@@ -33,7 +33,7 @@ type Node =
   | { op: "in"; field: string; values: string[] }
   | { op: "step"; to: string; where: Node };
 
-const TOKEN = /\s*(?:(\(|\)|,)|(<=|>=|!=|=|<|>|~)|"([^"]*)"|([^\s(),=<>!~"]+))/y;
+const TOKEN = /\s*(?:(\(|\)|,)|(<=|>=|!=|=|<|>|~)|"([^"]*)"|'([^']*)'|([^\s(),=<>!~"'][^\s(),=<>!~"]*))/y;
 
 function tokens(src: string): string[] {
   const out: string[] = [];
@@ -45,7 +45,7 @@ function tokens(src: string): string[] {
     const m = TOKEN.exec(src);
     if (!m) throw new Error(`selector: cannot read "${src.slice(at).trim().slice(0, 20)}"`);
     // Quoted words keep a marker so "and" in quotes is a value, not a keyword.
-    out.push(m[1] ?? m[2] ?? (m[3] !== undefined ? `\u0000${m[3]}` : m[4]!));
+    out.push(m[1] ?? m[2] ?? ((m[3] ?? m[4]) !== undefined ? `\u0000${m[3] ?? m[4]}` : m[5]!));
     at = TOKEN.lastIndex;
   }
   return out;

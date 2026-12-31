@@ -82,8 +82,8 @@ fn tokens(src: &str) -> Parsed<Vec<String>> {
         } else if matches!(c, '=' | '<' | '>' | '~') {
             out.push(c.to_string());
             at += 1;
-        } else if c == '"' {
-            let Some(end) = chars[at + 1..].iter().position(|x| *x == '"') else {
+        } else if matches!(c, '"' | '\'') {
+            let Some(end) = chars[at + 1..].iter().position(|x| *x == c) else {
                 return cannot_read(&chars[at..]);
             };
             out.push(format!("{MARK}{}", chars[at + 1..at + 1 + end].iter().collect::<String>()));
@@ -433,6 +433,22 @@ mod tests {
         assert!(matches(&tree, &|_| Field::One("zebra".to_owned())).is_err());
     }
 
+    // NS-1065: SQL's quotes are quotes; read as part of the value they matched nothing, and nothing said so.
+    #[test]
+    fn single_quotes_hold_a_value_and_an_apostrophe_is_part_of_a_word() {
+        let holds = |src: &str, value: &str| {
+            let tree = selector(src, false).unwrap_or_else(|_| panic!("{src}: not read"));
+            matches(&tree, &|_| Field::One(value.to_owned())).unwrap_or(false)
+        };
+        for src in ["state = 'open'", "state = \"open\"", "state = open", "state in ('open', 'held')"] {
+            assert!(holds(src, "open"), "{src}");
+            assert!(!holds(src, "closed"), "{src}");
+        }
+        assert!(holds("what ~ 'this and that'", "of this and that"));
+        assert!(holds("what ~ don't", "why don't we"));
+        assert!(holds("what ~ \"a 'b' c\"", "a 'b' c"));
+    }
+
     fn said(src: &str, inside: Option<&str>) -> String {
         let error = selector_in(src, inside).err().unwrap();
         assert!(error.said, "{src}: not worded");
@@ -452,6 +468,7 @@ mod tests {
         assert_eq!(said("kind is x", None), "selector: \"is\" is not a comparison (= != < <= > >= ~ in)");
         assert_eq!(said("kind = x y", None), "selector: unexpected \"y\" in \"kind = x y\"");
         assert_eq!(said("what ~ \"open", None), "selector: cannot read \"\"open\"");
+        assert_eq!(said("what ~ 'open", None), "selector: cannot read \"'open\"");
         assert_eq!(said("kind ! x", None), "selector: cannot read \"! x\"");
         assert!(said("colour = red", None).starts_with("no field \"colour\"; the fields are id, what, kind"));
         assert_eq!(

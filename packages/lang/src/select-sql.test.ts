@@ -54,6 +54,18 @@ test("one comparison picks the same rows in SQL as in memory, for every field, o
   expect(asked).toBeGreaterThan(1200);
 });
 
+test("SQL's quotes are quotes, and an apostrophe in a word is part of it (NS-1065)", () => {
+  for (const v of ["open", "retro ux", "and", "a/b", ""])
+    for (const src of [`state = 'V'`, `tag ~ 'V'`, `not what ~ 'V'`, `pri in ('P2', 'V')`]) {
+      const [one, two] = [src.replace("V", v), src.replaceAll("'", '"').replace("V", v)];
+      expect({ src: one, sql: inSql(one), memory: inMemory(one) }).toEqual({ src: one, sql: inSql(two), memory: inSql(two) });
+    }
+  expect(inSql("state = 'open'").length).toBeGreaterThan(0);
+  expect(inSql("what ~ it's")).toEqual(inSql(`what ~ "it's"`));
+  expect(inSql("what ~ it's").length).toBeGreaterThan(0);
+  for (const src of ["state = 'open", "what ~ 's"]) expect(() => parseSelector(src)).toThrow("selector: cannot read \"'");
+});
+
 test("and, or, not, in and brackets pick the same rows, and a field that is not set is never lost between them", () => {
   const leaf = () => (pick([0, 1, 2]) ? `${pick(FIELDS)} ${pick(["=", "!=", "~"])} ${pick(VALUES)}` : `${pick(FIELDS)} in (${pick(VALUES)}, ${pick(VALUES)})`);
   const tree = (d: number): string => {
