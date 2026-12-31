@@ -55,6 +55,12 @@ A command that is plumbing says so in the registry with one field, `plumbing: { 
 
 `explain` also exits 1 for a name it does not know; `state` and `stats` exit 0 or 2; `support NAME --last` exits 0 (with `receipt: null` when the task has not run here) or 2 for a task that is not declared.
 
+## The same in fewer words (NS-1104)
+
+`--compact` is `--json` for a reader who pays by the word, an agent most of all: one line, the first five of each list (two of a list inside a list; the last ones where it runs from old to new), and in a list no text longer than 160
+characters. What was left out is counted by its place in `hs.left_out`, as in `{"items": 264, "flow.opened": 90}`; without that key nothing was. The envelope itself, an empty field and what
+was asked for by name are never cut. A stream (one record to a line) comes whole: read as much of it as you want. It is for reading and carries no promise of shape: a script uses `--json`.
+
 ## Which commands
 
 | Command | Shape | Schema |

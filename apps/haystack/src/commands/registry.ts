@@ -321,7 +321,7 @@ export function helpScreen(aliases: Record<string, string> = {}): string {
     ...Object.entries(WANTS).flatMap(([head, rows]) => [head, ...rows.map(([want, type]) => `  ${want.padEnd(wide)}  ${type}`), ""]),
     ...ownWords(aliases),
     "bug, feature and note write at once; set and decide only show what they would do, until you add --apply.",
-    "more: hs help COMMAND · hs help ideas (what a pin or a ratchet is) · hs help all · hs init (set up)",
+    "more: hs help COMMAND · hs help ideas · hs help all · hs init · any report --json, or --compact for an agent",
   ].join("\n");
 }
 

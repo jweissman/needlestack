@@ -271,6 +271,7 @@ baseline = "ratchets/architecture.json"
 [boundary.layers]
 modules = { core = [
   "apps/haystack/src/envelope.ts",
+  "apps/haystack/src/compact.ts",
   "apps/haystack/src/gold.ts",
   "apps/haystack/src/plans.ts",
   "apps/haystack/src/stake-reports.ts",

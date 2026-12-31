@@ -102,8 +102,9 @@ const ran = async (command: Command, call: Call): Promise<number | undefined> =>
  * an exit code of 0. Only what a command that only reads (`strict`) prints first is looked at; one that acts has acted by then, and its answer is not
  * taken away. An answer of one document gets the envelope (NS-845); a stream of them, one a line, stays as it is and is not held back.
  */
-async function inJson(command: Command, root: string, report: string, strict: boolean, run: () => Promise<number | undefined>): Promise<number | undefined> {
+async function inJson(command: Command, root: string, report: string, { strict, compact }: { strict: boolean; compact: boolean }, run: () => Promise<number | undefined>): Promise<number | undefined> {
   const log = console.log;
+  const cut = compact ? (await import("./compact.ts")).compactText : (text: string) => text;
   let answer: string | undefined;
   takeTold();
   console.log = (...said: unknown[]) => {
@@ -115,7 +116,7 @@ async function inJson(command: Command, root: string, report: string, strict: bo
       return log(...said);
     }
     console.log = log;
-    log(answer);
+    log(answer); // a stream, a record to a line: it is read as far as is wanted, and --compact cuts none of it
     answer = undefined;
     log(...said);
   };
@@ -130,13 +131,13 @@ async function inJson(command: Command, root: string, report: string, strict: bo
       const { about = [], ...known } = takeTold();
       const gaps = [...unreadProviders(), ...unreadSources()];
       const e: Envelope = { report, about: [basename(resolvePath(root)), ...about], at: { revision: headOf(root) }, ...known, ...(gaps.length ? { gaps } : {}) };
-      log(done ? enveloped(answer, e) : answer);
+      log(done ? cut(enveloped(answer, e)) : answer);
     }
   }
 }
 
 /** The words and flags of this call without --json and where it ran: what to type to see the report itself. */
-const typed = (argv: string[]) => argv.filter((a) => a !== "--json").join(" ");
+const typed = (argv: string[]) => argv.filter((a) => a !== "--json" && a !== "--compact").join(" ");
 
 async function main(argv: string[], expandingAliases = true): Promise<number> {
   // The nearest .haystack; before there is one, the repository's top (where .git is).
@@ -153,6 +154,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   root = resolvePath(o.values.get("root")?.at(-1) ?? root);
   // `hs status` is bare `hs`, because people type it first (NS-327); a command of that name would win.
   if (o.words[0] === "status" && !COMMANDS.find("status")) o = { ...o, words: o.words.slice(1) };
+  if (o.flags.has("compact")) o = { ...o, flags: new Set([...o.flags, "json"]) }; // --json, with its long lists cut (NS-1104)
   // Register ids print as links to their row on a terminal (NS-442); piped output and --json stay plain.
   if (process.stdout.isTTY || process.env.HAYSTACK_LINKS) {
     const { linkScheme, linkStdout } = await import("./links.ts");
@@ -231,7 +233,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (noted) noteStart(root, shapeOf(command, call.o));
     let code: number | undefined;
     try {
-      code = await (call.o.flags.has("ids") ? (await import("./commands/ids.ts")).idsOnly(command, call, ran) : call.json && command.mode !== "serve" ? inJson(command, root, typed(argv) || "stats", command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply")), () => ran(command!, call)) : ran(command, call));
+      code = await (call.o.flags.has("ids") ? (await import("./commands/ids.ts")).idsOnly(command, call, ran) : call.json && command.mode !== "serve" ? inJson(command, root, typed(argv) || "stats", { strict: command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply")), compact: call.o.flags.has("compact") }, () => ran(command!, call)) : ran(command, call));
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
       if (noted) noteInvocation(root, shapeOf(command, call.o), taken(), code ?? 2);
