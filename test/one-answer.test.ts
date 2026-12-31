@@ -3,6 +3,8 @@
 
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CASES, CLAIMS, COUNTED, NEVER, NINE, RED, Shop, type Case } from "./one-answer/shop.ts";
 
 /** The one that failed is in every answer; the rest are the case's. */
@@ -120,6 +122,14 @@ test("hs next says that a claim is broken while it is, and not once the file is 
     expect((await shop.hs("next")).out).toContain("a claim no longer holds: shelf/a-label-is-plain");
     shop.git("checkout", "--", "test/label.test.ts");
     expect((await shop.hs("next")).out).not.toContain("no longer holds");
+    // A claim that is taken out of the map is broken no more (NS-1118).
+    shop.label('test("a label is flat"');
+    expect((await shop.hs("verify")).code).toBe(1);
+    const map = readFileSync(join(shop.root, "atlas.md"), "utf8");
+    shop.write("atlas.md", map.split("\n").filter((l) => !/label is plain/.test(l)).join("\n"));
+    expect((await shop.hs("next")).out).not.toContain("no longer holds");
+    shop.write("atlas.md", map);
+    expect((await shop.hs("next")).out).toContain("a claim no longer holds");
     // What else that verify found still stands.
     shop.label('test("a label is flat"');
     shop.write("register.md", "| id | what | kind | state |\n|---|---|---|---|\n| S-1 | one | defect | open |\n| S-1 | two | defect | open |\n");

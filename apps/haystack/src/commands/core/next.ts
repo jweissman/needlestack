@@ -43,7 +43,10 @@ async function stillFailing(ctx: Awaited<ReturnType<Call["context"]>>, items: im
   const { checkAtlasPins } = await import("../../pins.ts");
   const { readAtlas } = await import("../../facts.ts");
   const now = await checkAtlasPins(ctx.root, (await readAtlas(ctx.root, ctx.config, items)).atlas, ctx.revision, ctx.config.pins?.quarantine);
-  const again = new Set(now.filter((p) => p.holds).map((p) => p.name));
+  // A claim the map no longer makes cannot be broken either (NS-1118). One without a slash is a provider's or a declared pin's, and is not for the map to say.
+  const made = new Set(now.map((p) => p.name));
+  const holds = new Set(now.filter((p) => p.holds).map((p) => p.name));
+  const again = { has: (n: string) => holds.has(n) || (!!ctx.config.atlas?.source && n.includes("/") && !made.has(n)) };
   return bad.flatMap((e) => {
     const mended = lost(e).filter((n) => again.has(n));
     if (!mended.length) return [e];
