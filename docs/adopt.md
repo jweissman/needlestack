@@ -502,6 +502,8 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.7.8**: where a ratchet reads its count from a task that failed (`from = "repo:test"`), the failure says under each failed test what it expected and got, as a failed suite does. Its first
+  line is then `repo:test failed` and the names follow, one to a line; the verdicts in `--json` are worded as they were.
 - **0.7.7**: a flag that takes one value and is given two different ones is refused; several `--where` are all asked (`hs list`, `hs facts`, `hs set`). Before, the last one counted and the
   others were dropped without a word, so a script that gave `--where` twice may now get fewer rows, or change fewer. A `hs verify` whose provider printed nothing it can believe no longer says
   where the missing IDs are still named. On Linux a file edited in the first moment of a run is named as `changed while it ran`.
