@@ -802,10 +802,40 @@ export async function wiring(root: string, d: Discovery, opts: { wireTest?: bool
   return out;
 }
 
+/** Where the feature map is when nobody says otherwise. */
+export const MAP = "docs/atlas.md";
+/** What a new map says of itself: how a promise is written, quoted, so that the example is not read. */
+const NEW_MAP = `# What it does
+
+Under each thing the product does, write what you promise about it and the test that proves it. \`hs verify\` then fails when that test is gone, and \`hs check\` runs it:
+
+> - \`basket\` The basket
+>   - pin: only whole fruit is sold → test/basket.test.ts › half a fruit is refused
+
+## The product
+`;
+
+/** What setting up comes to, for someone who has never seen hs: each file, and what it is for. The .haystack itself is under it. */
+function inShort(root: string, d: Discovery, wire: Awaited<ReturnType<typeof wiring>>, map: boolean): string {
+  const registers = d.registers ?? (d.register ? [d.register] : []);
+  const test = supportPlan(d, false).proposed.find((p) => p.name === "test");
+  const rows: [string, string][] = [
+    ["your list", registers.length ? registers.join(", ") : "docs/register.md, started by your first hs bug or hs feature"],
+    ["promises", d.atlas?.file ?? (map ? `${MAP}, a new page: what the product does, and the test that proves each promise` : "")],
+    ["tests", test ? "your own test command, run by hs check and before a change lands" : ""],
+    ["every push", wire.workflow ? `${wire.workflow.path}, which runs hs verify` : ""],
+    ["settings", ".haystack, shown below; every line of it is yours to change"],
+  ];
+  return [`hs init sets up ${root.split(/[\\/]/).at(-1)}:`, "", ...rows.filter(([, v]) => v).map(([k, v]) => `  ${k.padEnd(12)}${v}`), "", "nothing is written yet: hs init --apply writes it", ""].join("\n");
+}
+
 export async function init(root: string, apply: boolean, only: string[] = [], all = false, json = false, wireTest = false): Promise<number> {
   const d = await discover(root);
   if (only.length) choose(d, only);
-  const text = propose(d, all);
+  // Without a map a promise written where the README says would be read by nothing, and hs verify would pass (NS-1098).
+  // Where there is a list, its own areas are the map until someone writes one; lint says so if a page of promises is then read by nothing.
+  const map = !d.atlas && !d.controlPlane && !d.register && !d.registers?.length;
+  const text = `${propose(d, all).trimEnd()}\n${map ? `\n# what the product does, and the test that proves each promise\n[atlas]\nsource = ${str(MAP)}\n` : ""}`;
   if (json) {
     const { proposed, found } = supportPlan(d, all);
     console.log(JSON.stringify({ support: { proposed, found_not_proposed: found.map((f) => ({ name: f.name, from: f.from })) }, haystack: text }, null, 2));
@@ -821,7 +851,13 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
     return 0;
   }
   if (!apply) {
-    console.log(text);
+    if (!exists && !d.controlPlane) console.log(inShort(root, d, wire, map));
+    // What each task may do was worked out from its text: that stands in the file, for whoever reviews it, and is not the first thing to read (NS-1103).
+    const guessed = /^(permissions_(inferred|why)|effects(_inferred|_why)?) = /;
+    const lines = text.split("\n");
+    const left = lines.filter((l) => guessed.test(l)).length;
+    console.log(all ? text : lines.filter((l) => !guessed.test(l)).join("\n"));
+    if (left && !all) console.log(`# (${left} more lines say how hs came to what each task may do: they are in the file)\n`);
     if (wire.packageJson || wire.workflow || wire.tasks || wire.proposed) {
       console.log("# Wire it into what this repository already runs:");
       for (const s of wire.proposed ?? []) console.log(`#   proposed, not written: ${s}`);
@@ -836,6 +872,10 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
   if (!exists) {
     await Bun.write(target, text);
     console.log("wrote .haystack");
+    if (map && !(await Bun.file(join(root, MAP)).exists())) {
+      await Bun.write(join(root, MAP), NEW_MAP);
+      console.log(`wrote ${MAP}: where a promise is tied to the test that proves it`);
+    }
   } else console.log(".haystack exists; left alone");
   if (wire.packageJson) {
     await Bun.write(join(root, wire.packageJson.path), wire.packageJson.next);

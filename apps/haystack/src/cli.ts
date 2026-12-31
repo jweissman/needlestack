@@ -19,7 +19,7 @@ import { applySynonyms, booleanFlags, helpAll, helpFrozen, helpScreen, manPage, 
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
 import { unreadProviders, unreadSources } from "./register-unread.ts";
-import { IDEAS, START, TOPICS, topicOf } from "./commands/texts.ts";
+import { IDEAS, ideaOf, START, TOPICS, topicOf } from "./commands/texts.ts";
 import { noteInvocation, noteStart } from "./invocations.ts";
 import { type Envelope, enveloped, takeTold } from "./envelope.ts";
 import { dug, elapsed } from "./frame.ts";
@@ -76,7 +76,9 @@ async function help(words: string[], root: string): Promise<{ text: string; code
   const more = first === "help" ? words.slice(2) : [];
   const about = COMMANDS.find(topic);
   if (about?.name === "ideas") return { text: IDEAS, code: 0 };
-  if (about?.gone) return topicOf(topic) ? { text: `${topicOf(topic)}\n\n  ${isGone(about, topic)}`, code: 0 } : { text: isGone(about, topic), code: 2 };
+  // A word the help itself uses is explained, whether or not a command once had its name (NS-1098).
+  const said = about?.gone ? (topicOf(topic) ?? ideaOf(topic)) : undefined;
+  if (about?.gone) return said ? { text: `${said}\n\n  ${isGone(about, topic)}`, code: 0 } : { text: isGone(about, topic), code: 2 };
   const stray = more.length ? (about ? unknownWord(about, more) : `hs: hs help ${topic} does not take "${more[0]}"`) : undefined;
   if (stray) return { text: stray, code: 2 };
   if (topic === "frozen" && first === "help") return { text: helpFrozen(COMMANDS), code: 0 };

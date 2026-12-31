@@ -374,6 +374,18 @@ function lintCloses(root: string, config: HaystackConfig, items: Items, rows: Re
 }
 
 /** The atlas: it must be there and parse, and register capabilities should be on it. Null when there is none to read. */
+/** Promises in a file that looks like the feature map and is not declared: they would be broken, and hs verify would pass (NS-1098). */
+async function unreadMap(root: string, add: Add): Promise<void> {
+  for (const path of MAPS) {
+    const file = Bun.file(`${root}/${path}`);
+    if (!(await file.exists())) continue;
+    const pins = (await file.text()).match(/^\s*[-*] pin: .+(→|->)/gm)?.length ?? 0; // as written: one badly placed is read by nothing either
+    if (pins) add("error", path, "unread-map", `nothing reads the ${pins === 1 ? "promise" : `${pins} promises`} written here: add [atlas] source = "${path}" to .haystack`);
+  }
+}
+/** Where a map is written by hand; also in crates/hsr/src/lint.rs, which leaves such a repository to this one. */
+const MAPS = ["docs/atlas.md", "doc/atlas.md", "atlas.md"];
+
 async function lintAtlas(root: string, config: HaystackConfig, atlasSource: string, snapshot: Atlas | undefined, items: Items, sources: string[], add: Add): Promise<Atlas | null> {
   const file = Bun.file(`${root}/${atlasSource}`);
   // A provider's map (NS-317): this command's when lint runs in one, else the last accepted. An empty one is an
@@ -464,6 +476,7 @@ export async function lint(root: string, config: HaystackConfig, provided?: Prov
   lintItems(config, items, faults, issues, add);
   lintCloses(root, config, items, rows, add);
   const atlasSource = config.atlas?.source ?? null;
+  if (!atlasSource) await unreadMap(root, add);
   const atlas = atlasSource ? await lintAtlas(root, config, atlasSource, snapshot, items, sources, add) : null;
   // NS-393: every gate requirement resolves (a pin, ratchet, measure, boundary or support task by that name), before any run.
   // NS-945: a name in a register rule that nothing has. Over a register or a map not wholly read, lint says only that it does not know.

@@ -594,6 +594,14 @@ pub fn settings_need_typescript(root: &Path, config: &Value) -> bool {
             })
         })
     };
+    // A map that nobody declared is said by the TypeScript (NS-1098).
+    if config["atlas"].is_null()
+        && ["docs/atlas.md", "doc/atlas.md", "atlas.md"]
+            .iter()
+            .any(|path| root.join(path).exists())
+    {
+        return true;
+    }
     if ["missions", "support", "alias", "assess", "initiative", "gate"]
         .iter()
         .any(|name| table(name).is_some())
