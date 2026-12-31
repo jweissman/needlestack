@@ -369,3 +369,14 @@ test("a Makefile or justfile is changed only with --wire-test; without it the ch
       expect((await wiring(root, await discover(root), { wireTest: true })).tasks?.path).toBe(name);
     });
 });
+
+test("the workflow runs on pushes to the trunk, by the repository's own name for it, and comments on pull requests only (NS-1117)", async () => {
+  for (const trunk of ["main", "master"])
+    await repo({}, async (root) => {
+      Bun.spawnSync(["git", "init", "-q", "-b", trunk], { cwd: root });
+      const yml = (await wiring(root, await discover(root))).workflow!.text;
+      expect(yml).toContain(`on:\n  push:\n    branches: [${trunk}]\n  pull_request:\n`);
+      expect(yml.match(/if: always\(\) && github\.event_name == 'pull_request'/g)).toHaveLength(2);
+      expect(typed(root).out).toContain(`on each pull request and push to ${trunk}`);
+    });
+});

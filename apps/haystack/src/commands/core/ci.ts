@@ -48,7 +48,7 @@ async function ciRun(call: Call): Promise<Report | number | undefined> {
   if (o.flags.has("workflow")) {
     const hs = (await Bun.file(`${root}/bin/hs`).exists()) ? "bun bin/hs" : "bunx hs";
     const land = ctx.config.land?.gate ?? "land";
-    const yml = ci.workflow(hs, (await import("../../version.ts")).pinnable(), undefined, ctx.config.gate?.[land] ? land : undefined);
+    const yml = ci.workflow(hs, (await import("../../version.ts")).pinnable(), undefined, ctx.config.gate?.[land] ? land : undefined, (await import("../../init-find.ts")).trunkName(root, ctx.config.land?.trunk));
     if (!o.flags.has("apply")) {
       console.log(`${yml}\n# dry run: re-run with --apply to write .github/workflows/haystack.yml`);
       return 0;

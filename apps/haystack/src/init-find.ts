@@ -1,6 +1,7 @@
 // What hs init works out from a repository's files beside its scripts: the test files, and the command that runs Python's.
 
 import { join } from "node:path";
+import { gitRaw as tryGit } from "./git.ts";
 
 /** A test file by its name, in the languages hs knows the habit of. */
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?|(^|\/)test_[^/]*\.(py|rb)|_(test|spec)\.(py|rb|go|exs)|[^/]Test\.(java|kt|php))$/;
@@ -47,4 +48,14 @@ function unittest(tests: string[], files: Set<string>): string | undefined {
   }
   if (!starts.size || starts.size > MOST_STARTS) return undefined;
   return [...starts].sort().map((s) => `python3 -m unittest discover${s}`).join(" && ");
+}
+
+/** The repository's own name for its trunk (NS-1117): the one set, else main, origin's, master, or the branch it is on. */
+export function trunkName(root: string, set?: string): string {
+  const ref = (...args: string[]) => tryGit(root, ...args)?.trim();
+  const has = (name: string) => !!ref("rev-parse", "--verify", "--quiet", `refs/heads/${name}`);
+  if (set) return set;
+  if (has("main")) return "main";
+  const theirs = ref("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")?.replace(/^origin\//, "");
+  return theirs || (has("master") ? "master" : ref("symbolic-ref", "--quiet", "--short", "HEAD") || "main");
 }

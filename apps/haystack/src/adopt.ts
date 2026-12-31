@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { HaystackConfig } from "../../../packages/protocol/src/config.ts";
 import { workflow } from "./init.ts";
+import { trunkName } from "./init-find.ts";
 import { MISSING_DEPENDENCY, missingPath, missingPathHint, prepareWorktree, tail } from "./providercheck.ts";
 import { insideRepository } from "../../../packages/provider/src/index.ts";
 import { localState } from "./ledger.ts";
@@ -1287,7 +1288,7 @@ export function planPromotion(root: string, r: Promotable, opts: { keepOracle?: 
   if (r.blockers.length) return { ready: false, disposition: r.disposition, files: [], notes: r.blockers };
   const files: PlannedFile[] = [];
   const add = (path: string, why: string, text: string, action?: PlannedFile["action"]) => files.push({ path, why, text, action: action ?? (existsSync(join(root, path)) ? "keep" : "write") });
-  add(".github/workflows/haystack.yml", "hs verify first, pinned to this hs, on every pull request; then mark the job required in branch protection (a person's step)", workflow("hs", pinnable(), manager(root) ?? null));
+  add(".github/workflows/haystack.yml", "hs verify first, pinned to this hs, on every pull request and push to the trunk; then mark the job required in branch protection (a person's step)", workflow("hs", pinnable(), manager(root) ?? null, undefined, trunkName(root)));
   if (existsSync(join(root, WORKFLOW)))
     opts.keepOracle
       ? add(WORKFLOW, "kept: the native gate stays beside hs for the overlap you chose; remove it when that ends", "", "keep")

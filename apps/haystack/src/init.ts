@@ -6,7 +6,7 @@
 import { Glob } from "bun";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { EFFECTS, commandForm } from "../../../packages/protocol/src/index.ts";
+import { EFFECTS, commandForm, readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { indexZ, inScope, statusLines, statusZ } from "./gitmemo.ts";
 import { pinnable } from "./version.ts";
 import { DEFAULT_VERIFY } from "./requirements.ts";
@@ -14,7 +14,7 @@ import { isBuiltin } from "./support-scripts.ts";
 import { leaves } from "./held.ts";
 import { leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
 import { parseRegister } from "./register-parse.ts";
-import { testsOf, type Tests } from "./init-find.ts";
+import { testsOf, trunkName, type Tests } from "./init-find.ts";
 
 export interface Discovery {
   manager: "bun" | "npm" | "pnpm" | "yarn" | undefined;
@@ -730,7 +730,7 @@ export interface Wiring {
   /** NS-592: the change to the repository's own check script, proposed and not made unless asked (--wire-test). */
   proposed?: string[];
   /** A CI workflow that runs hs verify, when no workflow does yet. */
-  workflow?: { path: string; text: string };
+  workflow?: { path: string; text: string; trunk: string };
   /** A Makefile or justfile with a haystack target, first in its check target (NS-291). */
   tasks?: { path: string; next: string; says: string[] };
 }
@@ -814,7 +814,11 @@ export async function wiring(root: string, d: Discovery, opts: { wireTest?: bool
     }
   }
   const covered = d.ci.some(({ runs }) => runs.some((r) => /\bhs verify\b|\bhaystack verify\b|run haystack\b/.test(r)));
-  if (!covered && !(await Bun.file(join(root, ".github/workflows/haystack.yml")).exists())) out.workflow = { path: ".github/workflows/haystack.yml", text: workflow("hs", pinnable(), (await lockedBy(root)) ?? null) };
+  if (!covered && !(await Bun.file(join(root, ".github/workflows/haystack.yml")).exists())) {
+    const set = (await readHaystackConfig(root).catch(() => undefined))?.land?.trunk;
+    const trunk = trunkName(root, set);
+    out.workflow = { path: ".github/workflows/haystack.yml", text: workflow("hs", pinnable(), (await lockedBy(root)) ?? null, undefined, trunk), trunk };
+  }
   return out;
 }
 
@@ -851,7 +855,7 @@ function inShort(root: string, d: Discovery, wire: Awaited<ReturnType<typeof wir
     ["promises", d.atlas?.file ?? (map ? `${MAP}, a new page: what the product does, and the test that proves each promise` : "")],
     ["tests", test ? "your own test command, run by hs test and before a change lands" : ""],
     ...passedOver(d),
-    ["every push", wire.workflow ? `${wire.workflow.path}, which runs hs verify` : ""],
+    ["every push", wire.workflow ? `${wire.workflow.path}, which runs hs verify on each pull request and push to ${wire.workflow.trunk}` : ""],
     ["settings", ".haystack, shown below; every line of it is yours to change"],
   ];
   return [`hs init sets up ${root.split(/[\\/]/).at(-1)}:`, "", ...rows.filter(([, v]) => v).map(([k, v]) => `  ${k.padEnd(12)}${v}`), "", "nothing is written yet: hs init --apply writes it", ""].join("\n");
@@ -891,7 +895,7 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
       for (const s of wire.proposed ?? []) console.log(`#   proposed, not written: ${s}`);
       for (const s of wire.packageJson?.says ?? []) console.log(`#   package.json: ${s}`);
       for (const s of wire.tasks?.says ?? []) console.log(`#   ${wire.tasks!.path}: ${s}`);
-      if (wire.workflow) console.log(`#   ${wire.workflow.path}: on each pull request, install hs, run hs verify, comment touched pins and ratchet deltas`);
+      if (wire.workflow) console.log(`#   ${wire.workflow.path}: on each pull request and push to ${wire.workflow.trunk}, install hs and run hs verify; on a pull request, comment touched pins and ratchet deltas`);
       console.log("");
     }
     console.log(`${exists ? "dry run: .haystack exists and will be left alone" : "dry run: --apply writes .haystack"}${wire.packageJson || wire.workflow || wire.tasks ? ", and the wiring above" : ""}`);
@@ -914,7 +918,7 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
   }
   if (wire.workflow) {
     await Bun.write(join(root, wire.workflow.path), wire.workflow.text);
-    console.log(`wrote ${wire.workflow.path}: hs verify on every push and pull request`);
+    console.log(`wrote ${wire.workflow.path}: hs verify on each pull request and push to ${wire.workflow.trunk}`);
   }
   // What a newcomer does next (a cold test found newcomers stopped here without ever seeing readiness).
   console.log("\nnext: hs verify (the cheap gate) · hs readiness (what of the feature map is ready) · hs help ideas (what else hs can hold) · hs mcp setup (connect your agent)");
@@ -922,10 +926,10 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
 }
 
 /**
- * A GitHub Actions workflow that gates each pull request and keeps one comment current on it. `pin` installs that exact revision of hs (NS-273: a
+ * A GitHub Actions workflow that gates each pull request and each push to `trunk`, and keeps one comment current on a pull request. `pin` installs that exact revision of hs (NS-273: a
  * required gate needs a pinned tool). `land` names the declared landing gate, so CI refuses what `hs land` would (NS-27); without one it is verify.
  */
-export function workflow(hs: string, pin?: string, manager: string | null = "bun", land?: string): string {
+export function workflow(hs: string, pin?: string, manager: string | null = "bun", land?: string, trunk = "main"): string {
   // The repository's own dependencies, its own way: hs itself needs only Bun (NS-289: a Python repository has no bun.lock).
   const deps: Record<string, string> = { bun: "bun install --frozen-lockfile", npm: "npm ci", pnpm: "npx pnpm install --frozen-lockfile", yarn: "npx yarn install --frozen-lockfile" };
   const depStep = manager && deps[manager] ? `      - run: ${deps[manager]}\n` : "";
@@ -939,6 +943,8 @@ export function workflow(hs: string, pin?: string, manager: string | null = "bun
 # ratchet deltas and register items. Written by \`${hs} ci --workflow --apply\`.
 name: haystack
 on:
+  push:
+    branches: [${/^[\w./-]+$/.test(trunk) ? trunk : str(trunk)}]
   pull_request:
 permissions:
   contents: read
@@ -953,10 +959,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
 ${depStep}${hs === "hs" ? install : ""}${step}
       - name: report
-        if: always()
+        if: always() && github.event_name == 'pull_request'
         run: ${hs} ci --base origin/\${{ github.base_ref }} > haystack-ci.md || true
       - name: comment
-        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: \${{ github.token }}
         run: gh pr comment \${{ github.event.pull_request.number }} --body-file haystack-ci.md --edit-last || gh pr comment \${{ github.event.pull_request.number }} --body-file haystack-ci.md

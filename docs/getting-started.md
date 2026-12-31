@@ -57,7 +57,7 @@ hs init sets up paint:
   your list   TODO.md
   promises    docs/atlas.md, a new page: what the product does, and the test that proves each promise
   tests       your own test command, run by hs test and before a change lands
-  every push  .github/workflows/haystack.yml, which runs hs verify
+  every push  .github/workflows/haystack.yml, which runs hs verify on each pull request and push to main
   settings    .haystack, shown below; every line of it is yours to change
 
 nothing is written yet: hs init --apply writes it
@@ -165,7 +165,7 @@ STATS  paint · main @ …
   hs help · what you can ask and do, on one screen
 ```
 
-- **On every push**: commit `.github/workflows/haystack.yml`, and `hs verify` runs on each pull request.
+- **On every push**: commit `.github/workflows/haystack.yml`, and `hs verify` runs on each pull request and each push to main.
 - **Your agent**: `hs mcp setup` prints what connects it, so that it reads the same list; `--compact` after any report is the short form for it.
 - **Something is wrong, or wanted**: `hs bug '…'` and `hs feature '…'` add to your list.
 - **It is not for you**: delete `.haystack` and `docs/atlas.md`. Your list was never moved.
