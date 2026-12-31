@@ -82,7 +82,8 @@ writeFileSync(blind, `Bun.plugin({ name: "blind", setup: (b) => void b.onLoad({ 
   return { contents, loader: "ts" };
 }) });\n`);
 const server = Bun.spawn([process.execPath, ...(argv.includes("--blind") ? ["--preload", blind] : []), CLI, "stay", socket], { cwd: home, env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-const direct = (words: string[], cwd: string) => ask(socket, { cwd, argv: words, env, tty: { out: false, err: false } });
+// It is given time, on a machine that is at work: a question left to the asker compares nothing.
+const direct = (words: string[], cwd: string) => ask(socket, { cwd, argv: words, env, tty: { out: false, err: false } }, 20_000, 60_000);
 // Through the native hs only what the process answers: what it leaves would be run by the hs behind it, which may run the repository's commands and so change it.
 const stayed = native ? async (words: string[], cwd: string) => {
   const reply = await direct(words, cwd);
@@ -94,7 +95,8 @@ for (let i = 0; i < 400 && !(await direct(["help"], root)); i++) await Bun.sleep
 const plain = (r: Reply) => ("self" in r ? r : { code: r.code, out: r.out.replace(/\b\d+[smhd] ago/g, "… ago"), err: r.err.split("\n").filter((l) => !l.startsWith("hs: reading ")).join("\n") });
 const trail: string[] = [];
 let [asked, left, wrong, round] = [0, 0, 0, 0];
-while (Date.now() < until && server.exitCode === null) {
+// A blind one has shown what it is for with the first old answer it gives.
+while (Date.now() < until && server.exitCode === null && !(argv.includes("--blind") && wrong)) {
   for (let k = pick([1, 2, 3]); k; k--) {
     const what = pick(Object.keys(changes));
     changes[what]!();
