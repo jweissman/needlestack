@@ -148,7 +148,7 @@ The work: items, the notes they come from, and the views of them.
 
 The register: list, show one, add or set (dry run unless --apply).
 
-- `hs register [--state S] [--kind K] [--pri P] [--capability C] [--where S] [--grep PATTERN] [--fields F] [--json]`
+- `hs register [--state S] [--kind K] [--pri P] [--capability C] [--owner NAME] [--where S] [--grep PATTERN] [--fields F] [--json]`
 - `hs register --by F[,F]`<br>count the selected items by field (state, pri, kind, capability, facet, tag, owner, ...)
 - `hs register show ID [ID ...] [--why] [--json]`<br>the row as written, the item as read, and where it lands in each view (--why: all of it)
 - `hs register history ID [--json]`<br>where an item came from, what changed it, what closed it, who cites it

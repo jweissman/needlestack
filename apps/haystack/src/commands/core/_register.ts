@@ -69,6 +69,15 @@ async function selection({ ctx, o, facts }: Asked) {
   return asked;
 }
 
+/** --owner NAME (NS-1126). A name that no item has is refused with those there are, unless the register was not wholly read. */
+function ownedBy({ o, facts }: Asked): (i: Item) => boolean {
+  const asked = one(o, "owner")?.toLowerCase();
+  if (!asked) return () => true;
+  const owners = [...new Set(facts.items.flatMap((i) => i.owner || []))].sort();
+  if (!owners.some((n) => n.toLowerCase() === asked) && !facts.faults.length && !facts.partial.length) throw new Error(`no item is ${one(o, "owner")}'s (${owners.join(", ") || "none has an owner"})`);
+  return (i) => i.owner?.toLowerCase() === asked;
+}
+
 /** hs register: the items a selection picks, or with --by how many of each. */
 async function list(all: Asked): Promise<number> {
   const { ctx, o, facts, json } = all;
@@ -83,7 +92,7 @@ async function list(all: Asked): Promise<number> {
   checkFields(by);
   // --where takes a selector (packages/lang): hs register --where "facet = defects and pri <= P1".
   const pick = whereOf(whereWithGrep(o), view);
-  const items = select(asReported(facts.items), await selection(all)).filter(pick);
+  const items = select(asReported(facts.items), await selection(all)).filter(pick).filter(ownedBy(all));
   const faults = (facts.faults.length ? ` · ${facts.faults.length} faults (hs verify)` : "") + partialWords(facts.partial);
   if (by.length) return printCounts(items, by, view, faults, json ? facts.partial : undefined);
   if (json) {
