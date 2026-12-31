@@ -67,8 +67,12 @@ export function pickBoundary(all: Record<string, BoundaryConfig>, name?: string)
 /** What a report of domains says where no boundary names what may import what. */
 export const NONE = "no boundary with allow edges: add [boundary.NAME] modules = {…} allow = {…} to .haystack";
 
+/** Whether a text has a path in it at all. Most have none, and to learn that from the pattern below was 15 ms of each question about 6,300 items (NS-1070). */
+const SOME_PATH = /[A-Za-z0-9_.@-]\/[A-Za-z0-9_.@*-]|[A-Za-z0-9_-]\.(?:ts|tsx|js|mjs|py|md|toml|json)\b/;
+
 /** File paths written in an item's text: anything with a slash or a source extension, trimmed of markup and `:line`. */
 export function citedPaths(text: string): string[] {
+  if (!SOME_PATH.test(text)) return [];
   const out = new Set<string>();
   for (const m of text.matchAll(/[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@*-]+)+\/?|[A-Za-z0-9_-]+\.(?:ts|tsx|js|mjs|py|md|toml|json)\b/g)) {
     const p = m[0].replace(/\/+$/, "").replace(/^\.\//, "");

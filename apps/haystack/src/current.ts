@@ -44,11 +44,14 @@ export function componentsOf(config: RunContext["config"]): BoundaryConfig | und
 }
 
 /** The other items an item's text names, each as a word of its own: NS-36 is not in NS-366. Read out of each text once: looking for every id in every text was 0.5 s of a brief (NS-788). */
-function namesIn(all: string[]): (item: { id: string; what: string }) => string {
+export function namesIn(all: string[]): (item: { id: string; what: string }) => string {
   const ids = new Set(all);
   // An id with a dot or a space in it is more than one word, and is looked for.
   const odd = all.filter((id) => !/^[\w-]+$/.test(id)).map((id) => [id, new RegExp(`(?<![\\w-])${RegExp.escape(id)}(?![\\w-])`)] as const);
-  return ({ id, what }) => [...new Set([...(what.match(/[\w-]+/g) ?? []).filter((w) => ids.has(w)), ...odd.filter(([, found]) => found.test(what)).map(([o]) => o)])].filter((w) => w !== id).join(" ");
+  // Every word of every text was 20 ms of 6,300 items: only what is written as an id is, is looked at, unless many ids are written in ways of their own (NS-1070).
+  const own = all.filter((id) => /^[\w-]+$/.test(id) && !/^[A-Z][A-Z0-9]*-\d+$/.test(id));
+  const word = own.length > 200 ? /[\w-]+/g : new RegExp(`(?<![\\w-])(?:${["[A-Z][A-Z0-9]*-\\d+", ...own].join("|")})(?![\\w-])`, "g");
+  return ({ id, what }) => [...new Set([...(what.match(word) ?? []).filter((w) => ids.has(w)), ...odd.filter(([, found]) => found.test(what)).map(([o]) => o)])].filter((w) => w !== id).join(" ");
 }
 
 /** The paths git has, what is staged of each plain file that is as staged, and whether a path is there to read. One `ls-files` and the status already asked
