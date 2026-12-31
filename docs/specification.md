@@ -108,6 +108,7 @@ Let *T* be the trunk, *L* a list of lanes, and *T ⊕ L* the trunk with their co
 - **7.4** A lane that loosens a gate is refused until a person accepts it by name. [test: apps/haystack/src/land.test.ts › a lane that removes a requirement is refused without --accept-config, shown with its diff, and lands with it, recorded in the receipt]
 - **7.5** A commit closes the items its subject begins with, and none that it only mentions.
   [test: apps/haystack/src/land.test.ts › NS-419: a stacked commit's leading ids close their items; mid-sentence mentions, closed and unknown ids do not]
+- **7.6** A landing whose gate ran no command of the repository's own says that no test ran. [test: apps/haystack/src/land.test.ts › a landing whose gate runs nothing of the repository's own says that no test ran (NS-1110)]
 
 ## 8. Reading and writing
 

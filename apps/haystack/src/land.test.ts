@@ -62,6 +62,18 @@ describe("hs land", () => {
     expect((await land(ctx, ["NS-1"])).status).toBe("landed"); // untracked files do not block
   });
 
+  test("a landing whose gate runs nothing of the repository's own says that no test ran (NS-1110)", async () => {
+    const said = async (requires: string[]) => {
+      const ctx = repo({ ...CONFIG, gate: { land: { requires } } });
+      commit((await newLane(ctx.root, "NS-1")).path, "b.txt");
+      const l = await land(ctx, ["NS-1"]);
+      expect(l.status).toBe("landed");
+      return renderLanding(l);
+    };
+    expect(await said(["pins", "ratchets", "boundaries"])).toContain("warning: no test ran: the gate asks for pins, ratchets, boundaries, which read and run nothing of yours");
+    expect(await said(["pins", "repo:test"])).not.toContain("no test ran");
+  });
+
   test("NS-408: a fast-forward that fails after the gate passed is not a success and names the batch head", async () => {
     const ctx = repo();
     // The gate itself moves trunk, every time it runs: the batch head is no longer a descendant when the fast-forward runs, and so

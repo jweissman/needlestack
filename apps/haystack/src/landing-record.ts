@@ -226,6 +226,10 @@ export function whyNothing(l: Pick<Landing, "trunk" | "changes" | "behind">): st
   return [...members, ...(l.behind ?? []).map((b) => behindWords(l, b))].join("; ");
 }
 
+/** Whether the gate ran anything of the repository's own: its lists, promises by name and imports are read, and say nothing of whether the code works (NS-1110). */
+const ranNothing = (g: NonNullable<Landing["gate"]>): boolean =>
+  g.requirements.every((r) => ["lint", "lint:strict", "boundaries"].includes(r.requirement) || (r.requirement === "pins" && !r.observations?.some((o) => o.proof === "runner")) || (r.requirement === "ratchets" && !r.observations?.length));
+
 export function renderLanding(l: Landing): string {
   const verdict = {
     landed: `✓ landed on ${l.trunk}: ${l.from.slice(0, 8)} → ${l.head.slice(0, 8)} (${l.strategy})${leftOut(l).length ? `; LEFT OUT: ${leftOut(l).map((o) => o.name).join(", ")}` : ""}`,
@@ -241,6 +245,7 @@ export function renderLanding(l: Landing): string {
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
   }[l.status];
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];
+  if (l.gate?.passed && ranNothing(l.gate)) lines.push(`  warning: no test ran: the gate asks for ${l.gate.requirements.map((r) => r.requirement).join(", ")}, which read and run nothing of yours. In .haystack, say how your tests are run, [support.test] command = "…", and add "repo:test" to [gate.${l.gate.name}] requires`);
   if (l.rebased) {
     const r = l.rebased;
     const files = `${r.moved.slice(0, 5).join(", ")}${r.moved.length > 5 ? `, … ${r.moved.length - 5} more` : ""}`;
