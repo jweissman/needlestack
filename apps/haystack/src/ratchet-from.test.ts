@@ -132,6 +132,16 @@ test("NS-1062: what each failed test expected and got is said with it, where bun
   }
 });
 
+test("NS-1075: a refusal keeps what a failed test expected and got, and is not told by the reading of another tree", async () => {
+  const { ratchetReason } = await import("./ratchet-verdict.ts");
+  const { failuresOfVerdict, noteRatchets } = await import("./anatomy.ts");
+  const read = (reading: number, status: string) => ({ name: "tests-of-1075", compare: "nondecreasing", baseline: 7, reading, status }) as Parameters<typeof ratchetReason>[0];
+  const line = ratchetReason({ ...read(6, "regressed"), failed: { task: "repo:test", fails: ["(fail) it lights [1.00ms]", "(fail) it hums"], why: ["error: no · Expected: 1 · Received: 2", ""] } })!;
+  expect(line).toBe("tests-of-1075 regressed 7 → 6 (nondecreasing); repo:test failed: (fail) it lights [1.00ms]: error: no · Expected: 1 · Received: 2 | (fail) it hums");
+  noteRatchets([read(7, "held")]); // the trunk's, judged after the batch
+  expect(failuresOfVerdict({ rule: "ratchets", outcome: "fails", explanation: [line] })).toEqual([{ mark: "✗", claim: line, id: "ratchet tests-of-1075" }]);
+});
+
 test("output without the pattern leaves the ratchet unknown, not failed and not holding", async () => {
   const f = await fixture({ print: "echo nothing to count" });
   try {

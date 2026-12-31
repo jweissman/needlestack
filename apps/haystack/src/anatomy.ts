@@ -99,7 +99,9 @@ function ratchetFailure(line: string, dflt: Failure["mark"]): Failure {
   const m = line.match(/^(?:ratchet: )?(\S+) (regressed|must stay at zero|could not be measured|was not measured)/);
   const name = m?.[1];
   const r = name ? seen.ratchets.get(name) : undefined;
-  if (!m || !r) return { mark: dflt, claim: line.replace(/^ratchet: /, ""), ...(name ? { id: `ratchet ${name}` } : {}) };
+  // A landing gates its batch and then the trunk: what was seen last may be the trunk's reading, and the line is the batch's (NS-1075).
+  const other = r && / regressed /.test(line) && r.status !== "error" && !line.includes(` ${r.baseline} → ${r.reading} `);
+  if (!m || !r || other) return { mark: dflt, claim: line.replace(/^ratchet: /, ""), ...(name ? { id: `ratchet ${name}` } : {}) };
   const id = `ratchet ${r.name}`;
   const held = r.file ? `held at ${r.file}:${r.line} by provider ${r.provider}` : undefined;
   if (r.status === "error") return { mark: "?", claim: `${r.name} ${r.stale ? "was not" : "could not be"} measured`, id, reason: first(r.detail || "it printed nothing") };

@@ -86,7 +86,9 @@ export const ratchetsOutcome = (rs: Pick<RatchetResult, "status">[]): Outcome =>
 export const ratchetReason = (r: RatchetResult): string | undefined => {
   // NS-472: a number read from a task that failed names the task's (fail) lines, not only the count.
   const lines = r.failed?.fails ?? [];
-  const named = r.failed ? `; ${r.failed.task} failed: ${lines.slice(0, 5).map((l) => l.trim()).join(" | ")}${lines.length > 5 ? ` (+${lines.length - 5} more)` : ""}` : "";
+  // With what each expected and got: a landing that is refused keeps these words, and the run itself is gone (NS-1075).
+  const why = r.failed?.why ?? [];
+  const named = r.failed ? `; ${r.failed.task} failed: ${lines.slice(0, 5).map((l, i) => l.trim() + (why[i] ? `: ${why[i]}` : "")).join(" | ")}${lines.length > 5 ? ` (+${lines.length - 5} more)` : ""}` : "";
   return r.status === "error"
     ? r.stale ? `${r.name} was not measured: ${r.detail}` : `${r.name} could not be measured (${r.detail || "it printed nothing"})`
     : r.status !== "regressed"
