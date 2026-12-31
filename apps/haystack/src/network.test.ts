@@ -25,8 +25,12 @@ const asks = async (dir: string) => {
   return found.sort();
 };
 
+/** These two speak to each other over a socket file in a folder that only this user can open (NS-1076): nothing of it leaves the machine. */
+const HERE = ["stay-answer.ts", "stay-ask.ts"];
+
 test("hs asks the network in six files and no other", async () => {
-  expect(await asks(SRC)).toEqual(Object.keys(ASKS));
+  expect(await asks(SRC)).toEqual([...Object.keys(ASKS), ...HERE].sort());
+  for (const f of HERE) expect(code(await Bun.file(join(SRC, f)).text())).not.toMatch(/\b(?:host|port)\b/);
 });
 
 test("a call in any of the usual forms is seen, and a word in a comment or git's own fetch is not", () => {

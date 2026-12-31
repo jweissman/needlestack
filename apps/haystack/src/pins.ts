@@ -15,6 +15,7 @@ export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
 export { endOf, namesOf, otherName, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 import { endOf, namesOf, otherName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+import { forgetBetween } from "./stays.ts";
 
 const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
 /** The forms that take a condition before the name: test.skipIf(!built)("reads it", …). Whether it ran is the run's to say, so it is not disabled. */
@@ -130,6 +131,7 @@ export function declaredTests(source: string): Map<string, { disabled: boolean }
 }
 
 const declared = new Map<string, Map<string, { disabled: boolean }>>();
+forgetBetween(() => declared.size > 2_000 && declared.clear()); // by its text, so never wrong, only large
 
 /** A slash after one of these opens a regular expression; after a name or a closing bracket it divides (hsr's regex_context). */
 const BEFORE_REGEX = /(?:^|[([{,;=!:?&|+\-*%^~<>]|(?<![\w$])(?:return|throw|case|yield|typeof|void|delete))\s*$/;

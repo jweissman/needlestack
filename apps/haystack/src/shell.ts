@@ -1,9 +1,10 @@
 // Runs one declared command in a process group of its own, bounded in time, and says how it ended. It knows nothing of
 // receipts, pins or ratchets.
 
-import { commandForm, type Command } from "../../../packages/protocol/src/index.ts";
+import { commandForm, commandText, type Command } from "../../../packages/protocol/src/index.ts";
 import { ranSomething } from "./gitmemo.ts";
 import { taskOf } from "./invocations.ts";
+import { notWhileStaying } from "./stays.ts";
 
 const TAIL = 20;
 
@@ -132,6 +133,7 @@ export async function shell(
   timeout = DEFAULT_TIMEOUT,
   args: string[] = [],
 ): Promise<ShellResult> {
+  notWhileStaying(commandText(command));
   // NS-299: an argv array, or a string with no shell syntax, is spawned directly: no shell parses it.
   // Otherwise `sh -c CMD hs A B`: A and B are "$1" "$2" ("$@") inside CMD, passed as data, never parsed as shell.
   const form = commandForm(command);

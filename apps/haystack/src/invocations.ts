@@ -10,6 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realp
 import { join } from "node:path";
 import { commonDirOf, recordsIn } from "./gitmemo.ts";
 import { isPure } from "./state.ts";
+import { staying } from "./stays.ts";
 
 export const INVOCATIONS = "invocations.ndjson";
 /** The log before this one: at most two of MOST bytes are kept, some 30,000 commands each. */
@@ -66,7 +67,7 @@ export function noteStart(root: string, shape: { command: string; flags: string 
       unlinkSync(file); // whoever removes it writes the line: another command may be looking too
       if (line.endsWith("\n")) appendFileSync(join(dir, INVOCATIONS), line);
     }
-    writeFileSync(join(running, String(process.pid)), `${JSON.stringify({ at: new Date().toISOString(), ...shape, answered: "typescript", ms: null, code: null })}\n`);
+    writeFileSync(join(running, String(process.pid)), `${JSON.stringify({ at: new Date().toISOString(), ...shape, answered: staying() ? "stays" : "typescript", ms: null, code: null })}\n`);
   } catch {}
 }
 
@@ -80,6 +81,6 @@ export function noteInvocation(root: string, shape: { command: string; flags: st
     } catch {} // it began before hs kept state here
     const file = join(dir, INVOCATIONS);
     if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > most) renameSync(file, join(dir, EARLIER));
-    appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), answered: "typescript", ...shape, ms: Math.round(ms), code })}\n`);
+    appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), answered: staying() ? "stays" : "typescript", ...shape, ms: Math.round(ms), code })}\n`);
   } catch {}
 }

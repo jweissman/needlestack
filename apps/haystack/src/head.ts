@@ -5,6 +5,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { gitText } from "./git.ts";
 import { headShaFromFiles, inScope, memoized, statusLines, statusZ } from "./gitmemo.ts";
 import { haystackDir, localState } from "./ledger.ts";
+import { forgetBetween } from "./stays.ts";
 
 /** HEAD, abbreviated; null outside a repository or before the first commit. Asked once per memoScope (NS-521). */
 export function headOf(root: string): string | null {
@@ -21,6 +22,7 @@ export function headOf(root: string): string | null {
 
 /** What git itself answered in this process, by repository: the only short ids worth keeping. */
 const answered = new Map<string, { full: string; short: string }>();
+forgetBetween(() => answered.clear());
 
 function keptHead(root: string): { full: string; short: string } | undefined {
   try {

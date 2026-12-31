@@ -1,0 +1,160 @@
+// A process that stays (NS-1076) says what a new one would say. Each test changes something and asks at once: an old answer given as new is the fault to find.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ask, mayAsk, socketOf, type Reply } from "./stay-ask.ts";
+import { onlyReads } from "./stay-answer.ts";
+
+const CLI = join(import.meta.dir, "cli.ts");
+const ENV = { PATH: process.env.PATH, HOME: process.env.HOME, NO_COLOR: "1", HAYSTACK_TELEMETRY: "off", HAYSTACK_RUNNER: "local:scene" };
+let dir: string, main: string, socket: string;
+let server: Bun.Subprocess;
+const git = (cwd: string, ...args: string[]) => Bun.spawnSync(["git", "-c", "user.name=a", "-c", "user.email=a@example.com", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+const alone = (cwd: string, argv: string[], env: Record<string, string | undefined> = ENV): Reply => {
+  const r = Bun.spawnSync([process.execPath, CLI, ...argv], { cwd, stdout: "pipe", stderr: "pipe", env });
+  return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+};
+const stayed = (cwd: string, argv: string[], env: Record<string, string | undefined> = ENV) => ask(socket, { cwd, argv, env, tty: { out: false, err: false } });
+/** Both, the process that stays first: it is asked the moment after whatever was changed. */
+async function same(cwd: string, ...argv: string[]): Promise<string> {
+  const got = await stayed(cwd, argv);
+  expect({ argv, got }).toEqual({ argv, got: alone(cwd, argv) });
+  return (got as { out: string }).out;
+}
+const register = () => join(main, "docs/register.md");
+
+beforeAll(async () => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "hs-stays-")));
+  main = join(dir, "main");
+  cpSync("examples/orchard", main, { recursive: true });
+  git(main, "init", "-q", "-b", "main");
+  git(main, "add", ".");
+  git(main, "commit", "-qm", "one");
+  socket = join(dir, "s.sock");
+  server = Bun.spawn([process.execPath, CLI, "stay", socket], { cwd: dir, stdout: "ignore", stderr: "ignore", env: ENV });
+  for (let i = 0; i < 200 && !(await stayed(main, ["help"])); i++) await Bun.sleep(50);
+});
+afterAll(() => {
+  server.kill();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("it says what hs says alone: words, errors and exit code, from any folder of any working tree and by a link to it", async () => {
+  for (const words of ["", "help", "next", "next --json", "defects list", "register --json", "atlas", "show OR-5", "show OR-999", "info basket", "context OR-5", "sprint", "readiness", "defects --bogus"]) await same(main, ...words.split(" ").filter(Boolean));
+  expect(await same(join(main, "docs"), "show", "OR-5")).toBe(await same(main, "show", "OR-5"));
+  symlinkSync(main, join(dir, "link"));
+  await same(join(dir, "link"), "show", "OR-5");
+  await same(dir, "next"); // not a repository
+  await same(dir, "--root", main, "show", "OR-5");
+}, 60_000);
+
+test("a change is seen by the very next question: a line added, an edit of the same size with its time put back, a file taken away", async () => {
+  appendFileSync(register(), "");
+  const was = readFileSync(register(), "utf8");
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(register(), old, old);
+  await Bun.sleep(2_100); // old enough to be kept
+  await same(main, "show", "OR-5");
+  await same(main, "show", "OR-5");
+  const { atime, mtime, size } = statSync(register());
+  const edited = was.replace(/apple:x/, "apple:y");
+  expect(edited).not.toBe(was);
+  writeFileSync(register(), edited);
+  utimesSync(register(), atime, mtime);
+  expect(statSync(register()).size).toBe(size);
+  expect(await same(main, "show", "OR-5")).toContain("apple:y");
+  for (let i = 0; i < 5; i++) {
+    writeFileSync(register(), was.replace(/apple:x/, `apple:${i}`)); // one after another, inside the clock's grain
+    expect(((await stayed(main, ["show", "OR-5"])) as { out: string }).out).toContain(`apple:${i}`);
+  }
+  rmSync(register());
+  await same(main, "show", "OR-5");
+  writeFileSync(register(), was);
+  await same(main, "show", "OR-5");
+}, 60_000);
+
+test("commits and branches: one that changes no file, a branch made, another checked out", async () => {
+  await Bun.sleep(2_100);
+  await same(main, "next");
+  git(main, "commit", "-q", "--allow-empty", "-m", "nothing");
+  await same(main, "stats");
+  git(main, "switch", "-qc", "side");
+  writeFileSync(join(main, "new.txt"), "x");
+  git(main, "add", "new.txt");
+  git(main, "commit", "-qm", "side");
+  git(main, "switch", "-q", "main");
+  expect(await same(main, "next")).toContain("side");
+  git(main, "branch", "-D", "side");
+  expect(await same(main, "next")).not.toContain("land side");
+}, 60_000);
+
+test("working trees are not mixed: each answers for its own files, also asked at once, and one made anew where another was", async () => {
+  const other = join(dir, "other");
+  git(main, "worktree", "add", "-q", "--detach", other);
+  const text = readFileSync(register(), "utf8");
+  writeFileSync(join(other, "docs/register.md"), text.replace("apple:x", "apple:other"));
+  const both = await Promise.all(Array.from({ length: 12 }, (_, i) => stayed(i % 2 ? other : main, ["show", "OR-5"])));
+  both.forEach((r, i) => expect((r as { out: string }).out).toContain(i % 2 ? "apple:other" : "apple:x"));
+  git(main, "worktree", "remove", "--force", other);
+  mkdirSync(other);
+  cpSync(join(main, "docs"), join(other, "docs"), { recursive: true });
+  cpSync(join(main, ".haystack"), join(other, ".haystack"));
+  await same(other, "show", "OR-5"); // no repository at all now
+}, 60_000);
+
+test("the asker's environment and terminal are its own, and gone with its question", async () => {
+  const forced = { ...ENV, NO_COLOR: undefined, FORCE_COLOR: "1" };
+  const got = (await stayed(main, ["defects", "list"], forced)) as { out: string };
+  expect(got.out).toContain("\x1b[");
+  expect(got).toEqual(alone(main, ["defects", "list"], forced) as typeof got);
+  expect(await same(main, "defects", "list")).not.toContain("\x1b[");
+}, 60_000);
+
+test("what writes, waits or runs one of the repository's own commands is left to the asker", async () => {
+  for (const words of ["bug x", "verify", "check", "land a", "note x", "nosuchword", "atlas --open"]) expect({ words, reads: onlyReads(words.split(" ")) }).toEqual({ words, reads: false });
+  for (const words of ["", "show A-1", "--root /x next", "stats --json"]) expect({ words, reads: onlyReads(words.split(" ").filter(Boolean)) }).toEqual({ words, reads: true });
+  const on = { HAYSTACK_STAYS: "1" };
+  expect(mayAsk(["next"], {})).toBe(false);
+  expect(mayAsk(["next"], on)).toBe(process.platform !== "win32");
+  for (const w of ["-", "--apply", "--pure", "--fresh"]) expect(mayAsk(["set", w], on)).toBe(false);
+  // A provider that has to run is one of the repository's commands.
+  const own = join(dir, "own");
+  mkdirSync(own);
+  git(own, "init", "-q");
+  writeFileSync(join(own, "atlas.md"), "## I. World\n- `travel` Travel\n");
+  writeFileSync(join(own, "p.sh"), 'touch ran\nprintf \'{"schema":1,"revision":"%s","items":[],"pins":[]}\' "$(git rev-parse HEAD)"\n');
+  writeFileSync(join(own, ".haystack"), 'atlas = "atlas.md"\n[register]\nsources = ["provider:p"]\n[provider.p]\ncommand = "sh p.sh"\ninputs = ["p.sh"]\n');
+  git(own, "add", ".");
+  git(own, "commit", "-qm", "one");
+  expect(await stayed(own, ["list", "items"])).toEqual({ self: true });
+  expect(Bun.file(join(own, "ran")).size).toBe(0);
+  await same(main, "show", "OR-5"); // and it goes on
+}, 60_000);
+
+test("no process, one that was killed, or half an answer is no answer; and each hs has a socket of its own", async () => {
+  expect(await ask(join(dir, "none.sock"), { cwd: main, argv: ["next"], env: ENV, tty: { out: false, err: false } })).toBeUndefined();
+  const half = Bun.listen({ unix: join(dir, "half.sock"), socket: { data: (s) => void (s.write('{"code":0,"ou'), s.end()) } });
+  expect(await ask(join(dir, "half.sock"), { cwd: main, argv: ["next"], env: ENV, tty: { out: false, err: false } })).toBeUndefined();
+  half.stop(true);
+  const [a, b] = [join(dir, "a"), join(dir, "b")];
+  writeFileSync(a, "1");
+  writeFileSync(b, "1");
+  expect(socketOf(a)).not.toBe(socketOf(b));
+  const first = socketOf(a);
+  writeFileSync(a, "22"); // installed again
+  expect(socketOf(a)).not.toBe(first);
+}, 60_000);
+
+test.skipIf(process.platform === "win32")("the launcher finds its own folder through links, in a folder with a space, from anywhere, and starts nothing for it but readlink (NS-1077)", () => {
+  const far = join(dir, "a b");
+  mkdirSync(join(far, "x"), { recursive: true });
+  const real = join(import.meta.dir, "../../../bin/hs");
+  symlinkSync(real, join(far, "hs"));
+  symlinkSync("../hs", join(far, "x/hs2"));
+  const version = (cwd: string, ...cmd: string[]) => Bun.spawnSync(cmd, { cwd, env: { ...ENV, PATH: `${far}:${ENV.PATH}` } }).stdout.toString();
+  const said = version(dir, real, "--version");
+  expect(said).toStartWith("hs ");
+  expect([version(dir, join(far, "x/hs2"), "--version"), version(dir, "hs", "--version"), version(far, "./hs", "--version"), version(far, "sh", "hs", "--version")]).toEqual([said, said, said, said]);
+  for (const f of ["hs", "haystack"]) expect(readFileSync(join(import.meta.dir, "../../../bin", f), "utf8").split("\n")[1]).not.toMatch(/dirname|pwd|env true/);
+}, 60_000);

@@ -23,6 +23,7 @@ import { commonDirOf, forget, gitDirOf, headShaFromFiles, memoized, recordsIn } 
 import { haystackDir, isPure, localState } from "./state.ts";
 import { cached, ruleKey } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
+import { whileSame } from "./stays.ts";
 
 export interface ProviderConfig {
   description?: string;
@@ -282,7 +283,7 @@ function manifestAt(path: string): AcceptedManifest | undefined {
 /** A kept result, read once for one question while its file is the same one: a brief asked for the same 3 MB sixteen times. Whoever is given it changes nothing in it. */
 function keptResult(root: string, path: string): ProviderResult {
   const at = statSync(path, { bigint: true });
-  return memoized(root, `kept\0${path}\0${at.size}\0${at.mtimeNs}\0${at.ino}`, () => JSON.parse(readFileSync(path, "utf8")) as ProviderResult);
+  return memoized(root, `kept\0${path}\0${at.size}\0${at.mtimeNs}\0${at.ino}`, () => whileSame(path, [path], () => JSON.parse(readFileSync(path, "utf8")) as ProviderResult));
 }
 
 /** Every accepted result of one generation: the manifest is opened once. A file it names that cannot be read leaves that provider out. */
@@ -500,13 +501,16 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
   return out;
 }
 
+/** What a provider printed, read without an atlas; the same text at the same revision reads the same. */
+const headerOf = (r: ProviderOutput, revision: string) => whileSame(`printed\0${r.name}\0${revision}\0${r.text.length}\0${Bun.hash(r.text)}`, [], () => readManifest(r.name, r.text, revision));
+
 /** The items each provider gave, before any atlas: undefined for one that failed or keeps no items. */
 export const itemsOf = (outputs: ProviderOutput[], revision: string): Record<string, ProvidedItem[] | undefined> =>
-  Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : readManifest(r.name, r.text, revision).items]));
+  Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : headerOf(r, revision).items]));
 
 /** The capability tree each provider gave, before any atlas. */
 export const capabilitiesOf = (outputs: ProviderOutput[], revision: string): Record<string, ProvidedCapability[] | undefined> =>
-  Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : readManifest(r.name, r.text, revision).capabilities]));
+  Object.fromEntries(outputs.map((r) => [r.name, r.failed ? undefined : headerOf(r, revision).capabilities]));
 
 /**
  * Judges each output against the atlas and its census, and keeps the result for readers that must not run anything.

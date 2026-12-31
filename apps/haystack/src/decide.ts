@@ -129,7 +129,9 @@ export const documentFacts = (root: string, config: HaystackConfig) =>
 /** What a person must rule on, in source order; what nobody waits for comes last. Reads only. */
 export async function questions(root: string, _config: RegisterConfig, items: Item[], notes: { at: string; triaged?: string }[], now = new Date()): Promise<Question[]> {
   const qs: Omit<Question, "id">[] = [];
-  const blocked = (id: string) => items.filter((i) => i.state !== "closed" && i.needs.includes(id)).map((i) => i.id);
+  const waiting = new Map<string, Set<string>>(); // looked up once for each question, so gone through once for all
+  for (const i of items) if (i.state !== "closed") for (const n of i.needs) waiting.set(n, (waiting.get(n) ?? new Set()).add(i.id));
+  const blocked = (id: string) => [...(waiting.get(id) ?? [])];
   for (const i of items) {
     if (i.kind === "initiative" || (i.state !== "open" && i.state !== "active")) continue;
     if (i.kind !== "direction" && i.owner !== "human") continue;

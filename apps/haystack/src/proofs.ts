@@ -28,6 +28,7 @@ import { flowOf, type Loaded, type Reached } from "./data-flow.ts";
 import { changeOf, ranIn, readersOf, type Change, type Shape } from "./spec-shape.ts";
 import { isPure } from "./state.ts";
 import { revisionOf } from "./version.ts";
+import { forgetBetween } from "./stays.ts";
 
 export const [FILE, LOG, VERSION] = ["proofs.json.zst", "proofs.ndjson", 5];
 /** Version 4: the same records, each naming its inputs in a list of numbers. Read until the new file is written, which takes its place. */
@@ -275,6 +276,7 @@ export class World {
 }
 
 let ran: string | undefined;
+forgetBetween(() => void (ran = undefined));
 /** Moved on when the recorder learns to see what it passed over (2: modes, links and mapped files, NS-913; 3: what a tsconfig.json extends): a record made
  * before cannot say it was looked at, so it proves nothing, and its spec runs once more. */
 const RECORDER = 3;

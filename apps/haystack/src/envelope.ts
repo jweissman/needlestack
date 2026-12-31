@@ -1,6 +1,8 @@
 // NS-845: what every --json answer says in the same place, whichever command gave it (docs/design/2026-12-24-one-envelope-and-widgets.md). One reserved
 // key, `hs`, is put in front of the answer's own keys; an answer that was an array is under `rows`. The answer is not parsed again to do it.
 
+import { forgetBetween } from "./stays.ts";
+
 export interface Envelope {
   /** What to type after `hs` to see it again, without --json. */
   report: string;
@@ -18,6 +20,7 @@ export interface Envelope {
 
 type Told = Pick<Envelope, "says" | "verdict" | "next"> & { about?: string[] };
 let told: Told = {};
+forgetBetween(() => void (told = {}));
 /** A command says here what only it knows, before it prints. */
 export const tell = (t: Told) => void (told = { ...told, ...t });
 /** What was told, once: the next answer of this process starts with nothing. */

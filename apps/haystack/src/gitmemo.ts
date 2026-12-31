@@ -8,8 +8,9 @@
 // `hs stats` opens around its one look at the repository; a long-running process never sees a stale HEAD.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { forgetBetween, staying, whileSame } from "./stays.ts";
 
 const isFile = (p: string): boolean => {
   try {
@@ -20,6 +21,7 @@ const isFile = (p: string): boolean => {
 };
 
 const dirs = new Map<string, { git: string; common: string }>();
+forgetBetween(() => dirs.clear()); // a worktree is removed, and another made at its path
 
 function fromFiles(root: string): { git: string; common: string } | undefined {
   const dot = join(root, ".git");
@@ -100,8 +102,13 @@ export async function memoUntilRun<T>(f: () => Promise<T>): Promise<T> {
   return memoScope(() => open.run({ ...under(), untilRun: under()!.scope }, f));
 }
 
+/** What a snapshot keeps the digest of a check's input files under. */
+export const INPUTS = "inputs\0";
+
 /** A task, measure or provider ended: an open memoUntilRun forgets what git said before it. */
 export const ranSomething = (): void => {
+  const snapshot = under()?.snapshot;
+  for (const k of snapshot?.keys() ?? []) if (k.includes(`\0${INPUTS}`)) snapshot!.delete(k);
   const untilRun = under()?.untilRun;
   if (!untilRun) return;
   untilRun.clear();
@@ -242,15 +249,23 @@ export function statusZ(root: string, fresh = false): string | null {
   return fresh ? read() : memoized(root, "statusZ", read);
 }
 
+/** Every file and folder git keeps its refs in, and its config: while they are the same, so is each branch and what it is ahead of. */
+function refFiles(root: string): string[] {
+  const common = commonDirOf(root);
+  if (!common) return [];
+  const refs = join(common, "refs");
+  return [join(common, "packed-refs"), join(common, "config"), refs, ...(readdirSync(refs, { recursive: true }) as string[]).map((f) => join(refs, f))];
+}
+
 /**
  * NS-596: every local branch with its tip and how far it is ahead of `trunk`, oldest tip first (refname breaks ties), in
  * one process; null when git cannot say. A report that wants lanes and unlanded branches asks once, not twice.
  */
 export function branchRows(root: string, trunk: string): { name: string; sha: string; ahead: number; upstream: string; /** NS-617: commits the upstream lacks. */ pushable: number }[] | null {
-  return memoized(root, `branchRows\0${trunk}`, () => {
+  return memoized(root, `branchRows\0${trunk}`, () => whileSame(`branchRows\0${root}\0${trunk}`, staying() ? refFiles(root) : [], () => {
     const r = Bun.spawnSync(["git", ...BRANCH_ARGS(trunk)], { cwd: root, stdout: "pipe", stderr: "ignore" });
     return r.exitCode === 0 ? parseBranchRows(r.stdout.toString()) : null;
-  });
+  }));
 }
 
 /**

@@ -133,8 +133,11 @@ function initiativeViews(initiatives: PlanItem[], tasks: PlanItem[], byId: Map<s
       waitingOn: ini.needs.filter((n) => !isClosed(byId.get(n))),
     };
   });
-  return views.sort((a, b) => priWeight(b.pri) - priWeight(a.pri) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  return views.sort((a, b) => priWeight(b.pri) - priWeight(a.pri) || byNumber(a.id, b.id));
 }
+
+/** A-2 before A-10. Made once: localeCompare with options makes one for each of the 20,000 pairs of a long register. */
+const byNumber = new Intl.Collator(undefined, { numeric: true }).compare;
 
 const busy = (w: ItemWork | undefined): w is ItemWork => !!w && (w.status === "queued" || w.status === "running" || !!w.awaitingReview);
 
@@ -160,7 +163,7 @@ export function plan(items: PlanItem[], work: Map<string, ItemWork> = new Map(),
     else if (waiting.length) blocked.push({ item: t, on: waiting });
     else next.push(candidate(t, { work: w, parent, opens: unblocks(t.id), sprint, byId }));
   }
-  next.sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id, undefined, { numeric: true }));
+  next.sort((a, b) => b.score - a.score || byNumber(a.item.id, b.item.id));
 
   return {
     initiatives: initiativeViews(items.filter((i) => i.kind === "initiative"), tasks, byId, { next, inProgress, blocked }),

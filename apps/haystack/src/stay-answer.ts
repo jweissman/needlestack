@@ -1,0 +1,111 @@
+// The process that stays (NS-1076): it runs the hs that is there, whole, for one question after another, each in the place and with the environment and the
+// output of whoever asked. It answers what only reads; what would write, or start one of the repository's own commands, it leaves to the one who asked.
+
+import { chmodSync, existsSync, rmSync } from "node:fs";
+import { createServer, type Socket } from "node:net";
+import { format } from "node:util";
+import { COMMANDS } from "./commands/index.ts";
+import { options } from "./commands/kit.ts";
+import { ask, type Question, type Reply } from "./stay-ask.ts";
+import { nextQuestion, RunItYourself, stay } from "./stays.ts";
+
+/** It ends when nobody has asked for this long. */
+const IDLE_MS = 30 * 60_000;
+
+type Once = (argv: string[]) => Promise<number>;
+type Reads = (argv: string[]) => boolean;
+
+/** Flags with which a command that reads does something else as well: opens a page, waits, or asks another machine. */
+const DOES_MORE = ["open", "watch", "refresh", "web", "serve", "live"];
+/** What it may answer: a command whose whole work is to read and say. Any other word, a repository's own task among them, is the asker's to run. */
+export const onlyReads: Reads = (argv) => {
+  const o = options(argv[0] === "--root" ? argv.slice(2) : argv);
+  if (DOES_MORE.some((f) => o.flags.has(f))) return false;
+  const [word] = o.words;
+  const c = word === undefined ? undefined : COMMANDS.find(word);
+  return word === undefined || word === "status" || word === "help" ? true : !!c && !c.gone && (c.mode === "show" || c.mode === "plan");
+};
+
+const STREAMS = ["stdout", "stderr"] as const;
+/** Runs `f` as if it were a process of its own: the asker's folder, environment and terminal, and what it prints kept. All is put back after it. */
+async function inPlaceOf(q: Question, f: () => Promise<number>): Promise<Reply> {
+  const said = { stdout: "", stderr: "" };
+  const cwd = process.cwd();
+  const env = { ...process.env };
+  const say = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+  const were = STREAMS.map((s) => ({ write: process[s].write, isTTY: process[s].isTTY, columns: process[s].columns }));
+  const swap = (to: Record<string, string | undefined>) => {
+    for (const k of Object.keys(process.env)) if (!(k in to)) delete process.env[k];
+    for (const [k, v] of Object.entries(to)) if (v !== undefined) process.env[k] = v;
+  };
+  try {
+    process.chdir(q.cwd);
+    swap(q.env);
+    for (const s of STREAMS) {
+      process[s].write = ((text: string | Uint8Array) => ((said[s] += typeof text === "string" ? text : new TextDecoder().decode(text)), true)) as typeof process.stdout.write;
+      process[s].isTTY = s === "stdout" ? q.tty.out : q.tty.err;
+      if (q.tty.columns) process[s].columns = q.tty.columns;
+    }
+    console.log = console.info = (...a: unknown[]) => void (said.stdout += `${format(...a)}\n`);
+    console.error = console.warn = (...a: unknown[]) => void (said.stderr += `${format(...a)}\n`);
+    return { code: await f(), out: said.stdout, err: said.stderr };
+  } catch (e) {
+    if (e instanceof RunItYourself) return { self: true };
+    throw e;
+  } finally {
+    Object.assign(console, say);
+    STREAMS.forEach((s, i) => Object.assign(process[s], were[i]));
+    swap(env);
+    process.chdir(existsSync(cwd) ? cwd : "/");
+  }
+}
+
+/** One question at a time, in the order they came: what a command keeps in this process while it runs is never seen by another. */
+export function answerer(once: Once, reads: Reads): (q: Question) => Promise<Reply> {
+  stay();
+  let last: Promise<unknown> = Promise.resolve();
+  return (q) => {
+    const mine = last.then(async (): Promise<Reply> => {
+      if (!reads(q.argv)) return { self: true };
+      nextQuestion();
+      return inPlaceOf(q, () => once(q.argv)).catch((): Reply => ({ self: true }));
+    });
+    last = mine;
+    return mine;
+  };
+}
+
+/** Listens until nobody has asked for a while. Two started at once: the second finds the first, and ends. */
+export async function serve(socket: string, answer: (q: Question) => Promise<Reply>): Promise<number> {
+  if (existsSync(socket)) {
+    if (await ask(socket, { cwd: "/", argv: [], env: {}, tty: { out: false, err: false } })) return 0;
+    rmSync(socket, { force: true }); // of one that was killed
+  }
+  return new Promise((done) => {
+    const server = createServer((s: Socket) => {
+      let text = "";
+      s.setEncoding("utf8");
+      s.on("error", () => s.destroy());
+      s.on("data", (d: string) => {
+        text += d;
+        if (!text.endsWith("\n")) return;
+        clearTimeout(idle);
+        void Promise.resolve()
+          .then(() => answer(JSON.parse(text) as Question))
+          .catch((): Reply => ({ self: true }))
+          .then((r) => (s.end(JSON.stringify(r)), (idle = setTimeout(end, IDLE_MS))));
+      });
+    });
+    const end = () => server.close(() => (rmSync(socket, { force: true }), done(0)));
+    let idle = setTimeout(end, IDLE_MS);
+    server.on("error", () => done(1));
+    server.listen(socket, () => chmodSync(socket, 0o600));
+  });
+}
+
+/** With the word stay and a socket, as the asking half starts it. */
+export const start = async (socket: string | undefined, once: Once): Promise<void> => {
+  if (!socket) return void (console.error("hs: the process that stays is started by hs itself, where HAYSTACK_STAYS=1"), (process.exitCode = 2));
+  process.exitCode = await serve(socket, answerer(once, onlyReads));
+  process.exit(); // what a question left open does not keep it alive
+};

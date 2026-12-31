@@ -15,6 +15,7 @@ import { DEFECT_KINDS } from "./register-item.ts";
 import { providerRows, type Item } from "./register.ts";
 import { stateWords, STATE_WORDS } from "./register-words.ts";
 import { currentSprint, streamOf, streamsOf, viewOf } from "./sprint.ts";
+import { whileSame } from "./stays.ts";
 
 /** What would permit closing an item (NS-377): the pins and tests that name it, and whether each last passed. */
 export interface Proofs {
@@ -224,7 +225,7 @@ export async function proofOf(o: { root: string; item: Item; atlas?: Atlas; /** 
   const cites = new RegExp(`(?<![\\w-])${item.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`);
   for (const file of [...known].sort()) {
     if (done.has(file)) continue;
-    const text = snap(root, `text\0${file}`, () => (existsSync(`${root}/${file}`) ? readFileSync(`${root}/${file}`, "utf8") : ""));
+    const text = snap(root, `text\0${file}`, () => whileSame(`${root}/${file}`, [`${root}/${file}`], () => (existsSync(`${root}/${file}`) ? readFileSync(`${root}/${file}`, "utf8") : "")));
     if (!text.includes(item.id) || !cites.test(text)) continue;
     if (list.some((x) => x.kind === "test" && x.name === file)) continue;
     const mine = [...lastRuns()].filter(([n]) => n.startsWith(`${file} › `));

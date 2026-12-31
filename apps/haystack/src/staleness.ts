@@ -7,6 +7,7 @@ import { headShaFromFiles } from "./gitmemo.ts";
 import { headOf } from "./head.ts";
 import { youngEnough } from "./measure.ts";
 import { providerKey, providersOf, selectProviders, setFreshener, type ProviderConfig, type ProviderResult } from "./providers.ts";
+import { forgetBetween } from "./stays.ts";
 
 /** What a read says of a provider whose result is not an accepted one of the current inputs (NS-520, NS-697), for `--json` to carry. */
 export interface StaleNote {
@@ -22,6 +23,7 @@ export interface StaleNote {
 }
 /** By provider, as the last read found each: a later read in the same process replaces it, so a server never repeats an old one. */
 const notes = new Map<string, StaleNote>();
+forgetBetween(() => notes.clear());
 export const staleNotes = (): StaleNote[] => [...notes.values()];
 /** One line for each, to stand under an answer and not above it (NS-997): what the answer is as of, and what to run. */
 export const staleLines = (): string[] =>

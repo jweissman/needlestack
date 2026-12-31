@@ -14,6 +14,7 @@ import type { Frame } from "./frame.ts";
 import { gitDirOf, recordsIn } from "./gitmemo.ts";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { forgetBetween } from "./stays.ts";
 
 export type StateClass = "authority" | "evidence" | "cache" | "history" | "personal" | "projection";
 
@@ -92,7 +93,8 @@ export const isPure = () => pure;
  * pointer file, so `root/.git/haystack` cannot be created; every per-clone store goes through here (PR #2, N0).
  * Undefined outside a git repository, and in a pure run: every writer skips and every reader finds nothing.
  */
-const gitDirs = new Map<string, string>(); // a repository's git directory does not move while hs runs (NS-331)
+const gitDirs = new Map<string, string>(); // a repository's git directory does not move while a command runs (NS-331)
+forgetBetween(() => gitDirs.clear());
 
 export function haystackDir(root: string): string | undefined {
   if (pure) return undefined;

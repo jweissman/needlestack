@@ -24,8 +24,11 @@ import { noteInvocation, noteStart } from "./invocations.ts";
 import { type Envelope, enveloped, takeTold } from "./envelope.ts";
 import { dug, elapsed } from "./frame.ts";
 import { answer } from "./report.ts";
+import { memoScope, snapshotScope } from "./gitmemo.ts";
 import { headOf } from "./head.ts";
 import { colourOn, paint, styleOutput } from "./style.ts";
+import { said } from "./went-wrong.ts";
+import { RunItYourself, taken } from "./stays.ts";
 import { staleLines } from "./staleness.ts"; // also registers how reads bring a provider up to date (NS-520)
 
 const SAYS_UNREAD = new Set(["next", "doctor", "attention"]);
@@ -36,13 +39,15 @@ loadHandlers();
 let [answers, mayMiss] = [false, false];
 /** What was said of something missing, so that a file of the register that is gone is said once, by the command or else below. */
 let heard = "";
-for (const way of ["log", "error"] as const) {
-  const say = console[way];
-  console[way] = (...words: unknown[]) => {
-    heard += words.filter((w) => typeof w === "string" && /PARTIAL|missing|unreadable/.test(w)).join("\n");
-    say(...words);
-  };
-}
+const listen = () => {
+  for (const way of ["log", "error"] as const) {
+    const say = console[way];
+    console[way] = (...words: unknown[]) => {
+      heard += words.filter((w) => typeof w === "string" && /PARTIAL|missing|unreadable/.test(w)).join("\n");
+      say(...words);
+    };
+  }
+};
 /** NS-797: an answer about a register that was not read says so, whichever command gave it, and also a refusal: "no item X" may be only that (NS-827). */
 const sayUnread = () => {
   if (!answers) return;
@@ -84,25 +89,11 @@ async function help(words: string[], root: string): Promise<{ text: string; code
 }
 
 /** Run a command and, where it returned a report, answer with it. */
-const ran = async (command: Command, call: Call) => answer(await command.run(call), call);
-
-/** A listing's ids alone, one a line (NS-663): its --json, read at the place it declares. */
-async function idsOnly(command: Command, call: Call): Promise<number> {
-  const { captured, idsAt } = await import("./commands/ids.ts");
-  const path = command.ids?.[call.action ?? ""] ?? (call.action && command.ids?.TABLE);
-  if (!path && path !== "") throw new Error(`hs ${command.name}${call.action ? ` ${call.action}` : ""} lists no ids (--ids works with ${Object.keys(command.ids ?? {}).map((w) => `hs ${command.name}${w && ` ${w}`}`).join(", ")})`);
-  const { value, out } = await captured(() => ran(command, { ...call, json: true, o: { ...call.o, flags: new Set([...call.o.flags, "json"]) } }));
-  let ids: string[] | undefined;
-  try {
-    ids = idsAt(JSON.parse(out), path);
-  } catch {
-    // What it said instead of an answer ("no boundary declared") is a person's to read.
-    if (out) console.error(out);
-  }
-  if (!ids) throw new Error(`hs ${command.name}: this answer has no ids`);
-  if (ids.length) console.log([...new Set(ids)].join("\n"));
-  return value ?? 2;
-}
+/** Runs it. One that only shows has one view of what it reads, whichever parts of it ask (NS-1076). */
+const ran = async (command: Command, call: Call): Promise<number | undefined> => {
+  const run = async () => answer(await command.run(call), call);
+  return command.mode === "show" ? snapshotScope(() => memoScope(run)) : run();
+};
 
 /**
  * --json is JSON or it is refused (NS-843): a report that would print a sentence there says so on stderr and exits 2, so no program reads prose with
@@ -238,10 +229,10 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     if (noted) noteStart(root, shapeOf(command, call.o));
     let code: number | undefined;
     try {
-      code = await (call.o.flags.has("ids") ? idsOnly(command, call) : call.json && command.mode !== "serve" ? inJson(command, root, typed(argv) || "stats", command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply")), () => ran(command!, call)) : ran(command, call));
+      code = await (call.o.flags.has("ids") ? (await import("./commands/ids.ts")).idsOnly(command, call, ran) : call.json && command.mode !== "serve" ? inJson(command, root, typed(argv) || "stats", command.mode === "show" || command.mode === "check" || (command.mode === "plan" && !call.action && !call.o.flags.has("apply")), () => ran(command!, call)) : ran(command, call));
     } finally {
       // Its time counts from the start of the process: that is what a native answer would save. One that threw has no code yet: 2.
-      if (noted) noteInvocation(root, shapeOf(command, call.o), process.uptime() * 1000, code ?? 2);
+      if (noted) noteInvocation(root, shapeOf(command, call.o), taken(), code ?? 2);
       answers = (["show", "plan"].includes(command.mode) || (command.mode === "write" && !!command.reads?.includes("items")) || (command.name === "assess" && (call.json || call.o.flags.has("ids"))));
       mayMiss = answers && !SAYS_UNREAD.has(command.name);
     }
@@ -250,7 +241,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     // Every command says how long it took (NS-482), on stderr and only at a terminal: scripts and --json read nothing new.
     if (process.stderr.isTTY && !call.json) {
       if (now) console.error(`hs: hs ${subject} is now hs ${now}; this name still works`);
-      const took = `  ${elapsed(process.uptime() * 1000)}`;
+      const took = `  ${elapsed(taken())}`;
       console.error(colourOn(process.stderr) ? paint("aside", took) : took);
     }
     if (code !== undefined) return code;
@@ -276,23 +267,22 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   return 2;
 }
 
-/** What went wrong, and for a write that was not allowed (a sandboxed agent often may not write to .git) where, and what to do (NS-585). */
-function said(error: unknown): string {
-  const { message = String(error), code = "", path } = (error ?? {}) as { message?: string; code?: string; path?: string };
-  const denied = ["EACCES", "EPERM", "EROFS"].includes(code);
-  if (denied && path && /(^|[/\\])\.git([/\\]|$)/.test(path)) return `cannot write haystack's state at ${path}: ${message}\n  next: run this where that directory may be written; hs next, hs stats and hs register only read`;
-  if (/\.git\/|worktree|lock ref/.test(message) && /permission denied|read-only file system|operation not permitted|unable to create directory/i.test(message))
-    return `git may not write to this repository: ${message}\n  next: run this where its .git directory may be written; hs next, hs stats and hs register only read`;
-  return message;
+/** One command, whole: what it prints and its exit code. */
+export async function once(argv: string[]): Promise<number> {
+  [answers, mayMiss, heard] = [false, false, ""];
+  listen();
+  try {
+    styleOutput(argv);
+    return await main(argv);
+  } catch (error) {
+    if (error instanceof RunItYourself) throw error; // the process that stays was asked for something that runs a command
+    console.error(`hs: ${said(error)}`);
+    sayUnread();
+    return 2;
+  } finally {
+    for (const line of staleLines()) console.error(colourOn(process.stderr) ? paint("aside", line) : line);
+  }
 }
 
-try {
-  styleOutput(process.argv.slice(2));
-  process.exitCode = await main(process.argv.slice(2));
-} catch (error) {
-  console.error(`hs: ${said(error)}`);
-  sayUnread();
-  process.exitCode = 2;
-} finally {
-  for (const line of staleLines()) console.error(colourOn(process.stderr) ? paint("aside", line) : line);
-}
+if (process.argv[2] === "stay") await (await import("./stay-answer.ts")).start(process.argv[3], once);
+else process.exitCode = await once(process.argv.slice(2));

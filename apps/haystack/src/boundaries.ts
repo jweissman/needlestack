@@ -24,6 +24,7 @@ import { shapeProblems } from "./requirements.ts";
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { forgetBetween } from "./stays.ts";
 
 export interface BoundaryConfig {
   modules: Record<string, string | string[]>;
@@ -136,6 +137,7 @@ export function importsOf(source: string): { spec: string; typeOnly: boolean }[]
 }
 
 const imported = new Map<string, { spec: string; typeOnly: boolean }[]>();
+forgetBetween(() => imported.size > 2_000 && imported.clear()); // by its text, so never wrong, only large
 
 function scanImports(source: string): { spec: string; typeOnly: boolean }[] {
   // What comes first decides: a string keeps the comment marks in it, and a comment has no strings or other comments (NS-996).

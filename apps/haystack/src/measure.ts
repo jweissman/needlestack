@@ -6,7 +6,7 @@
 // and the contents of those files: unchanged inputs, unchanged answer. A check
 // without inputs always runs — Haystack will not guess what it depends on.
 
-import { counted, forget, snap } from "./gitmemo.ts";
+import { counted, forget, INPUTS, snap } from "./gitmemo.ts";
 import { commonDirOf, recordsIn } from "./gitmemo.ts";
 import { type BigIntStats, appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -14,6 +14,7 @@ import { stat } from "node:fs/promises";
 export { sparkline } from "./style.ts";
 import { haystackDir } from "./ledger.ts";
 import { commandText, type CacheRule, type Command } from "../../../packages/protocol/src/index.ts";
+import { whileSame } from "./stays.ts";
 
 export type CheckKind = "pin" | "ratchet" | "measure";
 
@@ -42,7 +43,11 @@ function dir(root: string): string | undefined {
 const FILE_MEMO_VERSION = 2;
 
 /** sha256 over the command and every matched input file's path and content hash. */
-export async function inputsKey(root: string, command: string, inputs: string[]): Promise<string> {
+export const inputsKey = (root: string, command: string, inputs: string[]): Promise<string> =>
+  // Once for a report (a read opens the snapshot): it asked three times, each a look at every file. What runs a command forgets it (ranSomething).
+  snap(root, `${INPUTS}${command}\0${inputs.join("\0")}`, () => inputsKeyNow(root, command, inputs));
+
+async function inputsKeyNow(root: string, command: string, inputs: string[]): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(command);
   const setKey = new Bun.CryptoHasher("sha256").update(`${command}\0${inputs.join("\0")}`).digest("hex").slice(0, 24);
@@ -184,7 +189,7 @@ function readMemo<T extends object>(root: string, name: string): T {
   const d = dir(root);
   if (!d || !existsSync(join(d, name))) return {} as T;
   try {
-    return JSON.parse(readFileSync(join(d, name), "utf8")) as T;
+    return whileSame(join(d, name), [join(d, name)], () => JSON.parse(readFileSync(join(d, name), "utf8")) as T);
   } catch {
     return {} as T;
   }
@@ -207,13 +212,16 @@ type CacheFile = Record<string, { at: string; revision: string; result: unknown;
 
 function loadCache(root: string): CacheFile {
   const d = dir(root);
-  return d ? loadCacheAt(d) : {};
+  // Kept only for who reads it: a write changes what it is given.
+  return d ? loadCacheAt(d, (file) => whileSame(file, [file], () => readCache(file))) : {};
 }
 
-function loadCacheAt(d: string): CacheFile {
+const readCache = (file: string) => JSON.parse(readFileSync(file, "utf8")) as CacheFile;
+
+function loadCacheAt(d: string, read = readCache): CacheFile {
   if (!existsSync(join(d, "cache.json"))) return {};
   try {
-    return JSON.parse(readFileSync(join(d, "cache.json"), "utf8")) as CacheFile;
+    return read(join(d, "cache.json"));
   } catch {
     return {};
   }

@@ -10,11 +10,12 @@
 // register-parse.ts, and changes in register-plan.ts.
 
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
-import { counted, snap } from "./gitmemo.ts";
+import { counted, idOf, snap } from "./gitmemo.ts";
 import type { Item, RegisterRow } from "./register-item.ts";
 import { normalize, parseRegister, tables } from "./register-parse.ts";
 import { providerRead, sourceLost } from "./register-unread.ts";
 import { Glob } from "bun";
+import { whileSame } from "./stays.ts";
 export type { Item, RegisterRow } from "./register-item.ts";
 
 /** A configured source that held items once and cannot be read now (NS-421): what is missing, and how to restore it. */
@@ -62,6 +63,7 @@ export async function readRegister(root: string, config: RegisterConfig = {}, pr
 async function readRegisterNow(root: string, config: RegisterConfig = {}, provided?: Provided): Promise<RegisterFacts> {
   counted("register");
   const rows: RegisterRow[] = [];
+  const from: number[] = []; // which lists the rows came from: a list that is kept keeps its number
   const unread: string[] = [];
   const partial: PartialSource[] = [];
   const silent: RegisterFacts["unread"] = [];
@@ -75,6 +77,7 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
         unread.push(provided ? `${source}: the provider gave no items` : `${source}: ${why}; hs verify runs the provider`);
       } else providerRead(source.slice("provider:".length));
       rows.push(...(got ?? []));
+      from.push(idOf(got ?? []));
       continue;
     }
     const file = Bun.file(`${root}/${source}`);
@@ -93,12 +96,13 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
       partial.push({ source, why: "unreadable", restore: `make ${source} readable again` });
       continue;
     }
-    const found = parseRegister(text, source);
+    const found = whileSame(`rows\0${root}\0${source}`, [`${root}/${source}`], () => parseRegister(text, source));
     // A file that holds no register at all is said, not read as an empty one (NS-760); a table with no rows is empty.
     if (!found.length && !tables(text).length) unread.push(noRegister(source));
     rows.push(...found);
+    from.push(idOf(found));
   }
-  const { items, faults } = normalize(rows, config);
+  const { items, faults } = whileSame(`items\0${root}\0${JSON.stringify(config)}\0${from}`, [], () => normalize(rows, config));
   const all = [...partial.map((p) => ({ ...p, why: `is ${p.why}` })), ...silent];
   for (const p of partial) sourceLost(p.source, `is ${p.why}: ${p.restore}`);
   return { items, faults: [...faults, ...unread], partial, unread: all };
@@ -128,7 +132,7 @@ export async function providerRows(root: string, source: string, provided?: Prov
   if (!provided && root) await (await import("./providers.ts")).freshenProvided(root);
   const items = provided ? provided[name] : (await import("./providers.ts")).providedItems(root, name);
   // A date rides in the state cell as a Markdown register writes it ("open (2026-11-20)"), so age reads one way.
-  return items?.map((i, k) => ({
+  return items && whileSame(`rows\0${root}\0${source}\0${idOf(items)}`, [], () => items.map((i, k) => ({
     source,
     line: k + 1,
     ...(i.file ? { at: i.line ? `${i.file}:${i.line}` : i.file } : {}),
@@ -143,5 +147,5 @@ export async function providerRows(root: string, source: string, provided?: Prov
       ...(i.owner ? { owner: i.owner } : {}),
       ...(i.needs?.length ? { needs: i.needs.join(" ") } : {}),
     },
-  }));
+  })));
 }

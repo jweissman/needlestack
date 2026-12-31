@@ -8,6 +8,8 @@ import { facetOf } from "../../facets.ts";
 import { readLanes } from "../../lanes.ts";
 import type { RunContext } from "../../run-context.ts";
 import { gitRaw } from "../../git.ts";
+import { headShaFromFiles } from "../../gitmemo.ts";
+import { whileSame } from "../../stays.ts";
 import { GLOSS } from "../../gloss.ts";
 import { allCapabilities, loadAtlas, placer, type Atlas } from "../../atlas.ts";
 import { allPins } from "../../pins.ts";
@@ -96,7 +98,10 @@ function commitsNaming(root: string, ids: string[]): Line[] {
   if (!ids.length) return [];
   const want = new Set(ids);
   // All of them: a thousand commits are two days of a busy repository (NS-1001). git looks for one name faster than we read every subject.
-  const log = gitRaw(root, "log", ...(ids.length === 1 ? ["-F", `--grep=${ids[0]}`] : []), "--format=%h%x09%cs%x09%s") ?? "";
+  const grep = ids.length === 1 ? ["-F", `--grep=${ids[0]}`] : [];
+  const head = headShaFromFiles(root);
+  const read = () => gitRaw(root, "log", ...grep, "--format=%h%x09%cs%x09%s") ?? "";
+  const log = head ? whileSame(`log\0${root}\0${head}\0${grep}`, [], read) : read(); // the past of a commit does not change
   return log.split("\n").flatMap((l) => {
     const [sha, day, ...subject] = l.split("\t");
     const said = subject.join("\t");
