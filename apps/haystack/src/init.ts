@@ -851,13 +851,12 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
     return 0;
   }
   if (!apply) {
-    if (!exists && !d.controlPlane) console.log(inShort(root, d, wire, map));
     // What each task may do was worked out from its text: that stands in the file, for whoever reviews it, and is not the first thing to read (NS-1103).
     const guessed = /^(permissions_(inferred|why)|effects(_inferred|_why)?) = /;
     const lines = text.split("\n");
     const left = lines.filter((l) => guessed.test(l)).length;
-    console.log(all ? text : lines.filter((l) => !guessed.test(l)).join("\n"));
-    if (left && !all) console.log(`# (${left} more lines say how hs came to what each task may do: they are in the file)\n`);
+    const short = `${lines.filter((l) => !guessed.test(l)).join("\n")}${left ? `\n# (${left} more lines say how hs came to what each task may do: they are in the file)\n` : ""}`;
+    console.log(`${!exists && !d.controlPlane ? `${inShort(root, d, wire, map)}\n` : ""}${all ? text : short}`);
     if (wire.packageJson || wire.workflow || wire.tasks || wire.proposed) {
       console.log("# Wire it into what this repository already runs:");
       for (const s of wire.proposed ?? []) console.log(`#   proposed, not written: ${s}`);
@@ -871,11 +870,9 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
   }
   if (!exists) {
     await Bun.write(target, text);
-    console.log("wrote .haystack");
-    if (map && !(await Bun.file(join(root, MAP)).exists())) {
-      await Bun.write(join(root, MAP), NEW_MAP);
-      console.log(`wrote ${MAP}: where a promise is tied to the test that proves it`);
-    }
+    const starts = map && !(await Bun.file(join(root, MAP)).exists());
+    if (starts) await Bun.write(join(root, MAP), NEW_MAP);
+    console.log(`wrote .haystack${starts ? `\nwrote ${MAP}: where a promise is tied to the test that proves it` : ""}`);
   } else console.log(".haystack exists; left alone");
   if (wire.packageJson) {
     await Bun.write(join(root, wire.packageJson.path), wire.packageJson.next);
