@@ -10,6 +10,7 @@ import type { GateResult } from "./gate.ts";
 import { closesSay, leftProblem, noteText, trailers, type CloseNote } from "./close-note.ts";
 import { makers, matching } from "./generated.ts";
 import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
+import { shownProblem } from "./pins.ts";
 import { idPrefix, leadingIds, STRATEGIES, type Change, type ChangeResult, type ConfigChange, type Landing, type Strategy, type FailedTest } from "./landing-record.ts";
 import { commonDir, laneHere, readLanes, trunkTip } from "./lanes.ts";
 import { landsOn } from "./git-trunk.ts";
@@ -197,7 +198,8 @@ export async function openBatch(ctx: RunContext, names: string[], opts: LandOpti
   const changes: Change[] = [];
   for (const n of names) {
     const c = await findChange(root, n);
-    if (!c) throw new Error(`${n} is neither a lane (hs lane list) nor a branch`);
+    const parent = gitText(root, "config", "--get", "haystack.parent");
+    if (!c) throw new Error(parent ? `this folder is itself a lane, and landing moves ${parent}: cd ${parent}, then hs land ${n}` : `${n} is neither a lane (hs lane list) nor a branch`);
     changes.push(c);
   }
   // A landed lane's earlier commits are on trunk, but rebased copies have other SHAs (their commit times can differ), so merge-base cannot see that.
@@ -342,14 +344,20 @@ export function notesOf(messages: string[], prefixes: Set<string>): Map<string, 
 }
 
 /** What keeps a landing from closing these: each item with no trailer that says one of the two, or one whose Left names nothing. */
-function unsaidOf(ids: string[], notes: Map<string, CloseNote>, facts: RegisterFacts): string[] {
+function unsaidOf(ids: string[], notes: Map<string, CloseNote>, facts: RegisterFacts, unshown: Map<string, string>): string[] {
   return ids.flatMap((id) => {
     const { shown, left } = notes.get(id) ?? {};
     const wrong = left && leftProblem(id, left, facts);
-    if (shown && left && !wrong) return [];
-    const why = wrong ? `says "Left: ${left}", and ${wrong}` : `would close without saying ${shown ? "what was left" : left ? "what shows it" : "what shows it or what was left"}`;
+    if (shown && left && !wrong && !unshown.has(id)) return [];
+    const why = unshown.has(id) ? `would close on a proof that is not there: ${unshown.get(id)}` : wrong ? `says "Left: ${left}", and ${wrong}` : `would close without saying ${shown ? "what was left" : left ? "what shows it" : "what shows it or what was left"}`;
     return [`${id} ${why}. The body of the commit whose subject leads with ${id} has both lines: "Shown-by: a test, or a command and what it gave" and "Left: none", or the id of the item that has the rest`];
   });
+}
+
+/** Of these items, those whose close names a test that is not there, or is switched off, in the tree at `root`: what is wrong with each. */
+async function unshownIn(root: string, ids: string[], notes: Map<string, CloseNote>): Promise<Map<string, string>> {
+  const all = await Promise.all(ids.map(async (id) => [id, await shownProblem(root, notes.get(id)?.shown ?? "")] as const));
+  return new Map(all.flatMap(([id, why]) => (why ? [[id, why] as const] : [])));
 }
 
 /** The ids a register's items may have at the start of a subject. */
@@ -367,7 +375,8 @@ export async function unsaidHere(root: string, config: HaystackConfig): Promise<
   const facts = await readRegister(root, config.register);
   const prefixes = prefixesOf(config, facts.items);
   const { ids } = closures([{ name: lane.id, item: lane.item, subjects: messages.map((m) => m.split("\n", 1)[0]!) }], facts.items, prefixes);
-  return unsaidOf(ids, notesOf(messages, prefixes), facts);
+  const notes = notesOf(messages, prefixes);
+  return unsaidOf(ids, notes, facts, await unshownIn(root, ids, notes));
 }
 
 /**
@@ -379,15 +388,20 @@ export async function stage(b: Batch, cs: Change[], head?: string): Promise<Stag
   const { items } = facts;
   const prefixes = prefixesOf(b.config, items);
   const said = (c: Change) => b.commitsOf(c, true).map((m) => m.message);
-  const { ids, warnings } = closures(cs.map((c) => ({ ...c, subjects: said(c).map((m) => m.split("\n", 1)[0]!) })), items, prefixes);
+  const { ids: led, warnings } = closures(cs.map((c) => ({ ...c, subjects: said(c).map((m) => m.split("\n", 1)[0]!) })), items, prefixes);
   const notes = notesOf(cs.flatMap(said), prefixes);
+  // An item is not done by a proof that is not there: it stays open, and where a close has to say what shows it, nothing lands.
+  const unshown = await unshownIn(b.wt, led, notes);
+  const strict = closesSay(b.wt, b.config);
+  const ids = led.filter((id) => !unshown.has(id));
+  if (!strict) warnings.push(...[...unshown].map(([id, why]) => `${id} stays open: ${why}`));
   for (const id of ids) {
     const patch = await planSetState(b.wt, b.config.register, id, "closed", undefined, noteText(notes.get(id) ?? {}));
     await Bun.write(join(b.wt, patch.path), patch.next);
     git(b.wt, "add", "--", patch.path);
   }
   if (ids.length) git(b.wt, "commit", "--quiet", "-m", `Land ${ids.join(" ")}: close ${ids.length === 1 ? "its register item" : "their register items"}`);
-  return { head: ids.length || !head ? git(b.wt, "rev-parse", "HEAD") : head, proposed: ids, warnings, unsaid: closesSay(b.wt, b.config) ? unsaidOf(ids, notes, facts) : [] };
+  return { head: ids.length || !head ? git(b.wt, "rev-parse", "HEAD") : head, proposed: ids, warnings, unsaid: strict ? unsaidOf(led, notes, facts, unshown) : [] };
 }
 
 /**

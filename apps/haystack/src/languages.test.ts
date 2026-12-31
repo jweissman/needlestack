@@ -125,3 +125,14 @@ test.skipIf(!Bun.which("python3"))("where there is no pytest a TestCase is run b
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("an option that switches a test off is read, as node's runner has it; one that is reckoned is the run's to say", () => {
+  const names = declaredTestsIn("a.test.js", `test("a", { skip: true }, () => {});
+test("b", { timeout: 5, todo: "later" }, () => {});
+describe("c", { skip: 'no lamp' }, () => { it("in it", () => {}); });
+test("on", { skip: false }, () => {});
+test("when", { skip: !built }, () => {});
+test("body", () => { const o = { skip: true }; });`)!;
+  expect([...names].filter(([, t]) => t.disabled).map(([n]) => n)).toEqual(["a", "b", "c > in it"]);
+  expect(names.size).toBe(6);
+});

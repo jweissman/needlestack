@@ -95,7 +95,7 @@ $ hs check
 …
 ```
 
-From now on `hs verify`, which takes a moment and runs no test, fails if that test is renamed, skipped or deleted. Keep what you have:
+From now on `hs verify`, which takes a moment and runs no test, fails if that test is renamed, skipped or deleted. It reads the tests of JavaScript, TypeScript, Python, Go and RSpec by name; for another language, Rust among them, a promise is a command that runs its test (`hs pins add NAME --command C`). Keep what you have:
 
 ```sh
 git add -A && git commit -qm "hs, and the first promise"

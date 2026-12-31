@@ -17,6 +17,8 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
     static CALL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\b(test|it|describe)((?:\.[A-Za-z][A-Za-z0-9_]*)*)\s*\(\s*").unwrap()
     });
+    // What stands after the name and switches the test off, as node's runner has it: { skip: true }, { todo: "later" }. One that is reckoned is the run's to say.
+    static OFF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^\s*,\s*\{[^{}]*?\b(?:skip|todo)["']?\s*:\s*(?:true\b|["'`][^"'`])"#).unwrap());
     let braces = brace_depth(source.as_bytes());
     let mut parents: Vec<(usize, String, bool)> = Vec::new();
     let mut tests = HashMap::new();
@@ -55,11 +57,12 @@ pub fn declared(source: &str) -> HashMap<String, bool> {
         } else {
             None
         };
-        let Some((name, _)) = string_at(source, offset) else {
+        let Some((name, end)) = string_at(source, offset) else {
             continue;
         };
         parents.retain(|(parent, _, _)| *parent < depth);
         let disabled = parents.iter().any(|(_, _, disabled)| *disabled)
+            || OFF.is_match(&source[end..])
             || modifiers
                 .split('.')
                 .any(|modifier| matches!(modifier, "skip" | "todo" | "fixme" | "failing"));
@@ -365,6 +368,23 @@ mod tests {
         let mut names: Vec<_> = names.into_keys().collect();
         names.sort();
         assert_eq!(names, ["a map > is read", "outside"]);
+    }
+
+    #[test]
+    fn an_option_that_switches_a_test_off_is_read() {
+        let names = super::declared(
+            r#"
+            test("a", { skip: true }, () => {});
+            test("b", { timeout: 5, todo: "later" }, () => {});
+            describe("c", { skip: 'no lamp' }, () => { it("in it", () => {}); });
+            test("on", { skip: false }, () => {});
+            test("when", { skip: !built }, () => {});
+            test("body", () => { const o = { skip: true }; });
+        "#,
+        );
+        let mut off: Vec<_> = names.into_iter().filter(|(_, disabled)| *disabled).map(|(name, _)| name).collect();
+        off.sort();
+        assert_eq!(off, ["a", "b", "c > in it"]);
     }
 
     #[test]

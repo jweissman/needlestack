@@ -428,6 +428,10 @@ control plane stays as it was.
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
 - **0.9.1**:
+  - *Closes.* `Shown-by: FILE › TEST` has to name a test that is there and not switched off. Where it is not, the item stays open and the landing says why; where a close has to say what shows it (`closes_say`), nothing lands. `hs set --shown` refuses it too. Other words are taken as they are.
+  - *Landings.* `hs init` writes a `[gate.land]` that runs your `check` where you have no task called `test`, and `hs land` says so when its gate runs none of the checks you declare. A dry run says that uncommitted changes on your trunk would stop the landing.
+  - *Tests switched off by an option*, `test("a", { skip: true }, …)` or `{ todo: "later" }`, no longer hold a promise.
+  - *Lanes* commit in the `user.name` and `user.email` that your repository sets for itself, and sign as it does.
   - *A process that stays.* The binaries of `install.sh` have one too, as an hs installed by bun has: from the second question within ten minutes it answers what only reads. `HAYSTACK_STAYS=0` turns it off, and CI has none. When it is at work for one command, the others do their own work at once and no longer wait for it.
   - *A baseline that is not JSON*, as after a merge conflict, is named, with how to restore it; and a gate that asks for `pins` alone says unknown of a promise that stands under no capability.
   - *Exit codes.* `hs land A B` and `hs landing run` exit 1 where a lane was left out, though the others landed.

@@ -69,7 +69,8 @@ export function loadHandlers(): void {
       let plan;
       try {
         const wrong = op === "set" && closeProblem(ctx.root, ctx.config, await (await import("./register.ts")).readRegister(ctx.root, ctx.config.register), { id: i.id ?? "", state: i.state }, { shown: i.shown, left: i.left });
-        if (wrong) throw new Error(wrong);
+        const unshown = op === "set" && i.shown && (await (await import("./pins.ts")).shownProblem(ctx.root, i.shown));
+        if (wrong || unshown) throw new Error(wrong || `${i.id}: ${unshown}`);
         plan = await planChange(
           ctx.root,
           ctx.config,

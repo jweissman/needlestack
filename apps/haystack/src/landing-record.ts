@@ -79,6 +79,10 @@ export interface Landing {
   selfJudged?: { files: string[]; command: string };
   /** A dry run only: lanes whose working copy has uncommitted changes. They do not land, so the prediction leaves them out (NS-451). */
   uncommitted?: { name: string; files: string[] }[];
+  /** A dry run only: files of the checkout that has trunk with uncommitted changes. A landing refuses to move trunk under them. */
+  inTheWay?: string[];
+  /** Tasks declared that check or test the repository and that the landing gate does not ask for. */
+  unasked?: string[];
   /** NS-400: lanes whose base is behind trunk changes to files the lane also changes; said, never a refusal. */
   behind?: { name: string; base: string; files: string[]; commits: string[] }[];
   /** NS-559: files the batch deletes that trunk touched within `days` days; refused unless `allowed` (a person named it, with why). */
@@ -285,11 +289,18 @@ export function renderLanding(l: Landing): string {
     "reverts-refused": `✗ the batch deletes ${l.reverts?.files.length ?? 0} file${l.reverts?.files.length === 1 ? "" : "s"} that ${l.trunk} touched in the last ${l.reverts?.days} days (${(l.reverts?.files ?? []).slice(0, 5).join(", ")}${(l.reverts?.files.length ?? 0) > 5 ? ", …" : ""}); ${l.trunk} stays at ${l.from.slice(0, 8)} (a person names it with --allow-reverts WHY; exit 5)`,
     refused: `✗ refused before the gate; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
     "lease-refused": `✗ a change adds an item id that is inside another lane's id lease; ${l.trunk} stays at ${l.from.slice(0, 8)} (hs lane ids; renumber the item, or release that lease)`,
-    "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): finish by hand with git merge --ff-only ${l.head} on ${l.trunk} once the cause is fixed`,
+    "ff-failed": `✗ the batch passed the gate but ${l.trunk} was not moved (${l.failure ?? "fast-forward failed"}); batch head ${l.head} (kept as refs/haystack/${l.id}): commit or stash what is in the way, then hs land again. Without a new commit on ${l.trunk}, git merge --ff-only ${l.head} there finishes it`,
     "nothing-to-land": `✗ nothing to land; ${l.trunk} stays at ${l.from.slice(0, 8)}`,
   }[l.status];
   const lines = [verdict, ...l.changes.map((c) => `  ${c.status.padEnd(9)} ${c.name} (${c.branch}, ${c.commits} commit${c.commits === 1 ? "" : "s"})${c.detail ? ` — ${c.detail}` : ""}`)];
-  if (l.gate?.passed && ranNothing(l.gate)) lines.push(`  warning: no test ran: the gate asks for ${l.gate.requirements.map((r) => r.requirement).join(", ")}, which read and run nothing of yours. In .haystack, say how your tests are run, [support.test] command = "…", and add "repo:test" to [gate.${l.gate.name}] requires`);
+  if (l.inTheWay) lines.push(`  but not yet: ${l.trunk} has uncommitted changes (${l.inTheWay.slice(0, 5).join(", ")}${l.inTheWay.length > 5 ? `, +${l.inTheWay.length - 5} more` : ""}), and hs land refuses until they are committed or stashed`);
+  const quiet = l.gate?.passed && ranNothing(l.gate);
+  if (l.gate?.passed && (quiet || l.unasked)) {
+    const [names, to] = [l.gate.requirements.map((r) => r.requirement).join(", "), `[gate.${l.gate.name}] requires`];
+    lines.push(`  warning: ${quiet ? `no test ran: the gate asks for ${names}, which read and run nothing of yours` : "the gate runs none of the checks you declare"}. In .haystack, ${l.unasked
+      ? `add ${l.unasked.map((t) => `"repo:${t}"`).join(", ")} to ${to}`
+      : `say how your tests are run, [support.test] command = "…", and add "repo:test" to ${to}`}`);
+  }
   if (l.rebased) {
     const r = l.rebased;
     const files = `${r.moved.slice(0, 5).join(", ")}${r.moved.length > 5 ? `, … ${r.moved.length - 5} more` : ""}`;

@@ -262,7 +262,9 @@ export async function newLane(root: string, id: string, opts: LaneOptions & { fr
   if (small) {
     // An isolated clone with no remote: the agent never touches the real .git (hooks, config, remotes).
     // The clone's .git is its own: tell it whose lane it is and where the shared state (id leases, NS-438) lives.
-    git(root, "clone", "--quiet", "--local", "--no-checkout", "-c", `haystack.lane=${id}`, "-c", `haystack.parent=${root}`, root, path);
+    // A clone does not take the repository's own settings: who commits here has to come along, or the lane's commits are in another name.
+    const who = ["user.name", "user.email", "user.signingkey", "commit.gpgsign", "gpg.format"].flatMap((k) => { const v = gitText(root, "config", "--local", "--get", k); return v ? ["-c", `${k}=${v}`] : []; });
+    git(root, "clone", "--quiet", "--local", "--no-checkout", "-c", `haystack.lane=${id}`, "-c", `haystack.parent=${root}`, ...who, root, path);
     git(path, "remote", "remove", "origin");
     if (patterns) {
       git(path, "update-ref", `refs/heads/${branch}`, tip);

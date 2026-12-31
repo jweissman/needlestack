@@ -8,7 +8,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./run-context.ts";
-import { gitRaw } from "./git.ts";
+import { gitRaw, gitText } from "./git.ts";
 import { checkedOut, git, lines, nothingFound, ok, once, openBatch, PLAIN, prepare, RefusedEarly, remake, SetupFailed, stackAll, stage, type Batch, type Found, type LandOptions } from "./land-batch.ts";
 import { afterPassing, judgeBatch, loosens, noteOwnSource, refuseEarly } from "./land-judge.ts";
 import { landGate } from "./land-loosening.ts";
@@ -106,6 +106,8 @@ export async function land(asked: RunContext, names: string[], opts: LandOptions
     ...some("refusals", f.refusals),
     ...(f.trunkGate ? { trunkGate: f.trunkGate } : {}),
     ...some("uncommitted", uncommitted),
+    ...some("inTheWay", opts.dryRun ? inTheWay(b) : []),
+    ...some("unasked", unasked(b.config)),
     ...some("behind", behind),
     ...(opts.dryRun ? { dryRun: true } : {}),
     receipt,
@@ -267,6 +269,18 @@ async function markLanes(b: Batch, f: Found): Promise<void> {
   const marks: Record<string, LandedMark> = {};
   for (const c of f.results) if (c.status === "stacked" && c.lane && c.tip) marks[c.lane] = { at: new Date().toISOString(), landing: b.id, trunk: b.trunk, sha: f.head, tip: c.tip };
   await markLanded(b.root, marks);
+}
+
+/** What openBatch would refuse a landing for: tracked files with changes in the checkout that has trunk. In a lane that is a clone, that is where it was made from. */
+function inTheWay(b: Batch): string[] {
+  const main = gitText(b.root, "config", "--get", "haystack.parent") || b.root;
+  return existsSync(main) && checkedOut(main) === b.trunk ? lines(gitText(main, "diff", "--name-only", "HEAD") ?? "") : [];
+}
+
+/** The tasks that check or test the repository by their name, where the landing gate asks for no task at all. */
+function unasked(config: RunContext["config"]): string[] {
+  if (landGate(config).gate.requires.some((r) => r.startsWith("repo:"))) return [];
+  return Object.keys(config.support ?? {}).filter((n) => /^(check|test|ci|lint|typecheck)(-script)?$/.test(n));
 }
 
 /** NS-451: lanes whose working copy has uncommitted changes, which a dry run leaves out. */

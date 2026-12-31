@@ -67,6 +67,8 @@ function repo(o: Setup = {}) {
   if (n !== null) writeFileSync(join(root, `sprints/S-${n}.md`), sprintFile(n, day(-1), day(12), o.listed ?? Object.keys(rows)));
   if (o.earlier) writeFileSync(join(root, "sprints/S-1.md"), sprintFile(1, day(-30), day(-17), o.earlier));
   writeFileSync(join(root, "a.txt"), "one\n");
+  mkdirSync(join(root, "test"), { recursive: true });
+  writeFileSync(join(root, "test/lamp.test.ts"), 'test("it lights", () => {});\n'); // what the closes below name: a proof has to be there
   git(root, "add", ".");
   git(root, "commit", "--quiet", "-m", "init");
 

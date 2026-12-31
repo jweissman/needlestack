@@ -280,6 +280,8 @@ async function change(asked: Asked): Promise<number> {
     const wrong = c.op === "set" && closeProblem(ctx.root, ctx.config, facts, { id: c.id, ...c.fields }, note);
     if (wrong) throw new Error(wrong);
   }
+  const unshown = note.shown && (await (await import("../../pins.ts")).shownProblem(ctx.root, note.shown));
+  if (unshown) throw new Error(`nothing was changed: ${unshown}`);
   for (const c of changes) if (c.op === "set" && c.fields.state) await checkFunnel(ctx, c.id, c.fields.state, c.fields.reason, facts.items);
   const { seeRegister, commitChange } = await import("../../register-write.ts");
   const seen = await seeRegister(ctx.root, ctx.config);

@@ -108,7 +108,7 @@ hs --version
 | **register** | one list of what is wrong and what is wanted, in your own words | a Markdown table: `\| OR-5 \| loading "apple:x" gives NaN \| defect \| open \| P1 \|` |
 | **pin** | a claim about the product, tied to the test that proves it | `- pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off` |
 | **ratchet** | a number that may only move one way from today | `[ratchet.todos] command = "grep -rho TODO src \| wc -l"` |
-| **boundary** | which parts of the code may import which | `[boundary.layers] allow = { ui = ["core"], core = [] }` |
+| **boundary** | which parts of the code may import which | `[boundary.layers] modules = { ui = "src/ui/**", core = "src/core/**" }, allow = { ui = ["core"], core = [] }` |
 | **gate** | a named rule over all of these, the same on a laptop and in CI | `[gate.land] requires = ["pins", "ratchets", "repo:test"]` |
 | **support task** | your own commands, by name, run the same way by everyone | `[support.test] command = "bun test"` |
 

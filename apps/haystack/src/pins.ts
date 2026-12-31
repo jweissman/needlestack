@@ -26,19 +26,23 @@ const JS = /\.(m?[jt]sx?|cjs|mts|cts)$/;
 const DISABLED = /\.(skip|todo|failing)\b/;
 const EACH = /(?<![.$])\b(it|test|describe)((?:\.\w+)*)\.each\(\s*(\[[\s\S]*?\])\s*(?:as\s+const\s*)?\)\(\s*(["'`])((?:\\.|(?!\4).)*)\4/g;
 
-interface Called { at: number; kind: string; marks: string; name: string }
+/** What stands after the name and switches the test off, as node's runner has it: { skip: true }, { todo: "later" }. One that is reckoned is the run's to say. */
+const OFF = /\s*,\s*\{[^{}]*?\b(?:skip|todo)["']?\s*:\s*(?:true\b|["'`][^"'`])/y;
+const switchedOff = (source: string, end: number): boolean => ((OFF.lastIndex = end), OFF.test(source));
+
+interface Called { at: number; kind: string; off: boolean; name: string }
 
 /** Each describe, test and it with a name in quotes, in order; a describe over a table too, by the name it is written with. */
 function callsOf(source: string, depth: Int32Array): Called[] {
-  const plain = [...source.matchAll(CALL)].map((m) => ({ at: m.index!, kind: m[1]!, marks: m[2]!, name: m[4]! }));
-  const tables = [...source.matchAll(EACH)].flatMap((m) => (m[1] === "describe" ? [{ at: m.index!, kind: m[1]!, marks: m[2]!, name: m[5]! }] : []));
+  const plain = [...source.matchAll(CALL)].map((m) => ({ at: m.index!, kind: m[1]!, off: DISABLED.test(m[2]!) || switchedOff(source, m.index! + m[0].length), name: m[4]! }));
+  const tables = [...source.matchAll(EACH)].flatMap((m) => (m[1] === "describe" ? [{ at: m.index!, kind: m[1]!, off: DISABLED.test(m[2]!) || switchedOff(source, m.index! + m[0].length), name: m[5]! }] : []));
   const conditional = [...source.matchAll(WHEN)].flatMap((m) => {
     if (depth[m.index!]! < 0) return [];
     let end = m.index! + m[0].length;
     for (let open = 1; open && end < source.length; end++) if (depth[end]! >= 0) open += source[end] === "(" ? 1 : source[end] === ")" ? -1 : 0;
     NAMED.lastIndex = end;
     const name = NAMED.exec(source)?.[2];
-    return name === undefined ? [] : [{ at: m.index!, kind: m[1]!, marks: m[2]!, name }];
+    return name === undefined ? [] : [{ at: m.index!, kind: m[1]!, off: DISABLED.test(m[2]!) || switchedOff(source, NAMED.lastIndex), name }];
   });
   return [...plain, ...tables, ...conditional].filter((c) => depth[c.at]! >= 0).sort((a, b) => a.at - b.at).map((c) => ({ ...c, name: c.name.replace(/\\(.)/g, "$1") }));
 }
@@ -217,14 +221,14 @@ function scanDeclared(source: string): Map<string, { disabled: boolean }> {
     for (const row of rows) {
       let k = 0;
       const name = m[5]!.replace(/\\(.)/g, "$1").replace(/%[idsfpj#]/g, () => String(row[k++]));
-      out.set([...prefix, name].join(" > "), { disabled: DISABLED.test(m[2] ?? "") });
+      out.set([...prefix, name].join(" > "), { disabled: DISABLED.test(m[2] ?? "") || switchedOff(source, m.index! + m[0].length) });
     }
   }
   const stack: { name: string; depth: number; disabled: boolean }[] = [];
   for (const c of calls) {
     const at = depth[c.at]!;
     while (stack.length && stack.at(-1)!.depth >= at) stack.pop();
-    const disabled = DISABLED.test(c.marks) || stack.some((s) => s.disabled);
+    const disabled = c.off || stack.some((s) => s.disabled);
     if (c.kind === "describe") stack.push({ name: c.name, depth: at, disabled });
     else out.set([...stack.map((s) => s.name), c.name].join(" > "), { disabled });
   }
@@ -354,6 +358,21 @@ function declaredAs(tests: Map<string, { disabled: boolean }>, test: string): { 
   if (own) return own;
   const named = namesOf(Object.fromEntries(tests), test).map((n) => tests.get(n)!);
   return named.find((t) => t.disabled) ?? named[0];
+}
+
+/**
+ * What is wrong with a close that says "shown by FILE › TEST": the file is not there, or declares no such test, or has it switched off. Other words (a command
+ * and what it gave) and a language hs cannot read are taken as they are said.
+ */
+export async function shownProblem(root: string, shown: string): Promise<string | undefined> {
+  const [, file, test] = /^(\S+\.\w+) › ([^›]+)$/.exec(shown.trim()) ?? [];
+  if (!file || !test) return undefined;
+  const source = Bun.file(join(root, file));
+  if (!(await source.exists())) return `it says "Shown-by: ${shown}", and there is no ${file}`;
+  const tests = declaredTestsIn(file, await source.text());
+  const found = tests && declaredAs(tests, test.trim());
+  if (!tests || (found && !found.disabled)) return undefined;
+  return found ? `it says "Shown-by: ${shown}", and that test is switched off` : `it says "Shown-by: ${shown}", and ${file} declares no test of that name`;
 }
 
 async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<{ claims: AtlasPinResult[]; proofs: Map<string, ProofHeld> }> {

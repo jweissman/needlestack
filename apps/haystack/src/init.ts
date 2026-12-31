@@ -702,10 +702,13 @@ export function propose(d: Discovery, all = false): string {
   // NS-591: landing is where the README starts, so propose it. The gate is the default one written out (verify's checks, then the tests), so it can be edited; [land] publish is a comment until a person wants the push.
   const testTask = tasks.some(([n]) => n === "test" && whyOf.has(n));
   const publish = '# publish = "push"   # the queue (hs landing run) pushes trunk to its upstream after a landing; hs land itself never pushes';
-  if (testTask && !lander)
-    out.push("# why proposed: hs land gates a change with verify's checks and your tests (what it does without this table); written out so you can edit it", "[gate.land]", `requires = [${[...DEFAULT_VERIFY.requires, "repo:test"].map(str).join(", ")}]`, "");
+  // Where no task is called test, the one check there is stands for it: without this table a landing would run nothing of the repository's own.
+  const check = testTask ? undefined : tasks.map(([n]) => n).find((n) => whyOf.has(n) && /^(check|ci|lint|typecheck)(-script)?$/.test(n));
+  const gated = testTask ? "test" : check;
+  if (gated && !lander)
+    out.push(`# why proposed: hs land gates a change with verify's checks and ${testTask ? "your tests (what it does without this table)" : `your ${gated} task, which no landing runs without this table`}; written out so you can edit it`, "[gate.land]", `requires = [${[...DEFAULT_VERIFY.requires, `repo:${gated}`].map(str).join(", ")}]`, "");
   if (lander) out.push(`[land]`, `support = ${str(lander)}   # hs land CHANGE runs ${d.wrapper!.path} ${lander}`, "");
-  else if (testTask) out.push("[land]", publish, "");
+  else if (gated) out.push("[land]", publish, "");
   if (d.baselines?.length && d.controlPlane) out.push(`# Held numbers already checked in: ${d.baselines.join(", ")}. The control plane keeps them; a provider can give them to hs later.`, "");
   else if (d.baselines?.length) {
     // Read as they are (NS-209): each number a held value, observed until a command gives today's reading.
