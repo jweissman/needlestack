@@ -420,6 +420,25 @@ pub fn vouched_need_typescript(root: &Path, manifests: &Manifests) -> bool {
     })
 }
 
+/// A nested test's name with one separator (test-ends.ts `plainName`).
+fn plain(name: &str) -> String {
+    name.replace(" > ", " ").replace(" › ", " ")
+}
+
+/// Whether one of these names is the test a pin names: whole, or its end from a group's start, as test-ends.ts `namesOf` (NS-1033, NS-1115).
+fn answered<'a>(mut names: impl Iterator<Item = &'a String>, test: &str) -> bool {
+    let wanted = plain(test);
+    let made = FILLED.is_match(&wanted).then(|| {
+        let parts: Vec<_> = FILLED.split(&wanted).map(regex::escape).collect();
+        Regex::new(&format!("(?s)^{}$", parts.join(".+"))).unwrap()
+    });
+    let is = |name: &str| made.as_ref().map_or(name == wanted, |m| m.is_match(name));
+    names.any(|name| {
+        let parts: Vec<_> = name.split(" > ").collect();
+        is(&plain(name)) || (1..parts.len()).any(|from| is(&parts[from..].join(" ")))
+    })
+}
+
 /// NS-1030: a provider vouches for a pin by a test its spec does not have, and has under another group (pins.ts `misnamed`).
 fn vouched_names(root: &Path, source: &str, atlas: &Atlas, manifests: &Manifests, report: &mut Report) {
     let mut by = std::collections::HashMap::<&str, Vec<(&str, &str, &str)>>::new();
@@ -429,7 +448,6 @@ fn vouched_names(root: &Path, source: &str, atlas: &Atlas, manifests: &Manifests
     if by.is_empty() {
         return;
     }
-    let plain = |name: &str| name.replace(" > ", " ").replace(" › ", " ");
     let mut files = std::collections::HashMap::<&str, Vec<String>>::new();
     let mut capabilities = Vec::new();
     crate::atlas::walk_capabilities(&atlas.nodes, &mut |cap| {
@@ -445,17 +463,7 @@ fn vouched_names(root: &Path, source: &str, atlas: &Atlas, manifests: &Manifests
             )
         });
         let wanted = plain(test);
-        let made = FILLED.is_match(&wanted).then(|| {
-            let parts: Vec<_> = FILLED.split(&wanted).map(regex::escape).collect();
-            Regex::new(&format!("(?s)^{}$", parts.join(".+"))).unwrap()
-        });
-        let is = |name: &str| made.as_ref().map_or(name == wanted, |m| m.is_match(name));
-        // Whole, or its end from a group's start, as pins.ts `namesOf` (NS-1033).
-        let ends = |name: &str| {
-            let parts: Vec<_> = name.split(" > ").collect();
-            (1..parts.len()).any(|from| is(&parts[from..].join(" ")))
-        };
-        if names.iter().any(|name| is(&plain(name)) || ends(name)) {
+        if answered(names.iter(), test) {
             continue;
         }
         let own = |name: &str| name.rsplit(" > ").next().unwrap_or_default().to_owned();
@@ -741,7 +749,7 @@ fn pin_test_names(root: &Path, source: &str, atlas: &Atlas, report: &mut Report)
                     .flatten()
                     .map(|bytes| crate::javascript::declared(&String::from_utf8_lossy(&bytes)))
             });
-            if tests.as_ref().is_some_and(|tests| !tests.contains_key(&proof.test)) {
+            if tests.as_ref().is_some_and(|tests| !tests.contains_key(&proof.test) && !answered(tests.keys(), &proof.test)) {
                 let odd = if proof.test.contains([';', '(', ')']) {
                     "; if the test name has ; or ( ) in it, wrap the name in backticks in the pin so the parser keeps it whole"
                 } else {

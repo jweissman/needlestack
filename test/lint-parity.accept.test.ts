@@ -52,6 +52,12 @@ const SHAPES: Record<string, Record<string, string>> = {
     "atlas.md": "# Atlas\n\n## Core\n- `core` Core\n  - pin: adds → src/add.test.ts › adds two numbers\n",
     "src/add.test.ts": 'import { test } from "bun:test";\ntest("adds", () => {});\n',
   },
+  "a pin naming a test by its own name inside describe, and one by a part of it (NS-1115)": {
+    ".haystack": '[register]\nsources = ["register.md"]\n[atlas]\nsource = "atlas.md"\n',
+    "register.md": REGISTER,
+    "atlas.md": "# Atlas\n\n## Core\n- `core` Core\n  - pin: adds → src/add.test.ts › two numbers\n  - pin: part → src/add.test.ts › numbers\n",
+    "src/add.test.ts": 'import { describe, test } from "bun:test";\ndescribe("adds", () => {\n  test("two numbers", () => {});\n});\n',
+  },
   "a mission register with a malformed row (mission lint)": {
     ".haystack": '[register]\nsources = ["register.md"]\n[missions]\nregister = "docs/missions.md"\ndir = "docs"\n',
     "register.md": REGISTER,

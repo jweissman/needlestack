@@ -46,10 +46,11 @@ An **observation** is something seen at one state of the files: a test's ending,
 - **2.7** A line of a checklist is a *feature* unless a tag says another kind (`#defect`, or `#bug` for the same). Where the settings' kinds have no `feature`, it is a requirement, or else a defect.
   [test: apps/haystack/src/register-fidelity.test.ts › a checklist line is a feature unless a tag says another kind, and a written line reads back as asked (NS-1105)]
   [test: apps/haystack/src/register-fidelity.test.ts › where the settings' kinds have no feature, a checklist line is the nearest of them (NS-1105)]
+- **2.8** Work that is done is not closed with a word for work that was refused. [test: apps/haystack/src/register.test.ts › work that is done is never closed with a word for work that was refused (NS-1112)]
 
 ## 3. Pins
 
-Let *declared(f, n)* be: file *f* is there and declares a test of exactly the name *n*, which is not skipped, to do, or expected to fail.
+Let *declared(f, n)* be: file *f* is there and declares a test *n*, which is not skipped, to do, or expected to fail.
 
 - **3.1** `hs verify` runs no test. A pin on Test(f, n) holds there only if *declared(f, n)*. [case: a pin's spec is gone] [case: a pin's test is renamed] [case: a pin's test is skipped]
 - **3.2** `hs check` runs them. A claim holds when **every** test it names passed; one that was not looked at is neither held nor broken.
@@ -62,6 +63,8 @@ Let *declared(f, n)* be: file *f* is there and declares a test of exactly the na
   [test: apps/haystack/src/proofs.test.ts › another lane with the same files has every one proved]
 - **3.5** A pin that names a command must give one. [case: a pin has no command]
 - **3.6** A promise written where hs is not told to look fails, and says so. [test: e2e/newcomer.e2e.test.ts › a promise tied to a test holds from the first minute, and is missed when the test goes (NS-1098)]
+- **3.7** A test is named by its whole name, or by the end of it from a group's start: `till > two apples` is also `two apples`. Where several end so, each must hold.
+  [test: apps/haystack/src/pins.test.ts › a test inside describe is found by its own name, as the run that proves it finds it (NS-1115)]
 
 ## 4. Ratchets
 

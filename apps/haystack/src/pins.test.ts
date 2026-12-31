@@ -92,6 +92,14 @@ describe("pins", () => {
     expect(results[2]!.detail).toEqual(['"skipped one" is skip, todo or failing']);
   });
 
+  test("a test inside describe is found by its own name, as the run that proves it finds it (NS-1115)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pins-"));
+    writeFileSync(join(root, "till.test.js"), 'describe("till", () => {\n  test("two apples cost sixty", () => {});\n  test.skip("a pear", () => {});\n});\n');
+    const map = (names: string[]) => `# Map\n\n## Shop\n- \`till\` Till\n${names.map((n, i) => `  - pin: claim ${i} → till.test.js › ${n}`).join("\n")}\n`;
+    const results = await checkAtlasPins(root, parseAtlas(map(["two apples cost sixty", "till > two apples cost sixty", "a pear", "apples cost sixty"]), "atlas.md").atlas, "r1");
+    expect(results.map((r) => r.detail)).toEqual([[], [], ['"a pear" is skip, todo or failing'], ['till.test.js declares no test named "apples cost sixty"']]);
+  });
+
   test("Bun's JUnit report becomes full names → passed", () => {
     const xml = `<testsuites><testsuite name="x.test.ts">
   <testsuite name="outer"><testsuite name="in">

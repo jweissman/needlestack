@@ -127,4 +127,6 @@ test("a test that two rules name in two ways has failed once (NS-998)", () => {
   const said = (test: string, spec = "x.test.ts") => ({ spec, test });
   const all = [said("the bell, hung > rings"), said("the bell, hung rings"), said("the bell, hung › rings"), said("the bell, hung rings", "y.test.ts")];
   expect(eachOnce(all)).toEqual([all[0]!, all[3]!]);
+  // By the pin's name where that is the end of the run's: it has the claim (NS-1115).
+  expect(eachOnce([said("till > two apples"), said("two apples"), said("till > a pear")])).toEqual([said("two apples"), said("till > a pear")]);
 });

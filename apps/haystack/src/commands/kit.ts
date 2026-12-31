@@ -19,7 +19,7 @@ import type { Item } from "../register.ts";
 import { isPure } from "../state.ts";
 import type { Asked, Behind } from "../views/behind.ts";
 import { gitText } from "../git.ts";
-import { plainName } from "../test-ends.ts";
+import { namesOf, plainName } from "../test-ends.ts";
 
 export interface Options {
   values: Map<string, string[]>;
@@ -205,8 +205,14 @@ async function heldElsewhere(ctx: RunContext, name: string): Promise<string[]> {
 /** The tests that failed, as the verdicts that do not hold carry them (NS-942). */
 export const failedIn = (verdicts: readonly { outcome: string; failed?: FailedTest[] }[]): FailedTest[] => verdicts.flatMap((v) => (v.outcome === "holds" ? [] : v.failed ?? []));
 
-/** Each failed test once: bun puts a space or " > " between a describe and its test, and the first name given stands (NS-998). */
-export const eachOnce = <T extends Asked>(failed: readonly T[]): T[] => [...Map.groupBy(failed, (f) => `${f.spec}\0${plainName(f.test)}`).values()].map(([f]) => f!);
+/**
+ * Each failed test once: bun puts a space or " > " between a describe and its test, and the first name given stands (NS-998). A pin may name a test by the end
+ * of its name, and the run by the whole: that is told by the pin's, which has the claim (NS-1115).
+ */
+export function eachOnce<T extends Asked>(failed: readonly T[]): T[] {
+  const each = [...Map.groupBy(failed, (f) => `${f.spec}\0${plainName(f.test)}`).values()].map(([f]) => f!);
+  return each.filter((f) => !each.some((g) => g !== f && g.spec === f.spec && namesOf({ [f.test]: 1 }, g.test).length));
+}
 
 /** What else hs knows of these failed tests: the same lines under hs verify, hs check and a landing. A history that cannot be read is said, and changes no verdict. */
 export async function knownOf(ctx: RunContext, all: readonly Asked[], before: string): Promise<{ known: Behind[]; lines: string[] }> {
