@@ -502,6 +502,9 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.7.7**: a flag that takes one value and is given two different ones is refused; several `--where` are all asked (`hs list`, `hs facts`, `hs set`). Before, the last one counted and the
+  others were dropped without a word, so a script that gave `--where` twice may now get fewer rows, or change fewer. A `hs verify` whose provider printed nothing it can believe no longer says
+  where the missing IDs are still named. On Linux a file edited in the first moment of a run is named as `changed while it ran`.
 - **0.7.6**: an input that names a file under `node_modules` (`inputs = ["node_modules/.cache/tool/results.json"]`) is watched. It was passed over in silence, so a provider that reads such a file could go
   on being believed after the file had changed. Name it as `hs provider check` says, and the first `hs verify` may find what was hidden. A pattern that only reaches `node_modules`, as `**/*.json` does, still leaves it out.
 - **0.7.5**: `hs list KIND` asks for the things of any kind, with the flags of `hs facts TABLE`. `hs facts refresh github` and `hs ci watch` read a failed job's log where a run published no test
