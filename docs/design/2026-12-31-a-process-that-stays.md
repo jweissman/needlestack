@@ -37,6 +37,9 @@ process and without; and each case of the table in [core verbs](2026-12-30-core-
 
 **Stopped if** looking costs so much that `show` cannot come under 50 ms, or an old answer is given as new and its cause is not one that a test can hold.
 
+**As it stands on 31 December, after a day**, on Kyrie by their way of installing: `show`, `next`, `sprint` and `atlas` 29 to 40 ms; `list`, `readiness`, `defects` and `info` 83 to 102; `context` 159, which is not there
+yet (NS-1089). It holds 90 to 130 MB after many questions, and 311 at the most while it worked. The 440 MB first written of it (NS-1087) was what `ps` says, which on a Mac counts what was given back; `footprint` says what is held.
+
 **The native program** answers no new command meanwhile. If the process meets the numbers above, the rules need to stand in one language only, and that program can go or become the client. That is decided then.
 
 ## A product that can be seen

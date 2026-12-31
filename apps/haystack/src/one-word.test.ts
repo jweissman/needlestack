@@ -95,6 +95,18 @@ test("done is of every item, delivered is of what was asked for, and a file that
   expect(hs("baselines")).toStartWith(`BASELINES  ${basename(root)} · 0 files of numbers that may not get worse, and 1 with no number in it`);
 });
 
+test("hs ratchets, where none is declared and the repository holds numbers of its own, says that it does (NS-1088)", () => {
+  const own = join(root, "own-baseline.json");
+  writeFileSync(own, '{"slow":3,"long":{"files":4}}');
+  try {
+    const lines = hs("ratchets").split("\n");
+    expect(lines[0]).toStartWith("no ratchet is declared, so none was measured");
+    expect(lines[1]).toBe("This repository does hold 2 numbers in 1 file of its own, which hs reads and does not measure: hs ratchets --baselines lists them");
+  } finally {
+    rmSync(own);
+  }
+});
+
 test("a report of nothing says so: no tick over no ratchet, no verdict that holds over no observation, no list of the whole register (NS-818)", () => {
   expect(hs("ratchets")).toStartWith("no ratchet is declared, so none was measured: hs ratchets add");
   expect(at(root, "ratchets").code).toBe(0);
