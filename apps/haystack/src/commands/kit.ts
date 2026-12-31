@@ -63,7 +63,18 @@ export function options(args: string[], booleans: Iterable<string> = []): Option
   return { values, flags, words };
 }
 
-export const one = (o: Options, key: string) => o.values.get(key)?.at(-1);
+/** --key V, for a flag that says one thing. Two that differ are refused: the first was dropped without a word (NS-1059). */
+export function one(o: Options, key: string): string | undefined {
+  const said = [...new Set(o.values.get(key))];
+  if (said.length > 1) throw new Error(`--${key} is given ${said.length} times (${said.join(", ")}) and takes one value`);
+  return said[0];
+}
+
+/** --where S, and with several, what fits each of them (NS-1059). */
+export function wheres(o: Options): string | undefined {
+  const said = o.values.get("where") ?? [];
+  return said.length > 1 ? said.map((s) => `(${s})`).join(" and ") : said[0];
+}
 
 /** --key N, a number above zero; undefined when it is not given. Anything else is refused: read as NaN it answered "Invalid Date", or passed for no limit. */
 export function counted(o: Options, key: string): number | undefined {

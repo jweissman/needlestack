@@ -48,3 +48,15 @@ test("a question with a name is asked too; a word that is neither, and a flag a 
   expect(all.kinds).toContainEqual({ name: "item", now: true });
   expect(all.questions).toContain("item-ages");
 });
+
+test("two --where are both asked, in a list and in a change; another flag given twice with two values is refused by name (NS-1059)", () => {
+  const both = ["--where", "state = open or state = closed", "--where", "pri = P1"];
+  expect(rows("items", ...both, "--fields", "id")).toEqual(rows("items", "--where", "(state = open or state = closed) and pri = P1", "--fields", "id"));
+  expect(rows("items", "--where", "pri = P1", "--where", "state = open", "--fields", "id")).toEqual([{ id: "T-1" }]);
+  const change = hs(["set", "--where", "pri = P1", "--where", "state = open", "--pri", "P0"]);
+  expect(change.out + change.err).toContain("T-1");
+  expect(change.out + change.err).not.toContain("T-3");
+  const twice = hs(["list", "items", "--order", "id", "--order", "pri"]);
+  expect([twice.code, twice.err]).toEqual([2, expect.stringContaining("--order is given 2 times (id, pri) and takes one value")]);
+  expect(hs(["list", "items", "--order", "id", "--order", "id"]).code).toBe(0);
+});

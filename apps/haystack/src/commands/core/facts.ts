@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import { memoUntilRun } from "../../gitmemo.ts";
 import { localState } from "../../state.ts";
 import type { Ask } from "../../table-sql.ts";
-import { one } from "../kit.ts";
+import { one, wheres } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 
 type Context = Awaited<ReturnType<Call["context"]>>;
@@ -93,7 +93,7 @@ export async function tableAsked(call: Call, table: string, said = `hs facts ${t
         throw e instanceof q.QuestionError ? e : new q.QuestionError((e as Error).message);
       }
     };
-    const sql = written({ where: one(o, "where"), by: list("by"), fields: list("fields"), order: one(o, "order"), limit: limit ? Number(limit) : undefined, ids: o.flags.has("ids"), among });
+    const sql = written({ where: wheres(o), by: list("by"), fields: list("fields"), order: one(o, "order"), limit: limit ? Number(limit) : undefined, ids: o.flags.has("ids"), among });
     if (among.length) {
       // An id that names nothing is said: "no rows" would read as an answer about it.
       const here = new Set((await (await import("../../asking.ts")).asked(ctx, written({ ids: true, among }), {}))?.rows.map((r) => String(r.id)));

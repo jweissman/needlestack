@@ -10,7 +10,7 @@ import type { RunContext } from "../../run-context.ts";
 import { itemLine, select } from "../../register-item.ts";
 import { readRegister, type Item } from "../../register.ts";
 import { stateOf, stateWords } from "../../register-words.ts";
-import { need, one, partialWords, READS_SCHEMA, warnNearby, type Options } from "../kit.ts";
+import { need, one, partialWords, READS_SCHEMA, warnNearby, wheres, type Options } from "../kit.ts";
 
 /** What each verb is given. */
 interface Asked {
@@ -34,7 +34,7 @@ export async function register(ctx: RunContext, o: Options): Promise<number> {
 
 /** On the register, --grep is shorthand for a selector over id and what, joined to any --where: one filter, not two. */
 function whereWithGrep(o: Options): string | undefined {
-  const where = one(o, "where");
+  const where = wheres(o);
   const p = one(o, "grep");
   if (p === undefined) return where;
   if (p.includes('"')) throw new Error('--grep on the register is a selector (what ~ "TEXT"): TEXT cannot hold a double quote');
@@ -214,7 +214,7 @@ async function addition({ ctx, o, facts }: Asked): Promise<Change> {
 /** NS-456: set takes several ids, or --where SELECTOR, as one dry-run patch (each item is one change, planned and written in turn). */
 async function chosen({ ctx, o, facts, words }: Asked): Promise<string[]> {
   const { whereOf, viewOf } = await import("../../sprint.ts");
-  const sel = one(o, "where");
+  const sel = wheres(o);
   // Writes pick by the row's own state: the effective one would skip rows an initiative holds.
   const picked = sel ? facts.items.filter(whereOf(sel, viewOf(ctx.config))).map((i) => i.id) : [];
   if (sel && !picked.length) throw new Error(`--where ${sel}: no item matches`);
