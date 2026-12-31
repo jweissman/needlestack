@@ -1,0 +1,26 @@
+diff --git a/.github/workflows/haystack-shadow.yml b/.github/workflows/haystack-shadow.yml
+index 3c15c05a80..c3f035b398 100644
+--- a/.github/workflows/haystack-shadow.yml
++++ b/.github/workflows/haystack-shadow.yml
+@@ -18,7 +18,7 @@ jobs:
+           fetch-depth: 0
+       - uses: oven-sh/setup-bun@v2
+       - run: bun install --frozen-lockfile
+-      - run: bun install --global github:jweissman/needlestack#7408d79f8112e074d754a22a256d60eb11b3078e   # hs 0.3.20, pinned
++      - run: bun install --global github:jweissman/needlestack#cdec31c3edf74910ab6f314fe214e7dc70bd7190   # hs 0.7.6, pinned
+       - run: hs --version
+       # The window's observations, kept between runs (they live in .git/haystack, outside the working tree).
+       - uses: actions/cache/restore@v4
+diff --git a/.haystack b/.haystack
+index 7e5aba1429..abbc5a3a62 100644
+--- a/.haystack
++++ b/.haystack
+@@ -9,7 +9,7 @@ source = "provider:native"
+ [provider.native]
+ description = "the repository's own control plane, read as a provider"
+ command = "bun scripts/haystack-provider.ts"
+-inputs = ["doc/**", "scripts/haystack*.ts", "scripts/feature-map.ts", "scripts/features/**", "scripts/register-*.ts", "test/**"]
++inputs = ["doc/**", "scripts/haystack*.ts", "scripts/feature-map.ts", "scripts/features/**", "scripts/register-*.ts", "test/**", "node_modules/.cache/kyrie-features/runs.json"]
+ census = "ratchets/haystack-census.json"
+ 
+ [adopt]
