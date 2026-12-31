@@ -414,6 +414,32 @@ fn epics_of(views: &Views, health: &Value, item: &Item) -> Option<Vec<String>> {
     Some(names)
 }
 
+/// Which of `items` a selector picks, as `hs register --where` does; None where it cannot be read or judged here, which the TypeScript words.
+pub fn picked(config: &Value, items: &[&Item], src: &str) -> Option<Vec<bool>> {
+    let pick = select::selector(src, false).ok()?;
+    let health = config.get("health").cloned().unwrap_or(Value::Null);
+    let views = views(config)?;
+    items
+        .iter()
+        .map(|item| {
+            // What a stream or an epic picks is worked out only where the selector asks; a lookup that fails is no answer.
+            let unread = std::cell::Cell::new(false);
+            let get = |f: &str| {
+                let found = match f {
+                    "stream" => stream_of(&views, &health, item).map(Field::One),
+                    "epic" => epics_of(&views, &health, item).map(Field::Many),
+                    f => Some(select::base_field(item, &health, f)),
+                };
+                found.unwrap_or_else(|| {
+                    unread.set(true);
+                    Field::Unset
+                })
+            };
+            select::matches(&pick, &get).ok().filter(|_| !unread.get())
+        })
+        .collect()
+}
+
 /// The active mission's scope selector, when there is one (explain.ts reads any failure as "no mission scope").
 fn mission_scope(root: &Path, config: &Value) -> Option<Option<String>> {
     let Some(missions) = config.get("missions") else { return Some(None) };

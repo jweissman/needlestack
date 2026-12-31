@@ -191,7 +191,17 @@ export const LISTS: string[][] = [
   ["register", "--state", "open", "--state", "closed"],
   ["register", "--state=open"],
   ["register", "--state"],
+  // What a selector picks (NS-1072): each kind of field, streams and epics, and one that cannot be read.
   ["register", "--where", "state = open"],
+  ["register", "--where", "pri <= P1 and not state = closed or what ~ 'the'"],
+  ["register", "--where", "kind in (defect, debt)", "--state", "open"],
+  ["register", "--where", "stream != unsorted"],
+  ["register", "--where", "stream = work or epic in (ux, price, rest)"],
+  ["register", "--where", "tag = ux or needs ~ -1 or facet = defects or since > 2026-12-01"],
+  ["register", "--where", "owner = nobody-here"],
+  ["register", "--where", "colour = red"],
+  ["register", "--where", "state = ("],
+  ["register", "--where", "state = open", "--where", "pri = P1"],
   ["register", "--grep", "the"],
   ["register", "--by", "state"],
   ["register", "--fields", "id,pri"],
@@ -441,7 +451,7 @@ inputs = ["given.json"]
 }
 
 /** What hsr must answer by itself on a provider's verified repository. A dated item, a flag and lint with [support] are the TypeScript's. */
-export const ALONE: string[][] = [["register"], ["register", "--json"], ["atlas", "--json"], ["register", "--state", "open"], ["register", "show", "K-1", "K-2", "K-3", "K-4", "K-5"], ["show", "K-1"]];
+export const ALONE: string[][] = [["register"], ["register", "--json"], ["atlas", "--json"], ["register", "--state", "open"], ["register", "--where", "id = K-1 or needs = K-1"], ["register", "show", "K-1", "K-2", "K-3", "K-4", "K-5"], ["show", "K-1"]];
 
 /**
  * Sprint boards (NS-350): orchard with streams declared and a running sprint that has every kind of line a board counts

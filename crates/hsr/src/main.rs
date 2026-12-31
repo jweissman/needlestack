@@ -225,7 +225,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                 wanted("--capability"),
             );
             let reported = plan::as_reported(&facts.items);
-            let picked: Vec<&register::Item> = reported
+            let mut picked: Vec<&register::Item> = reported
                 .iter()
                 .filter(|i| {
                     state.is_none_or(|s| i.state == s)
@@ -234,8 +234,16 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                         && capability.is_none_or(|c| i.capability.as_deref() == Some(c))
                 })
                 .collect();
+            // Only a value given to one of the others can be a word for something else: a selector that picks nothing is a true none.
+            let none = picked.is_empty();
+            let chosen = wanted("--where").map(|src| show::picked(&config, &picked, src));
+            let unread = matches!(chosen, Some(None));
+            if let Some(Some(keep)) = chosen {
+                let mut keep = keep.into_iter();
+                picked.retain(|_| keep.next() == Some(true));
+            }
             // NS-930: none found may be a value nothing has, or a state said by another word: the TypeScript hs says which.
-            if picked.is_empty() && !filters.is_empty() && facts.faults.is_empty() {
+            if unread || (none && !filters.is_empty() && facts.faults.is_empty()) {
                 let mut command = front::reference(root)?;
                 command.args(&args);
                 if json_output {

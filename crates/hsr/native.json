@@ -6,5 +6,5 @@
     ["atlas", "--json"],
     ["lint", "--json"]
   ],
-  "filters": ["--state", "--kind", "--pri", "--capability"]
+  "filters": ["--state", "--kind", "--pri", "--capability", "--where"]
 }

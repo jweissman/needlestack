@@ -144,7 +144,10 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
     let listing = rest.first().is_some_and(|word| word == "register")
         && rest.len() > 1
         && !rest.iter().any(|word| word == "--json")
-        && list_filters(&rest[1..]).is_some();
+        // A selector that cannot be read is the TypeScript's to word, before anything is read for it.
+        && list_filters(&rest[1..]).is_some_and(|filters| {
+            filters.iter().all(|(flag, value)| *flag != "--where" || crate::select::selector(value, false).is_ok())
+        });
     // `register show ID...` (NS-613): ids only; a flag (--why, --verbose, --json) is the TypeScript's.
     let showing = rest.len() >= 3
         && rest[0] == "register"

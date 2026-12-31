@@ -569,6 +569,42 @@
   {
    "argv": [
     "register",
+    "--where",
+    "kind = defect and pri <= P1"
+   ],
+   "exit": 0,
+   "stdout": [
+    "C-1      P1  defect      open    basket         Adding zero apples is allowed",
+    "1 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--where",
+    "id = NONE-1"
+   ],
+   "exit": 0,
+   "stdout": [
+    "0 items",
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
+    "--where",
+    "colour = red"
+   ],
+   "exit": 2,
+   "stdout": [
+    ""
+   ]
+  },
+  {
+   "argv": [
+    "register",
     "show",
     "C-1"
    ],
