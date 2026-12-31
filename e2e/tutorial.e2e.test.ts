@@ -53,6 +53,8 @@ test.skipIf(process.platform === "win32")("the tutorial does what it says, from 
 
 test.skipIf(process.platform === "win32")("getting started does what it says, from a list and a test to a change that landed (NS-1102)", () => {
   expect(follow("docs/getting-started.md", "paint")).toBeGreaterThan(5);
+  // The manual goes on from there.
+  expect(follow("docs/manual.md", "paint")).toBeGreaterThan(15);
 }, 60_000);
 
 test("a page that says something else is found out", () => {

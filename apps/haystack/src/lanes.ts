@@ -11,7 +11,7 @@ import { releaseLeases } from "./leases.ts";
 import { trunkOf, trunkTip } from "./git-trunk.ts";
 import { gitLater, gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 import { linkDependencies } from "./worktree.ts";
-import { commonDir, readLanes, stateFile, type LandedMark, type Lane, type LaneKind } from "./lane-state.ts";
+import { commonDir, keepLandedTip, readLanes, stateFile, type LandedMark, type Lane, type LaneKind } from "./lane-state.ts";
 
 export interface LaneView extends Lane {
   /** False for a worktree git knows that no one has claimed as a lane. */
@@ -371,6 +371,7 @@ export async function removeLane(root: string, id: string, opts: { deleteBranch?
   if (lane.kind === "worktree" && existsSync(lane.path)) git(root, "worktree", "remove", ...(opts.force ? ["--force"] : []), lane.path);
   if (lane.kind === "clone" && existsSync(lane.path)) rmSync(lane.path, { recursive: true, force: true });
   if (opts.deleteBranch && lane.kind !== "adopted") git(root, "branch", "-D", lane.branch);
+  else if (lane.landed && tryGit(root, "rev-parse", "--verify", "--quiet", `refs/heads/${lane.branch}`)?.trim() === lane.landed.tip) await keepLandedTip(root, lane.branch, lane.landed.tip);
   await writeLanes(root, lanes.filter((l) => l !== lane));
   await releaseLeases(root, lane.id);
   return lane;

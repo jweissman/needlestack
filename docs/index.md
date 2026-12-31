@@ -10,6 +10,7 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 
 **New here? [The tutorial](tutorial.md)**: ten minutes, from an empty folder to a promise that is kept. It is run as a test.
 **You have a repository and a list?** [Getting started](getting-started.md): from there to a change that landed. It is run as a test, too.
+**You want to do one thing?** [The manual](manual.md): each everyday thing, and what to type for it. So is this.
 
 ## 1. What hs is
 

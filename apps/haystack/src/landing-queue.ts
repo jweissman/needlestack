@@ -12,7 +12,7 @@ import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { gitText } from "./git.ts";
 import { trunkOf } from "./git-trunk.ts";
-import { commonDir, readLanes } from "./lane-state.ts";
+import { commonDir, landedTips, readLanes } from "./lane-state.ts";
 import { isPure } from "./state.ts";
 import { tryLock, unlock } from "./lock.ts";
 import { branchRows } from "./gitmemo.ts";
@@ -396,8 +396,9 @@ export async function unlandedBranches(root: string, trunk: string): Promise<{ b
   if (!rows) return [];
   const taken = new Set((await readLanes(root)).map((l) => l.branch));
   for (const i of waitingItems(readQueue(root))) for (const x of i.refs) taken.add(x.name);
+  const landed = await landedTips(root); // at another tip it has new work
   const out: { branch: string; ahead: number }[] = [];
-  for (const { name: branch, ahead } of rows) if (branch && branch !== trunk && ahead > 0 && !taken.has(branch) && !branch.startsWith(PARKED)) out.push({ branch, ahead });
+  for (const { name: branch, ahead, sha } of rows) if (branch && branch !== trunk && ahead > 0 && !taken.has(branch) && landed[branch] !== sha && !branch.startsWith(PARKED)) out.push({ branch, ahead });
   return out;
 }
 

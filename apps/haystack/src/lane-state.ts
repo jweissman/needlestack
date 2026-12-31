@@ -41,6 +41,15 @@ export function commonDir(root: string): string {
 
 export const stateFile = (root: string) => join(commonDir(root), "haystack", "lanes.json");
 
+/** The tip of each branch whose lane landed and was removed. A landing writes its commits anew, so git calls such a branch ahead for ever, and hs next offered to land it again. */
+const landedFile = (root: string) => join(commonDir(root), "haystack", "landed-branches.json");
+export async function landedTips(root: string): Promise<Record<string, string>> {
+  return Bun.file(landedFile(root)).json().catch(() => ({})); // none yet, or not readable: then the branch is offered, as before
+}
+export async function keepLandedTip(root: string, branch: string, tip: string): Promise<void> {
+  await Bun.write(landedFile(root), `${JSON.stringify({ ...(await landedTips(root)), [branch]: tip }, null, 1)}\n`);
+}
+
 export async function readLanes(root: string): Promise<Lane[]> {
   const file = Bun.file(stateFile(root));
   return (await file.exists()) ? ((await file.json()) as { lanes: Lane[] }).lanes : [];
