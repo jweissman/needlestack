@@ -503,7 +503,7 @@ control plane stays as it was.
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
 - **0.7.10**: settings that turned the native `hs` off no longer do (`[land] support`, which `hs init` writes, was one). A repository with a provider is answered by it once `hs verify` has passed on its inputs as they are now: `register`, `register show`, `show ID`, `sprint` and
-  `atlas --json` say the same as before, sooner: `show` and `atlas --json` in about half the time or less, `register` and `sprint` in two thirds to three quarters. `hs set S-N --goal "…"` writes a sprint's goal, which `hs sprint` and `hs show S-N` then say; `hs list sprints` lists them.
+  `atlas --json` say the same as before, sooner: `show` and `atlas --json` in about half the time or less, `register` and `sprint` in two thirds to three quarters. Only `install.sh` brings the native `hs`: `bun install --global` gives the TypeScript, which this does not make faster. `hs set S-N --goal "…"` writes a sprint's goal, which `hs sprint` and `hs show S-N` then say; `hs list sprints` lists them.
 - **0.7.9**: a value in single quotes is read as SQL reads it: `--where "state = 'open'"` asks for `open`. Before, the quotes were part of the value, nothing matched, and the answer was "no rows" (or,
   with `!=`, every row). A quote that is not closed is refused, and so is a bare value that begins with an apostrophe: put that in double quotes.
 - **0.7.8**: where a ratchet reads its count from a task that failed (`from = "repo:test"`), the failure says under each failed test what it expected and got, as a failed suite does. Its first

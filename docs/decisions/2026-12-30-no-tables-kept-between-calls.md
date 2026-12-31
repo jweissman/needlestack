@@ -1,5 +1,7 @@
 # No tables are kept between calls
 
+**Replaced on 2026-12-31 by [a process stays to answer](2026-12-31-a-process-stays-to-answer.md).**
+
 2026-12-30. Settles what [core verbs](../design/2026-12-30-core-verbs.md) left open in its step 2, and S-52 might have built. [The decision of 29 December](2026-12-29-rust-does-not-fill-current-state-tables.md) stands.
 
 ## Decision
