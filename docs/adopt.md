@@ -422,6 +422,11 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.9.1**:
+  - *Exit codes.* `hs land A B` and `hs landing run` exit 1 where a lane was left out, though the others landed.
+  - *Kinds.* In a table with no kind column a tag says the kind (`#feature`, `#debt`), as on a line of a checklist: such a row was read as a defect, and `hs feature` writes one. An unknown kind is one line however many items use it, and `hs init` names yours.
+  - *Filing.* `hs bug` and `hs feature` refuse a single word (`--new` files it): `hs defect list` had filed a defect called "list".
+  - *Refused landings* name the failed test and its error for unittest, pytest, node, jest, vitest, go, cargo, TAP and a script that prints `FAIL: what`; until now only for bun.
 - **0.9.0**:
   - *Lists.* A line of a checklist is a feature, not a defect, unless a tag says its kind (`#defect` or `#bug`; any kind of yours is one): its items move from `hs defects` and `hs punchlist` to `hs features`. `won't do`, `not planned`, `rejected` and
     `declined` are read as closed, and as refused; `--state closed` never writes such a word, though it is the first in your `states`.
