@@ -6,7 +6,7 @@ Write down what is wrong and what you want in one sentence each. `hs` keeps the 
 code, tells you what to do next and why, and ties each promise you make to the test that proves it. When a later change
 breaks one, it says which. You, your team and your agents all ask the same list.
 
-[Install](#install) · [Five minutes](#five-minutes) · [Every command](https://jweissman.github.io/needlestack/), with the recording of what follows
+[Install](#install) · [Tutorial: ten minutes, from nothing](docs/tutorial.md) · [Five minutes](#five-minutes) · [Every command](https://jweissman.github.io/needlestack/), with the recording of what follows
 
 ## From a complaint to a kept promise
 
@@ -70,7 +70,7 @@ hs verify             # is each promise's test still there, and has any number g
 hs check              # is every promise true? Runs the tests that prove them; --within 60 for a minute's worth
 hs atlas              # the feature list, and where the work is on it
 hs sprint             # what was planned for these weeks, and how far it is
-hs help               # every command, by group
+hs help               # one screen of what you may want to ask or do; hs help all has every command
 ```
 
 A command that changes more than one line of the list shows what it would do, and does it with `--apply`.

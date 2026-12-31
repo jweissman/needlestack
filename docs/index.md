@@ -8,6 +8,8 @@ server) is **frozen** in this repository until hs integrates with an outside rep
 ([decision](decisions/2026-12-17-retire-pals.md); the `pals-final` tag holds it). needle's pages are under
 [Frozen: needle](#frozen-needle-and-pals) below.
 
+**New here? [The tutorial](tutorial.md)**: ten minutes, from an empty folder to a promise that is kept. It is run as a test.
+
 ## 1. What hs is
 
 - [Haystack as a product](design/2026-12-04-haystack-maturity.md): one sentence, the waist, maturity rungs for adopters and phases for us.
