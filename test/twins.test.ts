@@ -76,6 +76,7 @@ afterAll(() => rmSync(top, { recursive: true, force: true }));
  * and so is which of the two took over a second and said on stderr what it was doing (phase.ts). */
 const same = (text: string) =>
   text.replace(/newest receipt \S+/g, "newest receipt CHECK")
+    .replace(/^(\s*gates\s+)[✓✗?] .*$/gm, "$1CHECKS") // bare hs names the checks that ran lately: hs pins may have ended by then in one and not in the other
     .replace(/\b[0-9a-f]{7,40}(\+dirty)?\b/g, "SHA").replace(/\bhs \d+\.\d+\.\d+\S*/g, "hs VERSION").replace(/\b\d+(\.\d+)? ?(ms|s|m|min|h)\b( ago)?|\b\d+d ago/g, "TIME").replace(/\b\d+(\.\d+)? [KMG]?B\b/g, "SIZE")
     .replace(/docs\/register\.md(:\d+)?( \(Register\))?|provider[: ]native/g, "REGISTER").replace(/atlas (docs\/atlas\.md|REGISTER)/g, "atlas MAP")
     .split("\n").map((l) => l.trim().replace(/\s+/g, " ")).filter((l) => l && !/^hs: [^:]*(…|: TIME)$/.test(l) && !/^(· )?REGISTER: as accepted at SHA$|^\(provider: the repository's own program[^;]*\)$/.test(l));
