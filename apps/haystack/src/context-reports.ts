@@ -42,8 +42,8 @@ guess as (select g.path, sum(g.w) w, group_concat(g.id, ', ') ids from (select f
 union all select t.id, null, 0.05 * sum(${RARE}) from term t where t.kind = 'file' and ${ASKED} group by t.id) g join file on file.path = g.path and file.kind in ('code', 'test') group by g.path)`;
 const WHY = "coalesce('changed for ' || guess.ids, 'its name has these words')";
 
-/** What each is about: it reads `term` only by the words of the item `id`, or of `words`, so it is given their rows alone (NS-781). */
-export const ABOUT: Record<string, "id" | "words"> = { "context-item": "id", "context-words": "words" };
+/** What each is about: it reads `term` only by the words of the item `id`, or of `words`, so it is given their rows alone (NS-781); of `path`, only the documents that hold it (NS-1089). */
+export const ABOUT: Record<string, "id" | "words" | "path"> = { "context-item": "id", "context-words": "words", "context-path": "path" };
 
 export const CONTEXT_REPORTS: Record<string, ReportConfig> = {
   "context-item": {
@@ -76,7 +76,6 @@ ${FIRST}`,
     sql: `with here as materialized (select path, kind, component, lines from file where path = $path or substr(path, 1, length($path) + 1) = $path || '/'),
 into_it as (select distinct from_path f, to_path t from import where to_path in (select path from here)),
 out_of_it as (select distinct from_path f, to_path t from import where from_path in (select path from here)),
-${OWN},
 done as materialized (select distinct f.sha from here cross join file_change f on f.path = here.path),
 size as (select sha, count(*) files from file_change where sha in (select sha from done) group by sha),
 beside as materialized (select f.path, file.kind, count(*) n, max(f.sha) sha, sum(1.0 / size.files) w from size cross join file_change f on f.sha = size.sha cross join file on file.path = f.path
@@ -92,7 +91,7 @@ union all select 2, 'imported by', f, 'imports ' || group_concat(t, ', '), f, co
 union all select 3, 'imports', t, 'for ' || group_concat(f, ', '), t, count(*) from out_of_it where t not in (select path from here) group by t
 union all select 4, 'spec', o.spec, max(o.how) || coalesce('; proves: ' || min(p.claim), ''), o.spec, sum(o.w) from spec_of o left join (select spec, min(claim) claim from pin group by spec) p on p.spec = o.spec group by o.spec
 union all select 5, 'changes with', path, 'in ' || n || ' commits', substr(sha, 1, 9), w from beside where kind = 'code' and n > 1
-union all select 6, 'changed for', i.id, ${ROW("i")}, substr(c.sha, 1, 9), max(julianday(c.at)) from done join own c on c.sha = done.sha join item i on i.id = c.item group by i.id
+union all select 6, 'changed for', i.id, ${ROW("i")}, substr(c.sha, 1, 9), max(julianday(c.at)) from done cross join item_commit c on c.sha = done.sha join item i on i.id = c.item where c.leads or (select count(*) from item_commit o where o.sha = c.sha) <= 2 group by i.id
 union all select 7, 'open work', i.id, ${ROW("i")}, ${AT("i")}, 0 from item i where i.state <> 'closed' and ${NAMES("i.what", "$path")}
 union all select 8, 'document', path, title, path, coalesce(julianday(date), 0) from doc where ${NAMES("text", "$path")})
 ${FIRST}`,

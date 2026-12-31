@@ -115,7 +115,7 @@ export function report(ctx: RunContext, name: string, params: Record<string, Val
   const given: Record<string, Value> = { ...r.params, ...params };
   // A repository's own report of that name may read any word.
   const by = ctx.config.report?.[name] ? undefined : ABOUT[name];
-  const about = by === undefined || given[by] === undefined ? undefined : by === "id" ? { item: String(given.id) } : { words: wordsIn(String(given.words)) };
+  const about = by === undefined || given[by] === undefined ? undefined : by === "id" ? { item: String(given.id) } : by === "path" ? { path: String(given.path) } : { words: wordsIn(String(given.words)) };
   return { sql: r.sql, params: given, ...(about ? { about } : {}) };
 }
 

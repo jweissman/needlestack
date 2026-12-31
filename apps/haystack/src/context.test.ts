@@ -66,6 +66,27 @@ test("an item's brief: what it needs and holds up, earlier work, what names it, 
   expect(ids(c, "likely")).not.toContain("src/plates.ts");
 });
 
+test("a path's documents are those that name it as a word of its own, and what is read for one path is not kept for the next (NS-1089)", async () => {
+  const decisions = "docs/decisions/2026-01-02-kettles.md";
+  expect(ids(await brief("src/kettle.ts"), "document")).toEqual([decisions]); // a full stop follows it there
+  expect(ids(await brief("src/oven.ts"), "document")).toEqual([]);
+  expect(ids(await brief("src"), "document")).toEqual([decisions]);
+  // The text is cut to where the path stands, with a letter on each side: what decides is what decided over the whole text.
+  const config = await readHaystackConfig(root);
+  const texts = ["src/a.ts", "x src/a.ts", "src/a.tsx", "my-src/a.ts", "my-src/a.ts, then src/a.ts", "src/a.ts-b src/a.ts_", "\u{1F600}src/a.ts\u{1F600}", "src/a.ts\nsrc/a.ts", "src/b.ts"];
+  const holds = (text: string) => /(?<![A-Za-z0-9_-])src\/a\.ts(?![A-Za-z0-9_-])/.test(text);
+  texts.forEach((text, i) => write(`docs/decisions/2026-01-1${i}-t.md`, `# T${i}\n\n${text}`));
+  try {
+    const ctx = { fresh: true, root, config, runner: "test", revision: "test" };
+    const said = (await askedAll(ctx, [report(ctx, "context-path", { path: "src/a.ts", top: 99 })]))![0]!;
+    const named = [...new Set([...JSON.stringify(said.rows).matchAll(/2026-01-1(\d)-t/g)].map((m) => m[1]!))].sort();
+    expect(named).toEqual(texts.flatMap((text, i) => (holds(text) ? [String(i)] : [])));
+    expect(named).toEqual(["0", "1", "4", "6", "7"]);
+  } finally {
+    texts.forEach((_, i) => rmSync(join(root, `docs/decisions/2026-01-1${i}-t.md`)));
+  }
+});
+
 test("a path's brief: who imports it, its specs, the items it was changed for and the open work that names it", async () => {
   const c = await brief("./src/oven.ts");
   expect([c.about, c.subject]).toEqual(["path", "src/oven.ts"]);

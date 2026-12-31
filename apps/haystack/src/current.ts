@@ -131,8 +131,15 @@ export interface Current { fill(db: Database): void; coverage: Coverage[]; reado
 /** The current tables these questions read: `fill` makes them on its connection, `coverage` (`notes`, in words alone) says what they cannot show. */
 export const current = (context: RunContext, ...questions: string[]): Promise<Current> => currentOf(context, questions, questions.flatMap((q) => relationsOf(q).now));
 
-/** The words a question is about: those of an item, or these. */
-export type About = { item: string } | { words: string[] };
+/** Each place in a text that holds `word`, with the letter on either side of it, which says whether it stands there as a word of its own. */
+function around(text: string, word: string): string {
+  const out: string[] = [];
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) out.push(text.slice(Math.max(0, at - 1), at + word.length + 1));
+  return out.join("\n");
+}
+
+/** What a question is about: the words of an item, or these, or what names this path. */
+export type About = { item: string } | { words: string[] } | { path: string };
 
 const nameWords = (path: string) => termsOf(path.split("/").slice(-2).join(" "));
 /** The words of each file's name and folder. Once in a command: they are cut while git is still walking the files (NS-1022). */
@@ -334,10 +341,12 @@ class Reading {
       if (this.wanted.has("question")) this.rows.question.push(...(await questions(this.root, this.config.register ?? {}, items, await readNotes(this.root, this.config.register))).filter((q) => !q.idle).map((q) => [q.id, q.kind, q.question, q.where, q.age_days, q.holds.join(" ")]));
       const ids = new Set(items.map((i) => i.id));
       const whole = this.seen("text");
+      // Of a question about one path a text is only where it holds that: SQLite took 21 ms to be handed all of an adopter's and look through them (NS-1089).
+      const path = this.about && "path" in this.about ? this.about.path : undefined;
       for (const d of this.wanted.has("doc") || this.wanted.has("term") ? await documentFacts(this.root, this.config) : []) {
         this.found("document", d.path, d.title);
         if (!this.wanted.has("doc")) continue;
-        this.rows.doc.push([d.path, d.title, d.date, d.proposed ? 1 : 0, d.names.filter((w) => ids.has(w)).join(" "), whole ? d.text : null]);
+        this.rows.doc.push([d.path, d.title, d.date, d.proposed ? 1 : 0, d.names.filter((w) => ids.has(w)).join(" "), !whole ? null : path ? around(d.text, path) : d.text]);
       }
     }
     if (this.wanted.has("lease")) {
@@ -393,7 +402,7 @@ class Reading {
     await this.trees;
     this.coverage.unshift({ scope: "checkout", of: "worktree", missing: false, says: `current state: this checkout at ${this.context.revision.replace(/^(\w{9})\w+/, "$1")}` });
     // A question about a few words is given their rows alone: all of them are 250,000 on a large repository, and took a third of a brief (NS-781).
-    if (this.rows.term && this.about) this.asked ??= new Set();
+    if (this.rows.term && this.about && !("path" in this.about)) this.asked ??= new Set();
     if (this.rows.term) for (const [kind, { things, having, said }] of this.kinds) for (const [id, words] of said) {
       const its = this.asked ? words.filter((t) => this.asked!.has(t)) : [...words];
       if (!its.length) continue;
