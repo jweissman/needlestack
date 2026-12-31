@@ -422,7 +422,7 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
-- **0.8.2**:
+- **0.9.0**:
   - *Lists.* A line of a checklist is a feature, not a defect, unless a tag says its kind (`#defect` or `#bug`; any kind of yours is one): its items move from `hs defects` and `hs punchlist` to `hs features`. `won't do`, `not planned`, `rejected` and
     `declined` are read as closed, and as refused; `--state closed` never writes such a word, though it is the first in your `states`.
   - *Promises.* Those in `docs/atlas.md`, `doc/atlas.md` or `atlas.md` that no `[atlas] source` declares fail `hs verify` and `hs lint`, with the line to add: until now nothing read them, and nothing said so. A pin may name a test inside `describe` by its own name.
