@@ -187,7 +187,9 @@ export function readBack(change: Change, ids: string[], before: Item[], after: I
     const it = found[0]!;
     const row = rowOf(it.id);
     const asked = change.item;
-    if (it.what.trim() !== asked.what.trim()) return `${ids[0]} does not say what was asked`;
+    // A table with no kind column holds the kind as a tag at the end of the words (NS-1131).
+    const tagged = asked.kind && noPlace("kind", row) ? `${asked.what.trim()} #${asked.kind}` : asked.what.trim();
+    if (![asked.what.trim(), tagged].includes(it.what.trim())) return `${ids[0]} does not say what was asked`;
     const text: [string, string | undefined, string | undefined][] = [
       ["kind", asked.kind, it.kind], ["pri", asked.pri, it.pri], ["capability", asked.capability, it.capability], ["initiative", asked.initiative, it.initiative], ["owner", asked.owner, it.owner],
     ];

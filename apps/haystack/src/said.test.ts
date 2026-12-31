@@ -47,8 +47,11 @@ test("a list with no column for what hs fills in still takes the sentence, and h
   expect([bug.code, bug.out]).toEqual([0, expect.stringMatching(/^✓ A-2 filed: defect in r\.md\n  the list has no place for a priority, so it is not kept there/)]);
   expect(hs("bug", "a stair creaks", "--pri", "P1")).toMatchObject({ code: 2, err: expect.stringContaining("this table has no `pri` column") });
   expect(readFileSync(join(root, "r.md"), "utf8")).toEndWith("| A-1 | one | open |\n| A-2 | the till sells half an apple | open |\n");
-  // Such a list reads every item as a defect, so a wish is told that it will be one of them.
-  expect(hs("feature", "gift cards at the till")).toMatchObject({ code: 0, out: expect.stringContaining("no place for a kind or a priority, so neither is kept there: hs features cannot tell this item from the rest") });
+  // A list with no place for a kind keeps a wish's as a tag, so that it is no defect (NS-1131).
+  expect(hs("feature", "gift cards at the till")).toMatchObject({ code: 0, out: expect.stringMatching(/^✓ A-3 filed: feature in r\.md\n  the list has no place for a priority/) });
+  expect(readFileSync(join(root, "r.md"), "utf8")).toEndWith("| A-3 | gift cards at the till #feature | open |\n");
+  expect(hs("features", "list").out).toContain("A-3");
+  expect(hs("defects", "list").out).not.toContain("A-3");
   writeFileSync(join(root, "r.md"), "# List\n\n- [ ] A-1 one\n");
   // A checklist line says its kind by a tag, so nothing of either is lost (NS-1105).
   expect(hs("bug", "a stair creaks")).toMatchObject({ code: 0, out: expect.stringMatching(/^✓ A-2 filed: P2 defect in r\.md\n  take it back: delete its line/) });

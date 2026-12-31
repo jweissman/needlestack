@@ -275,7 +275,7 @@ impl Reader {
             inferred: None,
         };
         let mut raw_state = "";
-        let mut kind = "defect";
+        let mut kind = "";
         let mut column = String::new();
         for (name, value) in cells {
             if value.is_empty() {
@@ -385,12 +385,6 @@ impl Reader {
                 .push(format!("{source}:{line}: row has no id"));
             return;
         }
-        if !self.kinds.contains(&item.kind) {
-            self.facts.faults.push(format!(
-                "{source}:{line}: {id} has unknown kind \"{}\"",
-                item.kind
-            ));
-        }
         if !item.tags.is_empty() || item.what.contains('#') {
             let written = std::mem::take(&mut item.tags);
             let mut seen = HashSet::new();
@@ -401,6 +395,20 @@ impl Reader {
                 .chain(written)
                 .filter(|tag| !tag.is_empty() && seen.insert(tag.clone()))
                 .collect();
+        }
+        // A table without the column says a kind by a tag (NS-1131).
+        if item.kind.is_empty() {
+            item.kind = item
+                .tags
+                .iter()
+                .find_map(|tag| self.kind_of_tag(tag))
+                .unwrap_or_else(|| "defect".to_owned());
+        }
+        if !self.kinds.contains(&item.kind) {
+            self.facts.faults.push(format!(
+                "{source}:{line}: {} has unknown kind \"{}\"",
+                item.id, item.kind
+            ));
         }
         self.facts.items.push(item);
     }

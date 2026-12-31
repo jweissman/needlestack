@@ -15,11 +15,11 @@ const cfg = (...sources: string[]) => ({ register: { sources } });
 const add = (item: Partial<Extract<Change, { op: "add" }>["item"]> & { what: string }): Change => ({ op: "add", item });
 const refused = (c: Change, config: ReturnType<typeof cfg>) => planChange(root, config, c).then(() => "", (e: Error) => e.message);
 
-test("a table without the columns refuses --needs, --kind, --initiative and --capability, naming the column", async () => {
+test("a table without the columns refuses --needs, --initiative and --capability, naming the column, and keeps --kind as a tag (NS-1131)", async () => {
   put("r.md", "| id | what | state | pri |\n|---|---|---|---|\n| A-1 | one | open | P2 |\n");
   const config = cfg("r.md");
   expect(await refused(add({ what: "x", needs: "A-1" }), config)).toContain("this table has no `needs` column; add one (| needs |) or leave --needs out");
-  expect(await refused(add({ what: "x", kind: "requirement" }), config)).toContain("no `kind` column");
+  expect((await planChange(root, config, add({ what: "a wish", kind: "requirement" }))).files[0]!.next).toEndWith("| A-2 | a wish #requirement | open | P2 |\n");
   expect(await refused(add({ what: "x", capability: "store" }), config)).toContain("no `capability` column");
   expect(await refused(add({ what: "x", initiative: "A-1" }), config)).toContain("no `initiative` column");
   expect(readFileSync(join(root, "r.md"), "utf8")).not.toContain("| x |");

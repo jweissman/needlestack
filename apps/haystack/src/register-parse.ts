@@ -271,7 +271,7 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): { i
       const said = row.tagged?.find((t) => kindOfTag(t.tag, kinds));
       item.kind = said ? kindOfTag(said.tag, kinds)! : checklistKind(kinds);
       if (said) item.what = said.what;
-    } else item.kind = (item.kind || "defect").toLowerCase();
+    } else item.kind = (item.kind || item.tags.map((t) => kindOfTag(t, kinds)).find(Boolean) || "defect").toLowerCase(); // a table without the column says it by a tag (NS-1131)
     if (row.cells.__width) faults.push(`${where}: row has ${row.cells.__width} cells, header has fewer or more`);
     if (!item.id) {
       faults.push(`${where}: row has no id`);

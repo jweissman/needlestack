@@ -64,6 +64,11 @@ export function insertRow(text: string, source: string, values: Record<string, s
   }
   const target = pickTable(tables(text), section);
   if (!target) throw new Error(section ? `no register table in section "${section}" of ${source}` : `no register table in ${source}`);
+  // A table with no place for a kind takes it as a tag, as a checklist does (NS-1131); one that says nothing is a defect's.
+  if (values.kind && values.kind !== "defect" && !target.header.some((h) => (ALIASES[h] ?? h) === "kind")) {
+    const tags = target.header.some((h) => (ALIASES[h] ?? h) === "tags");
+    values = tags ? { ...values, tags: `${values.tags ?? ""} #${values.kind}`.trim() } : { ...values, what: `${values.what} #${values.kind}` };
+  }
   const row = `| ${target.header.map((h) => escapeCell(values[ALIASES[h] ?? h] ?? values[h] ?? "")).join(" | ")} |`;
   const lines = text.split("\n");
   insertLine(lines, target.end, row);
