@@ -68,7 +68,7 @@ export function atlasFrame(v: AtlasView, root: string): Frame {
   const sections = v.nodes.flatMap((n) => (n.children.length ? n.children : [n]));
   const [shown, more] = rows(byOpen(sections.length <= FEW + 1 ? sections : v.nodes), "atlas --all");
   const bare = leaves(v.nodes).filter((c) => !pinned(c)).length;
-  return frame("ATLAS", root, `${t.closed - t.refused} items done, ${t.open} open${t.held ? `, ${t.held} held` : ""}`, {
+  return frame("ATLAS", root, `${t.closed - t.refused} item${t.closed - t.refused === 1 ? "" : "s"} done, ${t.open} open${t.held ? `, ${t.held} held` : ""}`, {
     lede: v.stale ? [`⚠ ${title(v.stale, 100)}`] : [],
     aspects: [
       ...shown.map((n) => ({ name: names.get(n)!, theirs: true, value: says(n.rollup) })),

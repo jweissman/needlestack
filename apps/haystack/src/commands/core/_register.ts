@@ -100,7 +100,7 @@ async function list(all: Asked): Promise<number> {
       lines = cells.map((r) => r.map((c, k) => (k === r.length - 1 ? c : c.padEnd(wide[k]!))).join(" ").trimEnd());
     } else lines = items.map(itemLine);
     for (const l of lines) console.log(cut(l));
-    console.log(`${items.length} items${faults}`);
+    console.log(`${items.length} item${items.length === 1 ? "" : "s"}${faults}`);
   }
   return 0;
 }
@@ -114,7 +114,7 @@ async function printCounts(items: Item[], by: string[], view: ReturnType<typeof 
     const wide = [...by, "n"].map((h, k) => Math.max(h.length, ...rows.map((r) => r[k]!.length)));
     const line = (r: string[]) => r.map((c, k) => (k === r.length - 1 ? c.padStart(wide[k]!) : c.padEnd(wide[k]!))).join("  ");
     for (const l of [line([...by, "n"]), ...rows.map(line)]) console.log(l);
-    console.log(`${items.length} items${faults}`);
+    console.log(`${items.length} item${items.length === 1 ? "" : "s"}${faults}`);
   }
   return 0;
 }

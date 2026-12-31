@@ -79,12 +79,14 @@ export async function file(call: Call, kind: "defect" | "feature"): Promise<Repo
   const now = (await readRegister(ctx.root, ctx.config.register)).items.find((i) => i.id === id);
   const lost = now ? [...(now.kind === item.kind ? [] : ["kind"]), ...(now.pri === pri ? [] : ["priority"])] : [];
   const maybe = capability ? [] : await likely(what, items);
+  // A checklist line holds a box and no reason, so there a way back that hs set refuses is not offered.
+  const box = files[0] && (await Bun.file(`${ctx.root}/${files[0].path}`).text()).split("\n").some((l) => /^\s*[-*] \[ \] /.test(l) && l.includes(` ${id} `));
   const page = [
     `✓ ${id} filed: ${lost.length ? "" : `${pri} `}${item.kind}${files[0] ? ` in ${files[0].path}` : ""}`,
     ...(lost.length ? [`  the list has no place for a ${lost.join(" or a ")}, so ${lost.length > 1 ? "neither is" : "it is not"} kept there${lost.includes("kind") ? `: hs ${subject === "feature" ? "features" : "defects"} cannot tell this item from the rest` : ""}`] : []),
     ...(once ? [`  ${once.id} said this before and is closed${once.said ? ` (${once.said})` : ""}: hs show ${once.id}`] : []),
     ...(maybe.length ? ["  which part is it about? likeliest first:", ...maybe.map((c) => `    hs set ${id} --capability ${c} --apply`)] : []),
-    `  take it back: hs set ${id} --state wontfix --reason "…" --apply`,
+    box ? `  take it back: delete its line in ${files[0]!.path}` : `  take it back: hs set ${id} --state wontfix --reason "…" --apply`,
   ].join("\n");
   return { data: { schema: 1, filed: true, id, kind: item.kind, pri, capability: capability ?? null, likely: maybe, ...(once ? { closed: once.id } : {}) }, page };
 }

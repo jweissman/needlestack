@@ -276,7 +276,7 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                 } else {
                     format!(" · {} faults (hs verify)", facts.faults.len())
                 };
-                out.push_str(&format!("{} items{faults}\n", picked.len()));
+                out.push_str(&format!("{} item{}{faults}\n", picked.len(), if picked.len() == 1 { "" } else { "s" }));
                 use std::io::Write;
                 let mut stdout = std::io::stdout().lock();
                 if let Err(error) = stdout.write_all(out.as_bytes()).and_then(|()| stdout.flush())

@@ -44,7 +44,7 @@ test("a long list shows its first few and how many more, and --all prints every 
 
 test("hs atlas says where the work is, a part of it opens by its name, and --all is the whole map (NS-766)", () => {
   const front = hs("atlas").out;
-  expect(front).toContain("1 items done, 20 open, 1 held");
+  expect(front).toContain("1 item done, 20 open, 1 held");
   expect(front).toMatch(/rooms +░{10} 0 of 21 done · 20 open, 1 held\n +stairs +█{10} 1 of 1 done · none open/);
   expect(front).toContain("1 of 3 capabilities have no item filed");
   expect(hs("atlas", "rooms").out).toMatch(/^ATLAS rooms {2}\S+ · Rooms: ░{10} 0 of 21 done · 20 open, 1 held.*\n {2}lamp /);

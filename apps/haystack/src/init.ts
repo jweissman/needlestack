@@ -48,6 +48,8 @@ export interface Discovery {
 }
 
 export interface Candidate {
+  /** Boxes alone: such a list names no area, so no map can be drawn from it. */
+  boxes?: true;
   file: string;
   rows: number;
   open: number;
@@ -426,7 +428,7 @@ export async function discover(root: string): Promise<Discovery> {
     const retired = head.match(RETIRED)?.[0];
     const kind: Candidate["kind"] = GENERATED.test(text.split("\n").slice(0, 12).join("\n")) ? "generated" : retired || HISTORY.test(file) ? "history" : INCIDENTAL.test(file) ? "incidental" : "current";
     const confidence = REGISTER_NAMES.test(file) && rows.length ? "high" : "low";
-    candidates.push({ file, rows: rows.length || all.length, open, kind, confidence, stated: rows.length, ...(retired ? { retired } : {}), chosen: false, why: "" });
+    candidates.push({ file, rows: rows.length || all.length, open, kind, confidence, stated: rows.length, ...(all.length && all.every((r) => r.shape === "checklist") ? { boxes: true as const } : {}), ...(retired ? { retired } : {}), chosen: false, why: "" });
     cells.set(file, states);
   }
   // Observe one authority first: current registers, named like one, with the most still open, a few at most.
@@ -841,7 +843,8 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
   if (only.length) choose(d, only);
   // Without a map a promise written where the README says would be read by nothing, and hs verify would pass (NS-1098).
   // Where there is a list, its own areas are the map until someone writes one; lint says so if a page of promises is then read by nothing.
-  const map = !d.atlas && !d.controlPlane && !d.register && !d.registers?.length;
+  const chosen = (d.candidates ?? []).filter((c) => c.chosen);
+  const map = !d.atlas && !d.controlPlane && (chosen.length ? chosen.every((c) => c.boxes) : !d.register && !d.registers?.length);
   const text = `${propose(d, all).trimEnd()}\n${map ? `\n# what the product does, and the test that proves each promise\n[atlas]\nsource = ${str(MAP)}\n` : ""}`;
   if (json) {
     const { proposed, found } = supportPlan(d, all);

@@ -61,5 +61,7 @@ test("a to-do list that hs cannot follow is named by hs init, with what would ma
   expect(run("init")).toMatch(/your list +TODO\.md\n/);
   run("init", "--apply");
   expect(run("register", "--state", "open")).toMatch(/T-1[\s\S]*T-3[\s\S]*2 items/);
+  expect(readFileSync(join(root, "docs/atlas.md"), "utf8")).toContain("- pin:"); // boxes name no area, so the promises need a page
+  expect(run("feature", "Say how many tins")).toContain("take it back: delete its line in TODO.md"); // a box holds no reason, and hs set would refuse one
   rmSync(root, { recursive: true, force: true });
 });

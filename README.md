@@ -6,7 +6,7 @@ Write down what is wrong and what you want in one sentence each. `hs` keeps the 
 code, tells you what to do next and why, and ties each promise you make to the test that proves it. When a later change
 breaks one, it says which. You, your team and your agents all ask the same list.
 
-[Install](#install) · [Tutorial: ten minutes, from nothing](docs/tutorial.md) · [Five minutes](#five-minutes) · [Every command](https://jweissman.github.io/needlestack/), with the recording of what follows
+[Install](#install) · [Tutorial: ten minutes, from nothing](docs/tutorial.md) · [Getting started, in a repository you have](docs/getting-started.md) · [Five minutes](#five-minutes) · [Every command](https://jweissman.github.io/needlestack/), with the recording of what follows
 
 ## From a complaint to a kept promise
 

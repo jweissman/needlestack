@@ -498,7 +498,7 @@
    "exit": 0,
    "stdout": [
     "C-1      P1  defect      open    basket         Adding zero apples is allowed",
-    "1 items",
+    "1 item",
     ""
    ]
   },
@@ -548,7 +548,7 @@
    "exit": 0,
    "stdout": [
     "C-2      P2  defect      closed  receipt        A total rounds each fruit instead of the sum",
-    "1 items",
+    "1 item",
     ""
    ]
   },
@@ -575,7 +575,7 @@
    "exit": 0,
    "stdout": [
     "C-1      P1  defect      open    basket         Adding zero apples is allowed",
-    "1 items",
+    "1 item",
     ""
    ]
   },
