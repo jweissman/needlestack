@@ -15,6 +15,6 @@ export async function ruleSpecs(dir = root): Promise<string[]> {
 if (import.meta.main) {
   const run = (...argv: string[]) => Bun.spawnSync(argv, { cwd: root, stdin: "ignore", stdout: "inherit", stderr: "inherit" }).exitCode;
   const index = run(process.execPath, "scripts/gen-commands.ts", "--check");
-  const specs = run(process.execPath, "test", "--parallel", "--timeout", "20000", ...(await ruleSpecs()).map((f) => `./${f}`));
+  const specs = run(process.execPath, "test", process.env.RULES_WORKERS ? `--parallel=${process.env.RULES_WORKERS}` : "--parallel", "--timeout", "20000", ...(await ruleSpecs()).map((f) => `./${f}`));
   process.exit(index || specs);
 }

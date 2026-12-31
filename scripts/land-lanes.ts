@@ -91,8 +91,7 @@ if (import.meta.main) {
       if ((await $`git status --porcelain`.cwd(at(lane)).quiet().text()).trim()) return say(`${lane} has uncommitted work`), false;
       if (!(await holds(`${lane}: rebased on main`, at(lane), "git", "rebase", "-q", "main"))) return await $`git rebase --abort`.cwd(at(lane)).quiet().nothrow(), false;
       // What takes a second is asked before what takes minutes.
-      if (!(await holds(`${lane}: the command index`, at(lane), "bun", "scripts/gen-commands.ts", "--check"))) return false;
-      for (const r of ["printing", "long_functions", "porcelain_gaps", "type_errors_haystack"]) if (!(await holds(`${lane}: ${r}`, at(lane), "bun", "bin/hs", "ratchets", r, "--run"))) return false;
+      if (!(await holds(`${lane}: what takes seconds (bun run ready --quick)`, at(lane), "bun", join(root, "scripts/ready.ts"), "--quick"))) return false;
       return holds(`${lane}: the gate, on the tree that would land`, root, "bun", "bin/hs", "land", lane, "--dry-run");
     },
     async land(lane) {
