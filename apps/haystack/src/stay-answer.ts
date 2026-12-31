@@ -7,6 +7,7 @@ import { format } from "node:util";
 import { COMMANDS } from "./commands/index.ts";
 import { options } from "./commands/kit.ts";
 import { ask, type Question, type Reply } from "./stay-ask.ts";
+import { builtFrom } from "./self.ts";
 import { nextQuestion, RunItYourself, stay } from "./stays.ts";
 
 /** It ends when nobody has asked for this long. */
@@ -75,8 +76,11 @@ export function answerer(once: Once, reads: Reads): (q: Question) => Promise<Rep
   };
 }
 
-/** Listens until nobody has asked for a while. Two started at once: the second finds the first, and ends. */
-export async function serve(socket: string, answer: (q: Question) => Promise<Reply>): Promise<number> {
+/**
+ * Listens until nobody has asked for a while, or until hs itself is no longer what this process was started from (`changed`): the one who asked then does the work
+ * with the hs that is there now, and the next to ask starts another process (NS-1091). Two started at once: the second finds the first, and ends.
+ */
+export async function serve(socket: string, answer: (q: Question) => Promise<Reply>, changed = () => false): Promise<number> {
   if (existsSync(socket)) {
     if (await ask(socket, { cwd: "/", argv: [], env: {}, tty: { out: false, err: false } })) return 0;
     rmSync(socket, { force: true }); // of one that was killed
@@ -90,13 +94,20 @@ export async function serve(socket: string, answer: (q: Question) => Promise<Rep
         text += d;
         if (!text.endsWith("\n")) return;
         clearTimeout(idle);
+        if (changed()) return void (s.end(JSON.stringify({ self: true } satisfies Reply)), end());
         void Promise.resolve()
           .then(() => answer(JSON.parse(text) as Question))
           .catch((): Reply => ({ self: true }))
           .then((r) => (s.end(JSON.stringify(r)), (idle = setTimeout(end, IDLE_MS))));
       });
     });
-    const end = () => server.close(() => (rmSync(socket, { force: true }), done(0)));
+    let ending = false;
+    const end = () => {
+      if (ending) return; // by now another may listen there
+      ending = true;
+      rmSync(socket, { force: true }); // first, so that nobody finds one that is ending
+      server.close(() => done(0));
+    };
     let idle = setTimeout(end, IDLE_MS);
     server.on("error", () => done(1));
     server.listen(socket, () => chmodSync(socket, 0o600));
@@ -106,6 +117,7 @@ export async function serve(socket: string, answer: (q: Question) => Promise<Rep
 /** With the word stay and a socket, as the asking half starts it. */
 export const start = async (socket: string | undefined, once: Once): Promise<void> => {
   if (!socket) return void (console.error("hs: the process that stays is started by hs itself, where HAYSTACK_STAYS=1"), (process.exitCode = 2));
-  process.exitCode = await serve(socket, answerer(once, onlyReads));
+  const was = builtFrom();
+  process.exitCode = await serve(socket, answerer(once, onlyReads), () => builtFrom() !== was);
   process.exit(); // what a question left open does not keep it alive
 };

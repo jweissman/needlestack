@@ -4,7 +4,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ask, mayAsk, socketOf, type Reply } from "./stay-ask.ts";
-import { onlyReads } from "./stay-answer.ts";
+import { onlyReads, serve } from "./stay-answer.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
 const ENV = { PATH: process.env.PATH, HOME: process.env.HOME, NO_COLOR: "1", HAYSTACK_TELEMETRY: "off", HAYSTACK_RUNNER: "local:scene" };
@@ -72,6 +72,37 @@ test("a change is seen by the very next question: a line added, an edit of the s
   await same(main, "show", "OR-5");
   writeFileSync(register(), was);
   await same(main, "show", "OR-5");
+}, 60_000);
+
+test("a change is seen also when it is old enough for what was read before it to have been kept (NS-1091)", async () => {
+  const old = 2_200; // stays.ts keeps nothing made from a file younger than two seconds, so a question asked at once never meets what is kept
+  await Bun.sleep(old);
+  for (let i = 0; i < 2; i++) await same(main, "list", "items");
+  const text = readFileSync(register(), "utf8");
+  const { ino } = statSync(register());
+  writeFileSync(register(), text.replace(/\| open \|/, "| held |")); // as long as it was, and the same file
+  expect(statSync(register()).ino).toBe(ino);
+  await Bun.sleep(old);
+  expect(await same(main, "list", "items")).toContain("held");
+  writeFileSync(register(), text);
+}, 60_000);
+
+test("a process whose hs has changed answers nothing more, and leaves its place to the next (NS-1091)", async () => {
+  const at = join(dir, "old.sock");
+  const q = { cwd: main, argv: ["help"], env: ENV, tty: { out: false, err: false } };
+  let built = 1;
+  const says = (out: string) => async (): Promise<Reply> => ({ code: 0, out, err: "" });
+  const old = serve(at, says("old"), () => built !== 1);
+  expect(await ask(at, q)).toEqual({ code: 0, out: "old", err: "" });
+  built = 2;
+  expect(await Promise.all([ask(at, q), ask(at, q)])).not.toContainEqual({ code: 0, out: "old", err: "" });
+  expect(await old).toBe(0);
+  let on = true;
+  const next = serve(at, says("new"), () => !on);
+  expect(await ask(at, q)).toEqual({ code: 0, out: "new", err: "" });
+  on = false;
+  expect(await ask(at, q)).toEqual({ self: true });
+  expect(await next).toBe(0);
 }, 60_000);
 
 test("commits and branches: one that changes no file, a branch made, another checked out", async () => {
