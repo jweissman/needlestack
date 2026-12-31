@@ -2,6 +2,48 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.7.7 (2026-12-31)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.7/install.sh | sh`
+
+### Enhancements
+
+- NS-1053: The draft that takes Kyrie from hs 0.3.20 to the newest release is made again for 0.7.5: the pinned commit…
+- NS-1057: A landing waits for the local gate and then for CI on the very commit it made: 7 min 10 s for NS-1056 (30…
+- NS-1058: The first hs verify in a fresh worktree reads every input whole to digest it: on Kyrie 282 MB in some 7,300…
+
+### Fixes
+
+- NS-1059: Of a flag given twice only the last value is read, and nothing says so: hs list items --where "state = open"…
+- NS-1060: hs verify takes 20 s to say that a provider printed no manifest: on Kyrie's clone with command = "echo {" it…
+- NS-1061: On Linux a file edited in the first moment of a run is not named as changed while it ran, for a file's time…
+
+Commits since v0.7.6:
+
+- 2a593174 S-52: the retro
+- b64114ad Baselines after overlap-waits
+- f9434823 Land NS-1057: close its register item
+- 7ad14209 NS-1057: the next lane is checked while CI judges the last one
+- cb418858 Land NS-1053: close its register item
+- 5f53b8e5 NS-1053: the draft for 0.6.0 stays, and says what replaced it
+- 2308906c NS-1053: Kyrie's shadow job without the paintings, a draft for after the upgrade
+- 610d85d5 NS-1053: the upgrade was sent as pull request 107, and runs on Linux
+- f9bcb963 NS-1053: the draft that takes Kyrie to the newest hs is made again, for 0.7.6
+- 8b1d863d Baselines after one-flag-once
+- 4c79dac4 Land NS-1059: close its register item
+- 6ed8d375 NS-1059: a flag given twice is not dropped in silence
+- fa95c23a NS-1061: a run starts by the clock that stamps files, not 10 ms early
+- 5053cbcf Baselines after NS-1061: 2290 tests
+- 08fc9ba7 Land NS-1061: close its register item
+- 7e054e3c NS-1061: a file edited as a run starts is named, on Linux too
+- 3bf798fb Land NS-1058: close its register item
+- 63a2be4b NS-1058: a fresh worktree takes the digest of an unchanged file from git's name for it
+- f713d81f File NS-1061: an edit as a run starts is missed on Linux; in S-52, for it turns main red
+- 937d771f Baselines after NS-1060: 2285 tests
+- a1ef9d02 Land NS-1060: close its register item
+- e90215d5 NS-1060: a provider that breaks is said at once
+- bce6332e Open S-52: Kyrie's day
+
 ## v0.7.6 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.7.6/install.sh | sh`
