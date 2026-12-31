@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { gitText } from "./git.ts";
-import { trunkOf } from "./git-trunk.ts";
+import { landsOn } from "./git-trunk.ts";
 import { commonDir, landedTips, readLanes } from "./lane-state.ts";
 import { isPure } from "./state.ts";
 import { tryLock, unlock } from "./lock.ts";
@@ -164,7 +164,8 @@ export function readQueue(root: string): Queue {
       const ok = typeof v.id === "string" && typeof v.at === "string" && Array.isArray(v.refs) && v.refs.length > 0 && v.refs.every((r: any) => typeof r?.name === "string" && /^[0-9a-f]{40}$/.test(r?.sha ?? ""));
       if (!ok) return void queue.faults.push(`${at}: an entry without an id, a time, or refs with full SHAs`);
       if (by.has(v.id)) return void queue.faults.push(`${at}: entry ${v.id} appears twice; the first stands`);
-      const item: QueueItem = { ...(v as QueueEntry), tags: v.tags ?? [], batch: !!v.batch, state: "queued", since: v.at, history: [] };
+      // An older hs wrote HEAD for a trunk that is not called main (NS-1125).
+      const item: QueueItem = { ...(v as QueueEntry), trunk: v.trunk === "HEAD" ? landsOn(root) : v.trunk, tags: v.tags ?? [], batch: !!v.batch, state: "queued", since: v.at, history: [] };
       by.set(v.id, item);
       queue.items.push(item);
     } else if (v?.kind === "transition") {
@@ -256,7 +257,7 @@ export async function enqueue(root: string, names: string[], opts: EnqueueOption
   const known = readQueue(root);
   const at = (opts.now ?? new Date()).toISOString();
   const by = submitter();
-  const trunk = trunkOf(root, opts.trunk);
+  const trunk = landsOn(root, opts.trunk);
   const ids = new Set(known.items.map((i) => i.id));
   const fresh = () => {
     for (;;) {

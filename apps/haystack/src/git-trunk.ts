@@ -7,11 +7,18 @@ import { headShaFromFiles, indexJob, memoized, prefetch, refExistsFromFiles, ref
 import { gitOk as ok, gitRaw as tryGit } from "./git.ts";
 import { haystackDir } from "./state.ts";
 
-/** The trunk lanes branch from: the configured one, else main, else the current HEAD. */
+/** The trunk lanes branch from: the configured one, else main, else master where origin has no main either, else the current HEAD. */
 export function trunkOf(root: string, trunk?: string): string {
   if (trunk) return trunk;
-  const known = refExistsFromFiles(root, "refs/heads/main");
-  return (known ?? !!tryGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/main")) ? "main" : "HEAD";
+  const has = (ref: string) => refExistsFromFiles(root, ref) ?? !!tryGit(root, "rev-parse", "--verify", "--quiet", ref);
+  if (has("refs/heads/main")) return "main";
+  return has("refs/heads/master") && !has("refs/remotes/origin/main") ? "master" : "HEAD";
+}
+
+/** The branch a landing moves: the trunk by its name, and never "HEAD", which has no upstream to push to (NS-1125). HEAD only where no branch is checked out. */
+export function landsOn(root: string, trunk?: string): string {
+  const named = trunkOf(root, trunk);
+  return named === "HEAD" ? tryGit(root, "symbolic-ref", "--short", "-q", "HEAD")?.trim() || named : named;
 }
 
 /** The job for `prefetch` that asks the trunk's sha and upstream; `trunkTip` finds it (NS-773). */

@@ -12,6 +12,7 @@ import { makers, matching } from "./generated.ts";
 import { gitOk, gitRaw, gitStrict, gitText } from "./git.ts";
 import { idPrefix, leadingIds, STRATEGIES, type Change, type ChangeResult, type ConfigChange, type Landing, type Strategy, type FailedTest } from "./landing-record.ts";
 import { commonDir, laneHere, readLanes, trunkTip } from "./lanes.ts";
+import { landsOn } from "./git-trunk.ts";
 import { expandSources, readRegister, type Item, type RegisterFacts } from "./register.ts";
 import { planSetState } from "./register-plan.ts";
 import { selfArgv } from "./self.ts";
@@ -146,11 +147,10 @@ export async function findChange(root: string, name: string): Promise<Change | u
   return ok(root, "rev-parse", "--verify", "--quiet", `refs/heads/${name}`) ? { name, branch: name } : undefined;
 }
 
-/** The trunk to land on: --into, else [land] trunk, else main, else the current branch. */
+/** The trunk to land on: --into, else [land] trunk, else main or master, else the current branch. */
 function trunkBranch(root: string, into?: string): string {
-  if (into) return into;
-  if (ok(root, "rev-parse", "--verify", "--quiet", "refs/heads/main")) return "main";
-  return git(root, "symbolic-ref", "--short", "HEAD");
+  const on = landsOn(root, into);
+  return on === "HEAD" ? git(root, "symbolic-ref", "--short", "HEAD") : on;
 }
 
 const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;

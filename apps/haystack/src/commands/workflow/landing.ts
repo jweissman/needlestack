@@ -54,14 +54,14 @@ async function landingRun(call: Call): Promise<number | undefined> {
   if (action === "run") {
     const ctx = collecting(await call.context());
     const run = await import("../../landing-run.ts");
-    const { trunkOf } = await import("../../lanes.ts");
+    const { landsOn } = await import("../../git-trunk.ts");
     const idle = Number(one(o, "idle") ?? 30);
     if (!Number.isFinite(idle) || idle < 0) throw new Error("--idle wants a number of seconds");
     // The gate says what it runs as it runs it (NS-518), in this process only: the command turns it on, not runQueue,
     // so a library caller (a test) never leaves it on for the rest of its process.
     (await import("../../gate-times.ts")).showGateProgress();
     const began = new Date().toISOString();
-    const report = await run.runQueue(ctx, trunkOf(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), verbose: o.flags.has("verbose"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
+    const report = await run.runQueue(ctx, landsOn(root, ctx.config.land?.trunk), { apply, watch: o.flags.has("watch"), verbose: o.flags.has("verbose"), idleMs: idle * 1000, say: json ? undefined : (l) => console.log(l) });
     console.log(json ? JSON.stringify(report, null, 2) : [run.renderRun(report), ...(await behindBlock(ctx, report.failed ?? [], began))].join("\n"));
     if (report.code) return report.code;
     return report.status === "drained" || report.status === "idle" ? (report.steps.some((s) => s.outcome === "failed") ? 1 : 0) : 1;
