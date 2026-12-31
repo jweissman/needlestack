@@ -84,7 +84,9 @@ export function running(files: string[], serves: (word: string) => boolean): Run
   };
   const mine = new Set([process.pid, ...over(process.pid)]);
   const others = pids.filter((p) => !mine.has(p) && table.has(p));
-  return others.filter((p) => !over(p).some((a) => others.includes(a) || a === process.pid)).map((pid) => {
+  // The process that stays is nobody's part, though the hs that happened to start it still runs and is its parent (NS-1095).
+  const stays = (p: number) => /^stay\s/.test(table.get(p)!.words);
+  return others.filter((p) => stays(p) || !over(p).some((a) => others.includes(a) || a === process.pid)).map((pid) => {
     const words = table.get(pid)!.words.replace(/^--root\s+\S+\s*/, "");
     return { pid, words: words || "(stats)", serves: serves(words.split(/\s/)[0]!) };
   });

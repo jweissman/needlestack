@@ -106,6 +106,9 @@ test("the installed hs replaces itself: hs mcp is ended, a job under way is name
     expect(refused.code).toBe(2);
     expect(refused.out).not.toContain("hs stay"); // the process that stays is not work under way (NS-1095)
     expect([job.exitCode, mcp.exitCode, mcp.signalCode]).toEqual([null, null, null]);
+    // The native hs has started one by now, or does as it is asked again; on a full machine it takes a moment to be there.
+    const stay = () => Bun.spawnSync(["ps", "-axww", "-o", "command="]).stdout.toString().includes(`${realpathSync(at)}/hs-ts stay `);
+    for (let i = 0; native && !stay() && i < 100; i++) await Bun.sleep(100), await run("update", "--check");
     const done = await run("--update", "--stop");
     expect(done.out).toContain(`→ 9.9.9 in ${realpathSync(at)}\nended hs slow (pid ${job.pid}), hs mcp (pid ${mcp.pid})`);
     if (native) expect(done.out).toContain("hs stay "); // the native hs started one, and it is ended with the rest
