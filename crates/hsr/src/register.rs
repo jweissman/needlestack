@@ -453,6 +453,7 @@ impl Reader {
         let mut table: Option<Table> = None;
         let first = self.facts.items.len();
         if !front {
+            self.facts.faults.extend(cut_off(text, source));
             let decode_pipes = text.contains(r"\|");
             scan_tables(text, |event| match event {
                 TableEvent::Header { line, header } => {
@@ -708,6 +709,88 @@ fn read_source(reader: &mut Reader, path: &Path, source: &str) {
 pub(crate) const NO_REGISTER: &str =
     "no table with an id column, and no checklist, heading or front matter item";
 
+fn is_divider(line: &str) -> bool {
+    let divider = line
+        .trim()
+        .trim_start_matches('|')
+        .trim_start()
+        .trim_start_matches(':');
+    divider.starts_with("--") && line.chars().all(|c| c.is_whitespace() || "|:-".contains(c))
+}
+
+/// Rows that no table holds, and conflicts left standing (NS-1123): the TypeScript reader's cutOff, in the same words.
+fn cut_off(text: &str, source: &str) -> Vec<String> {
+    let conflicts: Vec<_> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.strip_prefix("<<<<<<<")
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        })
+        .map(|(at, _)| {
+            format!(
+                "{source}:{}: a merge conflict stands here unresolved",
+                at + 1
+            )
+        })
+        .collect();
+    if !conflicts.is_empty() {
+        return conflicts;
+    }
+    let mut out = Vec::new();
+    let mut id_column = None;
+    let mut in_table = false;
+    let mut ended = 0;
+    let mut lost: Option<(usize, &str, usize)> = None;
+    let say = |lost: Option<(usize, &str, usize)>, ended: usize, out: &mut Vec<String>| {
+        if let Some((line, id, rows)) = lost {
+            let more = if rows > 1 {
+                format!(" and {} more stand", rows - 1)
+            } else {
+                " stands".to_owned()
+            };
+            out.push(format!("{source}:{line}: {id}{more} in no table: line {ended} ends the one above, and what follows is not read"));
+        }
+    };
+    let mut lines = text.lines().enumerate().peekable();
+    while let Some((at, line)) = lines.next() {
+        if !line.trim_start().starts_with('|') {
+            if in_table {
+                ended = at + 1;
+            }
+            in_table = false;
+            continue;
+        }
+        if in_table {
+            continue;
+        }
+        let cells = split_row(line);
+        if lines.peek().is_some_and(|(_, next)| is_divider(next)) {
+            say(lost.take(), ended, &mut out);
+            id_column = cells.iter().position(|cell| cell.to_lowercase() == "id");
+            in_table = true;
+            lines.next();
+            continue;
+        }
+        let Some(id) = id_column.and_then(|column: usize| cells.get(column).copied()) else {
+            continue;
+        };
+        let is_id = id.starts_with(|c: char| c.is_ascii_alphabetic())
+            && id.rsplit_once('-').is_some_and(|(name, number)| {
+                !number.is_empty()
+                    && number.chars().all(|c| c.is_ascii_digit())
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+            });
+        if is_id {
+            lost = Some(lost.map_or((at + 1, id, 1), |(line, id, rows)| (line, id, rows + 1)));
+        }
+    }
+    say(lost, ended, &mut out);
+    out
+}
+
 pub(crate) enum TableEvent<'a> {
     Header {
         line: usize,
@@ -737,15 +820,7 @@ pub(crate) fn scan_tables(text: &str, mut read: impl FnMut(TableEvent<'_>)) {
         } else if header.is_empty() {
             let names: Vec<_> = split_row(line).into_iter().map(str::to_lowercase).collect();
             if names.iter().any(|name| name == "id")
-                && lines.peek().is_some_and(|(_, next)| {
-                    let divider = next
-                        .trim()
-                        .trim_start_matches('|')
-                        .trim_start()
-                        .trim_start_matches(':');
-                    divider.starts_with("--")
-                        && next.chars().all(|c| c.is_whitespace() || "|:-".contains(c))
-                })
+                && lines.peek().is_some_and(|(_, next)| is_divider(next))
             {
                 header = names;
                 read(TableEvent::Header {

@@ -47,6 +47,10 @@ An **observation** is something seen at one state of the files: a test's ending,
   [test: apps/haystack/src/register-fidelity.test.ts › a checklist line is a feature unless a tag says another kind, and a written line reads back as asked (NS-1105)]
   [test: apps/haystack/src/register-fidelity.test.ts › where the settings' kinds have no feature, a checklist line is the nearest of them (NS-1105)]
 - **2.8** Work that is done is not closed with a word for work that was refused. [test: apps/haystack/src/register.test.ts › work that is done is never closed with a word for work that was refused (NS-1112)]
+- **2.9** A row that stands in no table (below a blank line, a line of text or a heading) fails with its line, and so does a merge conflict left standing; until it is mended no item is added.
+  [test: apps/haystack/src/register-cut.test.ts › a blank line, a line of text or a heading in a table is a fault that names the first row lost and the line that did it]
+  [test: apps/haystack/src/register-cut.test.ts › a conflict left standing is the one fault said, at its line]
+  [test: apps/haystack/src/register-cut.test.ts › the register says it with its faults, and an item is not added until it is mended]
 
 ## 3. Pins
 

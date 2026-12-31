@@ -12,7 +12,7 @@
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { counted, idOf, snap } from "./gitmemo.ts";
 import type { Item, RegisterRow } from "./register-item.ts";
-import { normalize, parseRegister, tables } from "./register-parse.ts";
+import { cutOff, normalize, parseRegister, tables } from "./register-parse.ts";
 import { providerRead, sourceLost } from "./register-unread.ts";
 import { Glob } from "bun";
 import { whileSame } from "./stays.ts";
@@ -65,6 +65,7 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
   const rows: RegisterRow[] = [];
   const from: number[] = []; // which lists the rows came from: a list that is kept keeps its number
   const unread: string[] = [];
+  const cut: string[] = [];
   const partial: PartialSource[] = [];
   const silent: RegisterFacts["unread"] = [];
   for (const source of expandSources(root, config.sources)) {
@@ -99,13 +100,14 @@ async function readRegisterNow(root: string, config: RegisterConfig = {}, provid
     const found = whileSame(`rows\0${root}\0${source}`, [`${root}/${source}`], () => parseRegister(text, source));
     // A file that holds no register at all is said, not read as an empty one (NS-760); a table with no rows is empty.
     if (!found.length && !tables(text).length) unread.push(noRegister(source));
+    cut.push(...whileSame(`cut\0${root}\0${source}`, [`${root}/${source}`], () => cutOff(text, source)));
     rows.push(...found);
     from.push(idOf(found));
   }
   const { items, faults } = whileSame(`items\0${root}\0${JSON.stringify(config)}\0${from}`, [], () => normalize(rows, config));
   const all = [...partial.map((p) => ({ ...p, why: `is ${p.why}` })), ...silent];
   for (const p of partial) sourceLost(p.source, `is ${p.why}: ${p.restore}`);
-  return { items, faults: [...faults, ...unread], partial, unread: all };
+  return { items, faults: [...faults, ...cut, ...unread], partial, unread: all };
 }
 
 /** The fault for a register file with nothing a register is read from; hsr says the same words (crates/hsr/src/register.rs). */

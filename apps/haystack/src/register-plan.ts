@@ -4,7 +4,7 @@
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { dayOf } from "./calendar.ts";
 import type { Item, RegisterRow } from "./register-item.ts";
-import { ALIASES, escapeKinds, escapeMeta, FIELD, parseRegister, splitRow, tables, type Table } from "./register-parse.ts";
+import { ALIASES, escapeKinds, escapeMeta, FIELD, isCut, parseRegister, splitRow, tables, type Table } from "./register-parse.ts";
 import { checkClosure, checklistKind, DEFAULT_KINDS, dispositionWord, leadingState, STATE_WORDS, stateOf, stateWords } from "./register-words.ts";
 import { lookFor, readRegister, unreadWords } from "./register.ts";
 
@@ -186,6 +186,9 @@ export async function planAdd(
 ): Promise<FilePatch> {
   const facts = await readRegister(root, config);
   if (!values.id && values.what && facts.unread.length) throw new Error(`the next free id is not known: ${unreadWords(facts)}`);
+  // A row that no table holds has an id, and the end of the table is not where it seems (NS-1123).
+  const cut = facts.faults.find(isCut);
+  if (cut) throw new Error(`nothing is added: ${cut}`);
   // No id given: the next free one, in the register's usual prefix (NS-177).
   if (!values.id && values.what) values = { ...values, id: values.lease?.length ? nextLeasedId(facts.items, values.lease) : nextId(facts.items) };
   if (!values.id || !values.what) throw new Error("id and what are required");

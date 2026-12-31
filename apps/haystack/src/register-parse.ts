@@ -357,3 +357,47 @@ export function tables(text: string): Table[] {
   }
   return out;
 }
+
+const CONFLICT = "a merge conflict stands here unresolved";
+const IN_NO_TABLE = "no table";
+/** Is this fault one of `cutOff`: are there rows in a register file that nothing reads? */
+export const isCut = (fault: string) => fault.includes(`: ${CONFLICT}`) || fault.includes(` ${IN_NO_TABLE}: line `);
+
+/**
+ * Rows that no table holds (NS-1123): a blank line, a line of text or a heading ends a table, and what stands below was read by nothing and missed by nobody.
+ * One fault for each break, at the first row lost. In a file with a conflict only that is said. hsr finds the same (crates/hsr/src/register.rs, cut_off).
+ */
+export function cutOff(text: string, source: string): string[] {
+  const lines = text.split(/\r?\n/);
+  const conflicts = lines.flatMap((l, i) => (/^<{7}( |$)/.test(l) ? [`${source}:${i + 1}: ${CONFLICT}`] : []));
+  if (conflicts.length) return conflicts;
+  const out: string[] = [];
+  let header: string[] = [];
+  let inTable = false;
+  let ended = 0;
+  let lost: { line: number; id: string; rows: number } | undefined;
+  const say = () => {
+    if (lost) out.push(`${source}:${lost.line}: ${lost.id}${lost.rows > 1 ? ` and ${lost.rows - 1} more stand` : " stands"} in ${IN_NO_TABLE}: line ${ended} ends the one above, and what follows is not read`);
+    lost = undefined;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i]!.trim().startsWith("|")) {
+      if (inTable) ended = i + 1;
+      inTable = false;
+      continue;
+    }
+    if (inTable) continue;
+    const cells = splitRow(lines[i]!);
+    if (isDivider(lines[i + 1] ?? "")) {
+      say();
+      header = cells.map((c) => c.toLowerCase());
+      inTable = true;
+      i++;
+      continue;
+    }
+    const id = cells[header.indexOf("id")] ?? "";
+    if (/^[A-Za-z][\w.-]*-\d+$/.test(id)) lost = lost ? { ...lost, rows: lost.rows + 1 } : { line: i + 1, id, rows: 1 };
+  }
+  say();
+  return out;
+}

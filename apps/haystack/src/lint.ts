@@ -18,7 +18,7 @@ import { aliasProblems } from "./aliases.ts";
 import { within, statesOf } from "./register-words.ts";
 import { itemSelector, isDelivered } from "./register-item.ts";
 import { expandSources, providerRows, type Provided, type RegisterRow } from "./register.ts";
-import { KNOWN_COLUMNS, normalize, parseRegister, tables } from "./register-parse.ts";
+import { cutOff, KNOWN_COLUMNS, normalize, parseRegister, tables } from "./register-parse.ts";
 import { mistakenDirection, noBaseline, ttlMs } from "./measure.ts";
 import { matchesNothing } from "./boundaries.ts";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -327,6 +327,10 @@ async function readSources(root: string, config: HaystackConfig, sources: string
     const parsed = parseRegister(text, source);
     rows.push(...parsed);
     lintTables(source, found, parsed, legal, add);
+    for (const cut of cutOff(text, source)) {
+      const [, where, what] = /^(.*?:\d+): (.*)$/.exec(cut)!;
+      add("error", where!, "structure", what!);
+    }
   }
   return { rows, tableCount };
 }
