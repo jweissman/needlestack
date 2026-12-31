@@ -53,6 +53,9 @@ itself, and whatever hs gets wrong becomes a note or an item.
    A suite run in the lane (`bun run test:slot`) is of another tree, and the landing runs it again (NS-1041). The nearest tests are not enough: in
    S-42 two landings failed after 13 and 17 minutes on end-to-end tests that no edited file names.
 
+   **Several lanes: `bun scripts/land-lanes.ts LANE LANE …`** (NS-1057). It does all of this for each in turn, and checks the next lane while CI judges the one before; that lane lands only
+   when that CI is green, so a red main has nothing put on top of it.
+
    Without that pass a landing takes 5 to 8 minutes. Land lanes one at a time, or stacked in one batch. If a lane
    conflicts with something that landed since it started, `git rebase main` in the lane, resolve it, run its tests,
    and land it again. Removing a lane refuses while its branch holds unlanded work, so a failed landing loses nothing.
