@@ -25,8 +25,10 @@ An **observation** is something seen at one state of the files: a test's ending,
 
 ## 1. Outcomes
 
-- **1.1** The outcome of several verdicts is the least of them: one that fails makes the whole fail, and with none failing, one unknown makes it unknown.
+- **1.1** The outcome of several verdicts is the worst of them: one that fails makes the whole fail, and with none failing, one unknown makes it unknown.
   [case: two rules fail at once] [case: a gate stops at its first failure] [case: nothing is wrong]
+  [test: apps/haystack/src/outcome-laws.test.ts › the outcome of several verdicts is the worst of them, in whatever order they stand and however often]
+  [test: apps/haystack/src/outcome-laws.test.ts › a gate that stops at the first that does not hold has that one's outcome, and only what holds exits 0]
 - **1.2** What was not looked at is *unknown*. It is never *holds*, and never *fails*. [case: what counts a number fails] [case: what counts a number says none]
   [test: apps/haystack/src/pins.test.ts › a runner that leaves no report says nothing about the test: unknown (cause broke), never failed (NS-393)]
 - **1.3** Nothing to check is not a pass. [test: apps/haystack/src/check-nothing.test.ts › with nothing to check, hs check says so, names what would give it something, and does not pass]
