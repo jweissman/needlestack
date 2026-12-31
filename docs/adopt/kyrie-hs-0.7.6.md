@@ -1,7 +1,7 @@
 # Kyrie from hs 0.3.20 to 0.7.6
 
 30 December 2026 (NS-1053; before it NS-1012, for 0.6.0). Kyrie's shadow job installs hs at a commit written in `.github/workflows/haystack-shadow.yml`, so nothing released since 0.3.20
-reaches it. [kyrie-hs-0.7.6.patch](kyrie-hs-0.7.6.patch) changes two lines. It is a draft: it goes to them when pull request 106 is merged or closed.
+reaches it. [kyrie-hs-0.7.6.patch](kyrie-hs-0.7.6.patch) changes two lines. It was sent as their pull request 107 on 30 December, after 106 was merged.
 
 ## The two lines
 
@@ -23,7 +23,7 @@ The line as it stands in the patch (`bun install --global …#cdec31c3…`), on 
 | `hs lint` | no error |
 | A proof recorded as passed, failed, passed | `hs verify` passes, fails, passes |
 
-It was not run on Linux, where their job runs: the pull request's own run of it will be the first. The job is told not to fail the build (`continue-on-error`).
+On Linux the pull request's own `shadow` job ran it: ready, both gates pass, 6 s for hs's steps. Parity runs there on the first push to their main. The job is told not to fail the build (`continue-on-error`).
 
 ## What changes for them
 
