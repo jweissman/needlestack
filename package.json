@@ -11,6 +11,7 @@
   "scripts": {
     "verify": "bun test --parallel --timeout 20000 && bun check",
     "test:slot": "bun scripts/test-slot.ts",
+    "rules": "bun scripts/rules.ts",
     "test:e2e": "bun test e2e",
     "hs": "bun bin/hs",
     "build:hs": "bun scripts/build-hs.ts",
