@@ -12,7 +12,7 @@ const FILLED = /\$\{[^}]*\}|%[sdifjop#]/;
  * The names among these that answer to the name a pin gives. Where none is that name whole, those that end in it, from a group's start: a repository may leave
  * out the outer groups, as the largest adopter's own runner does (NS-1033).
  */
-export function namesOf(tests: Record<string, TestEnd>, test: string): string[] {
+export function namesOf(tests: Record<string, unknown>, test: string): string[] {
   const plain = plainName(test);
   const made = FILLED.test(plain) ? new RegExp(`^${plain.split(FILLED).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
   const is = (n: string) => (made ? made.test(n) : n === plain);
@@ -76,15 +76,18 @@ export function specResults(xml: string, twice?: Set<string>): Map<string, { ms:
   return out;
 }
 
-/** pytest's JUnit report, how each ended: "Class > test" for a method of a Test class, else the function's name. A parametrized one is all its cases. */
-export function pytestResults(xml: string): Record<string, TestEnd> {
+/** pytest's JUnit report of FILE, how each ended: "Class > test" for a method of a class, else the function's name. A parametrized one is all its cases. `whys` is given what a failed one said. */
+export function pytestResults(xml: string, file = "", whys: Record<string, string> = {}): Record<string, TestEnd> {
   const out: Record<string, TestEnd> = {};
+  const module = /([^/]+)\.py$/.exec(file)?.[1];
   for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
     const attr = (k: string) => unescape(new RegExp(`\\b${k}="([^"]*)"`).exec(m[1]!)?.[1] ?? "");
     const cls = attr("classname").split(".").at(-1) ?? "";
     const short = attr("name").replace(/\[.*\]$/, "");
-    const name = /^Test/.test(cls) ? `${cls} > ${short}` : short;
+    const name = (module ? cls && cls !== module : /^Test/.test(cls)) ? `${cls} > ${short}` : short;
     const ended = /<(failure|error)\b/.test(m[3] ?? "") ? "failed" : /<skipped\b/.test(m[3] ?? "") ? "skipped" : "passed";
+    const why = /<(?:failure|error)\b[^>]*?\bmessage="([^"]*)"/.exec(m[3] ?? "")?.[1];
+    if (why) whys[name] ??= unescape(why).split("\n")[0]!;
     out[name] = Object.hasOwn(out, name) ? worse(out[name]!, ended) : ended;
   }
   return out;

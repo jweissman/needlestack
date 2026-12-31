@@ -1,7 +1,11 @@
 // Pins beyond JavaScript (NS-288): what a pin may name in pytest, Go and RSpec files, read quasi-statically; pytest
 // results read from its JUnit report; other languages say a provider can vouch for them.
 import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { declaredTestsIn, pytestResults } from "./pins.ts";
+import { runUnittest } from "./unittest.ts";
 
 const names = (file: string, src: string) => [...(declaredTestsIn(file, src) ?? new Map()).entries()].map(([n, t]) => `${n}${t.disabled ? " (off)" : ""}`);
 
@@ -77,4 +81,47 @@ test("pytest's JUnit report: passed, failed, skipped, and a parametrized one tha
 <testcase classname="tests.test_price" name="test_some[eel]" time="0"/>
 </testsuite></testsuites>`;
   expect(pytestResults(xml)).toEqual({ test_a_dozen_is_a_tenth_off: "passed", "TestUnknownFish > test_is_refused": "failed", test_mackerel: "skipped", test_each: "passed", test_some: "failed" });
+});
+
+const TESTCASE = `import unittest
+from litres import litres
+
+class LitresTest(unittest.TestCase):
+    def test_two_coats(self):
+        self.assertEqual(litres(20, 2), 4)
+    def test_no_wall(self):
+        self.assertEqual(litres(0), 1)
+    @unittest.skip("later")
+    def test_later(self):
+        pass
+    def helper(self):
+        pass
+
+class Helper:
+    def test_not_one(self):
+        pass
+`;
+
+test("a unittest TestCase's methods are tests, whatever the class is called (NS-1114)", () => {
+  expect([...declaredTestsIn("tests/test_litres.py", TESTCASE)!.keys()]).toEqual(["LitresTest > test_two_coats", "LitresTest > test_no_wall", "LitresTest > test_later"]);
+  // Pytest names the module and the class: with the file known, a class is one whatever its name.
+  const xml = `<testcase classname="tests.test_litres.LitresTest" name="test_two_coats"/><testcase classname="tests.test_litres" name="test_alone"/>`;
+  expect(pytestResults(xml, "tests/test_litres.py")).toEqual({ "LitresTest > test_two_coats": "passed", test_alone: "passed" });
+});
+
+test.skipIf(!Bun.which("python3"))("where there is no pytest a TestCase is run by unittest, and a file that cannot be loaded says why (NS-1114)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-unittest-"));
+  try {
+    mkdirSync(join(root, "tests"));
+    writeFileSync(join(root, "litres.py"), "def litres(m2, coats=1):\n    return -(-m2 * coats // 10)\n");
+    writeFileSync(join(root, "tests/test_litres.py"), TESTCASE);
+    expect(await runUnittest(root, "tests/test_litres.py")).toEqual({ tests: { "LitresTest > test_later": "skipped", "LitresTest > test_no_wall": "failed", "LitresTest > test_two_coats": "passed" }, whys: { "LitresTest > test_no_wall": "AssertionError: 0 != 1" } });
+    expect(existsSync(join(root, "tests/__pycache__"))).toBe(false);
+    writeFileSync(join(root, "tests/test_none.py"), "def test_alone():\n    assert True\n");
+    expect((await runUnittest(root, "tests/test_none.py")).problem).toContain("unittest found no test in tests/test_none.py");
+    writeFileSync(join(root, "tests/test_bad.py"), "import nowhere_at_all\n");
+    expect((await runUnittest(root, "tests/test_bad.py")).problem).toContain("No module named 'nowhere_at_all'");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

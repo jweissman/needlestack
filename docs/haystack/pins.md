@@ -13,7 +13,7 @@ From then on the claim can't quietly stop being true:
 - rename or delete that test, mark it `skip`, `todo` or `failing`, or let its last run fail: `hs verify` says which claim no longer holds;
 - `hs check NS-12` runs the proofs one item claims (or a capability, an
   aspect, `all`), and records the results for the next `hs verify`: is it
-  still true? A Python proof (`FILE.py`) runs through `python3 -m pytest`;
+  still true? A Python proof (`FILE.py`) runs through `python3 -m pytest`, or through unittest where there is no pytest;
 - `hs pins --run` runs every proof;
 - the atlas page shows each capability with its claims and their state.
 

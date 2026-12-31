@@ -14,6 +14,7 @@ import { readings, recordReading, type Reading } from "./measure.ts";
 export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
 export { endOf, namesOf, otherName, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+import { type ProofRun, pythonEnv, runUnittest } from "./unittest.ts";
 import { endOf, namesOf, otherName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 import { forgetBetween } from "./stays.ts";
 
@@ -60,8 +61,8 @@ function describesAt(calls: Called[], source: string, depth: Int32Array, at: num
 
 /**
  * Test declarations by language (NS-288, the review's TestAdapter.discover): what a pin may name in a file, read
- * quasi-statically. JavaScript and TypeScript (test, it, describe); pytest (test_ functions, and Test classes'
- * methods as "Class > method"); Go (func TestX); RSpec (describe, context and it blocks, nested by indentation).
+ * quasi-statically. JavaScript and TypeScript (test, it, describe); Python (test_ functions, and the methods of Test
+ * classes and of unittest's TestCases as "Class > method"); Go (func TestX); RSpec (describe, context and it blocks, nested by indentation).
  * Another language returns undefined: hs cannot read it, and a provider can vouch for it instead.
  */
 export function declaredTestsIn(file: string, source: string): Map<string, { disabled: boolean }> | undefined {
@@ -72,7 +73,7 @@ export function declaredTestsIn(file: string, source: string): Map<string, { dis
   return undefined;
 }
 
-/** pytest: module-level test_ functions, and test_ methods of Test classes ("Class > method"); skip marks disable. */
+/** Python: module-level test_ functions, and test_ methods of Test classes and of unittest's TestCases ("Class > method"); skip marks disable. */
 export function pytestDeclared(source: string): Map<string, { disabled: boolean }> {
   const out = new Map<string, { disabled: boolean }>();
   let cls: { name: string; indent: number; disabled: boolean } | undefined;
@@ -87,7 +88,7 @@ export function pytestDeclared(source: string): Map<string, { disabled: boolean 
       continue;
     }
     const skipped = marks.some((m) => /\b(skip|skipif|xfail)\b/.test(m));
-    const c = /^(\s*)class\s+(Test\w*)\b/.exec(line);
+    const c = /^(\s*)class\s+(Test\w*|\w+(?=\s*\([^)]*TestCase\b))/.exec(line);
     if (c) {
       cls = { name: c[2]!, indent: c[1]!.length, disabled: skipped };
     } else {
@@ -344,6 +345,17 @@ export async function misnamed(root: string, atlas: Atlas): Promise<Misnamed[]> 
   return out;
 }
 
+/**
+ * The test a pin names, among those its file declares: by its whole name, or by the end of it, from a group's start, as the run that proves it reads the name
+ * (NS-1115). Where several end so, one that is switched off is the answer.
+ */
+function declaredAs(tests: Map<string, { disabled: boolean }>, test: string): { disabled: boolean } | undefined {
+  const own = tests.get(test);
+  if (own) return own;
+  const named = namesOf(Object.fromEntries(tests), test).map((n) => tests.get(n)!);
+  return named.find((t) => t.disabled) ?? named[0];
+}
+
 async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, quarantineFile?: string): Promise<{ claims: AtlasPinResult[]; proofs: Map<string, ProofHeld> }> {
   // undefined: no such file; null: a file in a language hs cannot read (a provider can vouch for it).
   const files = new Map<string, Map<string, { disabled: boolean }> | null | undefined>();
@@ -361,9 +373,9 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
         files.set(proof.file, await declarationsOf(root, proof.file, kept));
       }
       const tests = files.get(proof.file);
-      const t = tests?.get(proof.test);
+      const t = tests && declaredAs(tests, proof.test);
       if (held.has(proof.file)) detail.push(`${proof.file} is quarantined${held.get(proof.file) ? `: ${held.get(proof.file)}` : ""}`);
-      else if (tests === null) detail.push(`hs cannot read test declarations in ${proof.file} (it reads JS/TS, pytest, Go and RSpec); a provider can vouch for them (docs/haystack/providers.md)`);
+      else if (tests === null) detail.push(`hs cannot read test declarations in ${proof.file} (it reads JS/TS, Python, Go and RSpec); a provider can vouch for them (docs/haystack/providers.md)`);
       else if (!tests) detail.push(`${proof.file} does not exist`);
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
@@ -408,19 +420,23 @@ export function recordPinRuns(root: string, revision: string, before: string | u
 }
 
 /**
- * One file of tests, run by the runner of its language (NS-288): pytest for Python, bun for the rest. A runner that ended without writing its report (a syntax
+ * One file of tests, run by the runner of its language (NS-288): pytest for Python, or unittest where there is no pytest, and bun for the rest. A runner that ended without writing its report (a syntax
  * error, a missing interpreter) has said nothing about the tests: that is the problem, and nothing is recorded (NS-393).
  */
-export async function runProof(root: string, file: string): Promise<{ tests: Record<string, TestEnd>; problem?: undefined } | { tests?: undefined; problem: string }> {
+export async function runProof(root: string, file: string): Promise<ProofRun> {
   const py = file.endsWith(".py");
   const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Bun.randomUUIDv7()}.xml`);
   const argv = py ? ["python3", "-m", "pytest", file, "-q", `--junitxml=${tmp}`] : ["bun", "test", `./${file}`, "--reporter=junit", `--reporter-outfile=${tmp}`];
-  const code = await Bun.spawn(argv, { cwd: root, stdout: "ignore", stderr: "ignore" }).exited.catch(() => undefined);
+  const run = Bun.spawn(argv, { cwd: root, ...(py ? { env: pythonEnv() } : {}), stdout: "ignore", stderr: py ? "pipe" : "ignore" });
+  const wrote = py ? await new Response(run.stderr).text() : "";
+  const code = await run.exited.catch(() => undefined);
+  if (/No module named '?pytest\b/.test(wrote)) return runUnittest(root, file);
   const report = Bun.file(tmp);
   if (!(await report.exists())) return { problem: `${py ? "pytest" : "bun test"} left no report for ${file} (exit ${code}): the tests did not run` };
   const said = await report.text();
   await report.delete().catch(() => {});
-  return { tests: py ? pytestResults(said) : Object.assign({}, ...[...specResults(said).values()].map((f) => f.tests)) };
+  const whys: Record<string, string> = {};
+  return { tests: py ? pytestResults(said, file, whys) : Object.assign({}, ...[...specResults(said).values()].map((f) => f.tests)), whys };
 }
 
 /** Runs every pinned test file once and records each pinned test's result. */
