@@ -19,6 +19,26 @@ test("inputs key follows file contents and the command, not timestamps", async (
   }
 });
 
+test("a file under node_modules is an input where a pattern names it, there or not yet, and not where one only reaches it (NS-1056)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "measure-"));
+  try {
+    const at = "node_modules/.cache/tool/runs.json";
+    mkdirSync(join(root, "node_modules/.cache/tool"), { recursive: true });
+    writeFileSync(join(root, "a.json"), "{}");
+    const key = async () => [await inputsKey(root, "c", [at]), await inputsKey(root, "c", ["node_modules/.cache/tool/*"]), await inputsKey(root, "c", ["**/*.json"])];
+    const seen = [await key()];
+    for (const text of ["pass", "fail"]) {
+      writeFileSync(join(root, at), text);
+      seen.push(await key());
+    }
+    expect(seen.map(([named]) => named).filter((k, i, all) => all.indexOf(k) === i)).toHaveLength(3);
+    expect(seen.map(([, below]) => below).filter((k, i, all) => all.indexOf(k) === i)).toHaveLength(3);
+    expect(new Set(seen.map(([, , reached]) => reached)).size).toBe(1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("NS-530: the stat memo answers what a cold read would: an edit changes the key, a touch does not, a new file does", async () => {
   const root = mkdtempSync(join(tmpdir(), "measure-"));
   Bun.spawnSync(["git", "init", "-q"], { cwd: root });

@@ -239,7 +239,9 @@ async function undeclared(root: string, command: string, inputs: string[], timeo
   const globs = inputs.map((g) => new Bun.Glob(g));
   const base = `${realpathSync(root)}/`;
   const missed = read.map((p) => (p.startsWith(base) ? p.slice(base.length) : p.startsWith(`${root}/`) ? p.slice(root.length + 1) : ""))
-    .filter((p) => p && !/^\.git\/|(^|\/)node_modules\/(?!\.cache\/)/.test(p) && !globs.some((g) => g.match(p)));
+    .filter((p) => p && !/^\.git\/|(^|\/)node_modules\/(?!\.cache\/)/.test(p) && !globs.some((g) => g.match(p)))
+    // bun asks for these by itself as it starts, whatever it runs (NS-1056).
+    .filter((p) => !/^\.env(\.\w+)*$/.test(p) || existsSync(join(root, p)));
   if (!missed.length) return ["holds", []];
   const tracked = new Set(lines(root, "ls-files", "--", ...missed));
   const seen = missed.filter((p) => tracked.has(p));

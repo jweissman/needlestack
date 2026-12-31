@@ -138,10 +138,15 @@ async function inputFiles(root: string, inputs: string[], setKey: string): Promi
   const files = new Set<string>();
   const dirs = new Set<string>();
   // A linked worktree's .git is a file that names the worktree: counting it, no two checkouts of one commit ever shared a pass (NS-701).
-  const kept = (path: string) => path !== ".git" && !path.includes("node_modules/") && !path.startsWith(".git/") && !path.startsWith("node_modules");
+  // What is under node_modules is no input unless the pattern names that directory: a tool may keep its results there (NS-1056).
+  const keptBy = (pattern: string) => {
+    const named = pattern.split("/").includes("node_modules");
+    return (path: string) => path !== ".git" && !path.startsWith(".git/") && (named || (!path.includes("node_modules/") && !path.startsWith("node_modules")));
+  };
   // A pattern led by "!" takes its matches out again (NS-441), whatever order they are listed in.
   const skip = inputs.filter((p) => p.startsWith("!")).map((p) => new Bun.Glob(p.slice(1)));
   for (const pattern of inputs.filter((p) => !p.startsWith("!"))) {
+    const kept = keptBy(pattern);
     for await (const path of new Bun.Glob(pattern).scan({ cwd: root, dot: true }))
       if (kept(path) && !skip.some((g) => g.match(path))) files.add(path);
     const segments = pattern.split("/");

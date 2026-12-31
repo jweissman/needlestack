@@ -213,7 +213,7 @@ test("the parts of a check's time never add up to more than its total (NS-717)",
 
 test("a file it reads that its inputs do not name is said, one that git ignores first; what is declared, and a run without inputs, is not (NS-1051)", async () => {
   const body = 'const fs = require("node:fs"); fs.readFileSync("a.txt"); fs.readFileSync("spec.txt"); fs.readFileSync("node_modules/.cache/last.json"); fs.existsSync("node_modules/.cache/next.json"); fs.existsSync("tried.txt");';
-  const root = repo(body, { "a.txt": "a", "spec.txt": "s", ".gitignore": "node_modules\n" });
+  const root = repo(body, { "a.txt": "a", "spec.txt": "s", ".gitignore": "node_modules\n.env*\n" }); // bun asks for .env itself: not there, it is not said (NS-1056)
   mkdirSync(join(root, "node_modules/.cache"), { recursive: true });
   writeFileSync(join(root, "node_modules/.cache/last.json"), "{}");
   const of = async (inputs?: string[]) => (await checkProvider(root, "bun provide.ts", { worktree: false, inputs })).checks.find((c) => c.rule === "inputs");

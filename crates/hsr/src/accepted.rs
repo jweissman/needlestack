@@ -340,13 +340,12 @@ fn identity_of(size: u64, seconds: i64, nanoseconds: i64, inode: u64) -> String 
 }
 
 /// The files a set of input globs matches, sorted as JavaScript sorts strings (measure.ts inputFiles): Bun.Glob with dot
-/// files, no node_modules or .git, a pattern led by "!" taking its matches out again.
+/// files, no .git, node_modules only for a pattern that names it (NS-1056), a pattern led by "!" taking its matches out again.
 fn input_files(root: &Path, inputs: &[&str]) -> Option<Vec<String>> {
-    let kept = |path: &str| {
+    let kept = |named: bool, path: &str| {
         path != ".git" // a linked worktree's: a file that names the worktree
-            && !path.contains("node_modules/")
             && !path.starts_with(".git/")
-            && !path.starts_with("node_modules")
+            && (named || (!path.contains("node_modules/") && !path.starts_with("node_modules")))
     };
     let patterns = |texts: Vec<&str>| -> Option<Vec<(Vec<String>, Pattern)>> {
         texts
@@ -367,6 +366,8 @@ fn input_files(root: &Path, inputs: &[&str]) -> Option<Vec<String>> {
             .filter(|p| !p.starts_with('!'))
             .collect(),
     )? {
+        let named = segments.iter().any(|segment| segment == "node_modules");
+        let kept = |path: &str| kept(named, path);
         let wild = segments
             .iter()
             .position(|s| s.contains(['*', '?', '[', '{']));
@@ -602,6 +603,12 @@ mod tests {
         assert_eq!(
             got(&["{spec,src}/**", "missing/**"]),
             ["spec/a.mag", "spec/deep/b.mag", "src/z.ts"]
+        );
+        // NS-1056: a pattern that names node_modules means it.
+        assert_eq!(got(&["node_modules/x/y"]), ["node_modules/x/y"]);
+        assert_eq!(
+            got(&["node_modules/x/*", "*.ts"]),
+            ["node_modules/x/y", "run.ts"]
         );
         fs::remove_dir_all(dir).unwrap();
     }
