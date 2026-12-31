@@ -113,6 +113,21 @@ fn discover(start: &Path) -> PathBuf {
         .unwrap_or_else(|| start.to_path_buf())
 }
 
+/// `hs show ID...` is `hs register show ID...` (NS-1069): where every word is written as an id. S-49 is how a sprint is written too, and which of the
+/// two it is, or what any other word names, is the TypeScript's to find out (commands/core/show.ts, otherThing).
+pub fn item_show(rest: &[String]) -> bool {
+    let id = |word: &String| {
+        !word.starts_with("S-")
+            && word.split_once('-').is_some_and(|(prefix, number)| {
+                prefix.starts_with(|c: char| c.is_ascii_uppercase())
+                    && prefix.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                    && !number.is_empty()
+                    && number.chars().all(|c| c.is_ascii_digit())
+            })
+    };
+    matches!(rest, [show, ids @ ..] if show == "show" && !ids.is_empty() && ids.iter().all(id))
+}
+
 /// The arguments to answer natively, with the root made explicit by hs's rule; None to hand the command over.
 /// Answered only where the answer is proven equal: a repository with providers when each one's accepted result is fresh
 /// (accepted.rs; stale, missing or failed is handed over), and with a census it reads exactly as hs does.
@@ -124,6 +139,8 @@ pub fn native(args: &[String]) -> Option<Vec<String>> {
             Err(_) => return None,
         },
     };
+    let meant = item_show(rest).then(|| [&["register".to_owned()], rest].concat());
+    let rest = meant.as_deref().unwrap_or(rest);
     let listing = rest.first().is_some_and(|word| word == "register")
         && rest.len() > 1
         && !rest.iter().any(|word| word == "--json")
@@ -220,7 +237,7 @@ pub fn hand_over(args: &[String]) -> crate::Result<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::native;
+    use super::{item_show, native};
     use std::fs;
 
     // NS-520, NS-595: a provider's snapshot can be stale against its inputs; hsr answers from it only while it is fresh
@@ -244,6 +261,24 @@ mod tests {
         )
         .unwrap();
         assert!(native(&args(&dir)).is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // NS-1069: the short name of the same question, and no other name that `hs show` takes.
+    #[test]
+    fn show_of_ids_is_register_show_and_any_other_name_is_handed_over() {
+        let words = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        for yes in ["show NS-1", "show NS-1 T2-30"] {
+            assert!(item_show(&words(yes)), "{yes}");
+        }
+        for no in ["show", "show S-49", "show NS-1 S-49", "show ns-1", "show NS-1 --why", "show README.md", "show NS-", "show -1", "show 2A-1", "show NS-1-2", "register show NS-1"] {
+            assert!(!item_show(&words(no)), "{no}");
+        }
+        let dir = std::env::temp_dir().join(format!("hsr-ns1069-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(".haystack"), "[register]\nsources = [\"BUGS.md\"]\n").unwrap();
+        let root = dir.to_str().unwrap();
+        assert_eq!(native(&words(&format!("--root {root} show NS-1"))), Some(words(&format!("--root {root} register show NS-1"))));
         fs::remove_dir_all(&dir).unwrap();
     }
 

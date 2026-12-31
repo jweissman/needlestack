@@ -168,6 +168,9 @@ export function shows(ids: string[]): string[][] {
     ["register", "show", "NO-SUCH-1"],
     ["register", "show", ids[0] ?? "NS-1", "--why"],
     ["register", "show", ids[0] ?? "NS-1", "--json"],
+    // The same by its short name (NS-1069).
+    ["show", ...some],
+    ["show", "NO-SUCH-1", ids[0] ?? "NS-1"],
   ];
 }
 
@@ -497,7 +500,7 @@ export async function porcelain(native: string): Promise<{ name: string; command
       const diffs = differences(parse(a.out), parse(b.out));
       if (!diffs.length && a.out !== b.out) diffs.push(`the same values, printed differently (${a.out.length} ≠ ${b.out.length} bytes)`);
       if (a.code !== b.code) diffs.push(`exit ${a.code} ≠ ${b.code}`);
-      if (command[1] === "show" && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
+      if (command.includes("show") && a.err !== b.err) diffs.push(`stderr ${JSON.stringify(a.err.slice(0, 80))} ≠ ${JSON.stringify(b.err.slice(0, 80))}`);
       out.push({ name, command: command.join(" ").slice(0, 60), ms: [a.ms, b.ms] as [number, number], diffs });
     }
     // NS-903: the kernel's verify judges lint and pins too. The front door hands every `kernel` call over, so hsr is asked by

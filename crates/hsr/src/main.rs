@@ -48,8 +48,14 @@ fn run() -> Result<u8> {
         match front::native(&args) {
             Some(explicit) => {
                 let began = std::time::Instant::now();
-                let code = answer(explicit.clone(), original)?;
-                invocations::note(&explicit, began.elapsed(), code);
+                // The log says what was typed: `show`, and not the `register show` it is answered as (NS-1069).
+                let typed = original.get(if original.first().is_some_and(|word| word == "--root") { 2 } else { 0 }).is_some_and(|word| word == "show");
+                let mut said = explicit.clone();
+                let code = answer(explicit, original)?;
+                if typed {
+                    said.remove(2);
+                }
+                invocations::note(&said, began.elapsed(), code);
                 return Ok(code);
             }
             None => return front::hand_over(&args),
