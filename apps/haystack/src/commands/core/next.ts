@@ -162,6 +162,12 @@ async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(
 }
 
 /** The options, in intent order, at most one each; a step that cannot be read is left out, never fatal. */
+/** A register with no item at all, all of it read: there is a first step, and no work that is done. */
+async function isNew(ctx: Awaited<ReturnType<Call["context"]>>): Promise<boolean> {
+  const { items, partial } = await (await import("../../register.ts")).readRegister(ctx.root, ctx.config.register);
+  return !items.length && !partial.length;
+}
+
 export async function nextOptions(ctx: Awaited<ReturnType<Call["context"]>>, notes: string[] = []): Promise<NextOption[]> {
   const { unreadProviders } = await import("../../register-unread.ts");
   const { readRegister } = await import("../../register.ts");
@@ -200,7 +206,7 @@ async function nextRun(call: Call): Promise<number | undefined> {
   tell({ next: options.map(({ command, why }) => ({ command, why })) });
   if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options, pulls: pulls.readPulls(ctx.root) ?? null }, null, 2));
   else {
-    if (!options.length) console.log("✓ nothing needs you: hs stats for where things stand");
+    if (!options.length) console.log(await isNew(ctx) ? "nothing is filed yet: hs feature 'what you want' or hs bug 'what is wrong' files the first piece of work" : "✓ nothing needs you: hs stats for where things stand");
     // In a pipe its lines are the steps and nothing else, at most four (NS-491): a script takes the first, and --json has the pull requests.
     else if (!process.stdout.isTTY && !call.action) {
       const w = Math.max(...options.map((o) => o.command.length));

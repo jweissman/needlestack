@@ -49,3 +49,17 @@ test("each word that hs help sends a reader to is explained", () => {
   for (const word of ["ideas", "pin", "ratchet", "gate"]) expect({ word, ...hs("help", word) }).toMatchObject({ word, code: 0 });
   expect(hs("help", "pin").out).toContain("a claim bound to the test that proves it");
 }, 60_000);
+
+test("a to-do list that hs cannot follow is named by hs init, with what would make it readable; numbered, it is read (NS-1102)", () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-todo-"));
+  const run = (...args: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "../bin/hs"), ...args], { cwd: root, stdin: "ignore" }).stdout.toString();
+  writeFileSync(join(root, "TODO.md"), "# To do\n\n- [ ] Take the windows off\n- [x] Two coats\n- [ ] Say the price\n");
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
+  expect(run("init")).toContain("not read    TODO.md: 2 open tasks have no id to call them by");
+  expect(run("next")).toStartWith("nothing is filed yet: hs feature ");
+  writeFileSync(join(root, "TODO.md"), "# To do\n\n- [ ] T-1 Take the windows off\n- [x] T-2 Two coats\n- [ ] T-3 Say the price\n");
+  expect(run("init")).toMatch(/your list +TODO\.md\n/);
+  run("init", "--apply");
+  expect(run("register", "--state", "open")).toMatch(/T-1[\s\S]*T-3[\s\S]*2 items/);
+  rmSync(root, { recursive: true, force: true });
+});

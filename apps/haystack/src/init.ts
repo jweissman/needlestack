@@ -26,6 +26,8 @@ export interface Discovery {
   registers: string[];
   /** Every register-like file found, chosen or not, and why (NS-268). */
   candidates?: Candidate[];
+  /** Lists of open tasks (`- [ ] words`) that hs cannot follow, for no task has an id. */
+  unnumbered?: { file: string; open: number }[];
   /** Every state word the registers use, and which state it means (undefined: nobody knows yet). */
   states: { word: string; state: string | undefined; count: number }[];
   /** A feature map: a Markdown file of `- \`capability\`` lines under headings, pinned ones first. */
@@ -402,6 +404,7 @@ export async function discover(root: string): Promise<Discovery> {
     ci.push({ file, runs: workflowRuns(await Bun.file(join(root, file)).text()) });
   // Registers: any Markdown table with an id column and a status column, or any id table in a file named like one.
   const candidates: Candidate[] = [];
+  const unnumbered: NonNullable<Discovery["unnumbered"]> = [];
   let atlas: Discovery["atlas"];
   const cells = new Map<string, string[]>();
   for (const file of await count(root, "**/*.md", 2000, listed)) {
@@ -414,6 +417,8 @@ export async function discover(root: string): Promise<Discovery> {
       if (!atlas || pins > atlas.pins) atlas = { file, capabilities: caps, pins };
     const all = parseRegister(text, file);
     const rows = all.filter((r) => "status" in r.cells || "state" in r.cells);
+    const tasks = all.length || !REGISTER_NAMES.test(file) || HISTORY.test(file) ? 0 : (text.match(/^\s*[-*] \[ \] \S/gm) ?? []).length;
+    if (tasks) unnumbered.push({ file, open: tasks });
     if (!rows.length && !(REGISTER_NAMES.test(file) && (all.length || /^\|.*\bid\b/im.test(text)))) continue;
     const states = rows.map((r) => r.cells.status ?? r.cells.state ?? "");
     const open = states.filter((c) => (leadingState(c, STATE_WORDS)?.state ?? stateOf(c.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase(), STATE_WORDS)) !== "closed").length;
@@ -477,7 +482,7 @@ export async function discover(root: string): Promise<Discovery> {
   }
   const tasks = await taskSources(root, listed, wrapper?.path);
   const baselines = await baselineFiles(root, listed);
-  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
+  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, ...(unnumbered.length ? { unnumbered } : {}), states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
 }
 
 /** `hs init --register PATH`: the person names the authority; hs reads only that. */
@@ -821,8 +826,10 @@ function inShort(root: string, d: Discovery, wire: Awaited<ReturnType<typeof wir
   const test = supportPlan(d, false).proposed.find((p) => p.name === "test");
   const rows: [string, string][] = [
     ["your list", registers.length ? registers.join(", ") : "docs/register.md, started by your first hs bug or hs feature"],
+    // Said, for it was passed over without a word: a list that is there, and hs that says 0 open.
+    ...(d.unnumbered ?? []).slice(0, 3).map((u): [string, string] => ["not read", `${u.file}: ${u.open} open task${u.open === 1 ? " has" : "s have"} no id to call ${u.open === 1 ? "it" : "them"} by. Write - [ ] T-1 … and hs init reads the list`]),
     ["promises", d.atlas?.file ?? (map ? `${MAP}, a new page: what the product does, and the test that proves each promise` : "")],
-    ["tests", test ? "your own test command, run by hs check and before a change lands" : ""],
+    ["tests", test ? "your own test command, run by hs test and before a change lands" : ""],
     ["every push", wire.workflow ? `${wire.workflow.path}, which runs hs verify` : ""],
     ["settings", ".haystack, shown below; every line of it is yours to change"],
   ];

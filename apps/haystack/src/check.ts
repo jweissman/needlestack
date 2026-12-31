@@ -159,7 +159,7 @@ export const partial = (c: Checked): boolean => c.parts.some((p) => p.unsaid > 0
 
 /** What would give hs check something to look at. About a change it is the specs alone, so only a pin does. Pure. */
 export const wouldCheck = (changed: boolean): string[] => [
-  "a pin in the feature map ([atlas] source): - pin: CLAIM → FILE › TEST NAME",
+  "a pin in the feature map ([atlas] source): - pin: CLAIM → FILE › TEST NAME   (hs help pin)",
   ...(changed ? [] : ['a check task of your own: [support.check] command = "…" in .haystack', "a number that may only get better: hs ratchets add NAME --command … --apply"]),
 ];
 

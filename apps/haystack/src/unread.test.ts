@@ -52,6 +52,6 @@ test("a register that was not read is never answered as an empty one: next says 
 test("a register that was read, though it holds nothing, is an empty one, and nothing more is said (NS-797)", () => {
   provider(`printf '{"schema":1,"revision":"%s","pins":[],"items":[]}' "$(git rev-parse HEAD)"\n`);
   hs("verify");
-  expect(hs("next").out).toBe("✓ nothing needs you: hs stats for where things stand\n");
+  expect(hs("next").out).toStartWith("nothing is filed yet: ");
   expect(hs("register", "punchlist").err).toBe("");
 }, 30_000);
