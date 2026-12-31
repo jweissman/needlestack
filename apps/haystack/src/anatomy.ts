@@ -2,7 +2,7 @@
 // pins, ratchets and land: a verdict that counts what broke, then each failure as the claim in the repository's words, one
 // clause of reason, and the ID as an aside. Wording and layout only: what is judged, and every --json field, stay as they were.
 
-import { whyFailed } from "./flakes.ts";
+import { failsWithWhy } from "./flakes.ts";
 
 // The fields of PinResult (pin-verdict.ts) and RatchetResult (ratchet-verdict.ts) a failure line reads, declared here so anatomy imports nothing
 // from execute (which imports anatomy): no import knot (NS-502 assigned anatomy to core; the layer check counts type imports).
@@ -10,7 +10,7 @@ type PinResult = { name: string; description?: string; detail: string[]; error?:
 type RatchetResult = {
   stale?: true;
   name: string; status: string; compare: string; reading?: number; baseline?: number; detail?: string; existence?: boolean;
-  file?: string; line?: number; provider?: string; failed?: { task: string; fails: string[] };
+  file?: string; line?: number; provider?: string; failed?: { task: string; fails: string[]; why?: string[] };
 };
 
 export interface Failure {
@@ -109,6 +109,9 @@ function ratchetFailure(line: string, dflt: Failure["mark"]): Failure {
   // NS-472: a count read from a task that failed says what failed.
   const fails = r.failed?.fails.map((l) => l.trim()) ?? [];
   const broke = r.failed ? `${r.failed.task} failed: ${fails.slice(0, 3).join(" | ")}${fails.length > 3 ? ` (+${fails.length - 3} more)` : ""}` : undefined;
+  // NS-1062: where it is known what each expected and got, that is said: on CI the count is read before the suite is judged, and nothing else says it.
+  const why = r.failed?.why ?? [];
+  if (!held && why.some(Boolean)) return { mark: "✗", claim, id, reason: `${r.failed!.task} failed`, more: failedLines(fails.map((line, i) => ({ line, ...(why[i] ? { why: why[i] } : {}) }))) };
   const reason = held ?? broke;
   return { mark: "✗", claim, id, ...(reason ? { reason } : {}) };
 }
@@ -116,18 +119,17 @@ function ratchetFailure(line: string, dflt: Failure["mark"]): Failure {
 /** What went wrong stands this far under its (fail) line. */
 const WHY = "    ";
 
+/** The first few failed tests, each with what went wrong under it, and how many more. */
+const failedLines = (fails: { line: string; why?: string }[]): string[] => [
+  ...fails.slice(0, 6).flatMap(({ line, why }) => (why ? [line, `${WHY}${why}`] : [line])),
+  ...(fails.length > 6 ? [`... ${fails.length - 6} more (fail) lines in the receipt`] : []),
+];
+
 /** A failing run's own lines: each (fail) line it has with what went wrong under it (NS-830: on CI the receipt goes away with the runner), else the last few. */
 function digest(lines: string[]): string[] {
   const real = lines.map((l) => l.trimEnd()).filter((l) => l.trim() && l.trim() !== "failed");
-  const fails: string[][] = [];
-  let from = 0;
-  for (const [i, l] of real.entries()) {
-    if (!/^\s*\(fail\)/.test(l)) continue;
-    const why = whyFailed(real.slice(from, i)); // bun prints a failure's error before its (fail) line
-    fails.push(why ? [l, `${WHY}${why}`] : [l]);
-    from = i + 1;
-  }
-  return fails.length ? [...fails.slice(0, 6).flat(), ...(fails.length > 6 ? [`... ${fails.length - 6} more (fail) lines in the receipt`] : [])] : real.slice(0, 6);
+  const fails = failsWithWhy(real);
+  return fails.length ? failedLines(fails) : real.slice(0, 6);
 }
 
 /** The failures one verdict (a rule, its outcome and its words) stands for. */

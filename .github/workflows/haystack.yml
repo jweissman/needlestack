@@ -2,7 +2,12 @@
 # ratchet deltas and register items. Written by `bun bin/hs ci --workflow --apply`.
 name: haystack
 on:
+  # gh workflow run haystack.yml --ref BRANCH -f spec="a.test.ts b.test.ts" -f times=100: those specs alone, again and again, for a
+  # fault that only Linux shows. Without a spec it is the whole of this file (NS-1062).
   workflow_dispatch:
+    inputs:
+      spec: { description: "Test files to repeat, with spaces between", default: "" }
+      times: { description: "How often each is run", default: "100" }
   pull_request:
   push:
     branches: [main]
@@ -10,7 +15,24 @@ permissions:
   contents: read
   pull-requests: write
 jobs:
+  repeat:
+    if: inputs.spec
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "BUN_VERSION=$(cat pins/bun-version)" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
+      - run: bun scripts/repeat-spec.ts "$TIMES" $SPEC
+        env:
+          SPEC: ${{ inputs.spec }}
+          TIMES: ${{ inputs.times }}
   haystack:
+    if: "!inputs.spec"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +66,7 @@ jobs:
   # hsr, the native hs (NS-344): its tests, and parity with the TypeScript hs on every repository shape. A native
   # command that answers differently fails here, before any release carries it.
   hsr:
+    if: "!inputs.spec"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

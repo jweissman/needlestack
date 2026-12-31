@@ -3,6 +3,7 @@
 import type { HaystackConfig, Ratchet } from "../../../packages/protocol/src/index.ts";
 import { noteRatchets } from "./anatomy.ts";
 import { runCheck } from "./check-command.ts";
+import { failsWithWhy } from "./flakes.ts";
 import { lostAt } from "./lost.ts";
 import { cached, mistakenDirection, noBaseline, passFor, readings, recordReading } from "./measure.ts";
 import { observing } from "./observation.ts";
@@ -72,8 +73,9 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
   // NS-656: a test that passed alone counts as it would have: each moves the reading back by one, never past the baseline.
   if (r.flakes && baseline !== undefined && judge(base.compare, reading, baseline) === "regressed")
     reading = reading < baseline ? Math.min(baseline, reading + r.flakes.length) : Math.max(baseline, reading - r.flakes.length);
-  const kept = r.flakes ? undefined : (r.receipt?.outputs as { fails?: string[] } | undefined)?.fails?.filter((l) => /\(fail\)/.test(l));
-  const failed = kept?.length ? { task: `repo:${task}`, fails: kept } : undefined;
+  const kept = r.flakes ? undefined : (r.receipt?.outputs as { fails?: string[] } | undefined)?.fails;
+  const each = failsWithWhy(kept ?? []);
+  const failed = each.length ? { task: `repo:${task}`, fails: each.map((f) => f.line), ...(each.some((f) => f.why) ? { why: each.map((f) => f.why ?? "") } : {}) } : undefined;
   const gone = lostBaseline(ctx.root, ratchet);
   const unanswered = baseline === undefined && !gone ? noFirstReading(r.receipt?.exit_code, reading, `repo:${task}`) : undefined;
   if (unanswered) return fail(unanswered);

@@ -118,6 +118,20 @@ test("NS-472: a regression read from a failed task names the task's (fail) lines
   }
 });
 
+test("NS-1062: what each failed test expected and got is said with it, where bun said it", async () => {
+  const said = ["error: expect(received).toEqual(expected)", "-   \"src/a.ts\",", "+   undefined,", "- Expected  - 1", "      at <anonymous> (/x/lamp.test.ts:4:9)", "(fail) it lights [1.00ms]", "(fail) it hums [1.00ms]", " 5 pass", " 2 fail"];
+  const f = await fixture({ baseline: 7, print: "cat said.txt >&2; exit 1" });
+  try {
+    await Bun.write(join(f.root, "said.txt"), `${said.join("\n")}\n`);
+    for (const out of [hs(f.root, "gate", "ratchet_only").out, hs(f.root, "gate", "both").out]) {
+      expect(out).toContain("repo:test failed");
+      expect(out).toMatch(/\(fail\) it lights .*\n\s+error: expect\(received\)\.toEqual\(expected\) · - "src\/a\.ts", · \+ undefined, · at lamp\.test\.ts:4\n\s+\(fail\) it hums/);
+    }
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test("output without the pattern leaves the ratchet unknown, not failed and not holding", async () => {
   const f = await fixture({ print: "echo nothing to count" });
   try {

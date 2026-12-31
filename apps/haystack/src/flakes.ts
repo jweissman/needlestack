@@ -101,6 +101,17 @@ export function whyFailed(lines: string[]): string | undefined {
   return why.length > MOST_WHY ? `${why.slice(0, MOST_WHY - 1)}…` : why;
 }
 
+/** Each (fail) line of a failed run with what went wrong in it: bun prints a failure's error before its (fail) line. */
+export function failsWithWhy(lines: string[]): { line: string; why?: string }[] {
+  let from = 0;
+  return lines.flatMap((line, i) => {
+    if (!/^\s*\(fail\)/.test(line)) return [];
+    const why = whyFailed(lines.slice(from, i));
+    from = i + 1;
+    return [{ line, ...(why ? { why } : {}) }];
+  });
+}
+
 /** The failed tests as flakes when every one of their files passes a run of its own; undefined when the failure stands. */
 export async function passAlone(root: string, task: string, output: string, excuses: Excuses, runFile: (file: string) => Promise<boolean>): Promise<Flake[] | undefined> {
   const failed = failedTests(output);

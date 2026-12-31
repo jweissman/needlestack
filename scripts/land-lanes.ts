@@ -68,7 +68,7 @@ if (import.meta.main) {
     async green(sha) {
       const began = Date.now();
       for (;;) {
-        const r = await $`gh run list --commit ${sha} --branch main --workflow haystack.yml --json status,conclusion`.cwd(root).quiet().nothrow();
+        const r = await $`gh run list --commit ${sha} --branch main --event push --workflow haystack.yml --json status,conclusion`.cwd(root).quiet().nothrow();
         const run = r.exitCode === 0 ? (r.json() as { status: string; conclusion: string }[])[0] : undefined;
         const waited = (Date.now() - began) / 60_000;
         if (run?.status === "completed" || waited > (run ? 30 : 3)) {

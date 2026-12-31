@@ -56,6 +56,9 @@ itself, and whatever hs gets wrong becomes a note or an item.
    **Several lanes: `bun scripts/land-lanes.ts LANE LANE …`** (NS-1057). It does all of this for each in turn, and checks the next lane while CI judges the one before; that lane lands only
    when that CI is green, so a red main has nothing put on top of it.
 
+   **A fault that only Linux shows** is repeated there before and after its cure, with the specs beside it: push the branch, then
+   `gh workflow run haystack.yml --ref BRANCH -f spec="A.test.ts B.test.ts" -f times=100` (NS-1062). S-52's first cure was tried with its own spec alone, and turned main red.
+
    Without that pass a landing takes 5 to 8 minutes. Land lanes one at a time, or stacked in one batch. If a lane
    conflicts with something that landed since it started, `git rebase main` in the lane, resolve it, run its tests,
    and land it again. Removing a lane refuses while its branch holds unlanded work, so a failed landing loses nothing.

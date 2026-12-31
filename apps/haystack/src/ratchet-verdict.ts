@@ -30,7 +30,7 @@ export interface RatchetResult {
   file?: string;
   line?: number;
   /** NS-472: a ratchet read from a support task that failed: the task, and the (fail) lines it kept (NS-389), so a regression names what broke. */
-  failed?: { task: string; fails: string[] };
+  failed?: { task: string; fails: string[]; /** What went wrong in each, "" where bun did not say (NS-1062). */ why?: string[] };
   /** Not measured: the task it is read from was not started (NS-836). The reading is the last one, of other files. */
   stale?: true;
   /** It is being measured, or is about to be, by a run in the background (NS-932). */
