@@ -13,6 +13,8 @@ interface Computed {
   mission: import("../../missions.ts").MissionView | null;
   sprint: { id: string; start: string; end: string } | null;
   signal: import("../../signal.ts").Signal;
+  /** What was to be said of a provider's age when this was made (NS-1093). */
+  stale?: import("../../staleness.ts").StaleNote[];
   /** How old the open work is and how fast it moves (NS-745), once a section or --json has asked for it; null where hs keeps no history. */
   flow?: import("../../views/flow.ts").Flow | null;
   /** Readiness in counts, once --json has asked for it: another command's (hs readiness), kept for the callers that read it here (NS-645). */
@@ -42,6 +44,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
   // NS-607: the sections that show proof lean on the proof files the atlas names, which the key does not stat.
   const section = call.action === "plan" ? "sprint" : call.action === "evidence" ? "proof" : call.action;
   const leansOnProof = json || !section || !["register", "sprint", "recent"].includes(section);
+  const { staleNotes, sayAgain } = await import("../../staleness.ts");
   let kept = key;
   let data = readStatsCache<Computed>(ctx.root, key, Date.now(), leansOnProof);
   const { memoScope, collectDeps } = await import("../../gitmemo.ts");
@@ -53,8 +56,8 @@ async function statsReport(call: Call): Promise<number | undefined> {
     kept = key && statsKey(ctx.root, ctx.config, `days:${days ?? ""}`);
     // An answer made without the register is never kept: served again it would not say so, since only the read that failed knows (NS-842).
     const { unreadProviders, unreadSources } = await import("../../register-unread.ts");
-    if (!unreadProviders().length && !unreadSources().length) writeStatsCache(ctx.root, kept, data, Date.now(), got.deps);
-  }
+    if (!unreadProviders().length && !unreadSources().length) writeStatsCache(ctx.root, kept, { ...data, stale: staleNotes() }, Date.now(), got.deps);
+  } else sayAgain(data.stale ?? []);
   const { stats: s, mission, sprint: sp, signal } = data;
   const { summaryFrame, summaryShort, SECTIONS, render } = await import("../../stats.ts");
   const aged = json || section === "register" || section === "all";

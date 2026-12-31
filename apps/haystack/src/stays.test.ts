@@ -1,6 +1,6 @@
 // A process that stays (NS-1076) says what a new one would say. Each test changes something and asks at once: an old answer given as new is the fault to find.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ask, mayAsk, socketOf, type Reply } from "./stay-ask.ts";
@@ -161,6 +161,14 @@ test("what writes, waits or runs one of the repository's own commands is left to
   expect(await stayed(own, ["list", "items"])).toEqual({ self: true });
   expect(Bun.file(join(own, "ran")).size).toBe(0);
   await same(main, "show", "OR-5"); // and it goes on
+  // So is the plan command, though hs next goes on without a plan when that command fails: without one is not the answer (NS-1092).
+  writeFileSync(join(own, "plan.json"), '{"recent":["K-2"]}');
+  writeFileSync(join(own, "r.md"), "| ID | What | State | Pri |\n| --- | --- | --- | --- |\n| K-1 | the lamp | open | P1 |\n| K-2 | the wick | open | P3 |\n");
+  writeFileSync(join(own, ".haystack"), 'atlas = "atlas.md"\n[register]\nsources = ["r.md"]\n[plan]\ncommand = "touch planned; cat plan.json"\ninputs = ["plan.json"]\n');
+  expect(await stayed(own, ["next"])).toEqual({ self: true });
+  expect(existsSync(join(own, "planned"))).toBe(false);
+  expect((alone(own, ["next"]) as { out: string }).out).toContain("K-2");
+  expect(await same(own, "next")).toContain("K-2"); // read by the one who asked, and kept
 }, 60_000);
 
 test("no process, one that was killed, or half an answer is no answer; and each hs has a socket of its own", async () => {

@@ -78,8 +78,13 @@ export function keptByText<T>(f: (text: string) => T, most = 60_000): (text: str
 /** Thrown where a question would start one of the repository's own commands: the one who asked runs the whole of it itself, in its own place and with its own environment. */
 export class RunItYourself extends Error {}
 export const notWhileStaying = (what: string): void => {
-  if (store) throw new RunItYourself(what);
+  if (!store) return;
+  left = true;
+  throw new RunItYourself(what);
 };
+let left = false;
+/** Whether this question met something that is the asker's to run. A command may catch that and go on, as with any failure; what it says then is no answer (NS-1092). */
+export const isLeft = (): boolean => left;
 
 /** When each folder was last written to, as this question found it. Only of folders that no command writes to, so one look is enough for all that ask. */
 const folders = new Map<string, bigint>();
@@ -94,6 +99,7 @@ const between: (() => unknown)[] = [];
 export const forgetBetween = (f: () => unknown): void => void between.push(f);
 export const nextQuestion = (): void => {
   began = process.uptime() * 1000;
+  left = false;
   folders.clear();
   for (const f of between) f();
 };

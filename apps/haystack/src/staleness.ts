@@ -25,6 +25,8 @@ export interface StaleNote {
 const notes = new Map<string, StaleNote>();
 forgetBetween(() => notes.clear());
 export const staleNotes = (): StaleNote[] => [...notes.values()];
+/** What was said of the providers when a page was made is said again where the page is shown as it was kept: reading it back reads no provider (NS-1093). */
+export const sayAgain = (kept: StaleNote[]): void => kept.forEach((n) => void notes.set(n.provider, n));
 /** One line for each, to stand under an answer and not above it (NS-997): what the answer is as of, and what to run. */
 export const staleLines = (): string[] =>
   staleNotes().map(({ provider, snapshot_revision: at, basis, inputs, from }) =>

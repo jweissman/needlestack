@@ -8,7 +8,7 @@ import { COMMANDS } from "./commands/index.ts";
 import { options } from "./commands/kit.ts";
 import { ask, type Question, type Reply } from "./stay-ask.ts";
 import { builtFrom } from "./self.ts";
-import { nextQuestion, RunItYourself, stay } from "./stays.ts";
+import { isLeft, nextQuestion, RunItYourself, stay } from "./stays.ts";
 
 /** It ends when nobody has asked for this long. */
 const IDLE_MS = 30 * 60_000;
@@ -49,9 +49,10 @@ async function inPlaceOf(q: Question, f: () => Promise<number>): Promise<Reply> 
     }
     console.log = console.info = (...a: unknown[]) => void (said.stdout += `${format(...a)}\n`);
     console.error = console.warn = (...a: unknown[]) => void (said.stderr += `${format(...a)}\n`);
-    return { code: await f(), out: said.stdout, err: said.stderr };
+    const code = await f();
+    return isLeft() ? { self: true } : { code, out: said.stdout, err: said.stderr };
   } catch (e) {
-    if (e instanceof RunItYourself) return { self: true };
+    if (isLeft() || e instanceof RunItYourself) return { self: true };
     throw e;
   } finally {
     Object.assign(console, say);

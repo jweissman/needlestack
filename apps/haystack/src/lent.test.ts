@@ -72,6 +72,10 @@ test("where the files differ, the answer says whose it is and as of when; this c
   expect(said.code).toBe(0);
   expect(said.err).toContain(`(specs: as ${main} read it, at `);
   expect(said.err).toContain("its files are not the same here");
+  // A page that was kept says it as the page that was made did (NS-1093).
+  const [made, kept] = [hs(newer), hs(newer)];
+  expect(made.err).toContain(`(specs: as ${main} read it, at `);
+  expect(kept).toEqual(made);
   // Once it has read for itself, that is what it shows.
   writeFileSync(join(newer, "ready"), "");
   expect(hs(newer, "verify").code).toBe(0);
