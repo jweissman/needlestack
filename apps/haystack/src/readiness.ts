@@ -8,6 +8,7 @@ import type { RunContext } from "./run-context.ts";
 import { ICONS, short, type Frame } from "./frame.ts";
 import { observed } from "./observation.ts";
 import { lastProvided } from "./providers.ts";
+import { signalOf, signalRows, verdictOf, type Signal } from "./signal.ts";
 
 /** The states, in the order they are listed. */
 export const STATES = ["ready", "untested", "partial", "failing", "urgent", "unstarted", "quiet", "retired"] as const;
@@ -97,6 +98,8 @@ export interface Readiness {
   features: { open: number; delivered: number };
   /** The repository's own numbers that it asked to have shown (NS-795). No share counts them. */
   measures: Shown[];
+  /** Whether main is red or green, and the milestone in hand (NS-1083). */
+  signal: Signal;
   /** Items in the register at all: none, and there is nothing to judge. */
   items: number;
   /** What the rows cannot show, such as a provider's result that is old. */
@@ -183,6 +186,7 @@ export async function readiness(context: RunContext): Promise<Readiness> {
     defects: { open: of("defects") },
     features: { open: of("features"), delivered: of("delivered") },
     measures: await shownMeasures(ctx),
+    signal: await signalOf(ctx),
     items: Number(count.rows[0]?.n ?? 0),
     notes: rows.notes.filter((n) => !n.startsWith("current state:") && !n.startsWith("a provider's ratchets")),
   };
@@ -228,10 +232,14 @@ export const brief = (r: Readiness) => (r.items ? short(shareOf(r), `${ICONS.def
 
 const listFew = (all: string[], n = 3) => (all.length ? `${all.slice(0, n).join(" ")}${all.length > n ? " …" : ""}` : "");
 
+/** The share of the milestone in hand that is done; of the capabilities that are ready where no milestone is named. */
+export const scoreOf = (r: Readiness): number | undefined => (r.signal.toward ? Math.floor((100 * r.signal.toward.closed) / r.signal.toward.of) : r.share);
+
 /** The report: one number, and what is open. What each part means is on the page its word opens. */
 export function overview(r: Readiness, about: string, at?: { project: string; now: Date; trend: number[] }): Frame {
   if (!r.items) return { name: "READINESS", about: NO_REGISTER, aspects: [] };
   const { defects, features, debt, counts } = r;
+  const t = r.signal.toward;
   const wide = String(r.asked_for).length;
   const named = (s: State) => r.capabilities.filter((c) => c.state === s).map((c) => c.id);
   // Each state with what it means, on the page that counts it; the names where they are few and want a hand (NS-862).
@@ -239,8 +247,10 @@ export function overview(r: Readiness, about: string, at?: { project: string; no
   return {
     name: "READINESS",
     about: `${about} · ${headline(r)}`,
-    ...(at && r.share !== undefined ? { dial: { score: r.share, says: `${r.ready} of ${r.asked_for} capabilities ready`, about: `${at.project} · ${at.now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toLowerCase()}`, trend: at.trend } } : {}),
+    // The big number is of the milestone in hand where one is named: of the whole map it says how much was ever wished for (NS-1083).
+    ...(at && scoreOf(r) !== undefined ? { dial: { score: scoreOf(r)!, verdict: verdictOf(r.signal), says: t ? `${t.name}: ${t.closed} of ${t.of} items closed` : `${r.ready} of ${r.asked_for} capabilities ready`, about: `${at.project} · ${at.now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toLowerCase()}`, trend: at.trend } } : {}),
     aspects: [
+      ...signalRows(r.signal),
       { name: "defects", icon: ICONS.defects, value: defects.open ? `${defects.open} open` : "none open" },
       { name: "features", icon: ICONS.features, value: `${features.open || "none"} open, ${features.delivered} delivered` },
       { name: "debt", icon: ICONS.debt, value: debt.tracked ? [debt.open.length ? `${debt.open.length} open` : debt.recorded ? "none open" : "none filed", ...(debt.numbers ? [`${plural(debt.numbers, "number")} kept in files, so that they do not get worse`] : []), ...(debt.slipped.length ? [`${plural(debt.slipped.length, "ratchet")} slipped`] : [])] : "not tracked" },

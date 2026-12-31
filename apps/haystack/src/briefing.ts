@@ -19,17 +19,7 @@
 import { age, readQueue, waitingItems, type Queue } from "./landing-queue.ts";
 import { gitText } from "./git.ts";
 import { headShaFromFiles } from "./gitmemo.ts";
-
-export interface TrunkSignal {
-  state: "green" | "red" | "unknown";
-  /** The [land] trunk_status task, when one is declared. */
-  task?: string;
-  /** When the last receipt was taken (a red state: when it turned red) and at which revision. */
-  at?: string;
-  since?: string;
-  revision?: string;
-  why: string;
-}
+import { trunkSignal, type TrunkSignal } from "./signal.ts";
 
 export interface LaneSignal {
   id: string;
@@ -164,7 +154,6 @@ function nextOf(s: BriefingSignals, live: Queue["items"]): NextAction {
 export async function gatherBriefing(ctx: import("./run-context.ts").RunContext, input: { stopTheLine: { id: string; what: string }[]; work?: { id: string; what: string }; now: Date; /** NS-773: listed once by the caller. */ lanes: import("./lanes.ts").LaneView[] }): Promise<Briefing> {
   const { root, config } = ctx;
   const { now } = input;
-  const { read: readLedger } = await import("./ledger.ts");
   const { keptEvidence } = await import("./facts.ts");
   const { revisionNow } = await import("./head.ts");
   const { outcomeOf } = await import("./evidence.ts");
@@ -177,26 +166,7 @@ export async function gatherBriefing(ctx: import("./run-context.ts").RunContext,
   const { worktreeDigest, inputsChanged } = await import("./worktree.ts");
   const now_inputs = worktreeDigest(root);
 
-  // Trunk: the last receipt of the declared task. Red is only exit 1 (as hs landing run reads it); anything else is unknown.
-  const task = config.land?.trunk_status;
-  let trunk: TrunkSignal = { state: "unknown", ...(task ? { task } : {}), why: task ? `repo:${task} has no recorded result yet` : "no [land] trunk_status declared" };
-  if (task) {
-    const mine = readLedger(root).filter((e) => e.capability === `repo:${task}`);
-    const last = mine.at(-1);
-    if (last) {
-      const exit = last.digest.exit_code;
-      const state = last.status === "passed" ? "green" : last.status === "failed" && exit === 1 ? "red" : "unknown";
-      let since = last.finished_at;
-      if (state === "red") {
-        for (let k = mine.length - 2; k >= 0; k--) {
-          const e = mine[k]!;
-          if (e.status === "failed" && e.digest.exit_code === 1) since = e.finished_at;
-          else break;
-        }
-      }
-      trunk = { state, task, at: last.finished_at, ...(state === "red" ? { since } : {}), revision: last.revision, why: `repo:${task} ${last.status}${exit != null ? ` (exit ${exit})` : ""}` };
-    }
-  }
+  const trunk = trunkSignal(root, config);
 
   // Lanes: landed, open, or refused at the current tip by the newest landing that took it.
   const views = input.lanes.filter((l) => l.claimed && !l.missing);

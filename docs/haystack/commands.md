@@ -206,6 +206,7 @@ hs stats — where things stand: open work, flow, plan, blockers, the last gates
   mode      show: reads only
   needs     kernel summary, items, sprint · facts item, item_commit, item_event
   tables    receipt: hs facts TABLE gives the same; this command reads them itself
+  does      run what .haystack declares
 
   examples  hs stats
             hs stats register
@@ -1246,6 +1247,7 @@ hs readiness — how ready the project is: defects, features and debt open, and 
   family    status: where things stand, and what to do about it
   mode      show: reads only
   needs     facts item, capability, pin, ratchet, held, journey
+  does      run what .haystack declares
 
   examples  hs readiness
             hs readiness --short

@@ -155,7 +155,9 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
 
   // The trend is kept for each reading of the whole report.
   const { readings, recordReading, series } = await import("../../measure.ts");
-  if (word === undefined && r.share !== undefined) recordReading(ctx.root, { kind: "measure", name: "readiness", at: new Date().toISOString(), revision: ctx.revision, value: r.share, cached: false });
+  const score = R.scoreOf(r);
+  const named = r.signal.toward ? `toward ${r.signal.toward.name}` : "readiness"; // each milestone has a trend of its own
+  if (word === undefined && score !== undefined) recordReading(ctx.root, { kind: "measure", name: named, at: new Date().toISOString(), revision: ctx.revision, value: score, cached: false });
   if (o.flags.has("short")) {
     if (word !== undefined || json) return refuse([word ?? "--json"], [], "--short ");
     return console.log(R.brief(r)), 0;
@@ -166,7 +168,7 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
   let data: object;
   const state = (R.STATES as readonly string[]).includes(word ?? "") ? (word as State) : undefined;
   if (word === undefined) {
-    const trend = series(readings(ctx.root, { kind: "measure", name: "readiness" }), 16).map((x) => x.value);
+    const trend = series(readings(ctx.root, { kind: "measure", name: named }), 16).map((x) => x.value);
     frame = R.overview(r, about, { project: basename(ctx.root), now: new Date(), trend });
     data = { ...r, trend };
   } else if (found) {
@@ -245,6 +247,7 @@ export const command: Command = {
     "                                      partial, failing, urgent, unstarted, quiet, retired), unplaced, newcomers, measures; a capability's name opens it (--all: the whole list)",
     "                                      the word beside the number: thriving from 85, healthy from 70, fair from 55, strained from 40, else ailing",
   ],
+  acts: ["run what .haystack declares"],
   examples: ["readiness", "readiness --short", "readiness defects"],
   see: ["atlas", "stats", "next"],
   aspects: Object.fromEntries(WORDS.map((w) => [w, ""])),

@@ -48,6 +48,8 @@ export interface Dial {
   about: string;
   /** The readings before this one, oldest first, and this one last. */
   trend?: number[];
+  /** What to say beside it in place of the word for the number (wordFor), and in which colour. */
+  verdict?: { word: string; role: "pass" | "fail" | "unknown" };
 }
 
 /** One word for a share of a hundred, the same bands wherever one is said (hs help readiness lists them). */
@@ -58,9 +60,9 @@ const BIG = [["█▀█", "█ █", "▀▀▀"], ["▀█ ", " █ ", "▀▀
 const DIAL_TREND = 12;
 
 function drawDial(d: Dial, as: (role: Role, s: string) => string): string[] {
-  const role: Role = d.score >= 70 ? "pass" : d.score >= 40 ? "unknown" : "fail";
+  const role: Role = d.verdict?.role ?? (d.score >= 70 ? "pass" : d.score >= 40 ? "unknown" : "fail");
   const trend = d.trend?.slice(-DIAL_TREND) ?? [];
-  const beside = [`${as(role, wordFor(d.score).toUpperCase())}  ${d.says}`, as("aside", d.about), trend.length > 1 ? `${as(role, sparkline(trend))} ${as("aside", `last ${trend.length}`)}` : ""];
+  const beside = [`${as(role, d.verdict?.word ?? wordFor(d.score).toUpperCase())}  ${d.says}`, as("aside", d.about), trend.length > 1 ? `${as(role, sparkline(trend))} ${as("aside", `last ${trend.length}`)}` : ""];
   return ["", ...beside.map((b, row) => `   ${as(role, [...String(d.score)].map((n) => BIG[Number(n)]![row]).join(" "))}    ${b}`.trimEnd()), ""];
 }
 

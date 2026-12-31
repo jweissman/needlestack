@@ -445,6 +445,7 @@ modules = { core = [
   "apps/haystack/src/lists.ts",
   "apps/haystack/src/release.ts",
   "apps/haystack/src/briefing.ts",
+  "apps/haystack/src/signal.ts",
   "apps/haystack/src/domains.ts",
   "apps/haystack/src/news.ts",
   "apps/haystack/src/decide.ts",

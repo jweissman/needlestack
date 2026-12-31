@@ -51,5 +51,6 @@ export const command: Command = {
   reads: ["items"],
   asks: ["item", "capability", "pin", "ratchet", "held", "journey"],
   beyond: ["environment"],
+  acts: ["run what .haystack declares"],
   run: doctorRun,
 };

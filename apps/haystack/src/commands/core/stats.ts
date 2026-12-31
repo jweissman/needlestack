@@ -12,6 +12,7 @@ interface Computed {
   stats: import("../../stats.ts").Stats;
   mission: import("../../missions.ts").MissionView | null;
   sprint: { id: string; start: string; end: string } | null;
+  signal: import("../../signal.ts").Signal;
   /** How old the open work is and how fast it moves (NS-745), once a section or --json has asked for it; null where hs keeps no history. */
   flow?: import("../../views/flow.ts").Flow | null;
   /** Readiness in counts, once --json has asked for it: another command's (hs readiness), kept for the callers that read it here (NS-645). */
@@ -27,7 +28,7 @@ async function compute(ctx: RunContext, days: number | undefined): Promise<Compu
   // NS-434: when missions are configured, the mission leads. A read: it keeps no evidence and runs no gate (NS-521).
   const mission = await (await import("../../news.ts")).missionHead(ctx);
   const sp = S.currentSprint(ctx.root, ctx.config);
-  return { stats: s, mission, sprint: sp ? { id: sp.id, start: sp.start, end: sp.end } : null };
+  return { stats: s, mission, sprint: sp ? { id: sp.id, start: sp.start, end: sp.end } : null, signal: await (await import("../../signal.ts")).signalOf(ctx) };
 }
 
 async function statsReport(call: Call): Promise<number | undefined> {
@@ -54,7 +55,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     const { unreadProviders, unreadSources } = await import("../../register-unread.ts");
     if (!unreadProviders().length && !unreadSources().length) writeStatsCache(ctx.root, kept, data, Date.now(), got.deps);
   }
-  const { stats: s, mission, sprint: sp } = data;
+  const { stats: s, mission, sprint: sp, signal } = data;
   const { summaryFrame, summaryShort, SECTIONS, render } = await import("../../stats.ts");
   const aged = json || section === "register" || section === "all";
   let flow = data.flow;
@@ -82,7 +83,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
       ready = summaryOf(got.value);
       if (key) addToStatsCache(ctx.root, kept, statsKey(ctx.root, ctx.config, `days:${days ?? ""}`), { readiness: ready }, got.deps);
     }
-    console.log(JSON.stringify({ schema: STATS_SCHEMA, ...(mission ? { mission } : {}), ...s, ...(flow ? { pace: { ages: flow.ages, weeks: flow.weeks, notes: flow.notes } } : {}), readiness: ready }, null, 2));
+    console.log(JSON.stringify({ schema: STATS_SCHEMA, ...(mission ? { mission } : {}), signal, ...s, ...(flow ? { pace: { ages: flow.ages, weeks: flow.weeks, notes: flow.notes } } : {}), readiness: ready }, null, 2));
   } else {
     const now = new Date();
     const day = sp ? Math.max(1, Math.ceil((now.getTime() - Date.parse(sp.start)) / 86_400_000)) : 0;
@@ -94,7 +95,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     if (o.flags.has("short")) {
       if (section) throw new Error("--short is one line and takes no section");
       console.log(summaryShort(s));
-    } else if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(goal ? { goal } : {}) }, now), command);
+    } else if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(goal ? { goal } : {}), signal }, now), command);
     else if (section === "all") console.log(render(s, now, undefined, words));
     else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], words));
     else {
@@ -126,6 +127,7 @@ export const command: Command = {
   reads: ["summary", "items", "sprint"],
   facts: ["receipt"],
   asks: ["item", "item_commit", "item_event"],
+  acts: ["run what .haystack declares"],
   examples: ["stats", "stats register", "stats --days 14"],
   aspects: { register: "", mission: "mission", work: "register --state open", landing: "landing", next: "next", sprint: "", gates: "", proof: "", recent: "", all: "", news: "", attention: "", readiness: "", doctor: "" },
   see: ["next", "repo", "register"],

@@ -24,6 +24,7 @@ import { liveItems, queueLine, readQueue } from "./landing-queue.ts";
 import { clause, draw, short, type Aspect, type Frame } from "./frame.ts";
 import { evidenceHealth, renderEvidenceHealth, type EvidenceHealth } from "./evidence-health.ts";
 import { gitText } from "./git.ts";
+import { signalRows, type Signal } from "./signal.ts";
 
 /** A requirement a fail-fast gate did not run, why, and what an earlier receipt said of it: shown as prior, never as this run's word (NS-368). */
 export interface NotRun {
@@ -546,8 +547,8 @@ const urgentOf = (s: Stats) => ["P0", "P1"].filter((k) => s.register.open_by_pri
 /** The mission as another report shows it: how far, and whether what it asks holds. */
 export interface Goal { name: string; closed: number; total: number; held: number; targets: number }
 
-export function summaryFrame(s: Stats, extra: { sprint?: string; goal?: Goal } = {}, now = new Date(s.generated_at)): Frame {
-  const aspects: Aspect[] = [];
+export function summaryFrame(s: Stats, extra: { sprint?: string; goal?: Goal; signal?: Signal } = {}, now = new Date(s.generated_at)): Frame {
+  const aspects: Aspect[] = extra.signal ? signalRows(extra.signal, now) : [];
   const g = extra.goal;
   if (g) aspects.push({ name: "mission", value: [g.name, ...(g.total ? [`${g.closed} of ${g.total} closed`] : []), ...(g.targets ? [`${g.held} of ${g.targets} targets hold`] : [])] });
   const r = s.register;
