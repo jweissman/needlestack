@@ -32,7 +32,7 @@ bun install && bun link
 
 The release also carries one `SHA256SUMS`. `.github/workflows/release.yml` builds them when the tag is pushed,
 and `install.sh` installs the pair. The platforms are linux x64 and arm64, darwin x64 and arm64, and windows x64.
-For Windows, download the two binaries by hand and name them `hs.exe` and `hs-ts.exe`. The binary needs
+For Windows, download the two binaries by hand and name them `hs.exe` and `hs-ts.exe`. There no process stays to answer sooner, and a declared task needs an `sh` on the path, as Git for Windows brings. The binary needs
 only git, and says what it was built from (`hs --version`). Binaries start with
 `v0.2.0`.
 

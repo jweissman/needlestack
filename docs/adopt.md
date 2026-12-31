@@ -415,6 +415,11 @@ control plane stays as it was.
   written back as a second source of truth.
 - **It won't run anything you didn't declare.** Support tasks are commands your
   repository already runs, and there is no "run any command" path.
+  In a clone you do not know, that is where to look: `hs`, `next`, `stats`,
+  `lint`, `show`, `context`, `atlas` and `readiness` start none of the commands
+  in its `.haystack`; `pins`, `verify` (with `--pure` too), `check`, `test`,
+  `gate` and `land` run them with your rights, as `make` would. The effects a
+  task declares are what it says of itself: nothing holds it to them.
 - **It won't make edits without a dry run.** `register add` and `register set`
   show the patch, and `--apply` writes it.
 
