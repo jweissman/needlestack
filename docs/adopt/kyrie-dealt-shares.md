@@ -1,6 +1,6 @@
 # Kyrie's long runs, dealt the dearest spec first
 
-31 December 2026 (NS-1066). A draft: [kyrie-dealt-shares.patch](kyrie-dealt-shares.patch) applies to their main at 2c2c73ad86. One pull request of ours is open there at a time, and this one waits its turn.
+31 December 2026 (NS-1066). Sent as their pull request 109, on their main at 932ba9fcf4, after 107 was landed: [kyrie-dealt-shares.patch](kyrie-dealt-shares.patch). One pull request of ours is open there at a time.
 
 Their "On demand" workflow is what they wait for longest: 40 runs in the nine hours looked at, and the whole suite or the browser specs in ten or so of them. Such a run ends when its longest share does.
 
