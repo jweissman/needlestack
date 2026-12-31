@@ -298,7 +298,7 @@ hs show — look at anything by its name: an item, a file, a lane, a landing, a 
 
   hs show [ID ...] [--why] [--json]        the items, as hs register show prints them
                                            (no ID: the item made last, and how that was told)
-  hs show [KIND] NAME [--all] [--json]     anything else hs has a name for, as hs info says it; a KIND before NAME
+  hs show [KIND] NAME [--all] [--json]     anything else hs has a name for, on one screen; a KIND before NAME
                                            (capability, word, decision, sprint, landing, lane, file) picks one meaning where it has two
 
   family    register: the work: items, the notes they come from, and the views of them

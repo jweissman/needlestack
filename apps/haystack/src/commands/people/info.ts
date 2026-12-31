@@ -19,11 +19,11 @@ function frameOf(root: string, e: Entry, whole: boolean, brief = false): Frame {
   const aspects: Aspect[] = PARTS.filter((p) => e[p].length && (!brief || p === "stands")).map((part) => {
     // A word's one part is what is in this repository; "has" is where it sits.
     const head = part === "belongs" && e.kind === "item" ? "in" : HEADS[part];
-    const [value = "", ...lines] = listed(e[part], (l) => said(l, whole), `info ${e.kind} ${e.name} --all`, { whole, most: MOST[part] });
+    const [value = "", ...lines] = listed(e[part], (l) => said(l, whole), `${e.kind === "item" ? "info" : "show"} ${e.kind} ${e.name} --all`, { whole, most: MOST[part] });
     return { name: head, theirs: true, value, lines };
   });
   return {
-    name: "INFO",
+    name: "SHOW",
     about: `${basename(root)} · ${e.name} · ${/^[aei]/.test(e.kind) ? "an" : "a"} ${e.kind}`,
     lede: [said({ ...e.what, text: whole ? e.what.text : clause(e.what.text, 180) }, true)],
     aspects,
@@ -55,7 +55,7 @@ function overview(root: string, all: Record<Kind, string[]>): Report {
   const example = all.item[0] ?? "pin";
   return {
     data: { schema: 1, names: all },
-    page: { name: "INFO", about: `${basename(root)} · an entry on one name: hs info NAME`, aspects: rows.map(([name, list]) => ({ name, value: few(list) })), after: [`hs info ${example}`, "hs help ideas"] },
+    page: { name: "INFO", about: `${basename(root)} · an entry on one name: hs show NAME`, aspects: rows.map(([name, list]) => ({ name, value: few(list) })), after: [`hs show ${example}`, "hs help ideas"] },
     of: command,
   };
 }
@@ -80,7 +80,7 @@ async function infoRun(call: Call): Promise<Report | number> {
   if (found.length === 1) return { data, page: frameOf(ctx.root, found[0]!, whole) };
   const on = { colour: colourOn(), columns: process.stdout.isTTY ? process.stdout.columns : undefined };
   const each = found.map((e) => draw(frameOf(ctx.root, e, whole, true), undefined, on));
-  const pick = found.map((e) => `  hs info ${e.kind} ${e.name}`);
+  const pick = found.map((e) => `  hs show ${e.kind} ${e.name}`);
   return { data, page: [`"${name}" means ${found.length} things here.`, ...each, "pick one:", ...pick].join("\n") };
 }
 

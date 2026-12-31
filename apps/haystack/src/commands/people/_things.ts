@@ -9,7 +9,7 @@ import type { RunContext } from "../../run-context.ts";
 import { THINGS, type Entry, type Line, type Thing } from "./_entry.ts";
 
 /** An item, as a line that says where it opens. */
-const ITEM = "i.id || ' ' || i.state || ' ' || coalesce(nullif(i.pri, ''), '-') || ' ' || i.what, 'hs info ' || i.id";
+const ITEM = "i.id || ' ' || i.state || ' ' || coalesce(nullif(i.pri, ''), '-') || ' ' || i.what, 'hs show ' || i.id";
 const PLACE = "case when l.path is null then 'its worktree is gone' when l.ahead is null then 'its worktree was at ' || l.path else l.ahead || ' ahead of trunk and ' || l.behind || ' behind, at ' || l.path end";
 
 const ASKED: Record<Thing, string> = {
@@ -33,7 +33,7 @@ const ASKED: Record<Thing, string> = {
     union all select entry, 'what', 'an entry of the landing queue, ' || to_state || ' since ' || substr(max(at), 1, 16) || ' UTC', 'hs landing queue' from q group by entry
     union all select key, 'stands', 'its gate ran ' || gate_runs || ' time' || iif(gate_runs = 1, '', 's') || ' and ' || iif(gate_passed, 'passed', 'did not pass') || coalesce(' in ' || cast(gate_ms / 1000 as integer) || ' s', ''), null from l where gate_runs
     union all select key, 'stands', 'trunk went from ' || substr(base, 1, 8) || ' to ' || substr(head, 1, 8), null from l where head is not null
-    union all select l.key, 'has', c.name || ', ' || c.status || ', ' || c.commits || ' commit' || iif(c.commits = 1, '', 's') || coalesce(', for ' || c.item, ''), coalesce('hs info ' || c.item, 'hs info lane ' || c.name) from l join landing_change c on c.landing = l.key
+    union all select l.key, 'has', c.name || ', ' || c.status || ', ' || c.commits || ' commit' || iif(c.commits = 1, '', 's') || coalesce(', for ' || c.item, ''), coalesce('hs show ' || c.item, 'hs info lane ' || c.name) from l join landing_change c on c.landing = l.key
     union all select * from (select entry, 'lately', substr(at, 1, 16) || ' ' || to_state || coalesce(': ' || reason, ''), null from q order by at desc)
     union all select $name, 'more', 'landing history', null union all select $name, 'more', 'landing queue --all', null`,
   // One that landed and was tidied away is known by its landings.
@@ -43,7 +43,7 @@ const ASKED: Record<Thing, string> = {
     union all select $name, 'what', 'a lane that is no longer here', 'hs landing history' where not exists (select 1 from l) and exists (select 1 from c)
     union all select id, 'stands', ${PLACE}, null from l
     union all select $name, 'has', ${ITEM} from item i where i.id in (select item from l union select item from c)
-    union all select $name, 'lately', substr(at, 1, 16) || ' ' || status || ', ' || commits || ' commit' || iif(commits = 1, '', 's'), 'hs info ' || landing from c
+    union all select $name, 'lately', substr(at, 1, 16) || ' ' || status || ', ' || commits || ' commit' || iif(commits = 1, '', 's'), 'hs show ' || landing from c
     union all select $name, 'more', 'lane list', null union all select $name, 'more', 'landing history', null`,
   file: `with f as (select * from file where path = $name)
     select path name, 'what' part, 'a ' || kind || ' file' || coalesce(' in ' || component, '') || coalesce(', ' || lines || iif(lines = 1, ' line', ' lines'), '') text, path source from f
@@ -89,7 +89,7 @@ async function ruling(ctx: RunContext, name: string): Promise<Entry | undefined>
     kind: "decision",
     name: id!,
     what: { text: parts[0] || id!, source },
-    stands: [...(parts.length > 1 ? [{ text: parts.slice(1).join(", ") }] : []), ...(by ? [{ text: `replaced by ${by}`, source: `hs info ${by}` }] : []), ...(first ? [{ text: first }] : [])],
+    stands: [...(parts.length > 1 ? [{ text: parts.slice(1).join(", ") }] : []), ...(by ? [{ text: `replaced by ${by}`, source: `hs show ${by}` }] : []), ...(first ? [{ text: first }] : [])],
     belongs: items,
     proof: [],
     lately: later.reverse(),

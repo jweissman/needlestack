@@ -48,7 +48,7 @@ export const command: Command = {
   usage: [
     "show [ID ...] [--why] [--json]        the items, as hs register show prints them",
     "                                      (no ID: the item made last, and how that was told)",
-    "show [KIND] NAME [--all] [--json]     anything else hs has a name for, as hs info says it; a KIND before NAME",
+    "show [KIND] NAME [--all] [--json]     anything else hs has a name for, on one screen; a KIND before NAME",
     "                                      (capability, word, decision, sprint, landing, lane, file) picks one meaning where it has two",
   ],
   reads: ["items", "item", "atlas", "pins"],

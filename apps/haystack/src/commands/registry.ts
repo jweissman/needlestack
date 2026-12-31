@@ -259,9 +259,9 @@ export function valueless(c: Command, o: Options, none: Set<string>): string | u
  */
 export const EVERYDAY: Record<string, string[]> = {
   "say it": ["note", "bug", "feature", "decide"],
-  "know it": ["next", "context", "info", "check"],
+  "know it": ["next", "show", "context", "check"],
   "do it": ["lane", "land", "sprint"],
-  "look around": ["show", "set", "register", "atlas", "readiness"],
+  "look around": ["set", "register", "atlas", "readiness"],
   "set up": ["init", "verify"],
 };
 
@@ -282,8 +282,7 @@ export const WANTS: Record<string, [want: string, type: string][]> = {
     ["where things stand", "hs"],
     ["what to do next, and why", "hs next"],
     ["what to know before changing a file, or taking an item", "hs context PATH"],
-    ["what a name means: an item, a file, a lane, a word", "hs info NAME"],
-    ["one item, as it is written", "hs show ID"],
+    ["anything by its name: an item, a file, a lane, a word", "hs show NAME"],
     ["what is broken, one a line", "hs defects list"],
     ["what is wanted, one a line", "hs features list"],
     ["what the product does, and what proves it", "hs atlas"],

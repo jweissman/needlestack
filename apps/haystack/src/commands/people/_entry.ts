@@ -132,8 +132,8 @@ async function itemEntry(k: Known, id: string): Promise<Entry> {
   const epics = epicMembership(ctx.config, (x) => baseFields(x, (ctx.config as { health?: Parameters<typeof baseFields>[1] }).health))(i);
   const needed = items.filter((x) => x.needs.includes(i.id));
   const belongs: Line[] = [
-    ...(i.capability ? [{ text: `capability ${i.capability}`, source: `hs info capability ${i.capability}` }] : []),
-    ...epics.map((e) => ({ text: `epic ${e}`, source: `hs info epic ${e}` })),
+    ...(i.capability ? [{ text: `capability ${i.capability}`, source: `hs show capability ${i.capability}` }] : []),
+    ...epics.map((e) => ({ text: `epic ${e}`, source: `hs show epic ${e}` })),
     ...(i.needs.length ? [{ text: `needs ${i.needs.join(", ")}`, source: at(i) }] : []),
     ...(needed.length ? [{ text: `needed by ${needed.map((x) => x.id).join(", ")}` }] : []),
   ];
@@ -160,7 +160,7 @@ function pinsUnder({ atlas }: Known, mine: Item[]): Line[] {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([name]) => {
     const cap = all.get(name)?.cap;
     const n = (cap?.pins?.length ?? 0) + (cap?.provided?.length ?? 0);
-    return { text: `${n} pin${n === 1 ? "" : "s"} under capability ${name}`, source: cap?.line && atlas.source ? `${atlas.source}:${cap.line}` : `hs info capability ${name}` };
+    return { text: `${n} pin${n === 1 ? "" : "s"} under capability ${name}`, source: cap?.line && atlas.source ? `${atlas.source}:${cap.line}` : `hs show capability ${name}` };
   });
 }
 
@@ -184,7 +184,7 @@ async function epicEntry(k: Known, name: string): Promise<Entry> {
     belongs: mine.map(itemLineOf),
     proof: pinsUnder(k, mine),
     lately: commitsNaming(ctx.root, [name, ...mine.map((i) => i.id)]),
-    more: [`epics ${name}`, `register --where "epic = ${name}"`, ...(mine[0] ? [`info ${mine[0].id}`] : [])],
+    more: [`epics ${name}`, `register --where "epic = ${name}"`, ...(mine[0] ? [`show ${mine[0].id}`] : [])],
   };
 }
 

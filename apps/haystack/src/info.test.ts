@@ -35,8 +35,8 @@ afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })))
 test("an item's entry says what it is, where it stands, what it is in, its proof and what happened, each with where to open it", () => {
   const r = hs("info", "a-1");
   expect(r.code).toBe(0);
-  expect(r.out).toStartWith("INFO  ");
-  for (const s of ["A-1 · an item", "lamp thing number 1  (r.md:", "open · P2 defect  (r.md:", "capability lamp  (hs info capability lamp)", "it lights  (map.md:", "A-1: the lamp", "hs show A-1 --why", "hs context A-1"]) expect(r.out).toContain(s);
+  expect(r.out).toStartWith("SHOW  ");
+  for (const s of ["A-1 · an item", "lamp thing number 1  (r.md:", "open · P2 defect  (r.md:", "capability lamp  (hs show capability lamp)", "it lights  (map.md:", "A-1: the lamp", "hs show A-1 --why", "hs context A-1"]) expect(r.out).toContain(s);
 }, 60_000);
 
 test("an epic and a capability list what belongs to them; a long list is cut and --all has it whole", () => {
@@ -44,7 +44,7 @@ test("an epic and a capability list what belongs to them; a long list is cut and
   expect(short).toContain("an epic");
   expect(short).toContain("everything that shines  (.haystack [epic.light])");
   expect(short).toMatch(/0% delivered: 0 of 12 closed · 12 open/);
-  expect(short).toContain("more: hs info epic light --all");
+  expect(short).toContain("more: hs show epic light --all");
   expect(short.split("\n").length).toBeLessThan(30);
   const all = hs("info", "light", "--all").out;
   expect(all).toContain("A-12 open");
@@ -59,7 +59,7 @@ test("a name with two meanings shows both and says how to pick; a kind before it
   const r = hs("info", "gate");
   expect(r.code).toBe(0);
   expect(r.out).toContain('"gate" means 2 things here.');
-  expect(r.out).toContain("  hs info capability gate\n  hs info word gate");
+  expect(r.out).toContain("  hs show capability gate\n  hs show word gate");
   expect(entry("word", "gate")).toMatchObject([{ kind: "word" }]);
   expect(entry("capability", "gate")).toMatchObject([{ kind: "capability" }]);
 }, 60_000);
@@ -83,7 +83,7 @@ test("an unknown name is refused by name with the nearest, never answered with a
   expect(hs("info", "land").err).toContain("land is a command: hs help land");
   expect(entry(".haystack")).toMatchObject([{ kind: "file", name: ".haystack" }]);
   expect(hs("info", ".git/HEAD").err).toContain(".git/HEAD is a file here: hs context .git/HEAD"); // one that git does not keep
-  expect(hs("info")).toMatchObject({ code: 0, out: expect.stringContaining("hs info NAME") });
+  expect(hs("info")).toMatchObject({ code: 0, out: expect.stringContaining("hs show NAME") });
   expect(hs("info", "A-1", "--bogus").code).toBe(2);
 }, 60_000);
 

@@ -19,7 +19,7 @@ test("hs explain and hs info know each state, kind and verdict that our reports 
   const words = [...new Set([...READY, ...QUEUE, ...ROLES, ...DEFAULT_KINDS, ...DEFECT_KINDS, ...Object.keys(SAID_WORDS)])];
   const ask = async (verb: string, all: string[]) => {
     const wrong: string[] = [];
-    for (let i = 0; i < all.length; i += 6) for (const r of await Promise.all(all.slice(i, i + 6).map((w) => explain(verb, ...w.split(" "))))) if (r.code || !/ — \S|^INFO/.test(r.out)) wrong.push(`${r.word}: ${r.err || r.out}`);
+    for (let i = 0; i < all.length; i += 6) for (const r of await Promise.all(all.slice(i, i + 6).map((w) => explain(verb, ...w.split(" "))))) if (r.code || !/ — \S|^SHOW/.test(r.out)) wrong.push(`${r.word}: ${r.err || r.out}`);
     return wrong;
   };
   expect(await ask("explain", words)).toEqual([]);

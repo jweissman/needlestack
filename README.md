@@ -63,7 +63,7 @@ hs next               # up to four next steps, each with its reason
 hs defects list       # what is broken, one a line; hs features list is what is wanted
 hs show NAME          # an item, a file, a lane, a decision: anything hs has a name for
 hs set ID --pri P1 --apply       # change it, or close it with a reason
-hs info NAME          # all that is known of an item, a part of the product or a word hs uses
+hs show NAME          # all that is known of an item, a part of the product or a word hs uses
 hs context PATH       # what to know before you change a file
 
 hs verify             # is each promise's test still there, and has any number got worse? Run it on every push

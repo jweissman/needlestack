@@ -62,12 +62,12 @@ test("every item, file, lane, landing and sprint that a report names opens with 
 
 test("each kind says what it is, where it stands and what belongs to it, and the commands it offers are ones hs answers", async () => {
   const of = async (...name: string[]) => JSON.parse(await does("info", ...name, "--json")).entries[0];
-  expect(await of("S-1")).toMatchObject({ kind: "sprint", what: { text: `a sprint, from ${day(-2)} to ${day(9)}`, source: "docs/sprints/S-1.md" }, stands: [{ text: "not closed yet: 1 of its 2 items are closed" }], belongs: [{ source: "hs info A-2" }, { source: "hs info A-1" }] });
+  expect(await of("S-1")).toMatchObject({ kind: "sprint", what: { text: `a sprint, from ${day(-2)} to ${day(9)}`, source: "docs/sprints/S-1.md" }, stands: [{ text: "not closed yet: 1 of its 2 items are closed" }], belongs: [{ source: "hs show A-2" }, { source: "hs show A-1" }] });
   // As a list prints it, cut short; by its file; by its name.
   for (const name of [`${TITLE.slice(0, 40)}…`, `docs/decisions/${day(-1)}-brass.md`, `${day(-1)}-brass`]) expect(await of(name)).toMatchObject({ kind: "decision", what: { text: TITLE } });
   const steady = await of("steady");
   const opens = steady.lately[0].source.slice("hs info ".length); // bun's toMatchObject puts the matcher in its place
-  expect(steady).toMatchObject({ kind: "lane", belongs: [{ source: "hs info A-1" }], lately: [{ source: expect.stringMatching(/^hs info land-/) }] });
+  expect(steady).toMatchObject({ kind: "lane", belongs: [{ source: "hs show A-1" }], lately: [{ source: expect.stringMatching(/^hs show land-/) }] });
   const landing = await of(opens);
   expect(landing).toMatchObject({ kind: "landing", what: { text: expect.stringContaining("landed on main") }, belongs: [{ text: expect.stringContaining("for A-1") }] });
   expect(await of("lane", "quiet")).toMatchObject({ kind: "lane", what: { text: "a lane for A-2: the lamp hums" } });
@@ -86,12 +86,12 @@ test("a ruling that is a heading of a document opens too: its state, what replac
   const of = async (...name: string[]) => JSON.parse(await does("info", ...name, "--json")).entries[0];
   expect(await of("DR-1")).toEqual({
     kind: "decision", name: "DR-1", what: { text: "Lamps are tin", source: "doc/RULINGS.md:3" },
-    stands: [{ text: "2026-01-02, superseded" }, { text: "replaced by DR-12", source: "hs info DR-12" }, { text: "Tin is cheap, and light. For A-2." }],
-    belongs: [{ text: expect.stringContaining("A-2 "), source: "hs info A-2" }], proof: [], lately: [], more: ["context doc/RULINGS.md"],
+    stands: [{ text: "2026-01-02, superseded" }, { text: "replaced by DR-12", source: "hs show DR-12" }, { text: "Tin is cheap, and light. For A-2." }],
+    belongs: [{ text: expect.stringContaining("A-2 "), source: "hs show A-2" }], proof: [], lately: [], more: ["context doc/RULINGS.md"],
   });
   const brass = await of("decision", "dr-12");
   expect(brass).toMatchObject({ name: "DR-12", stands: [{ text: "2026-02-03, active" }, { text: "Tin rusts. Rows: A-1, Z-9." }] });
-  expect(brass.belongs.map((b: { source: string }) => b.source)).toEqual(["hs info A-1"]); // Z-9 is no item here
+  expect(brass.belongs.map((b: { source: string }) => b.source)).toEqual(["hs show A-1"]); // Z-9 is no item here
   expect(brass.lately).toEqual([{ text: "named by DR-13 The hall is dry", source: "doc/RULINGS.md:18" }, { text: "named by DR-1 Lamps are tin", source: "doc/RULINGS.md:3" }]);
   expect((await hs("info", "DR-2")).code).toBe(1);
   expect((await hs("info", "lane", "DR-12")).code).toBe(1);

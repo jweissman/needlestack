@@ -14,7 +14,7 @@ export const START = `hs — the evidence for what your repository claims, from 
             hs ci --base main       the pull request comment: touched pins, ratchet deltas, items
   any day   hs note "…"             write anything down
             hs show NAME            look at an item, a file, a lane, a decision, anything with a name; hs set ID --state done changes an item (--apply writes)
-            hs info NAME            an entry on an item, an epic, a capability or a word of ours
+            hs show NAME            an entry on an item, an epic, a capability or a word of ours
             hs bug "…"              say what is wrong; hs feature "…" says what it should do (an item in the register)
             hs decide "…"           write a decision down, and why (--because "…"; --apply keeps it)
 
