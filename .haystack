@@ -345,6 +345,7 @@ modules = { core = [
   "apps/haystack/src/held.ts",
   "apps/haystack/src/history.ts",
   "apps/haystack/src/init.ts",
+  "apps/haystack/src/init-find.ts",
   "apps/haystack/src/ledger.ts",
   "apps/haystack/src/lint.ts",
   "apps/haystack/src/later.ts",
@@ -594,6 +595,7 @@ modules = { kernel = ["crates/hsr/**", "apps/haystack/src/kernel.ts"], register 
 ], adoption = [
   "apps/haystack/src/adopt*.ts",
   "apps/haystack/src/init.ts",
+  "apps/haystack/src/init-find.ts",
   "apps/haystack/src/shadow.ts",
   "apps/haystack/src/provider*.ts",
   "apps/haystack/src/adapters.ts",

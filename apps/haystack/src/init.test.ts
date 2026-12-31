@@ -301,3 +301,58 @@ test("run a second time, init does not take its own script for a control plane o
     expect((await discover(root)).controlPlane).toBeDefined();
   });
 });
+
+/** `hs init` as a person types it, in a folder. */
+const typed = (root: string, ...args: string[]) => {
+  const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), "--root", root, "init", ...args], { cwd: root });
+  return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
+};
+const PY = 'import unittest\nimport shop\n\nclass T(unittest.TestCase):\n    def test_one(self):\n        self.assertEqual(shop.ONE, 1)\n';
+const testCommand = async (root: string) => supportPlan(await discover(root)).tasks.find(([n]) => n === "test")?.[2];
+
+test("Python tests with no other command: unittest, in the form that finds them, and it joins the landing gate (NS-1111)", async () => {
+  const forms: [Record<string, string>, string, number][] = [
+    [{ "tests/test_a.py": PY }, "python3 -m unittest discover -s tests", 1],
+    [{ "tests/__init__.py": "", "tests/test_a.py": PY }, "python3 -m unittest discover", 1],
+    [{ "test_a.py": PY }, "python3 -m unittest discover", 1],
+    [{ "tests/a_test.py": PY }, 'python3 -m unittest discover -s tests -p "*_test.py"', 1],
+    [{ "test_root.py": PY, "tests/unit/test_a.py": PY }, "python3 -m unittest discover && python3 -m unittest discover -s tests/unit", 2],
+  ];
+  for (const [files, command, suites] of forms)
+    await repo({ "shop.py": "ONE = 1\n", ...files }, async (root) => {
+      expect(await testCommand(root)).toBe(command);
+      const text = propose(await discover(root));
+      expect(text).toContain('[gate.land]\nrequires = ["lint", "pins", "ratchets", "boundaries", "repo:test"]');
+      expect(text).toContain('permissions = ["repository:read"]');
+      // It finds them, run from the root, with a module at the root imported.
+      if (!Bun.which("python3")) return;
+      const r = Bun.spawnSync(["sh", "-c", command], { cwd: root });
+      expect([r.exitCode, r.stderr.toString().match(/^Ran 1 test/gm)?.length]).toEqual([0, suites]);
+    });
+});
+
+test("pytest is proposed only where the repository says it uses it (NS-1111)", async () => {
+  const plain = "def test_one():\n    assert True\n";
+  const says: Record<string, string>[] = [
+    { "pytest.ini": "[pytest]\n" },
+    { "tests/conftest.py": "" },
+    { "pyproject.toml": "[tool.pytest.ini_options]\n" },
+    { "requirements-dev.txt": "pytest>=8\n" },
+    { "tox.ini": "[testenv]\ndeps = pytest\n" },
+    { "tests/test_b.py": "import pytest\n" },
+  ];
+  for (const s of says) await repo({ "tests/test_a.py": plain, ...s }, async (root) => expect(await testCommand(root)).toBe("python3 -m pytest"));
+  // A command of the repository's own comes first.
+  await repo({ "tests/test_a.py": PY, "package.json": JSON.stringify({ scripts: { test: "jest" } }) }, async (root) => expect(await testCommand(root)).toBe("npm test"));
+});
+
+test("test files that no known command runs are said, with what to write (NS-1111)", async () => {
+  // Plain functions and nothing that says pytest: unittest would run none of them.
+  for (const file of ["tests/test_a.py", "test/shop_test.rb", "shop_test.go"])
+    await repo({ [file]: "def test_one():\n    assert True\n" }, async (root) => {
+      expect(await testCommand(root)).toBeUndefined();
+      const said = /^  tests +1 test file, and no command known that runs it: nothing will run it\. Write \[support\.test\] with command = "…" in \.haystack$/m;
+      expect(typed(root).out).toMatch(said);
+      expect(typed(root, "--apply").out).toContain("nothing will run it");
+    });
+});

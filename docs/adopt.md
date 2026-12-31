@@ -52,6 +52,8 @@ Nothing that is already there is added again.
 | A support wrapper (`script/support`, `bin/dev`, …) and the commands in its `case` | `[support.NAME] command = "script/support NAME \"$@\""`, for the shortlist below |
 | A `land`, `ship` or `merge` command in that wrapper | `[land] support = "land"` |
 | `package.json` scripts that don't just call the wrapper, Makefile, just and rake targets, task scripts | `[support.NAME]`, for the shortlist below |
+| Python tests (`test_*.py`, `*_test.py`) and no other test command | `[support.test]`: `python3 -m pytest` where the repository says it uses pytest (`pytest.ini`, `conftest.py`, a setting or requirement that names it, a test that imports it), else `python3 -m unittest discover` as it finds the files that use unittest |
+| Test files and no command known to run them | a `tests` line that says nothing will run them, and to write `[support.test]` |
 | `*baseline*.json`, `*ratchet*.json`, `*census*.json`, and `ratchets/` or `baselines/` folders | a note; `hs ratchets --baselines` shows every held number and whether a ratchet gates it |
 | CI `run:` steps | a note on any step that nothing above covers |
 

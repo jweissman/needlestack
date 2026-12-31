@@ -1,0 +1,50 @@
+// What hs init works out from a repository's files beside its scripts: the test files, and the command that runs Python's.
+
+import { join } from "node:path";
+
+/** A test file by its name, in the languages hs knows the habit of. */
+const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?|(^|\/)test_[^/]*\.(py|rb)|_(test|spec)\.(py|rb|go|exs)|[^/]Test\.(java|kt|php))$/;
+const PY_TEST = /(^|\/)(test_[^/]*|[^/]*_test)\.py$/;
+/** Where a repository says it uses pytest, beside a conftest.py, a pytest.ini or a test that imports it. */
+const PY_SETTINGS = /(^|\/)(requirements[^/]*\.txt|pyproject\.toml|setup\.py|setup\.cfg|tox\.ini)$/;
+/** More commands than this is not a command a person would keep. */
+const MOST_STARTS = 4;
+
+export interface Tests {
+  /** Test files of every language. */
+  count: number;
+  /** The command that runs the Python ones, where one can be told. */
+  python?: { command: string; files: number; runner: "pytest" | "unittest" };
+}
+
+export async function testsOf(root: string, files: string[]): Promise<Tests> {
+  const tests = files.filter((f) => TEST_FILE.test(f));
+  const python = tests.filter((f) => PY_TEST.test(f));
+  if (!python.length) return { count: tests.length };
+  const read = (f: string) => Bun.file(join(root, f)).text().catch(() => "");
+  const texts = new Map(await Promise.all(python.map(async (f) => [f, await read(f)] as const)));
+  let pytest = files.some((f) => /(^|\/)(pytest\.ini|conftest\.py)$/.test(f)) || [...texts.values()].some((t) => /^\s*(import|from)\s+pytest\b/m.test(t));
+  for (const f of files.filter((f) => PY_SETTINGS.test(f))) pytest ||= /\bpytest\b/.test(await read(f));
+  if (pytest) return { count: tests.length, python: { command: "python3 -m pytest", files: python.length, runner: "pytest" } };
+  // unittest runs what imports it; a file of plain functions would pass with nothing run.
+  const own = python.filter((f) => /^\s*(import|from)\s[^\n#]*\bunittest\b|\bTestCase\b/m.test(texts.get(f)!));
+  const command = unittest(own, new Set(files));
+  return { count: tests.length, ...(command ? { python: { command, files: own.length, runner: "unittest" as const } } : {}) };
+}
+
+/**
+ * `python3 -m unittest discover` as it finds these files from the root: discovery goes down packages only, so a folder
+ * with no __init__.py is a start of its own (`-s`). Modules at the root are still imported, for `-m` puts it on the path.
+ */
+function unittest(tests: string[], files: Set<string>): string | undefined {
+  const starts = new Set<string>();
+  for (const f of tests) {
+    const dirs = f.split("/").slice(0, -1);
+    while (dirs.length && files.has(`${dirs.join("/")}/__init__.py`)) dirs.pop();
+    const pattern = /(^|\/)test[^/]*$/.test(f) ? "" : ' -p "*_test.py"';
+    const start = dirs.join("/");
+    starts.add(`${start ? ` -s ${/^[\w./-]+$/.test(start) ? start : JSON.stringify(start)}` : ""}${pattern}`);
+  }
+  if (!starts.size || starts.size > MOST_STARTS) return undefined;
+  return [...starts].sort().map((s) => `python3 -m unittest discover${s}`).join(" && ");
+}

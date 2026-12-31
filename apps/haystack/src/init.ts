@@ -14,11 +14,14 @@ import { isBuiltin } from "./support-scripts.ts";
 import { leaves } from "./held.ts";
 import { leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
 import { parseRegister } from "./register-parse.ts";
+import { testsOf, type Tests } from "./init-find.ts";
 
 export interface Discovery {
   manager: "bun" | "npm" | "pnpm" | "yarn" | undefined;
   scripts: Record<string, string>;
   testFiles: number;
+  /** Test files of every language, and the command for Python's (NS-1111). */
+  tests?: Tests;
   ci: { file: string; runs: string[] }[];
   /** The first register found (kept for callers that want one). */
   register: string | undefined;
@@ -217,7 +220,7 @@ export function wrapperArms(text: string): Record<string, string> {
 // What a support task may do is never guessed down (NS-359). A heuristic here only ever raises the authority a task
 // needs; a task is called read-only only when its name says so and what can be read of it agrees.
 const READ_NAME = /^(test|tests|spec|specs|check|lint|typecheck|type-check|tsc|format-check|fmt-check)([-:_.][A-Za-z0-9_.-]*)?$/;
-const RUNNER = /^\s*(?:(?:bun|npm|pnpm|yarn|npx|bunx)\s+(?:run\s+)?|cargo\s+|go\s+|make\s+|just\s+|rake\s+|bundle\s+exec\s+|python3?\s+-m\s+)?(?:test|tests|spec|check|lint|clippy|vet|tsc|eslint|vitest|jest|pytest|rspec|mocha|biome|prettier\s+--check|ruff\s+check|mypy)\b/;
+const RUNNER = /^\s*(?:(?:bun|npm|pnpm|yarn|npx|bunx)\s+(?:run\s+)?|cargo\s+|go\s+|make\s+|just\s+|rake\s+|bundle\s+exec\s+|python3?\s+-m\s+)?(?:test|tests|spec|check|lint|clippy|vet|tsc|eslint|vitest|jest|pytest|rspec|mocha|unittest|biome|prettier\s+--check|ruff\s+check|mypy)\b/;
 const RISKS: [string, RegExp][] = [
   ["changes git history or branches", /\bgit\s+(?:-\S+\s+)*(?:push|rebase|cherry-pick|commit|merge|reset|checkout|switch|tag|stash|clean|add|am|apply|worktree|pull|fetch|branch|revert)\b/],
   ["removes or moves files", /(?:^|[\s;&|(`])(?:rm|mv|rmdir|unlink|shred)\s/],
@@ -484,7 +487,8 @@ export async function discover(root: string): Promise<Discovery> {
   }
   const tasks = await taskSources(root, listed, wrapper?.path);
   const baselines = await baselineFiles(root, listed);
-  return { manager, scripts, testFiles, ci, register: registers[0], registers, candidates, ...(unnumbered.length ? { unnumbered } : {}), states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
+  const tests = await testsOf(root, listed ?? (await count(root, "**/*", 100_000)));
+  return { manager, scripts, testFiles, tests, ci, register: registers[0], registers, candidates, ...(unnumbered.length ? { unnumbered } : {}), states, atlas: plane ? undefined : atlas, tasks, wrapper, ...(wrapperBodies ? { wrapperBodies } : {}), baselines, ...(plane ? { controlPlane: plane } : {}) };
 }
 
 /** `hs init --register PATH`: the person names the authority; hs reads only that. */
@@ -593,6 +597,9 @@ export function supportPlan(d: Discovery, all = false): { tasks: Task[]; wrapped
   }
   if (!tasks.some(([n]) => n === "test") && d.testFiles && d.manager === "bun")
     tasks.unshift(["test", `Run the ${d.testFiles} test files with bun test`, "bun test", "bun test"]);
+  const python = d.tests?.python;
+  if (python && !tasks.some(([n]) => n === "test" || (/^test(-|$)/.test(n) && !NOT_A_GATE.test(n))) && !["tests", "spec", "specs"].some((n) => tasks.some(([k]) => k === n)))
+    tasks.unshift(["test", `Run the ${python.files} Python test file${python.files === 1 ? "" : "s"} with ${python.runner}`, python.command, python.command]);
   const names = tasks.map(([n]) => n);
   const picked = new Map<string, string>();
   for (const r of ROLES) {
@@ -676,7 +683,7 @@ export function propose(d: Discovery, all = false): string {
   if (found.length) {
     out.push(`# Also found, not proposed (${found.length}): ${found.map((f) => f.name).join(", ")}`, "#   add one by hand: [support.NAME] command = \"…\" (hs init --all-support proposes them all, with permissions held to what its text proves)", "");
   }
-  if (!tasks.length) out.push("# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
+  if (!tasks.length) out.push(d.tests?.count ? `# ${unrun(d.tests.count)}` : "# No package scripts, make, just or rake targets, task scripts or test files found; add [support.NAME] tasks by hand.", "");
   // NS-591: landing is where the README starts, so propose it. The gate is the default one written out (verify's checks, then the tests), so it can be edited; [land] publish is a comment until a person wants the push.
   const testTask = tasks.some(([n]) => n === "test" && whyOf.has(n));
   const publish = '# publish = "push"   # after a landing, push trunk to its upstream; without it a landing stays on local trunk, not pushed';
@@ -822,6 +829,15 @@ Under each thing the product does, write what you promise about it and the test 
 ## The product
 `;
 
+const unrun = (n: number) => `${n} test file${n === 1 ? "" : "s"}, and no command known that runs ${n === 1 ? "it: nothing will run it" : "them: nothing will run them"}. Write [support.test] with command = "…" in .haystack`;
+
+/** What hs found and will leave alone: said before anything is written, and again when it is. */
+function passedOver(d: Discovery): [string, string][] {
+  const { proposed, lander } = supportPlan(d);
+  const unran = d.tests?.count && !lander && !d.controlPlane && !proposed.some((p) => p.name === "test");
+  return unran ? [["tests", unrun(d.tests!.count)]] : [];
+}
+
 /** What setting up comes to, for someone who has never seen hs: each file, and what it is for. The .haystack itself is under it. */
 function inShort(root: string, d: Discovery, wire: Awaited<ReturnType<typeof wiring>>, map: boolean): string {
   const registers = d.registers ?? (d.register ? [d.register] : []);
@@ -832,6 +848,7 @@ function inShort(root: string, d: Discovery, wire: Awaited<ReturnType<typeof wir
     ...(d.unnumbered ?? []).slice(0, 3).map((u): [string, string] => ["not read", `${u.file}: ${u.open} open task${u.open === 1 ? " has" : "s have"} no id to call ${u.open === 1 ? "it" : "them"} by. Write - [ ] T-1 … and hs init reads the list`]),
     ["promises", d.atlas?.file ?? (map ? `${MAP}, a new page: what the product does, and the test that proves each promise` : "")],
     ["tests", test ? "your own test command, run by hs test and before a change lands" : ""],
+    ...passedOver(d),
     ["every push", wire.workflow ? `${wire.workflow.path}, which runs hs verify` : ""],
     ["settings", ".haystack, shown below; every line of it is yours to change"],
   ];
@@ -882,7 +899,7 @@ export async function init(root: string, apply: boolean, only: string[] = [], al
     await Bun.write(target, text);
     const starts = map && !(await Bun.file(join(root, MAP)).exists());
     if (starts) await Bun.write(join(root, MAP), NEW_MAP);
-    console.log(`wrote .haystack${starts ? `\nwrote ${MAP}: where a promise is tied to the test that proves it` : ""}`);
+    console.log([`wrote .haystack${starts ? `\nwrote ${MAP}: where a promise is tied to the test that proves it` : ""}`, ...passedOver(d).map(([k, v]) => `${k}: ${v}`)].join("\n"));
   } else console.log(".haystack exists; left alone");
   if (wire.packageJson) {
     await Bun.write(join(root, wire.packageJson.path), wire.packageJson.next);
