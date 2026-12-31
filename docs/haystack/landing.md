@@ -140,6 +140,15 @@ needs `setup` (an install in the worktree), because the main checkout's `node_mo
 Don't link a directory that `setup` writes to: a link is the main checkout's own directory, so an install in the
 worktree would rewrite the main checkout's `node_modules` with the batch's lockfile.
 
+## Where lanes are kept
+
+New lanes live in a steady folder, not `$TMPDIR` (macOS cleans that while an
+agent works). By default that is `<repo>.lanes/<id>` beside the repository; it is
+not under `.git` (agents' tools refuse to write there) and not inside the working
+tree. `[lanes] root = "PATH"` (relative to the repository root, or absolute;
+`~` expanded) puts them elsewhere. Lanes made under an older root keep working:
+each lane records its path.
+
 ## A lane without the big directories (NS-563)
 
 ```toml

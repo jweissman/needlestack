@@ -6,7 +6,7 @@ Write down what is wrong and what you want in one sentence each. `hs` keeps the 
 code, tells you what to do next and why, and ties each promise you make to the test that proves it. When a later change
 breaks one, it says which. You, your team and your agents all ask the same list.
 
-[Install](#install) · [Tutorial: ten minutes, from nothing](docs/tutorial.md) · [Getting started, in a repository you have](docs/getting-started.md) · [The manual, by task](docs/manual.md) · [Five minutes](#five-minutes) · [Every command](https://jweissman.github.io/needlestack/), with the recording of what follows
+[Install](#install) · [Tutorial: ten minutes, from nothing](docs/tutorial.md) · [Getting started, in a repository you have](docs/getting-started.md) · [The manual, by task](docs/manual.md) · [The specification](docs/specification.md) · [Every command](https://jweissman.github.io/needlestack/), with the recording of what follows
 
 ## From a complaint to a kept promise
 
@@ -63,7 +63,6 @@ hs next               # up to four next steps, each with its reason
 hs defects list       # what is broken, one a line; hs features list is what is wanted
 hs show NAME          # an item, a file, a lane, a decision: anything hs has a name for
 hs set ID --pri P1 --apply       # change it, or close it with a reason
-hs show NAME          # all that is known of an item, a part of the product or a word hs uses
 hs context PATH       # what to know before you change a file
 
 hs verify             # is each promise's test still there, and has any number got worse? Run it on every push
@@ -102,20 +101,6 @@ hs --version
 
 [docs/release.md](docs/release.md) covers pinning and upgrades.
 
-## Five minutes
-
-```sh
-cd your-repo
-hs                    # where things stand; works before any configuration
-hs init               # what hs found: your register, your scripts, your CI. Writes nothing.
-hs init --apply       # keep the proposed .haystack (with a landing gate), add a "haystack" script and CI; your own scripts are left alone
-hs verify             # run it on every push
-```
-
-Connect an existing planning source through a provider, use your checks in a Haystack gate, or display an external
-landing queue through an adapter. [What you get on day one](docs/adopt.md#what-you-get-on-day-one-with-nothing-replaced)
-shows it on a 3,466-row register; [Adopting hs](docs/adopt.md#1-install-then-look-before-configuring-anything) walks through it.
-
 ## The ideas
 
 | Idea | What it is | Looks like |
@@ -130,18 +115,11 @@ shows it on a 3,466-row register; [Adopting hs](docs/adopt.md#1-install-then-loo
 Each idea has its own page in [docs/haystack/](docs/haystack/README.md), and `hs help ideas` explains them in the
 terminal. [`examples/orchard`](examples/orchard) is a small shop that uses all of them.
 
-## One step at a time
+## Begin
 
-Every step is worth having without the next.
-
-| Step | Do | You get |
-| --- | --- | --- |
-| 0 | `hs` | your register read in its own words, and recent flow from git |
-| 1 | `hs init --apply` | a `.haystack`, and `hs verify` in your checks |
-| 2 | `hs verify` on every push | a register that can't rot, and pins that always name a real test |
-| 3 | one `[ratchet.*]` | one number that can only get better |
-| 4 | a feature list with a few pins | a feature list that checks itself |
-| 5 | a `[boundary.*]` | the architecture you intend, held |
+`hs` in any repository says where things stand, before any configuration. `hs init` shows what it would set up, and writes nothing until you say `--apply`. Each step after that is worth having
+without the next: [Getting started](docs/getting-started.md) goes through them in ten minutes, on a repository with a to-do list and one test. [Adopting hs](docs/adopt.md) has the details, for
+a repository that has a tracker, a landing script or a control plane already.
 
 ## Your agent, on the same list
 

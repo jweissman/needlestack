@@ -57,16 +57,18 @@ test("the recorded story runs, and what the README quotes of it is what hs print
   }
 }, 60_000);
 
-test("the homepage links to both adoption paths and shows the recording only when present", () => {
+test("the homepage links to the pages in the order they are read, and shows the recording only when present (NS-1108)", () => {
   const out = mkdtempSync(join(tmpdir(), "site-demo-"));
   try {
     build(out);
     const home = () => readFileSync(join(out, "index.html"), "utf8");
-    const adopt = readFileSync(join(out, "docs/adopt.html"), "utf8");
-    for (const id of ["try-landing-with-your-existing-check", "1-install-then-look-before-configuring-anything"]) {
-      expect(home()).toContain(`href="docs/adopt.html#${id}"`);
-      expect(adopt).toContain(`id="${id}"`);
+    // NS-1108: the pages in the order they are read, each made and each linked from the first.
+    for (const page of ["tutorial", "getting-started", "manual", "specification", "adopt"]) {
+      expect(home()).toContain(`href="docs/${page}.html"`);
+      expect(readFileSync(join(out, `docs/${page}.html`), "utf8")).toContain("<h1");
     }
+    expect(home()).toContain('href="docs/adopt.html#try-landing-with-your-existing-check"');
+    expect(readFileSync(join(out, "docs/adopt.html"), "utf8")).toContain('id="try-landing-with-your-existing-check"');
     expect(home()).not.toContain("<video");
     writeFileSync(join(out, "scene.mp4"), "");
     build(out);

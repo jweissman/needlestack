@@ -1,23 +1,11 @@
-# Adopting hs in a repository you already have
+# Adopting hs: the details
 
-`hs` reads the planning and procedure your repository already has. It doesn't
-replace them. Your bugs file stays your bugs file, with your columns and your
-words, and your own landing script keeps working while you try `hs`'s. `hs` adds:
+`hs` reads the planning and procedure your repository already has, and replaces none of it. **To try it, follow [Getting started](getting-started.md)**, ten minutes in a repository you have. This page
+is for the questions that come after: what `hs init` looks for, how your words are read, what may run what, how it lives beside a landing script or a control plane of your own, what changed
+in each version, and how to leave.
 
-- **landing in batches** (`hs landing`): queue the branches that are ready; `hs` gates them once as a batch, splits a
-  failing batch to isolate failing changes and lands the subset that passes the configured gate.
-  [The replay of a real landing day](adopt/kyrie-landing-replay.md) shows it end to end, and
-  [If you already have a landing script](#if-you-already-have-a-landing-script) says what it does for a script you
-  have and what stays yours;
-- an early word from CI: what failed there lately runs first here, and a red run is told at its first failed job.
-  [A draft for Kyrie](adopt/kyrie-inner-loop.md) shows it beside a test script of its own;
-- a cheap first gate for CI;
-- readiness and flow reports;
-- a feature map;
-- grooming help;
-- one door that a person, a script or an agent can use the same way.
-
-[A builder's day in Kyrie, with hs and without](adopt/kyrie-a-builders-day.md): eight questions, what is typed for each today, what hs answers, the time of both, and where hs is no use.
+Seen on a large repository: [a real landing day replayed](adopt/kyrie-landing-replay.md), [CI's early word](adopt/kyrie-inner-loop.md), and
+[a builder's day with hs and without](adopt/kyrie-a-builders-day.md), with where hs is no use.
 
 ## Try landing with your existing check
 
@@ -35,45 +23,7 @@ This example checks for a nonempty README. Replace the command with your own che
 trunk. Run `hs land BRANCH --dry-run` with a local branch that has changes. Haystack shows the candidate and
 runs the gate in a temporary integration worktree. Add a register, atlas, or ratchets when you want their checks in the gate.
 
-## Try the register and checks
-
-This walkthrough runs against [`examples/kestrel`](../examples/kestrel), a small
-repository that has never heard of needlestack.
-[`e2e/adopt.e2e.test.ts`](../e2e/adopt.e2e.test.ts) checks every step.
-
-## 1. Install, then look before configuring anything
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.8.1/install.sh | sh
-hs --version                        # the version and revision; pin it in CI (docs/release.md)
-cd your-repo
-hs stats
-```
-
-The installer above uses the pinned standalone release on Linux or macOS. The [release guide](release.md) covers
-Windows downloads and Bun source installs. Haystack is the tool, `hs` is its command, and needlestack is its repository.
-See the [repository overview](../README.md#this-repository) for the frozen companion tools.
-
-`hs` works before there is a `.haystack`. It reads the repository the way
-`hs init` would and says so once, on stderr:
-
-```text
-hs: no .haystack yet; reading this repository as `hs init` would (hs init --apply keeps it)
-kestrel · main @ 108dfa8 · 1 commits in 7d
-
-REGISTER     5 items · 3 open · 2 closed   (doc/bugs.md)
-  open by    P1 1 · P2 1 · P0 1
-  oldest     KS-201 (52d) · KS-101 (30d) · KS-103 (7d)
-
-NEXT BEST
-  1. KS-201      Deep recursion overflows without a message
-  2. KS-101 dana Trailing commas crash the tokenizer
-```
-
-Ages come from the dates your register writes (`open (2026-11-02)`), and owners
-are whoever your register names.
-
-## 2. See what hs found, then keep it
+## What hs init looks for, and what it writes
 
 ```sh
 hs init            # a proposal; nothing is written
@@ -152,7 +102,7 @@ text proves them: `git push` is `remote:write` and `history:write`, `rm` or `>` 
 cannot read gets no `effects`, which means undeclared. Effects are additional to
 permissions and a grant must cover each one; see docs/configuration.md.
 
-## 3. Your words, as written
+## Your words, as written
 
 `hs` thinks in four states: open, active, held and closed. Your register keeps
 its own words, and common ones are understood without configuration:
@@ -182,66 +132,23 @@ Columns that `hs` doesn't read (`Source`, `Notes`, `Links`) are yours and are
 left alone. `hs lint` only speaks up about a near miss, such as `stauts` or
 `impcat`. An `Owner` can be anyone.
 
-## 4. The everyday commands
+## The gate in CI, alone
 
-| To | Run |
-| --- | --- |
-| see where things stand | `hs stats` |
-| be told what to do next | `hs next` (at most four steps: fix, ship, decide, learn) |
-| see the questions that need a person | `hs decide` |
-| work the defects in order | `hs register punchlist --why` |
-| see the feature map | `hs atlas --items` (until you write one, it uses your register's sections, such as `## 1. Parser`) |
-| groom | `hs register tidy` (look-alike items, items nobody owns, items with no capability) |
-| write down friction without opening a ticket | `hs note -m "…"` |
-| see the code: size, tests, hotspots | `hs repo` |
-| gate | `hs verify`, the cheap first gate: the register parses, pins name real tests, ratchets hold |
-| run your own procedure | `hs test`, `hs land feature-x`: the words after the name reach your wrapper as `"$@"` |
-
-`hs NAME` runs your support task `NAME` when `hs` has no command of that name;
-`hs repo NAME` always does. Arguments are passed to the shell as data and are
-never parsed as code. Every run leaves a receipt, and `hs stats` shows the last
-gates.
-
-## 5. Put the gate in CI
-
-`hs init --apply` already did this. To write or refresh the workflow alone:
+`hs init --apply` writes the workflow. To write or refresh it by itself:
 
 ```sh
 hs ci --workflow            # a GitHub Action: verify, then a PR comment with touched pins, ratchet deltas and items
 hs ci --workflow --apply
 ```
 
-Or call it from your own door, for example `check) hs verify && bun test ;;` in
-`script/support`.
+Or call `hs verify` from your own door, for example `check) hs verify && bun test ;;` in `script/support`.
 
-## 6. Grow into the rest, one step at a time
+## What to add next
 
-None of these is needed on day one:
+None of it is needed on day one, and `hs tutor` says which your repository uses and gives the next one as a snippet made from it. How each is done is in [the manual](manual.md); what each means
+is in [docs/haystack](haystack/README.md).
 
-- **Pins:** claims about the product, each tied to a test that proves it. Write
-  them in an atlas (`[atlas] source = "doc/atlas.md"`). `hs verify` checks that
-  each named test exists, and `hs pins --run` runs them. See the
-  [ontology](ontology.md).
-- **Ratchets:** numbers that may only improve, such as TODO count, bundle size
-  or a p95 from your baseline files:
-  `hs ratchets add p95 --command "…" --compare nonincreasing --apply`.
-- **Boundaries:** which parts of the code may import which, held like a
-  ratchet over the set of crossings: `[boundary.layers] modules = {…}
-  allow = {…}`, then `hs boundaries --adopt` keeps today's crossings as the
-  baseline. A new one fails verify, and fixed ones tighten it.
-- **Gates:** named lists of requirements (`[gate.release]`) for when `verify`
-  isn't the whole story.
-- **Streams and sprints:** `[stream.NAME] where = "facet = defects"`, then
-  `hs sprint plan --apply`, and `hs sprint cycle` at the end.
-
-`hs tutor` says which of these this repository uses, and gives the next as a
-snippet made from your repository. `hs help ideas` explains them in one screen.
-- **needle:** a project front door with orientation, reports, schedules and
-  agents working in lanes. It needs a `Needlefile`, and `hs` never does.
-- **pals:** read-only companions, retired ([decision](decisions/2026-12-17-retire-pals.md)). needle is frozen
-  ([decision](decisions/2026-12-09-haystack-alone.md)); you do not need it.
-
-## 7. What it costs, and how to leave
+## What it costs, and how to leave
 
 Haystack is something else to maintain. `hs upkeep` says how much, from the
 history already there:

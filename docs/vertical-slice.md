@@ -1,5 +1,7 @@
 # First vertical slice: orderly landing
 
+> **History.** Written for needle, which is retired ([decision](decisions/2026-12-17-retire-needle.md)); kept as it was. What is so now: [the manual](manual.md), [the specification](specification.md) and [docs/haystack](haystack/README.md).
+
 _Status: target behavior after the local capability loop and runner protocol._
 
 The first complete story is one incoming branch moving through the system.

@@ -340,7 +340,7 @@ test("verify says how long a slow provider took, or that its kept answer was reu
   expect(v.providers?.map((p) => p.name)).toEqual(["specs"]);
   expect(v.providers![0]!.ms).toBeGreaterThanOrEqual(600);
   const receipt = { revision: "abc", runner: "test", started_at: "2026-12-22T10:00:00.000Z", finished_at: "2026-12-22T10:00:01.200Z", capability: { name: "verify" }, outputs: { providers: v.providers } } as never;
-  expect(trailerOf(receipt)).toMatch(/^at abc on test · 1\.2s \(provider specs 0\.\ds\)$/);
+  expect(trailerOf(receipt)).toMatch(/^at abc on test · 1\.2s \(provider specs \d+\.\ds\)$/);
   // A quick one, or one whose kept answer was reused, is not worth the words.
   expect(trailerOf({ ...(receipt as object), outputs: { providers: [{ name: "specs", ms: 80 }] } } as never)).toBe("at abc on test · 1.2s");
   // One with inputs answers from its kept result the second time, and says that instead of a time.

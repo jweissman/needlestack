@@ -8,9 +8,13 @@ Every command below is run, in this order, each time `hs` itself is tested, and 
 
 Make a folder called `shop`, and in it these three files.
 
+`package.json`:
+
 ```json package.json
 { "name": "shop", "type": "module", "scripts": { "test": "bun test" } }
 ```
+
+`src/basket.ts`:
 
 ```ts src/basket.ts
 const PRICES: Record<string, number> = { apple: 30, pear: 25 };
@@ -20,6 +24,8 @@ export function total(basket: Record<string, number>): number {
   return Object.entries(basket).reduce((sum, [fruit, count]) => sum + PRICES[fruit]! * count, 0);
 }
 ```
+
+`test/basket.test.ts`:
 
 ```ts test/basket.test.ts
 import { expect, test } from "bun:test";
@@ -65,7 +71,7 @@ ITEM-1 P2  open   - The till sells half an apple
 
 ## 4. Mend it, with a test
 
-Refuse what is not a whole number:
+Refuse what is not a whole number, in `src/basket.ts`:
 
 ```ts src/basket.ts
 const PRICES: Record<string, number> = { apple: 30, pear: 25 };
@@ -77,7 +83,7 @@ export function total(basket: Record<string, number>): number {
 }
 ```
 
-And add a test to the end of the other file:
+And add a test to the end of `test/basket.test.ts`:
 
 ```ts test/basket.test.ts +
 test("half a fruit is refused", () => {

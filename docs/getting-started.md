@@ -7,13 +7,19 @@ This page is run as a test, on the small repository below. Use your own, or make
 
 <details><summary>The repository we begin with</summary>
 
+`package.json`:
+
 ```json package.json
 { "name": "paint", "scripts": { "test": "bun test" } }
 ```
 
+`src/litres.ts`:
+
 ```ts src/litres.ts
 export const litres = (m2: number, coats = 1) => Math.ceil((m2 * coats) / 10);
 ```
+
+`test/litres.test.ts`:
 
 ```ts test/litres.test.ts
 import { expect, test } from "bun:test";
@@ -23,6 +29,8 @@ test("two coats take twice the paint", () => {
   expect(litres(20, 2)).toBe(4);
 });
 ```
+
+`TODO.md`:
 
 ```md TODO.md
 # To do
@@ -105,9 +113,13 @@ windows: …
 
 Work there as you always do. Here is the change, its test, and a commit that begins with the item's id:
 
+`../paint.lanes/windows/src/litres.ts`:
+
 ```ts ../paint.lanes/windows/src/litres.ts
 export const litres = (m2: number, coats = 1, windows = 0) => Math.ceil(((m2 - windows) * coats) / 10);
 ```
+
+At the end of `../paint.lanes/windows/test/litres.test.ts`:
 
 ```ts ../paint.lanes/windows/test/litres.test.ts +
 test("windows are not painted", () => {

@@ -28,5 +28,5 @@ hs tutor            # the next widget worth adopting here
 - **Never:** acts in another repository, or runs anything a repository didn't
   name. Support tasks are named; there is no "run any command".
 
-Start with [docs/adopt.md](../../docs/adopt.md) for an existing repository, and
-[docs/haystack.md](../../docs/haystack.md) for the command model.
+Start with [Getting started](../../docs/getting-started.md) for an existing repository; every command is in
+[the reference](../../docs/haystack/commands.md).

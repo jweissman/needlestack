@@ -13,10 +13,10 @@ import { gitText } from "./git.ts";
 
 const REPO = "https://github.com/jweissman/needlestack";
 
-/** The documents the site renders, by repository path: the README, then the adoption path and the ideas. */
+/** The documents the site renders, by repository path: the README, then the pages in the order they are read, and the ideas. */
 export function documents(root: string): string[] {
   const ideas = (existsSync(join(root, "docs/haystack")) ? readdirSync(join(root, "docs/haystack")) : []).filter((f) => f.endsWith(".md")).sort().map((f) => `docs/haystack/${f}`);
-  return ["README.md", "docs/adopt.md", "docs/release.md", "docs/configuration.md", ...ideas].filter((p) => existsSync(join(root, p)));
+  return ["README.md", "docs/tutorial.md", "docs/getting-started.md", "docs/manual.md", "docs/specification.md", "docs/adopt.md", "docs/release.md", "docs/configuration.md", ...ideas].filter((p) => existsSync(join(root, p)));
 }
 
 /** Where a document's page lives in the site. */
@@ -91,7 +91,7 @@ function page(title: string, body: string, depth: number, frame: Frame): string 
   const { live } = frame;
   const nav = live
     ? `<a class="home" href="/">${esc(live.name)}</a>${LIVE_PAGES.slice(1).map(([href, label]) => `<a href="${href}">${label}</a>`).join("")}`
-    : `<a class="home" href="${up}index.html">haystack</a><a href="${up}docs/adopt.html">Adopt</a><a href="${up}docs/haystack/README.html">Ideas</a><a href="${up}commands/index.html">Commands</a><a href="${REPO}">GitHub</a>`;
+    : `<a class="home" href="${up}index.html">haystack</a><a href="${up}docs/tutorial.html">Tutorial</a><a href="${up}docs/getting-started.html">Getting started</a><a href="${up}docs/manual.html">Manual</a><a href="${up}commands/index.html">Commands</a><a href="${up}docs/haystack/README.html">Ideas</a><a href="${REPO}">GitHub</a>`;
   const foot = live
     ? `Live and read-only: <code>hs site --serve</code> on 127.0.0.1, rendered from the working tree at each request.`
     : `Built from <a href="${REPO}/commit/${frame.built}">${frame.built}</a> by <code>hs site</code>. Command pages are written from the command registry.`;

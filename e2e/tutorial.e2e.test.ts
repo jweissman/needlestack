@@ -23,6 +23,12 @@ function shows(page: string, said: string): boolean {
   return new RegExp(`^${pattern.replaceAll("\n[\\s\\S]*", "(?:\n[\\s\\S]*)?")}$`).test(said);
 }
 
+/** A page as a reader sees it does not show what stands beside a fence's opening, so the line above has to name the file. */
+function unnamed(page: string): string[] {
+  const text = readFileSync(join(HOME, page), "utf8");
+  return [...text.matchAll(/([^\n]*)\n+```\w+ (\S+)[^\n]*\n/g)].filter(([, above, file]) => !above!.includes(`\`${file}\``)).map(([, , file]) => `${page}: ${file}`);
+}
+
 /** Follows a page in a folder of its own, and says how many commands it ran. */
 function follow(page: string, folder: string): number {
   const root = join(top, folder, folder);
@@ -63,4 +69,8 @@ test("a page that says something else is found out", () => {
   expect(shows("a\n…", "b\na")).toBe(false);
   expect(shows("a", "a\nb")).toBe(false);
   expect(shows("", "words nobody expected")).toBe(false);
+});
+
+test("each file a page asks for is named where a reader sees it (NS-1108)", () => {
+  expect(["docs/tutorial.md", "docs/getting-started.md", "docs/manual.md"].flatMap(unnamed)).toEqual([]);
 });

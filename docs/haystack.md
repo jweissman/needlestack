@@ -1,8 +1,6 @@
 # Haystack
 
-_The constructs, one page each, are in [docs/haystack/](haystack/README.md): register, pins, ratchets, boundaries, maps, measures and gates, and work (streams, sprints, unattended work). This page is the command model underneath them._
-
-_Status: component contract under design._
+> **History.** The command model as it was designed in November 2026; kept as it was. What is so now: [the manual](manual.md), [the specification](specification.md) and [docs/haystack](haystack/README.md).
 
 Haystack is the local execution appliance. It makes repository procedure
 addressable in the same way to a person, agent, local coordinator, or cloud
@@ -121,13 +119,6 @@ message names the receipt's status. Land it, or pass `--discard` to throw the
 work away. `--force` is a different thing (remove the working copy even with
 uncommitted changes) and does not override the refusal; after a successful
 landing `hs lane remove ID --delete-branch --force` works as before.
-
-New lanes live in a steady folder, not `$TMPDIR` (macOS cleans that while an
-agent works). By default that is `<repo>.lanes/<id>` beside the repository; it is
-not under `.git` (agents' tools refuse to write there) and not inside the working
-tree. `[lanes] root = "PATH"` (relative to the repository root, or absolute;
-`~` expanded) puts them elsewhere. Lanes made under an older root keep working:
-each lane records its path.
 
 Haystack does not decide project priority. It executes the requested operation
 and reports interference, unmet preconditions, and results.

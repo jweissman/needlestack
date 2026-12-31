@@ -19,8 +19,6 @@ The first three are run as tests, so they say what hs does today. What follows i
 
 - [Haystack as a product](design/2026-12-04-haystack-maturity.md): one sentence, the waist, maturity rungs for adopters and phases for us.
 - [Formal properties of Haystack](design/2026-12-29-formal-properties.md) examines evidence, selector semantics and proposed mitigations.
-- [Haystack](haystack.md): the command reference (capabilities, pins, ratchets, support tasks, landing).
-- [Product](product.md) and [core concepts](core-concepts.md): the proposition and the small shared vocabulary (older; the ontology wins where they differ).
 - [Local-first operation](local-first.md): the product invariant. hs needs no server.
 
 - [Operating needlestack](operating.md): how a sprint is run here, from plan to release and cold trial.
@@ -140,7 +138,8 @@ historical is input only.
 | [Workstations](design/2026-12-01-workstations.md) | Accepted; agent-driving parts held |
 | [The shape of the tools](design/2026-11-30-shape-of-the-tools.md) | Historical: haystack, needle and pals as one design |
 | [Local-first operation](local-first.md) | History: written for needle; the invariant (useful with no cloud) still holds for hs |
-| [First vertical slice](vertical-slice.md) | Target story, older |
+| [First vertical slice](vertical-slice.md), [the command model](haystack.md) | History: the first landing story, and the commands as they were designed |
+| [Product](product.md), [core concepts](core-concepts.md) | History: the proposition and the vocabulary, written for needle; the ontology has the words |
 | [Architecture](architecture.md), [roadmap](roadmap.md), [repository intelligence](repository-intelligence.md) | History: early sketches |
 | [Runner protocol](runner-protocol.md) | Retired with needle (tag `needle-final`) |
 | [Strategic review](2026-12-03-strategic-review.md) and [project FAQ](project-faq.md) | Outside input and rationale |
@@ -192,7 +191,7 @@ is a defect.
 2. **[The ontology](ontology.md)**, for what words mean.
 3. **[Vision](vision.md)**, for direction.
 4. **Accepted design documents** in [design/](design/). Proposed ones are input only.
-5. **[Product](product.md) and [core concepts](core-concepts.md).**
+5. **[The specification](specification.md)**, for what hs promises: a test holds each rule.
 6. **Everything else:** component docs, sketches, examples and READMEs.
 
 The register ([register.md](register.md)) is not a governing document. It is the
