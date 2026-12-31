@@ -50,6 +50,11 @@ export async function file(call: Call, kind: "defect" | "feature"): Promise<Repo
   const { o, subject } = call;
   const what = o.words.slice(1).join(" ").replace(/\s+/g, " ").trim();
   if (!what) return console.error(`hs ${subject}: say it in a sentence: hs ${subject} "${kind === "defect" ? "what you ran, and what it did" : "what it should do"}"`), 2;
+  // NS-1127: hs defect list was hs defects list, one letter short, and filed a defect called "list".
+  if (!what.includes(" ") && !o.flags.has("new")) {
+    const lists = kind === "defect" ? "defects" : "features";
+    return console.error(`hs ${subject}: not filed: "${what}" is one word, and says too little to act on. hs ${lists} list shows those there are; hs ${subject} --new "${what}" files it all the same`), 2;
+  }
   const ctx = await call.context();
   const { readRegister } = await import("../../register.ts");
   const { items } = await readRegister(ctx.root, ctx.config.register);

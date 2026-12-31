@@ -88,3 +88,10 @@ test("a register that calls a wish a requirement goes on doing so", () => {
   register([rows[0]!, rows[1]!, "| A-3 | a lamp in the cellar | requirement | open | P2 | lamp |"]);
   expect(JSON.parse(hs("feature", "a bell at the gate", "--json").out)).toMatchObject({ id: "A-4", kind: "requirement" });
 }, 30_000);
+
+test("one word is no sentence: hs defect list files nothing and names the list; --new files it all the same (NS-1127)", () => {
+  expect(hs("defect", "list")).toMatchObject({ code: 2, err: expect.stringContaining("hs defects list shows those there are") });
+  expect(hs("feature", "list")).toMatchObject({ code: 2, err: expect.stringContaining("hs features list") });
+  expect(kept()).toEqual([]);
+  expect(hs("bug", "--new", "flicker").out).toStartWith("✓ A-4 filed");
+});
