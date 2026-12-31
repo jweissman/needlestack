@@ -137,7 +137,7 @@ async function show({ ctx, o, facts, json, words: ids }: Asked): Promise<number>
   );
   if (json) {
     const withWhy = items.map((item, k) => ({ ...item, explain: why[k] }));
-    console.log(JSON.stringify(ids.length === 1 ? withWhy[0] : withWhy, null, 2));
+    if (ids.length > 1 || withWhy.length) console.log(JSON.stringify(ids.length === 1 ? withWhy[0] : withWhy, null, 2)); // of one that is not there there is nothing to say but that (NS-1094)
   } else
     items.forEach((item, k) => console.log(`${k ? "\n" : ""}${itemLine(item)}\nsource: ${why[k]!.row.at}${item.section ? ` (${item.section})` : ""}\n${renderExplain(why[k]!, o.flags.has("why") || o.flags.has("verbose"))}`));
   const missing = found.filter((f) => !f.item).map((f) => f.want);

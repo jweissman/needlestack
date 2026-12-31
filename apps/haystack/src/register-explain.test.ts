@@ -88,6 +88,11 @@ test("--json carries the explanation under a new key and leaves the item's own k
 });
 
 // NS-377: close on proof. Read from recorded runs; nothing is run, and nothing is refused.
+test("of an item that is not there --json prints nothing, and not the word undefined (NS-1094)", () => {
+  expect(hs("register", "show", "T-99", "--json")).toMatchObject({ code: 1, out: "" });
+  expect(JSON.parse(hs("register", "show", "T-99", "T-1", "--json").out).rows).toHaveLength(1);
+});
+
 test("show names the pins that would prove an item, and says so when none does", () => {
   const one = hs("register", "show", "T-1").out;
   expect(one).toContain("proof: nothing passing on record");
