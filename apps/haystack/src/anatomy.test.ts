@@ -162,6 +162,38 @@ test("a census ID that disappears reads as a register failure with restore and r
   }
 });
 
+test("each ID gone is said with where it is still named, by one look; where the provider printed nothing to believe, none is looked for (NS-1060)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "hs-census-many-"));
+  try {
+    const provide = (ids: string[]) => Bun.write(join(root, "said.json"), JSON.stringify({ schema: 1, revision: "REV", items: ids.map((id) => ({ id, what: `row ${id}`, state: "open", kind: "defect", pri: "P2" })), pins: [] }));
+    await Bun.write(join(root, ".haystack"), `[register]\nsources = ["provider:native"]\n\n[provider.native]\ncommand = "sh provide.sh"\ncensus = "census.json"\n`);
+    await Bun.write(join(root, "provide.sh"), 'sed "s/REV/$(git rev-parse HEAD)/" said.json\n');
+    await Bun.write(join(root, "census.json"), JSON.stringify({ items: ["R9-04", "R9-05", "R9-06"], pins: [] }));
+    await Bun.write(join(root, "fights.feature"), "R9-06 and R9-05\nR9-05 again, and R9-051\n");
+    await provide(["R9-04"]);
+    const trace = join(root, "trace");
+    const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdout: "ignore", stderr: "ignore" });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    const verify = async () => {
+      await rm(trace, { force: true });
+      const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), "--root", root, "verify"], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, GIT_TRACE2_EVENT: trace } });
+      return { out: r.stdout.toString() + r.stderr, looks: (await Bun.file(trace).text()).split("\n").filter((l) => l.includes('"event":"start"') && l.includes('"grep"')).length };
+    };
+    const two = await verify();
+    expect(two.out.match(/still named at fights\.feature:1/g)).toHaveLength(2);
+    expect(two.looks).toBe(1);
+    await Bun.write(join(root, "said.json"), "{");
+    const none = await verify();
+    expect(none.out).toContain("printed no JSON manifest");
+    expect(none.out).not.toContain("still named");
+    expect(none.looks).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);
+
 test("many disappearances show the first few and a count (NS-480)", () => {
   const fs = failuresOf([{ rule: "pins", outcome: "fails", explanation: ["pin: provider:native does not hold: provider native: 6 items in c.json are missing: A-1, A-2, A-3, A-4, A-5, A-6 (retire one by removing it from the census)"] }]);
   expect(fs.map((f) => f.claim)).toEqual(["A-1 disappeared from provider native", "A-2 disappeared from provider native", "A-3 disappeared from provider native", "+3 more disappeared from provider native"]);

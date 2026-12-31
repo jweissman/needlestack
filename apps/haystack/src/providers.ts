@@ -552,10 +552,13 @@ export function readCensus(root: string, path: string): Census | undefined {
 
 const MOST = 12;
 
-/** NS-720: the first tracked line outside the census that still names an ID, as FILE:LINE. Asked only when an ID is gone. */
-function stillNamed(root: string, id: string, census: string): string | undefined {
-  const r = Bun.spawnSync(["git", "grep", "-nIwF", "-m1", "-e", id, "--", ".", `:(exclude)${census}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
-  return r.stdout.toString().match(/^(.+?:\d+):/)?.[1];
+/** NS-720: the first tracked line outside the census that still names each ID, as FILE:LINE. One look for them all: a large repository takes 2 s for each (NS-1060). */
+function stillNamed(root: string, ids: string[], census: string): Map<string, string> {
+  const at = new Map<string, string>();
+  if (!ids.length) return at;
+  const r = Bun.spawnSync(["git", "grep", "-nIwFo", ...ids.flatMap((id) => ["-e", id]), "--", ".", `:(exclude)${census}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  for (const [, place, id] of r.stdout.toString().matchAll(/^(.+?:\d+):(.+)$/gm)) if (!at.has(id!)) at.set(id!, place!);
+  return at;
 }
 
 /** Every census ID the provider no longer gives is a fault, by name; new IDs are noted as added. */
@@ -573,18 +576,19 @@ function takeCensus(root: string, path: string, r: ProviderResult) {
     return;
   }
   r.added = { items: [], pins: [], capabilities: [], ratchets: [] };
+  // Of an answer that could not be believed every ID is missing, and that none was taken out needs no looking (NS-1060).
+  const believed = !r.faults.length || Object.values(now).some((given) => given.length > 0);
+  const vanished: string[] = [];
   for (const what of ["items", "pins", "capabilities", "ratchets"] as const) {
     const have = new Set(now[what]);
     const held = new Set(census[what] ?? []);
     const gone = [...held].filter((id) => !have.has(id));
-    for (const id of gone.slice(0, SHOWN)) {
-      const place = stillNamed(root, id, path);
-      if (place) notePlace(id, place);
-    }
+    vanished.push(...gone.slice(0, SHOWN));
     if (gone.length)
       r.faults.push(`provider ${r.provider}: ${gone.length} ${what} in ${path} are missing: ${gone.slice(0, MOST).join(", ")}${gone.length > MOST ? ` and ${gone.length - MOST} more` : ""} (retire one by removing it from the census)`);
     r.added[what] = now[what].filter((id) => !held.has(id));
   }
+  if (believed) for (const [id, place] of stillNamed(root, [...new Set(vanished)], path)) notePlace(id, place);
 }
 
 /** The census after an update: what it held, plus what the provider added. Nothing is ever removed here. */
