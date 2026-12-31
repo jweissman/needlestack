@@ -485,7 +485,16 @@ export interface HaystackConfig {
 export async function parseToml<T>(root: string, name: string): Promise<T> {
   const file = Bun.file(`${root}/${name}`);
   if (!(await file.exists())) throw new Error(`no ${name} in ${root}; run 'hs init' to create one`);
-  return Bun.TOML.parse(await file.text()) as T;
+  const text = await file.text();
+  try {
+    return Bun.TOML.parse(text) as T;
+  } catch (e) {
+    // The parser names no file, and no line that is right: a key given twice is the usual fault, and its lines can be told (NS-1113).
+    const said = (e as Error).message.replace(/^TOML Parse error: /, "");
+    const key = /^Cannot redefine key '(.+)'$/.exec(said)?.[1];
+    const at = key ? text.split("\n").flatMap((l, i) => (new RegExp(`^\\s*${RegExp.escape(key)}\\s*=`).test(l) ? [i + 1] : [])) : [];
+    throw new Error(`${name} cannot be read: ${at.length > 1 ? `${key} is given on lines ${at.join(" and ")}; keep one of them` : said}`);
+  }
 }
 
 /** [metric.NAME] is an accepted alias for [measure.NAME]; a measure of the same name wins. */

@@ -293,8 +293,15 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): { i
     seen.set(fixed.id, fixed);
     items.push(fixed);
   }
+  // Where the settings have the key, a second line of it would break them all: the whole line is said, as it is to become (NS-1113).
+  const own = config.states && !Array.isArray(config.states) ? config.states : {};
+  const list = (of: readonly string[]) => `[${of.map((w) => JSON.stringify(w)).join(", ")}]`;
+  const fixStates = (state: string) => {
+    const line = `states = { ${Object.entries({ ...own, closed: [...(own.closed ?? []), state] }).map(([k, v]) => `${k} = ${list(v)}`).join(", ")} }`;
+    return Object.keys(own).length ? `say which state it means: in .haystack, under [register], make the line that is there ${line}, or put it under open, active or held` : `say which state it means in .haystack: [register] ${line}, or open, active, held`;
+  };
   for (const [state, u] of unknown) {
-    const fix = u.near ? `did you mean "${u.near}"?` : `say which state it means in .haystack: [register] states = { closed = ["${state}"] }, or open, active, held`;
+    const fix = u.near ? `did you mean "${u.near}"?` : fixStates(state);
     faults[u.at] =
       u.ids.length === 1
         ? `${u.where}: ${u.ids[0]} has unknown state "${state}" (${fix})`

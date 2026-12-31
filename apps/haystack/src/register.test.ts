@@ -10,6 +10,7 @@ import { insertRow, planSetField, planSetState, setCell } from "./register-plan.
 import { leadingState, stateOf, stateWords } from "./register-words.ts";
 import { normalize, parseRegister } from "./register-parse.ts";
 import { readRegister } from "./register.ts";
+import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 
 const TEXT = `# Register
 
@@ -180,6 +181,32 @@ describe("the register's own words for states", () => {
       ["KS-1", "open", undefined, "2026-12-03"],
       ["KS-2", "closed", "fixed", undefined],
     ]);
+  });
+  test("work that is done is never closed with a word for work that was refused (NS-1112)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hs-words-"));
+    try {
+      writeFileSync(join(root, "bugs.md"), "| id | what | status |\n|---|---|---|\n| KS-1 | Windows | In progress |\n| KS-2 | Doors | Done |\n| KS-3 | Roof | Won't do |\n| KS-4 | Walls | Done |\n");
+      const word = async (closed: string[]) => /KS-1 state .* → (\S+)/.exec((await planSetState(root, { sources: ["bugs.md"], states: { closed } }, "KS-1", "closed")).description)![1];
+      expect(await word(["won't do"])).toBe("done"); // the list's own word for what is done
+      expect(await word(["won't do", "shipped"])).toBe("shipped");
+      expect(await word(["fixed", "wontfix"])).toBe("fixed");
+      const { items } = await readRegister(root, { sources: ["bugs.md"] });
+      expect(items.map((i) => [i.id, i.state, i.disposition])).toEqual([["KS-1", "active", undefined], ["KS-2", "closed", undefined], ["KS-3", "closed", "wontfix"], ["KS-4", "closed", undefined]]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  test("the advice on an unknown state is a line that works: the one that is there, with the word in it (NS-1113)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hs-words-"));
+    try {
+      writeFileSync(join(root, "bugs.md"), "| id | what | status |\n|---|---|---|\n| KS-1 | Windows | binned |\n");
+      const { faults } = await readRegister(root, { sources: ["bugs.md"], states: { active: ["painting"], closed: ["done"] } });
+      expect(faults[0]).toContain('make the line that is there states = { active = ["painting"], closed = ["done", "binned"] }');
+      writeFileSync(join(root, ".haystack"), '[register]\nstates = { closed = ["done"] }\nstates = { closed = ["binned"] }\n');
+      await expect(readHaystackConfig(root)).rejects.toThrow(".haystack cannot be read: states is given on lines 2 and 3; keep one of them");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
   test("closing a narrative cell changes only its leading word and keeps the evidence", async () => {
     const root = mkdtempSync(join(tmpdir(), "hs-narrative-"));
