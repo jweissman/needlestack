@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { landLanes, saidOf, type Steps } from "../scripts/land-lanes.ts";
 
-function world(o: { red?: string[]; broken?: string[]; moves?: boolean; hindered?: string } = {}) {
+function world(o: { unproven?: boolean; red?: string[]; broken?: string[]; moves?: boolean; hindered?: string } = {}) {
   const log: string[] = [];
   let head = "main0";
   const steps: Steps = {
@@ -22,8 +22,9 @@ function world(o: { red?: string[]; broken?: string[]; moves?: boolean; hindered
       if (o.moves) head = "moved";
       return !lanes.some((l) => o.broken?.includes(l));
     },
-    async land(lanes) {
-      log.push(`land ${lanes.join("+")}`);
+    proven: async (lane) => (log.push(`ci on a branch ${lane}`), !o.unproven),
+    async land(lanes, mend) {
+      log.push(`land ${lanes.join("+")}${mend ? " as a mend" : ""}`);
       head = `after-${lanes.join("+")}`;
       return true;
     },
@@ -41,7 +42,7 @@ test("lanes are checked as one while CI judges what landed last, and land togeth
 test("nothing lands on a commit whose CI is not green, nor where one lane does not hold, main moved, or a lane is not there", async () => {
   const red = world({ red: ["main0"] });
   expect(await landLanes(["a", "b"], red.steps)).toBe(false);
-  expect(red.log.at(-1)).toBe("stopped: CI is not green on main0; a, b would hold, and did not land");
+  expect(red.log.at(-1)).toBe("stopped: CI is not green on main0; a, b would hold, and did not land (--mend, where it is what mends that)");
   for (const o of [{ red: ["main0"] }, { broken: ["b"] }, { moves: true }, { hindered: "main has uncommitted work" }]) {
     const w = world(o);
     expect(await landLanes(["a", "b"], w.steps)).toBe(false);
@@ -50,6 +51,17 @@ test("nothing lands on a commit whose CI is not green, nor where one lane does n
   const none = world();
   expect(await landLanes(["a", "z"], none.steps)).toBe(false);
   expect(none.log).toEqual(["stopped: no lane z"]);
+});
+
+test("what mends a red main lands once CI holds for it on a branch of its own, and never on a green main or beside another", async () => {
+  const mended = world({ red: ["main0"] });
+  expect(await landLanes(["a"], mended.steps, true)).toBe(true);
+  expect(mended.log.slice(-4)).toEqual(["ci on a branch a", "land a as a mend", "ci? after-a", "ci after-a"]);
+  for (const [o, lanes] of [[{ red: ["main0"], unproven: true }, ["a"]], [{}, ["a"]], [{ red: ["main0"] }, ["a", "b"]], [{ red: ["main0"], broken: ["a"] }, ["a"]]] as const) {
+    const w = world({ ...o, red: [...("red" in o ? o.red : [])], broken: [...("broken" in o ? o.broken : [])] });
+    expect(await landLanes(lanes, w.steps, true)).toBe(false);
+    expect(w.log.filter((l) => l.startsWith("land"))).toEqual([]);
+  }
 });
 
 test("a commit that landed and that CI then refuses is no success", async () => {
