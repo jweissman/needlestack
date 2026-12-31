@@ -160,8 +160,9 @@ $ hs verify
 ```console
 $ hs context src/basket.ts
 CONTEXT  src/basket.ts
-  file      src/basket.ts  code · 7 lines
-  spec      test/basket.test.ts  reads it; proves: only whole fruit is sold
+  file         src/basket.ts  code · 7 lines
+  imported by  test/basket.test.ts
+  spec         test/basket.test.ts  reads it; proves: only whole fruit is sold
 …
 ```
 

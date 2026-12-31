@@ -70,6 +70,7 @@ It is your file: you may as well edit it by hand. hs reads it again each time.
 $ hs context src/litres.ts
 CONTEXT  src/litres.ts
   file         src/litres.ts  code · 1 lines
+  imported by  test/litres.test.ts
   spec         test/litres.test.ts  reads it; proves: two coats take twice the paint
   changed for  T-1  …
 …
