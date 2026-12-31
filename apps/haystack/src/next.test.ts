@@ -190,8 +190,8 @@ test("an open P0 defect is the fix where there is no sprint; a P1 is only the ne
   const rows = (...r: string[]) => write("docs/register.md", `| id | what | kind | state | pri |\n|---|---|---|---|---|\n${r.join("\n")}\n`);
   rows("| A-1 | a feature | feature | open | P1 |", "| D-1 | it hangs | defect | open | P0 |");
   const [fix, then] = options();
-  expect(fix).toMatchObject({ intent: "fix", command: "hs register show D-1", why: "P0 defect, open: it hangs" });
-  expect(then).toMatchObject({ intent: "learn", command: "hs register show A-1" }); // and it is not offered twice
+  expect(fix).toMatchObject({ intent: "fix", command: "hs show D-1", why: "P0 defect, open: it hangs" });
+  expect(then).toMatchObject({ intent: "learn", command: "hs show A-1" }); // and it is not offered twice
   rows("| D-2 | it limps | defect | open | P1 |", "| D-3 | parked | defect | held | P0 |", "| D-4 | done | defect | closed | P0 |");
-  expect(options().map((o) => [o.intent, o.command])).toEqual([["learn", "hs register show D-2"]]);
+  expect(options().map((o) => [o.intent, o.command])).toEqual([["learn", "hs show D-2"]]);
 });

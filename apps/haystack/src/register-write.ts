@@ -44,7 +44,7 @@ export async function commitChange(root: string, config: HaystackConfig, change:
     const moved = (await fingerprint(root, seen.paths)) !== seen.text;
     if (moved && change.op === "set") {
       const now = (await readRegister(root, config.register)).items;
-      if (rowOf(now, change.id) !== rowOf(seen.items, change.id)) throw new Error(`${change.id} changed since it was read; nothing written. Look at it (hs register show ${change.id}) and run the set again`);
+      if (rowOf(now, change.id) !== rowOf(seen.items, change.id)) throw new Error(`${change.id} changed since it was read; nothing written. Look at it (hs show ${change.id}) and run the set again`);
     }
     if (!use || moved) use = await planChange(root, config, change, run);
     for (const f of use!.files) await writeAtomic(join(root, f.path), f.next);

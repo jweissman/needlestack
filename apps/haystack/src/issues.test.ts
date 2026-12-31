@@ -78,7 +78,7 @@ test("an open GitHub issue that no item answers is said by register issues and b
   expect(out).toStartWith("1 open on GitHub that no item answers (hs register add --from-issue N files one):\n#21    Show the wick [2J   see issue 14  (ana, 2026-12-01)\n\n#14    closed on GitHub\n");
   expect(out).toContain("(GitHub was asked 3h ago)");
   expect(hs("register", "issues", "--json").out).toContain('"number": 21');
-  expect(hs("next").out).toContain("plan    hs register issues      1 open GitHub issue no item answers (asked 3h ago): #21 Show the wick");
+  expect(hs("next").out).toContain("plan    hs register issues    1 open GitHub issue no item answers (asked 3h ago): #21 Show the wick");
   // An item that names it answers it.
   writeFileSync(join(root, "docs/register.md"), `${readFileSync(join(root, "docs/register.md"), "utf8")}| A-6 | show the wick (issue #21) | feature | open | P2 |\n`);
   expect(hs("register", "issues").out).not.toContain("no item answers");

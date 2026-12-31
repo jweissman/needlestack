@@ -29,7 +29,7 @@ test("a frame is its name, what it is about, its aspects in one column, and the 
     "  boundaries ✓ layers",
     "             none new",
     // trunk and riskiest are parts with nothing to say here, so they are not offered; tasks is a report of its own.
-    "  more       hs repo tasks   (or any word above)",
+    "  more       hs repo tasks",
     // A noun of ours that the page uses is said in brackets, last (NS-864).
     "  (boundary: which parts of the code may import which)",
   ]);

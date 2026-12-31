@@ -511,7 +511,8 @@ export function activeOf(s: Stats): string {
 
 /** The one thing to do next, in a line: ranked work, else (NS-589) landing work: a failed entry, or a branch ahead of trunk. */
 export function nextStep(s: Stats): string | undefined {
-  if (s.next[0]) return `${s.next[0].id} ${s.next[0].what}`;
+  const first = s.next.find((n) => n.owner !== "human") ?? s.next[0]; // a person's step is asked for by hs decide
+  if (first) return `${first.id} ${first.what}`;
   if (s.queue.blocked[0]) return `resume or retire ${s.queue.blocked[0]} (hs next)`;
   const unl = s.lanes.unlanded ?? [];
   // The command names every branch, so it is long: hs next says it whole.

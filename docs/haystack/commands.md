@@ -284,7 +284,7 @@ hs register — the register: list, show one, add or set (dry run unless --apply
   ids       --ids prints the ids alone, one a line (hs register, hs register similar, hs register add); a command that takes ids reads them from stdin as -
   see also  hs atlas, hs lint, hs sprint, hs note
   near      hs show, hs set, hs defects, hs features, hs bug, hs feature, hs notes
-  undo      add ↔ none: items are closed with a reason, never deleted (hs register set ID --state done)
+  undo      add ↔ none: items are closed with a reason, never deleted (hs set ID --state done)
   surface   plumbing: --json carries "schema": 1 at the top level
   exits     0  it was read, planned or written
             1  no such item, or a merge conflict

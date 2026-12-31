@@ -192,7 +192,7 @@ async function report(call: Call, ctx: Context): Promise<number | undefined> {
     frame = await debtView(r, about, whole || part !== undefined);
     data = { debt: r.debt };
   } else if (word === "unplaced") {
-    frame = { name: "READINESS unplaced", about, lede: ["items asked for, and open defects, that name no capability of the feature map, so no state counts them"], aspects: [{ name: "items", value: r.unplaced.length ? R.plural(r.unplaced.length, "item") : "none", lines: cut(r.unplaced, itemLine, "readiness unplaced", whole || part !== undefined) }], after: r.unplaced.length ? ['place one: hs register set ID --capability NAME --apply'] : [] };
+    frame = { name: "READINESS unplaced", about, lede: ["items asked for, and open defects, that name no capability of the feature map, so no state counts them"], aspects: [{ name: "items", value: r.unplaced.length ? R.plural(r.unplaced.length, "item") : "none", lines: cut(r.unplaced, itemLine, "readiness unplaced", whole || part !== undefined) }], after: r.unplaced.length ? ['place one: hs set ID --capability NAME --apply'] : [] };
     data = { unplaced: r.unplaced };
   } else if (word === "measures") {
     const line = (m: (typeof r.measures)[number]) => [m.description ?? "", m.source ? `from ${m.source}` : ""].filter(Boolean).join(" · ");

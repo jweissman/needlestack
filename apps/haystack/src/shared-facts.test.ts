@@ -327,7 +327,7 @@ const FACTS: Record<string, Reader[]> = {
     ask("stats", (j) => j.next[0].id),
     ask("punchlist", (j) => j.rows[0].item.id),
     // next names each item once: the first it shows.
-    ask("next", (j) => j.options.find((o: Json) => o.command.startsWith("hs register show ")).command.split(" ").at(-1)),
+    ask("next", (j) => j.options.find((o: Json) => o.command.startsWith("hs show ")).command.split(" ").at(-1)),
     ask("attention", (j) => /[A-Z]+-\d+/.exec(j.briefing.next.says)![0]),
   ],
   "questions waiting for a ruling": [

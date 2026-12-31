@@ -97,7 +97,7 @@ export const TOPICS: Record<string, string> = {
   item: `item — one thing that is wrong or wanted: a row of the register, with an id
 
   add       hs register add --what "what you want, or what is wrong" --apply
-  see       hs register show ID; hs context ID before work on it
+  see       hs show ID; hs context ID before work on it
   states    open, active, held, closed; closed may mean done, or refused with a reason (wontfix, duplicate)
   kinds     defect, friction, debt, requirement, feature, direction, or your register's own`,
   claim: `claim — one sentence that says what the product does, under a capability of the atlas

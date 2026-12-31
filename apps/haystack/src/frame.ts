@@ -121,8 +121,6 @@ export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
   const more = wordsBeyond(f, command);
   if (command && more.length) {
     const lines = wrap([`hs ${command.name} ${more[0]}`, ...more.slice(1)], room);
-    const hint = "(or any word above)";
-    if (f.aspects.length) Bun.stringWidth(`${lines.at(-1)}   ${hint}`) <= room ? (lines[lines.length - 1] += `   ${hint}`) : lines.push(hint);
     lines.forEach((l, n) => out.push(`${n ? under : `  ${as("aside", "more")}${" ".repeat(pad - 4)}`}${as("aside", l)}`));
   }
   for (const l of f.after ?? []) out.push(...fit(l, room + pad).map((x) => (x ? `  ${x}` : "")));

@@ -135,7 +135,7 @@ export function attention(s: Signals): Attention {
     );
   }
   for (const p of s.partial ?? []) needs.push({ says: `The register is partial: ${p.source} is ${p.why}, so open work in it is not shown`, next: p.restore });
-  for (const i of s.stopTheLine) needs.push({ says: `Stop the line: ${i.id} ${cut(i.what, 90)}`, next: `hs register show ${i.id}` });
+  for (const i of s.stopTheLine) needs.push({ says: `Stop the line: ${i.id} ${cut(i.what, 90)}`, next: `hs show ${i.id}` });
   for (const a of s.approvals ?? []) {
     const what = `${a.what.slice(0, 3).join(", ")}${a.what.length > 3 ? ` and ${a.what.length - 3} more` : ""}`;
     needs.push({
@@ -155,7 +155,7 @@ export function attention(s: Signals): Attention {
   else if (v.behind_head) watching.push({ says: `The newest change is not checked yet (last check ${v.status} at ${v.revision}, ${ago(v.at, s.now)})`, next: "hs verify" });
   for (const w of words.filter((w) => !w.includes("the last attempt failed"))) watching.push({ says: cut(w, 140), next: "hs verify" });
   for (const f of s.constraints) if ((f.verdict === "warn" || f.verdict === "info") && (f.check === "intake" || f.check === "lanes")) watching.push({ says: f.says, ...(f.next ? { next: f.next } : {}) });
-  const ready = (s.ready ?? []).map((r): Entry => ({ says: `${r.id} ${cut(r.what, 90)} (${[...r.reasons, r.owner ? `owner ${r.owner}` : "no owner"].join(", ")})`, next: `hs register show ${r.id}` }));
+  const ready = (s.ready ?? []).map((r): Entry => ({ says: `${r.id} ${cut(r.what, 90)} (${[...r.reasons, r.owner ? `owner ${r.owner}` : "no owner"].join(", ")})`, next: `hs show ${r.id}` }));
   const landed = (s.landed ?? []).slice(0, LANDED_SHOWN).map((l): Entry => ({ says: `${l.refs.join(" ")} ${ago(l.at, s.now)}${l.closed.length ? `: closed ${l.closed.slice(0, 6).join(" ")}${l.closed.length > 6 ? ` and ${l.closed.length - 6} more` : ""}` : ""}` }));
   const beyond = (s.landed ?? []).length - LANDED_SHOWN;
   if (landed.length) landed[landed.length - 1]!.next = "hs landing history --days 1";

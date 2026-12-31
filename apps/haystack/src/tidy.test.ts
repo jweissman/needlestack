@@ -38,7 +38,7 @@ test("an open item whose words say a part is done is named, with the two command
   expect(t.mixed[0]!.says).toStartWith("Partly (15 Nov):");
   expect(t.mixed[0]!.propose).toEqual([
     'hs register add --what "the rest of B-1: …" --kind requirement --pri P2 --capability register',
-    'hs register set B-1 --what "the part that is done" --state closed --reason "the rest is its own item"',
+    'hs set B-1 --what "the part that is done" --state closed --reason "the rest is its own item"',
   ]);
   expect(renderTidy(t, [])).toContain("nothing here is applied");
 });

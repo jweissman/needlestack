@@ -28,7 +28,7 @@ afterAll(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 test("a sentence after hs bug or hs feature is an item at once, with the next free id; the likeliest parts are named and none is guessed", () => {
   const bug = hs("bug", "the", "bulb of the lamp is too bright");
-  expect([bug.code, bug.out]).toEqual([0, expect.stringMatching(/^✓ A-4 filed: P2 defect in r\.md\n[\s\S]*hs register set A-4 --capability lamp --apply[\s\S]*take it back: hs register set A-4 --state wontfix/)]);
+  expect([bug.code, bug.out]).toEqual([0, expect.stringMatching(/^✓ A-4 filed: P2 defect in r\.md\n[\s\S]*hs set A-4 --capability lamp --apply[\s\S]*take it back: hs set A-4 --state wontfix/)]);
   expect(hs("feature", "dim the lamp", "--pri", "P1", "--capability", "lamp").out).toMatch(/^✓ A-5 filed: P1 feature in r\.md\n  take it back/);
   expect(hs("defect", "a stair creaks").out).toMatch(/^✓ A-6 filed: P2 defect/);
   expect(kept()).toEqual([
@@ -66,7 +66,7 @@ test("what an open item already says is not filed twice, unless asked; a closed 
 test("the same words are one item however few they are, and one that is closed is named", () => {
   expect(hs("bug", "till crashes").out).toStartWith("✓ A-4 filed");
   expect([hs("bug", "Till crashes!").out, kept().length]).toEqual([expect.stringMatching(/^· not filed: A-4 is open/), 1]);
-  expect(hs("bug", "the lamp switch sticks when it is cold").out).toContain("A-3 said this before and is closed: hs register show A-3");
+  expect(hs("bug", "the lamp switch sticks when it is cold").out).toContain("A-3 said this before and is closed: hs show A-3");
 }, 60_000);
 
 test("what hs would have to guess at is refused by name, and nothing is filed", () => {

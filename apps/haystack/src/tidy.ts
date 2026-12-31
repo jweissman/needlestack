@@ -57,7 +57,7 @@ function mixed(i: Item): Tidy["mixed"][number] | undefined {
   if (!at && !(/\[x\]/i.test(i.what) && /\[ \]/.test(i.what))) return undefined;
   const says = at ? i.what.slice(at.index).replace(/\s+/g, " ") : "some boxes ticked, some not";
   const same = [`--kind ${i.kind}`, i.pri && `--pri ${i.pri}`, i.capability && `--capability ${i.capability}`].filter(Boolean).join(" ");
-  return { id: i.id, says: says.length > 120 ? `${says.slice(0, 119)}…` : says, propose: [`hs register add --what "the rest of ${i.id}: …" ${same}`, `hs register set ${i.id} --what "the part that is done" --state closed --reason "the rest is its own item"`] };
+  return { id: i.id, says: says.length > 120 ? `${says.slice(0, 119)}…` : says, propose: [`hs register add --what "the rest of ${i.id}: …" ${same}`, `hs set ${i.id} --what "the part that is done" --state closed --reason "the rest is its own item"`] };
 }
 
 export function tidy(items: Item[], threshold = LOOKALIKE): Tidy {

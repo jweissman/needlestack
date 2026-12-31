@@ -215,7 +215,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     }
     // `-` is the ids on stdin, for any command (NS-663). None is nothing to do: never "every item".
     if (call.o.words.includes("-")) {
-      if (process.stdin.isTTY) throw new Error("- reads ids from stdin: pipe them in (hs register --state open --ids | hs register show -)");
+      if (process.stdin.isTTY) throw new Error("- reads ids from stdin: pipe them in (hs register --state open --ids | hs show -)");
       const { withIds } = await import("./commands/ids.ts");
       const words = withIds(call.o.words, await Bun.stdin.text());
       if (words.length < call.o.words.length) return 0;

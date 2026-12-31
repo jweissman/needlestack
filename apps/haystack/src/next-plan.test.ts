@@ -61,19 +61,19 @@ beforeEach(() => {
 test("a slice defect comes first, P0 before P1, saying which rule picked it; decide is after it", () => {
   withPlan();
   const o = options();
-  expect(o[0]).toMatchObject({ intent: "plan", command: "hs register show R-3" });
+  expect(o[0]).toMatchObject({ intent: "plan", command: "hs show R-3" });
   expect(o[0]!.why).toContain("in the slice first hour: 2 live P0/P1 defects");
   expect(o.findIndex((x) => x.intent === "plan")).toBeLessThan(o.findIndex((x) => x.intent === "decide"));
   expect(o.find((x) => x.intent === "decide")!.why).toContain("1 question needs a ruling");
   expect(o.length).toBeLessThanOrEqual(4);
-  expect(hs("next").out).toMatch(/^ {2}plan {4}hs register show R-3 {2,}in the slice first hour: 2 live P0\/P1 defects/);
+  expect(hs("next").out).toMatch(/^ {2}plan {4}hs show R-3 {2,}in the slice first hour: 2 live P0\/P1 defects/);
 });
 
 test("a defect outside the slice does not count; with the slice's defects closed, the queue's first open entry is offered with owner, acceptance and the full-queue line", () => {
   write("docs/register.md", REGISTER.replace("| R-2 | the crash on save | defect | open", "| R-2 | the crash on save | defect | closed").replace("| R-3 | the crash on load | defect | open", "| R-3 | the crash on load | defect | closed"));
   withPlan();
   const o = options();
-  expect(o[0]).toMatchObject({ intent: "plan", command: "hs register show R-6" });
+  expect(o[0]).toMatchObject({ intent: "plan", command: "hs show R-6" });
   expect(o[0]!.why).toContain("in queue blockers: owner Game; done when no page over four rows");
   // R-8 is closed, so two of its three entries are open: 2/2 is full.
   expect(o[0]!.why).toContain("queue blockers is full (2/2): finish one before adding");
@@ -85,14 +85,14 @@ test("a queue under its limit does not say it is full; recent ids come after the
   expect(options()[0]!.why).not.toContain("is full");
   withPlan({ queues: [{ name: "q", entries: [{ id: "R-8" }] }], recent: ["R-4"] });
   const o = options()[0]!;
-  expect(o.command).toBe("hs register show R-4");
+  expect(o.command).toBe("hs show R-4");
   expect(o.why).toContain("named by a recent ask");
 });
 
 test("no [plan]: no plan step; the open P0 is the fix (NS-831), then a decision, then the next work", () => {
   const o = options();
   expect(o.map((x) => x.intent)).toEqual(["fix", "decide", "learn"]);
-  expect(o[0]).toMatchObject({ command: "hs register show R-3", why: "P0 defect, open: the crash on load" });
+  expect(o[0]).toMatchObject({ command: "hs show R-3", why: "P0 defect, open: the crash on load" });
   expect(hs("next").out).toMatch(/\n {2}decide {2}hs decide {2,}1 question needs a ruling: choose a name\n {2}learn /);
   expect(hs("next").err).toBe("");
 });
@@ -159,7 +159,7 @@ test("the Kyrie example maps planning.json to the plan, queues in file order wit
   // And hs next reads it end to end.
   write(".haystack", `[register]\nsources = ["docs/register.md"]\n\n[plan]\ncommand = "bun ${EXAMPLE} planning.json"\ninputs = ["planning.json"]\n`);
   commit();
-  expect(options()[0]).toMatchObject({ intent: "plan", command: "hs register show R-3" });
+  expect(options()[0]).toMatchObject({ intent: "plan", command: "hs show R-3" });
   const missing = Bun.spawnSync(["bun", EXAMPLE, "nope.json"], { cwd: root, stdout: "pipe", stderr: "pipe" });
   expect(missing.exitCode).toBe(1);
   expect(missing.stderr.toString()).toContain("cannot read nope.json");

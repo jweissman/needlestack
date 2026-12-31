@@ -206,7 +206,7 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
     const out = r.stdout.toString();
     expect(r.exitCode).toBe(0);
     expect(out).toContain("work");
-    expect(out).toContain("more");
+    expect(out).not.toMatch(/^  more /m); // where to ask is the last line, and one is enough (NS-1100)
     const last = out.trimEnd().split("\n").pop()!;
     expect(last).toStartWith("  hs help · ");
     const outside = cli(bare);

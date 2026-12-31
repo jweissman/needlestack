@@ -36,7 +36,7 @@ test("an item's entry says what it is, where it stands, what it is in, its proof
   const r = hs("info", "a-1");
   expect(r.code).toBe(0);
   expect(r.out).toStartWith("INFO  ");
-  for (const s of ["A-1 · an item", "lamp thing number 1  (r.md:", "open · P2 defect  (r.md:", "capability lamp  (hs info capability lamp)", "it lights  (map.md:", "A-1: the lamp", "hs register show A-1 --why", "hs context A-1"]) expect(r.out).toContain(s);
+  for (const s of ["A-1 · an item", "lamp thing number 1  (r.md:", "open · P2 defect  (r.md:", "capability lamp  (hs info capability lamp)", "it lights  (map.md:", "A-1: the lamp", "hs show A-1 --why", "hs context A-1"]) expect(r.out).toContain(s);
 }, 60_000);
 
 test("an epic and a capability list what belongs to them; a long list is cut and --all has it whole", () => {

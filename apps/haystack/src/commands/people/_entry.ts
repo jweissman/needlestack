@@ -113,7 +113,7 @@ function whereItStands({ items }: Known, i: Item): Line[] {
   const eff = effectiveOf(items).get(i.id)!;
   const out: Line[] = [{ text: `${eff.state}${i.said && i.said !== i.state ? ` (${i.said})` : ""} · ${i.pri || "no priority"} ${i.kind}${i.owner ? ` · for ${i.owner}` : ""}`, source: at(i) }];
   if (eff.heldWhy) out.push({ text: eff.heldWhy });
-  if (eff.blockers.length) out.push({ text: `waits on ${eff.blockers.map((b) => b.id).join(", ")}`, source: `hs register show ${eff.blockers[0]!.id}` });
+  if (eff.blockers.length) out.push({ text: `waits on ${eff.blockers.map((b) => b.id).join(", ")}`, source: `hs show ${eff.blockers[0]!.id}` });
   return out;
 }
 
@@ -148,7 +148,7 @@ async function itemEntry(k: Known, id: string): Promise<Entry> {
     belongs,
     proof: proof.length ? proof : [{ text: "no pin or test proves this yet" }],
     lately: commitsNaming(ctx.root, [i.id]),
-    more: [`register show ${i.id} --why`, `context ${i.id}`, `register history ${i.id}`],
+    more: [`show ${i.id} --why`, `context ${i.id}`, `register history ${i.id}`],
   };
 }
 

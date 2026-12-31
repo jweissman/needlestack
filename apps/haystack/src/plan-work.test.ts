@@ -121,7 +121,7 @@ test("--json has a stable shape", () => {
 
 test("it ends with one literal next step: hs commands to read and run", () => {
   const covered = plan("prices change with the season").out.trimEnd().split("\n");
-  expect(covered.at(-1)).toStartWith("  next: hs register show OR-2");
+  expect(covered.at(-1)).toStartWith("  next: hs show OR-2");
   const missing = plan("gift certificates for repeat customers").out.trimEnd().split("\n");
   expect(missing.at(-1)!.trim()).toStartWith("hs register add --what");
   expect(missing.at(-1)).not.toContain("--apply");

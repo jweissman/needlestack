@@ -82,9 +82,9 @@ export async function file(call: Call, kind: "defect" | "feature"): Promise<Repo
   const page = [
     `✓ ${id} filed: ${lost.length ? "" : `${pri} `}${item.kind}${files[0] ? ` in ${files[0].path}` : ""}`,
     ...(lost.length ? [`  the list has no place for a ${lost.join(" or a ")}, so ${lost.length > 1 ? "neither is" : "it is not"} kept there${lost.includes("kind") ? `: hs ${subject === "feature" ? "features" : "defects"} cannot tell this item from the rest` : ""}`] : []),
-    ...(once ? [`  ${once.id} said this before and is closed${once.said ? ` (${once.said})` : ""}: hs register show ${once.id}`] : []),
-    ...(maybe.length ? ["  which part is it about? likeliest first:", ...maybe.map((c) => `    hs register set ${id} --capability ${c} --apply`)] : []),
-    `  take it back: hs register set ${id} --state wontfix --reason "…" --apply`,
+    ...(once ? [`  ${once.id} said this before and is closed${once.said ? ` (${once.said})` : ""}: hs show ${once.id}`] : []),
+    ...(maybe.length ? ["  which part is it about? likeliest first:", ...maybe.map((c) => `    hs set ${id} --capability ${c} --apply`)] : []),
+    `  take it back: hs set ${id} --state wontfix --reason "…" --apply`,
   ].join("\n");
   return { data: { schema: 1, filed: true, id, kind: item.kind, pri, capability: capability ?? null, likely: maybe, ...(once ? { closed: once.id } : {}) }, page };
 }

@@ -98,7 +98,7 @@ async function statsReport(call: Call): Promise<number | undefined> {
     if (o.flags.has("short")) {
       if (section) throw new Error("--short is one line and takes no section");
       console.log(summaryShort(s));
-    } else if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(goal ? { goal } : {}), signal }, now), command);
+    } else if (!section) (await import("../../frame.ts")).show(summaryFrame(s, { ...(sprint ? { sprint } : {}), ...(goal ? { goal } : {}), signal }, now), o.words.length ? command : undefined); // bare hs ends with where to ask, and not with twenty words
     else if (section === "all") console.log(render(s, now, undefined, words));
     else if ((SECTIONS as readonly string[]).includes(section)) console.log(render(s, now, [section as (typeof SECTIONS)[number]], words));
     else {

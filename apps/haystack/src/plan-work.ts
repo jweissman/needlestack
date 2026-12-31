@@ -274,7 +274,7 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 /** The next step: one literal hs command, or a short script of them to read and run. */
 export function nextSteps(rows: Row[], proposal: Proposal | undefined): string[] {
   const open = rows.filter((r) => r.state !== "closed" && r.score >= 0.3).slice(0, 3);
-  const read = (rs: Row[]) => `hs register show ${rs.map((r) => r.id).join(" ")}`;
+  const read = (rs: Row[]) => `hs show ${rs.map((r) => r.id).join(" ")}`;
   if (proposal) return [...(rows.length ? [read(rows.slice(0, 3))] : []), proposal.command];
   if (open.length) return [read(open)];
   return [read(rows.slice(0, 1))];

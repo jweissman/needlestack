@@ -72,6 +72,7 @@ describe("NS-487: the porcelain is obvious", () => {
     expect(ls.length).toBeGreaterThanOrEqual(2);
     const last = ls[ls.length - 1]!;
     expect(last).toStartWith("  hs help · "); // twenty names said what none was for: hs help is the screen that does (NS-1079)
+    expect(r.out).not.toMatch(/^  more |^  \(/m); // no loose words, and no word explained that nobody asked about (NS-1100)
     // the status is what hs stats prints (its first line, the repo and trunk, is shared)
     const stats = await hs(root, "stats");
     expect(ls[0]).toBe(lines(stats.out)[0]!);

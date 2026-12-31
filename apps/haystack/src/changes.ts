@@ -44,7 +44,7 @@ const cut = (s: string, n = 100) => (s.length > n ? `${s.slice(0, n - 1)}…` : 
 export function materialsOf(s: { items: Item[]; approvals: Approval[]; briefing: Briefing; queue: { id: string; state: string; why?: string }[]; providers?: string; slice?: { name: string; members: string[] }; mission?: { id: string; name?: string; holding: { held: number; total: number } } }): Materials {
   const m: Materials = {};
   for (const i of s.items)
-    if ((i.state === "open" || i.state === "active") && i.kind !== "initiative" && /^P[01]$/i.test(i.pri)) m[`item:${i.id}`] = { state: i.pri.toUpperCase(), says: `${i.pri.toUpperCase()} ${i.id}: ${cut(i.what)}`, next: `hs register show ${i.id}` };
+    if ((i.state === "open" || i.state === "active") && i.kind !== "initiative" && /^P[01]$/i.test(i.pri)) m[`item:${i.id}`] = { state: i.pri.toUpperCase(), says: `${i.pri.toUpperCase()} ${i.id}: ${cut(i.what)}`, next: `hs show ${i.id}` };
   for (const a of s.approvals) m[`approval:${a.ref}`] = { state: a.landing, says: `${a.ref} waits for a person's approval: ${a.status === "config-refused" ? "it loosens the landing gate" : "it deletes files trunk touched lately"}`, next: `hs land ${a.ref} --dry-run` };
   // Unknown is not green: it neither raises the alarm nor ends it, so it is left out and the last word stands (see changesBetween).
   if (s.briefing.trunk.state !== "unknown") m.trunk = s.briefing.trunk.state === "red" ? { state: "red", says: `trunk is red: ${s.briefing.trunk.why}`, next: "hs landing queue" } : { state: "green", says: "trunk is green", quiet: true };

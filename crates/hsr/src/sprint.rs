@@ -213,8 +213,7 @@ pub fn board(root: &Path, config: &Value, today: NaiveDate, items: &[Item]) -> O
         .filter(|word| !sprint.streams.iter().any(|(name, _)| name == word))
         .collect();
     if !more.is_empty() {
-        let hint = if sprint.streams.is_empty() { "" } else { "   (or any word above)" };
-        out.push_str(&format!("  more{}hs sprint {}{hint}\n", " ".repeat(pad - 4), more.join(" · ")));
+        out.push_str(&format!("  more{}hs sprint {}\n", " ".repeat(pad - 4), more.join(" · ")));
     }
     if !held_ids.is_empty() {
         let held_ids: Vec<_> = held_ids.iter().map(|id| id.as_str()).collect();

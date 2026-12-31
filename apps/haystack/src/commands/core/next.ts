@@ -109,7 +109,7 @@ async function fixOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import(".
   const sprint = (await import("../../sprint.ts")).currentSprint(ctx.root, ctx.config);
   const ids = new Set(sprint?.streams.flatMap((s) => s.ids));
   const d = urgent.find((i) => !planned && /^P0$/i.test(i.pri)) ?? urgent.find((i) => ids.has(i.id));
-  if (d) return { intent: "fix", command: `hs register show ${d.id}`, why: `${d.pri} defect${ids.has(d.id) ? ` in ${sprint!.id}` : ", open"}: ${cut(d.what)}` };
+  if (d) return { intent: "fix", command: `hs show ${d.id}`, why: `${d.pri} defect${ids.has(d.id) ? ` in ${sprint!.id}` : ", open"}: ${cut(d.what)}` };
   return undefined;
 }
 
@@ -135,7 +135,7 @@ async function shipOf(ctx: Awaited<ReturnType<Call["context"]>>): Promise<NextOp
 async function planOf(plan: PlanView | undefined, items: import("../../register.ts").Item[], urgent?: string[]): Promise<NextOption | undefined> {
   if (!plan) return undefined;
   const pick = (await import("../../next-plan.ts")).planPicks(plan, items, urgent)[0];
-  return pick && { intent: "plan", command: `hs register show ${pick.id}`, why: pick.why };
+  return pick && { intent: "plan", command: `hs show ${pick.id}`, why: pick.why };
 }
 
 /** plan, where the adopter's plan has no step: open GitHub issues that no item answers, as they were last seen (NS-794). */
@@ -156,8 +156,8 @@ async function decideOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import
 
 async function learnOf(ctx: Awaited<ReturnType<Call["context"]>>, items: import("../../register.ts").Item[], taken: string[]): Promise<NextOption | undefined> {
   const next = await (await import("../../stats.ts")).nextWork(ctx, items);
-  const n = next.find((x) => !taken.some((c) => c.endsWith(` ${x.id}`)));
-  if (n) return { intent: "learn", command: `hs register show ${n.id}`, why: `the next piece of work: ${cut(n.what)}` };
+  const n = next.find((x) => x.owner !== "human" && !taken.some((c) => c.endsWith(` ${x.id}`)));
+  if (n) return { intent: "learn", command: `hs show ${n.id}`, why: `the next piece of work: ${cut(n.what)}` };
   return undefined;
 }
 
