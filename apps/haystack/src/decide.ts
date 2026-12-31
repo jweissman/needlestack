@@ -4,10 +4,11 @@
 // Reads only; `rule` plans the write for one question, and the command applies it with --apply.
 
 import { dayOf, daysBetween } from "./calendar.ts";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { HaystackConfig, RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { indexJob, indexZ, memoized, prefetch } from "./gitmemo.ts";
 import { type Item } from "./register.ts";
+import { staying, whileSame } from "./stays.ts";
 
 export interface Question {
   /** D1, D2 … for this run. */
@@ -91,14 +92,20 @@ export async function docs(root: string): Promise<{ path: string; lines: string[
  * neither folder, every Markdown file git holds but the register and the atlas (NS-730: Kyrie keeps its own in doc/, and no brief named one).
  */
 export async function documents(root: string, config: HaystackConfig): Promise<{ path: string; lines: string[] }[]> {
+  const paths = await documentPaths(root, config);
+  if (!paths) return docs(root);
+  const read = await Promise.all(paths.map(async (path) => ({ path, text: await Bun.file(`${root}/${path}`).text().catch(() => undefined) })));
+  return read.flatMap(({ path, text }) => (text === undefined ? [] : [{ path, lines: text.split("\n") }]));
+}
+
+/** Where those are, in order; undefined where they are the design documents and decision records. */
+async function documentPaths(root: string, config: HaystackConfig): Promise<string[] | undefined> {
   const named = config.facts?.docs;
-  if (!named && ["docs/design", "docs/decisions"].some((d) => existsSync(`${root}/${d}`))) return docs(root);
+  if (!named && ["docs/design", "docs/decisions"].some((d) => existsSync(`${root}/${d}`))) return undefined;
   const globs = (named ?? ["**/*.md"]).map((g) => new Bun.Glob(g));
   const own = new Set([...(config.register?.sources ?? []), config.atlas?.source]);
   await prefetch(root, indexJob);
-  const paths = [...new Set(indexZ(root).map(([p]) => p))].filter((p) => !own.has(p) && globs.some((g) => g.match(p)));
-  const read = await Promise.all(paths.sort().map(async (path) => ({ path, text: await Bun.file(`${root}/${path}`).text().catch(() => undefined) })));
-  return read.flatMap(({ path, text }) => (text === undefined ? [] : [{ path, lines: text.split("\n") }]));
+  return [...new Set(indexZ(root).map(([p]) => p))].filter((p) => !own.has(p) && globs.some((g) => g.match(p))).sort();
 }
 
 const digit = (c: number) => c >= 48 && c <= 57;
@@ -120,11 +127,16 @@ export function idsNamed(text: string): string[] {
 
 /** Each document as the facts have it. Once in a command: it is read while git is still walking the files, and used after (NS-1022). */
 export const documentFacts = (root: string, config: HaystackConfig) =>
-  memoized(root, "documents", async () =>
-    (await documents(root, config)).map(({ path, lines }) => {
-      const text = lines.join("\n");
-      return { path, title: titleOf(lines, path), date: dateIn(path), proposed: proposedLine(lines) >= 0, names: idsNamed(text), text };
-    }));
+  memoized(root, "documents", async () => {
+    const paths = staying() ? await documentPaths(root, config) : undefined;
+    if (!paths) return (await documents(root, config)).map(({ path, lines }) => factsIn(path, lines));
+    // Kept each by its own file (NS-1078): one that was edited is read again, and the others are not.
+    return paths.flatMap((path) => whileSame(`document\0${root}/${path}`, [`${root}/${path}`], () => (existsSync(`${root}/${path}`) ? [factsIn(path, readFileSync(`${root}/${path}`, "utf8").split("\n"))] : [])));
+  });
+const factsIn = (path: string, lines: string[]) => {
+  const text = lines.join("\n");
+  return { path, title: titleOf(lines, path), date: dateIn(path), proposed: proposedLine(lines) >= 0, names: idsNamed(text), text };
+};
 
 /** What a person must rule on, in source order; what nobody waits for comes last. Reads only. */
 export async function questions(root: string, _config: RegisterConfig, items: Item[], notes: { at: string; triaged?: string }[], now = new Date()): Promise<Question[]> {

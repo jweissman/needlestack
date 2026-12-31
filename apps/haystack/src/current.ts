@@ -383,25 +383,33 @@ class Reading {
     // A question about a few words is given their rows alone: all of them are 250,000 on a large repository, and took a third of a brief (NS-781).
     if (this.rows.term && this.about) this.asked ??= new Set();
     if (this.rows.term) for (const [kind, { things, having, said }] of this.kinds) for (const [id, words] of said) {
-      const its = this.asked ? words.filter((t) => this.asked!.has(t)) : words;
+      const its = this.asked ? words.filter((t) => this.asked!.has(t)) : [...words];
       if (!its.length) continue;
       // In the words' own order, so a sum over one thing's rows adds them the same way each time.
-      words.sort(), its.sort();
+      its.sort();
       let sum = 0;
-      for (const t of words) sum += Math.log(things.size / having.get(t)!) ** 2;
+      for (const t of [...words].sort()) sum += Math.log(things.size / having.get(t)!) ** 2;
       for (const t of its) this.rows.term.push([kind, id, t, having.get(t), things.size, Math.sqrt(sum)]);
     }
   }
 }
 
+const TOGETHER = 32;
 /** Makes the tables wanted on this connection, and the view of who read what. */
 function fillTables(db: Database, wanted: Set<Name>, rows: Record<Name, unknown[][]>, reads: ReturnType<ReturnType<typeof recordedReads>["read"]> | undefined): void {
   db.transaction(() => {
     for (const t of wanted) {
       if (t === "reads") continue;
       db.run(`create temp table ${t} (${CURRENT[t]})`);
-      const put = db.prepare(`insert into temp.${t} values (${CURRENT[t].replace(/\w+/g, "?")})`);
-      for (const r of rows[t]) put.run(...(r.map((v) => v ?? null) as string[]));
+      // Several rows to a statement: half the time of one to each, where a large repository has 20,000 files (NS-1078).
+      const one = `(${CURRENT[t].replace(/\w+/g, "?")})`;
+      const width = CURRENT[t].split(",").length;
+      const flat = (some: unknown[][]) => some.flatMap((r) => Array.from({ length: width }, (_, k) => r[k] ?? null)) as string[];
+      const whole = rows[t].length - (rows[t].length % TOGETHER);
+      const many = whole ? db.prepare(`insert into temp.${t} values ${Array(TOGETHER).fill(one).join()}`) : undefined;
+      for (let i = 0; i < whole; i += TOGETHER) many!.run(...flat(rows[t].slice(i, i + TOGETHER)));
+      const put = db.prepare(`insert into temp.${t} values ${one}`);
+      for (const r of rows[t].slice(whole)) put.run(...flat([r]));
     }
     if (reads) {
       // A view over what is kept: who read a path is looked up, and the pairs are never written out.

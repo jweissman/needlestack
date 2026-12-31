@@ -216,13 +216,16 @@ const globs = (p: string | string[]) => (Array.isArray(p) ? p : [p]).map((g) => 
 
 /** Which module a file belongs to: the first whose pattern matches. */
 export function moduleOf(file: string, modules: Record<string, string | string[]>): string | undefined {
-  for (const [name, p] of Object.entries(modules)) if (globs(p).some((g) => g.match(file))) return name;
-  return undefined;
+  let of = placers.get(modules);
+  if (!of) placers.set(modules, (of = placer(modules)));
+  return of(file);
 }
 
-/** `moduleOf`, asked once for each file: a file is imported many times. */
-function placer(b: BoundaryConfig): (file: string) => string | undefined {
-  const modules = Object.entries(b.modules).map(([name, p]) => [name, globs(p)] as const);
+/** By the modules as .haystack was read: the same few thousand files are placed for every item and every import. */
+const placers = new WeakMap<object, (file: string) => string | undefined>();
+
+function placer(named: Record<string, string | string[]>): (file: string) => string | undefined {
+  const modules = Object.entries(named).map(([name, p]) => [name, globs(p)] as const);
   const known = new Map<string, string | undefined>();
   return (file) => {
     if (!known.has(file)) known.set(file, modules.find(([, g]) => g.some((x) => x.match(file)))?.[0]);
@@ -232,7 +235,7 @@ function placer(b: BoundaryConfig): (file: string) => string | undefined {
 
 /** Every file a boundary reads and the module it is in, by path: what an adopter's own classifier can be compared with (NS-792). */
 export async function placedFiles(root: string, b: BoundaryConfig): Promise<{ path: string; module: string | null }[]> {
-  const of = placer(b);
+  const of = placer(b.modules);
   return [...(await sourceFiles(root, b))].sort().map((path) => ({ path, module: of(path) ?? null }));
 }
 
@@ -350,7 +353,7 @@ export async function sourceFiles(root: string, b: BoundaryConfig): Promise<Set<
 export interface Also { /** What is kept of it is kept under this name. */ name: string; by: string; reads(text: string): string[]; each(from: string, found: string[]): void }
 
 /** Every file the boundary covers, and its imports resolved to files. What each version of a file says is kept (source-reads.ts): opening them is nearly all of the time. */
-export async function importGraph(root: string, b: BoundaryConfig, read?: Set<string>, of = placer(b), also?: Also): Promise<Edge[]> {
+export async function importGraph(root: string, b: BoundaryConfig, read?: Set<string>, of = (file: string) => moduleOf(file, b.modules), also?: Also): Promise<Edge[]> {
   const language = b.language ?? "typescript";
   const adapter = ADAPTERS[language]!;
   const files = read ?? (await sourceFiles(root, b));
@@ -428,7 +431,7 @@ export async function checkBoundary(root: string, name: string, b: BoundaryConfi
   // Without files, only what is under a module is read, and all of that is in one: it would pass and have judged nothing.
   if (b.complete && !b.files) throw new Error(`boundary ${name}: complete needs files, which says what must be in a module`);
   const read = await sourceFiles(root, b);
-  const of = placer(b);
+  const of = placer(b.modules);
   const edges = await importGraph(root, b, read, of);
   const modules: Record<string, number> = Object.fromEntries(Object.keys(b.modules).map((m) => [m, 0]));
   let assigned = 0;

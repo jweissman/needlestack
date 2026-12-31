@@ -10,7 +10,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { forgetBetween, staying, whileSame } from "./stays.ts";
+import { forgetBetween, staying, whileSame, whileSameLater } from "./stays.ts";
+import { statusStaying } from "./untracked.ts";
 
 const isFile = (p: string): boolean => {
   try {
@@ -183,6 +184,9 @@ export function memoized<T>(root: string, key: string, f: () => T): T {
 /** What `memoized` keeps under this key, where something has asked for it. */
 export const remembered = <T>(root: string, key: string): T | undefined => under()?.scope?.get(`${root}\0${key}`) as T | undefined;
 
+/** A question of git, how its answer is read, and how a process that stays has it without asking the whole of it again (NS-1078). */
+interface Job { args: string[]; parse(stdout: string): unknown; staying?(root: string, now: () => Promise<unknown>): Promise<unknown> }
+
 /** What each scope has asked git and has no answer to yet. */
 const asking = new WeakMap<object, Map<string, Promise<void>>>();
 
@@ -191,24 +195,29 @@ const asking = new WeakMap<object, Map<string, Promise<void>>>();
  * under the memo key its reader asks (`memoized(root, key, …)`), so the readers find it and start nothing. A process
  * that fails leaves null, the answer its reader gives for "git cannot say". Outside a memoScope it does nothing.
  */
-export async function prefetch(root: string, jobs: Record<string, { args: string[]; parse: (stdout: string) => unknown }>): Promise<void> {
+export async function prefetch(root: string, jobs: Record<string, Job>): Promise<void> {
   const mine = under()?.scope;
   if (!mine || process.env.HAYSTACK_NO_SNAPSHOT) return;
   // What one part of a command has asked, another waits for: git status was walking the files twice at once (NS-780).
   const pending = asking.get(mine) ?? asking.set(mine, new Map()).get(mine)!;
   await Promise.all(
-    Object.entries(jobs).map(([key, { args, parse }]) => {
+    Object.entries(jobs).map(([key, job]) => {
       const k = `${root}\0${key}`;
-      if (!pending.has(k)) pending.set(k, ask(k, args, parse));
+      if (!pending.has(k)) pending.set(k, ask(k, job));
       return pending.get(k);
     }),
   );
-  async function ask(k: string, args: string[], parse: (stdout: string) => unknown): Promise<void> {
+  async function ask(k: string, { args, parse, staying: kept }: Job): Promise<void> {
     if (mine!.has(k)) return;
-    try {
+    const now = async () => {
       const p = Bun.spawn(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
       const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-      if (asking.get(mine!) === pending && !mine!.has(k)) mine!.set(k, code === 0 ? parse(out) : null);
+      return () => (code === 0 ? parse(out) : null);
+    };
+    try {
+      const answer = kept && staying() ? await kept(root, async () => (await now())()) : await now();
+      // Read only where it is still wanted: something may have run since it was asked.
+      if (asking.get(mine!) === pending && !mine!.has(k)) mine!.set(k, typeof answer === "function" ? answer() : answer);
     } catch {
       // the reader asks git itself
     } finally {
@@ -218,17 +227,20 @@ export async function prefetch(root: string, jobs: Record<string, { args: string
 }
 
 /** The `git status` job for `prefetch`; `statusZ` finds it. */
-export const statusJob = { "statusZ": { args: ["status", "--porcelain=v1", "-z", "--untracked-files=all"], parse: (o: string) => (counted("git status"), o) } };
+export const statusJob = { "statusZ": { args: ["status", "--porcelain=v1", "-z", "--untracked-files=all"], parse: (o: string) => (counted("git status"), o), staying: (root, now) => { const d = dirsOf(root); return d ? statusStaying(root, d.git, d.common) : now(); } } } satisfies Record<string, Job>;
 
 type Staged = readonly [path: string, line: string];
 /** What git has staged: the job for `prefetch`; `indexZ` finds it (NS-787). */
-export const indexJob = { "indexZ": { args: ["ls-files", "-s", "-v", "-z"], parse: (o: string): Staged[] => o.split("\0").filter(Boolean).map((l) => [l.slice(l.indexOf("\t") + 1), l]) } };
+export const indexJob = { "indexZ": { args: ["ls-files", "-s", "-v", "-z"], parse: (o: string): Staged[] => o.split("\0").filter(Boolean).map((l) => [l.slice(l.indexOf("\t") + 1), l]), staying: (root, now) => whileSameLater(INDEX + root, indexFile(root), now) } } satisfies Record<string, Job>;
+/** What is staged is all in one file, so it is the same while that is. */
+const INDEX = "index\0";
+const indexFile = (root: string) => [join(gitDirOf(root) ?? root, "index")];
 /** Each entry of the index, with the line that says its tag, mode, blob and stage; none when git cannot say. A path in conflict comes once for each stage. */
 export const indexZ = (root: string): Staged[] =>
-  memoized(root, "indexZ", () => {
+  memoized(root, "indexZ", () => whileSame(INDEX + root, indexFile(root), () => {
     const r = Bun.spawnSync(["git", ...indexJob.indexZ.args], { cwd: root, stderr: "ignore" });
     return r.exitCode === 0 ? indexJob.indexZ.parse(r.stdout.toString()) : null;
-  }) ?? [];
+  })) ?? [];
 
 const BRANCH_ARGS = (trunk: string) => ["for-each-ref", "--sort=refname", "--sort=committerdate", `--format=%(refname:short)\t%(objectname)\t%(ahead-behind:${trunk})\t%(upstream:short)\t%(upstream:track,nobracket)`, "refs/heads"];
 const parseBranchRows = (out: string) =>
@@ -338,7 +350,9 @@ export function refShaFromFiles(root: string, ref: string): string | undefined {
     }
     const packed = join(dirs.common, "packed-refs");
     if (!existsSync(packed)) return undefined;
-    for (const line of readFileSync(packed, "utf8").split("\n")) if (line.endsWith(` ${ref}`)) return line.slice(0, line.indexOf(" "));
+    const text = whileSame(packed, [packed], () => `\n${readFileSync(packed, "utf8")}\n`);
+    const at = text.indexOf(` ${ref}\n`);
+    return at < 0 ? undefined : text.slice(text.lastIndexOf("\n", at) + 1, at);
   } catch {
     return undefined;
   }

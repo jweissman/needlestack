@@ -10,6 +10,7 @@ import { facetOf } from "./facets.ts";
 import { clause, listed, type Frame } from "./frame.ts";
 import type { Item } from "./register.ts";
 import { touched } from "./churn.ts";
+import { keptByText } from "./stays.ts";
 
 export const RISK_FORMULA = "pressure = 3×(open P0/P1 defects) + 2×violations + churn×(open defects)/10";
 /** score >= RISK_AT is `risk`; score >= WATCH_AT is `watch`; below, `ok`. */
@@ -71,7 +72,7 @@ export const NONE = "no boundary with allow edges: add [boundary.NAME] modules =
 const SOME_PATH = /[A-Za-z0-9_.@-]\/[A-Za-z0-9_.@*-]|[A-Za-z0-9_-]\.(?:ts|tsx|js|mjs|py|md|toml|json)\b/;
 
 /** File paths written in an item's text: anything with a slash or a source extension, trimmed of markup and `:line`. */
-export function citedPaths(text: string): string[] {
+const citedIn = keptByText((text): string[] => {
   if (!SOME_PATH.test(text)) return [];
   const out = new Set<string>();
   for (const m of text.matchAll(/[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@*-]+)+\/?|[A-Za-z0-9_-]+\.(?:ts|tsx|js|mjs|py|md|toml|json)\b/g)) {
@@ -79,17 +80,22 @@ export function citedPaths(text: string): string[] {
     if (p && !/^https?$/.test(p)) out.add(normalize(p));
   }
   return [...out];
-}
+});
+export const citedPaths = (text: string): string[] => citedIn(text);
 
 /** The modules an item's cited paths fall in. A directory counts when a file under it would. */
 export function modulesCited(text: string, modules: Record<string, string | string[]>): string[] {
-  const hit = new Set<string>();
-  for (const p of citedPaths(text)) {
-    const m = moduleOf(p, modules) ?? moduleOf(`${p}/x.ts`, modules);
-    if (m) hit.add(m);
+  let of = citedBy.get(modules);
+  if (!of) {
+    const key = JSON.stringify(modules);
+    if (citedAs.size > 8) citedAs.clear();
+    citedBy.set(modules, (of = citedAs.get(key) ?? citedAs.set(key, keptByText((t) => [...new Set(citedPaths(t).flatMap((p) => moduleOf(p, modules) ?? moduleOf(`${p}/x.ts`, modules) ?? []))])).get(key)!));
   }
-  return [...hit];
+  return of(text);
 }
+/** By the modules as they are declared: .haystack is read again for each question, and mostly says the same. */
+const citedAs = new Map<string, (text: string) => string[]>();
+const citedBy = new WeakMap<object, (text: string) => string[]>();
 
 const PRI = (p: string) => (/^P(\d)$/i.exec(p)?.[1] !== undefined ? Number(/^P(\d)$/i.exec(p)![1]) : 9);
 
@@ -97,9 +103,9 @@ const PRI = (p: string) => (/^P(\d)$/i.exec(p)?.[1] !== undefined ? Number(/^P(\
 export function place(items: Item[], b: BoundaryConfig): { placed: Map<string, { item: Item; by: "files" | "capability" }[]>; unplaced: Item[] } {
   const placed = new Map<string, { item: Item; by: "files" | "capability" }[]>();
   const unplaced: Item[] = [];
-  const add = (m: string, item: Item, by: "files" | "capability") => placed.set(m, [...(placed.get(m) ?? []), { item, by }]);
+  const add = (m: string, item: Item, by: "files" | "capability") => void (placed.get(m) ?? placed.set(m, []).get(m)!).push({ item, by });
   for (const item of items) {
-    const cited = modulesCited(`${item.what} ${item.proof ?? ""}`, b.modules);
+    const cited = item.proof ? [...new Set([item.what, item.proof].flatMap((t) => modulesCited(t, b.modules)))] : modulesCited(item.what, b.modules);
     if (cited.length) {
       for (const m of cited) add(m, item, "files");
       continue;

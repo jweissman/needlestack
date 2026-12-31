@@ -23,7 +23,7 @@ import { commonDirOf, forget, gitDirOf, headShaFromFiles, memoized, recordsIn } 
 import { haystackDir, isPure, localState } from "./state.ts";
 import { cached, ruleKey } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
-import { whileSame } from "./stays.ts";
+import { staying, whileSame } from "./stays.ts";
 
 export interface ProviderConfig {
   description?: string;
@@ -269,7 +269,8 @@ export interface AcceptedManifest {
 
 export const readAcceptedManifest = (root: string): AcceptedManifest | undefined => manifestAt(acceptedManifestPath(root));
 
-function manifestAt(path: string): AcceptedManifest | undefined {
+const manifestAt = (path: string): AcceptedManifest | undefined => whileSame(`manifest\0${path}`, [path], () => manifestIn(path));
+function manifestIn(path: string): AcceptedManifest | undefined {
   try {
     const m = JSON.parse(readFileSync(path, "utf8"));
     if (m?.schema !== 2 || typeof m.generation !== "string" || !m.providers || typeof m.providers !== "object") return undefined;
@@ -501,8 +502,18 @@ export async function runProviders(o: ProviderRun, config: { provider?: Record<s
   return out;
 }
 
-/** What a provider printed, read without an atlas; the same text at the same revision reads the same. */
-const headerOf = (r: ProviderOutput, revision: string) => whileSame(`printed\0${r.name}\0${revision}\0${r.text.length}\0${Bun.hash(r.text)}`, [], () => readManifest(r.name, r.text, revision));
+/** What a provider headers, read without an atlas; the same text at the same revision reads the same. */
+function headerOf(r: ProviderOutput, revision: string): ReturnType<typeof readManifest> {
+  if (!staying()) return readManifest(r.name, r.text, revision);
+  const key = `${r.name}\0${revision}`;
+  const was = headers.get(key);
+  if (was?.text === r.text) return was.read;
+  if (headers.size > 12) headers.clear();
+  const read = readManifest(r.name, r.text, revision);
+  headers.set(key, { text: r.text, read });
+  return read;
+}
+const headers = new Map<string, { text: string; read: ReturnType<typeof readManifest> }>();
 
 /** The items each provider gave, before any atlas: undefined for one that failed or keeps no items. */
 export const itemsOf = (outputs: ProviderOutput[], revision: string): Record<string, ProvidedItem[] | undefined> =>

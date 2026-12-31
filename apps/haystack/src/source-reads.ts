@@ -6,6 +6,7 @@ import { dirname, extname, join } from "node:path";
 import { indexZ, statusLines, statusZ } from "./gitmemo.ts";
 import { pauses } from "./phase.ts";
 import { haystackDir, localState, stampSchemas } from "./state.ts";
+import { whileSame } from "./stays.ts";
 
 const FILE = "source-reads.json";
 /** Below this many files, opening them is as quick as asking git which are changed. */
@@ -17,16 +18,22 @@ interface Kept { by: string; said: Record<string, unknown> }
 interface File { version: 1; readers: Record<string, Kept> }
 
 /** git's name for the content of each file here that is as the index has it. An edited, new or hidden file has none: it is opened. */
-function contents(root: string): Map<string, string> {
+function contents(root: string): Pick<Map<string, string>, "get"> {
   const status = statusZ(root);
   if (status === null) return new Map();
   const edited = new Set(statusLines(status).filter((l) => l[1] !== " ").map((l) => l.slice(3))); // staged alone is as the index has it
+  const index = indexZ(root);
+  let all = named.get(index);
   // "H 100644 BLOB 0\tPATH": H is an ordinary entry; one git was told not to look at, or in conflict, is another letter or stage.
-  return new Map(indexZ(root).flatMap(([path, line]) => {
+  if (!all) named.set(index, (all = new Map(index.flatMap(([path, line]) => {
     const blob = /^H 100\d{3} ([0-9a-f]+) 0\t/.exec(line)?.[1];
-    return blob && !edited.has(path) ? [[path, blob] as const] : [];
-  }));
+    return blob ? [[path, blob] as const] : [];
+  }))));
+  const as = all;
+  return { get: (path) => (edited.has(path) ? undefined : as.get(path)) };
 }
+/** By the index they were read from, which a process that stays keeps while it is the same. */
+const named = new WeakMap<object, Map<string, string>>();
 
 /**
  * What `read` says of each file's text (a file that is not there is left out), opening only those whose content it was not asked about before. `read` depends on nothing but the text; its own
@@ -53,7 +60,7 @@ export async function readSources<T>(root: string, files: Iterable<string>, name
   const load = (): File => {
     try {
       if (existsSync(path)) {
-        const f = JSON.parse(readFileSync(path, "utf8")) as File;
+        const f = whileSame(path, [path], () => JSON.parse(readFileSync(path, "utf8")) as File);
         if (f.version === 1) return f;
       }
     } catch {}

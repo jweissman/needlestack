@@ -38,7 +38,9 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
   const ctx = entering(context);
   // git is asked together what the parts below ask it for, and walks the files while the history is brought up to date (NS-780).
   const now = first.flatMap((s) => relationsOf(s).now);
-  const history = sqls.some((s) => relationsOf(s).history.length);
+  const happened = new Set(sqls.flatMap((s) => relationsOf(s).history));
+  if ([...happened].some((t) => /^(ci|test)_/.test(t))) happened.add("ci_poll"); // what is said of how old those are
+  const history = happened.size > 0;
   if (now.length || history)
     void prefetch(ctx.root, {
       ...(now.length ? statusJob : {}),
@@ -53,7 +55,7 @@ async function read<T>(context: RunContext, sqls: string[], first: string[], use
   let path = ":memory:";
   // Only a question of what happened brings the warehouse up to date.
   if (history) {
-    const db = await warehouse(ctx.root, ctx.config);
+    const db = await warehouse(ctx.root, ctx.config, happened);
     if (!db) return undefined;
     db.close();
     path = warehousePath(ctx.root)!;

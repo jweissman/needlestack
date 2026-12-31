@@ -234,8 +234,8 @@ interface Filling {
 }
 
 /** This worktree's own logs, and the clone's shared ones; another worktree's join when hs facts runs there. */
-function fillLogs({ db, known, keep, forget }: Filling, dirs: Set<string>): void {
-  const work = [...dirs].flatMap((dir) => LOGS.map((log) => ({ log, file: join(dir, log.file) })));
+function fillLogs({ db, known, keep, forget }: Filling, dirs: Set<string>, tables?: Set<string>): void {
+  const work = [...dirs].flatMap((dir) => LOGS.filter((log) => !tables || tables.has(log.table)).map((log) => ({ log, file: join(dir, log.file) })));
   const gone = work.filter((w) => known.has(w.file) && !existsSync(w.file));
   const there = work.filter((w) => existsSync(w.file));
   const first = there.map((w) => ({ ...w, was: known.has(w.file), now: tail(w.file, known.get(w.file)) }));
@@ -338,8 +338,11 @@ function fillProvided({ db, known, keep, forget }: Filling, root: string, regist
   }
 }
 
-/** The warehouse brought up to date with this clone's stores and the register's history. The caller closes it. */
-export async function warehouse(root: string, config?: Pick<HaystackConfig, "register" | "ratchet" | "facts">): Promise<Database | undefined> {
+/**
+ * The warehouse brought up to date with this clone's stores and the register's history. The caller closes it. Who names the tables it will read waits for no log
+ * that fills others: every command adds a line to one of them, and a log that was added to is read whole (NS-1078).
+ */
+export async function warehouse(root: string, config?: Pick<HaystackConfig, "register" | "ratchet" | "facts">, tables?: Set<string>): Promise<Database | undefined> {
   const path = warehousePath(root);
   const own = haystackDir(root);
   if (!path || !own) return undefined;
@@ -362,7 +365,7 @@ export async function warehouse(root: string, config?: Pick<HaystackConfig, "reg
       const known = new Map((db.query("select path, bytes, head, stat from source").all() as (Cursor & { path: string })[]).map((s) => [s.path, s]));
       const keep = db.prepare("insert or replace into source values (?, ?, ?, ?, ?)");
       const f: Filling = { db, known, now, keep: (path, bytes, head, stat) => void keep.run(path, bytes, head, now, stat), forget: (table, source) => void db.run(`delete from ${table} where source = ?`, [source]) };
-      fillLogs(f, new Set([shared, own]));
+      fillLogs(f, new Set([shared, own]), tables);
       fillLandings(f, join(commonDirOf(root)!, "haystack", "landings")); // of the whole clone
       fillRuns(f, mirrorDir(root)!);
       fillProvided(f, root, config?.register);

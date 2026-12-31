@@ -370,6 +370,7 @@ modules = { core = [
   "apps/haystack/src/support-scripts.ts",
   "apps/haystack/src/gitmemo.ts",
   "apps/haystack/src/stays.ts",
+  "apps/haystack/src/untracked.ts",
   "apps/haystack/src/stay-ask.ts",
   "apps/haystack/src/went-wrong.ts",
   "apps/haystack/src/slots.ts",

@@ -14,7 +14,7 @@ import { stat } from "node:fs/promises";
 export { sparkline } from "./style.ts";
 import { haystackDir } from "./ledger.ts";
 import { commandText, type CacheRule, type Command } from "../../../packages/protocol/src/index.ts";
-import { whileSame } from "./stays.ts";
+import { folderTime, whileSame } from "./stays.ts";
 
 export type CheckKind = "pin" | "ratchet" | "measure";
 
@@ -141,8 +141,9 @@ async function inputFiles(root: string, inputs: string[], setKey: string): Promi
   const memo = readSets<Listed>(root, "inputs-lists.json");
   const was = memo[setKey];
   const mtime = (d: string) => {
+    const path = d === "." ? root : `${root}/${d}`;
     try {
-      return statSync(join(root, d), { bigint: true }).mtimeNs.toString();
+      return (folderTime(path) ?? statSync(path, { bigint: true }).mtimeNs).toString();
     } catch {
       return "-1";
     }
