@@ -1,12 +1,12 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { RunContext } from "./run-context.ts";
 import { boundaryLoosening, type BoundaryConfig } from "./boundaries.ts";
 import { configChange, landGate } from "./land-loosening.ts";
-import { failureDigest, renderLanding } from "./landing-record.ts";
+import { failureDigest, renderLanding, type Landing } from "./landing-record.ts";
 import { land } from "./land.ts";
 import { ownSourceChanged } from "./land-judge.ts";
 import { commonDir, newLane } from "./lanes.ts";
@@ -650,4 +650,24 @@ test("NS-1106: a refusal says each failed test's error under its name, not the s
   commit(lane.path, "bad.txt", said(3));
   const again = renderLanding(await land(ctx, ["NS-1"], { dryRun: true }));
   expect(again).toMatch(/Received: 3 · at t\.test\.ts:3\n  gate:     failed here before: \d{4}-\d\d-\d\d \d\d:\d\d \(a dry run at [0-9a-f]{8}\): error: .*Received: 2/);
+});
+
+test("NS-1107: a receipt holds each of the gate's observations once, and not two spaces for every level", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-land-receipt-")));
+  sh(root, "init", "--quiet", "-b", "main");
+  commit(root, "a.txt", "one\n");
+  const ctx = { root, config: CONFIG, runner: "test", revision: "test" };
+  commit((await newLane(root, "NS-1")).path, "b.txt");
+  const l = await land(ctx, ["NS-1"]);
+  const text = readFileSync(l.receipt, "utf8");
+  const kept = JSON.parse(text) as Landing;
+  // What the requirement saw is in the envelope, which its verdict cites by id; the landing in hand is left whole.
+  expect(kept.gate!.requirements.map((r) => [r.requirement, r.outcome, "observations" in r])).toEqual([["repo:test", "holds", false]]);
+  expect(kept.gate!.evidence.observations).toEqual(l.gate!.evidence.observations);
+  expect(kept.gate!.evidence.verdicts[0]!.evidence).toEqual(["repo:test"]);
+  expect(l.gate!.requirements[0]!.observations!.map((o) => o.id)).toEqual(["repo:test"]);
+  // One line for each thing that is read: a search of it finds a line, not the file.
+  expect(text.split("\n").filter((x) => x.includes('"id":"repo:test"'))).toHaveLength(1);
+  expect(text.length).toBeLessThan(JSON.stringify(l, null, 2).length * 0.75);
+  expect((await landingHistory(root, new Date(0))).map((x) => x.id)).toEqual([l.id]);
 });

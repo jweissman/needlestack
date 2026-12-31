@@ -13,7 +13,7 @@ import { checkedOut, git, lines, nothingFound, ok, once, openBatch, PLAIN, prepa
 import { afterPassing, judgeBatch, loosens, noteOwnSource, refuseEarly } from "./land-judge.ts";
 import { landGate } from "./land-loosening.ts";
 import { noteRed } from "./landing-history.ts";
-import { citing, type Landing } from "./landing-record.ts";
+import { citing, receiptText, type Landing } from "./landing-record.ts";
 import { markLanded, readLanes, type LandedMark } from "./lanes.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
 import { entering } from "./observation.ts";
@@ -110,7 +110,7 @@ export async function land(asked: RunContext, names: string[], opts: LandOptions
     ...(opts.dryRun ? { dryRun: true } : {}),
     receipt,
   };
-  if (receipt) await Bun.write(receipt, `${JSON.stringify(landing, null, 2)}\n`);
+  if (receipt) await Bun.write(receipt, receiptText(landing));
   return landing;
 }
 

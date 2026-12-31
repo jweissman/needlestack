@@ -165,6 +165,22 @@ export function closedOf(l: Pick<Landing, "status" | "closed">): string[] {
   return l.status === "landed" ? l.closed ?? [] : [];
 }
 
+/**
+ * A receipt as it is written (NS-1107). What a requirement saw is left to the gate's envelope, which holds the same observations (less the
+ * revision, said once for them all) and whose verdicts cite them by id. A line for each thing down to the fourth level, and no indent.
+ */
+export function receiptText(l: Landing): string {
+  const once = (g?: GateResult) => g && { ...g, requirements: g.requirements.map(({ observations: _, ...r }) => r) };
+  const write = (v: unknown, depth: number): string => {
+    if (depth > 3 || typeof v !== "object" || !v || !Object.keys(v).length) return JSON.stringify(v);
+    const list = Array.isArray(v);
+    const inner = Object.entries(v).map(([k, x]) => `${list ? "" : `${JSON.stringify(k)}:`}${write(x, depth + 1)}`).join(",\n");
+    return list ? `[\n${inner}\n]` : `{\n${inner}\n}`;
+  };
+  // Through JSON first, which drops what is undefined.
+  return `${write(JSON.parse(JSON.stringify({ ...l, gate: once(l.gate), trunkGate: once(l.trunkGate) })), 0)}\n`;
+}
+
 const FAIL_SHOWN = 8;
 const TAIL_SHOWN = 3;
 const isFail = (f: string) => /(^|: )\(fail\) /.test(f);

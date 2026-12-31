@@ -73,6 +73,8 @@ landing that was attempted (a dry run, `hs land --dry-run`, writes none: see "Pr
 stacked, the register items it closed (or, when it did not land, proposed), the gate's name and verdict, and the head SHA. `--days N` and `--since REF` (the
 committer time of a branch, tag or SHA) set the start; `--json` gives the same fields. The time is the landing's own
 (`at`); the receipt's `timing` (NS-612) records the slot wait, the candidate preparation and each gate attempt, in milliseconds. A receipt that cannot be read is skipped. Nothing is written.
+A receipt keeps what the gate saw once, in `gate.evidence.observations`, which its verdicts cite by id (NS-1107):
+`gate.requirements` says how each ended. Receipts written before still carry the observations there too.
 
 ## The same gate in CI (NS-27)
 
