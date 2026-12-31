@@ -504,6 +504,10 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.8.0**: `hs help` is one screen of what you may want to ask or do; `hs help all` lists every command, as `hs help` did. `hs readiness` leads with whether main is red or green (what `[land] trunk_status` last said, and when) and, where `[plan]` names a slice, with that slice: its
+  number is the share of *its* items that are closed, and not of every capability ever asked for. The share of capabilities is in `--json` as before; `signal` is new there. `hs` alone says the same two lines. A new working tree
+  answers at once with what another tree of the clone last read, and says so. **To try**: with `HAYSTACK_STAYS=1` in the environment, `hs` starts a process of its own that answers what only reads, in a third to a half of the time on a large repository; it looks at the
+  disk before each answer, writes nothing, ends after half an hour without a question, and holds some 100 MB. It is off otherwise.
 - **0.7.10**: settings that turned the native `hs` off no longer do (`[land] support`, which `hs init` writes, was one). A repository with a provider is answered by it once `hs verify` has passed on its inputs as they are now: `register`, `register show`, `show ID`, `sprint` and
   `atlas --json` say the same as before, sooner: `show` and `atlas --json` in about half the time or less, `register` and `sprint` in two thirds to three quarters. Only `install.sh` brings the native `hs`: `bun install --global` gives the TypeScript, which this does not make faster. `hs set S-N --goal "…"` writes a sprint's goal, which `hs sprint` and `hs show S-N` then say; `hs list sprints` lists them.
 - **0.7.9**: a value in single quotes is read as SQL reads it: `--where "state = 'open'"` asks for `open`. Before, the quotes were part of the value, nothing matched, and the answer was "no rows" (or,
