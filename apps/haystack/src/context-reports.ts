@@ -74,8 +74,8 @@ ${FIRST}`,
     description: "the brief for one file or folder ($path): what it is, who imports it and what it imports, the specs named for it, that read it or that changed with it, and what they prove, what changes with it, the items it was changed for, and what names it, each with its source",
     params: { top: 8 },
     sql: `with here as materialized (select path, kind, component, lines from file where path = $path or substr(path, 1, length($path) + 1) = $path || '/'),
-into_it as (select distinct from_path f, to_path t from import where to_path in (select path from here)),
-out_of_it as (select distinct from_path f, to_path t from import where from_path in (select path from here)),
+into_it as (select from_path f, to_path t from import where to_path in (select path from here) union select from_path, to_path from leads where how <> 'names' and to_path in (select path from here)),
+out_of_it as (select from_path f, to_path t from import where from_path in (select path from here) union select from_path, to_path from leads where how <> 'names' and from_path in (select path from here)),
 done as materialized (select distinct f.sha from here cross join file_change f on f.path = here.path),
 size as (select sha, count(*) files from file_change where sha in (select sha from done) group by sha),
 beside as materialized (select f.path, file.kind, count(*) n, max(f.sha) sha, sum(1.0 / size.files) w from size cross join file_change f on f.sha = size.sha cross join file on file.path = f.path
@@ -83,6 +83,7 @@ where size.files <= 20 and f.path not in (select path from here) group by f.path
 spec_of (spec, how, w) as (
 select f.path, 'is named for it', 9 from file f join here on f.kind = 'test' and ${TESTED("f.path")} = here.path and here.kind <> 'test'
 union all select path, 'is one', 9 from here where kind = 'test'
+union all select f, 'imports it', 6 from into_it join file on file.path = f where file.kind = 'test' and f not in (select path from here)
 union all select distinct r.spec, 'reads it', 5 from here cross join reads r on r.path = here.path where r.how = 'file'
 union all select path, 'changed with it in ' || n || case n when 1 then ' commit' else ' commits' end, w from beside where kind = 'test'),
 said (n, part, id, says, source, weight) as (
