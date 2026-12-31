@@ -24,6 +24,18 @@ export const START = `hs — the evidence for what your repository claims, from 
 
 /** Words hs prints that are ideas and not commands (NS-744): `hs help WORD`, `hs WORD help` and `hs WORD --help` explain each. */
 export const TOPICS: Record<string, string> = {
+  stays: `the process that stays — hs answers sooner when what it read is kept
+
+  what      asked twice within ten minutes, hs leaves one process running, for you alone and for every repository and
+            working tree; it answers what only reads, in a third to a half of the time on a large repository
+  old?      never on purpose: it looks at the files and at git before each answer, and hs without it says the same;
+            what writes, or runs a command of the repository, is done by the hs you typed
+  holds     some 100 MB; no port, a socket in your own temporary folder that only you can open; of files it
+            writes what any hs does, its own caches under .git, and none of yours
+  ends      after half an hour without a question, or when hs is updated
+  off       HAYSTACK_STAYS=0 in the environment; =1 turns it on where it is off: in CI, and in a checkout of hs
+  whose     an hs that bun installed; the binaries of install.sh do not have it yet
+  sure?     a wrong answer is a bug: ask again with HAYSTACK_STAYS=0, and report where the two differ`,
   cold: `cold tests — can someone who has never seen this project do a task in it?
 
   what      an agent that knows nothing of the project gets one task (a journey) in a fresh copy,

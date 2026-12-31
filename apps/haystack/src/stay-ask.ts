@@ -2,7 +2,7 @@
 // nothing of hs's. Whatever goes wrong here is no answer, and then hs does the work itself, as it does without such a process.
 
 import { spawn } from "node:child_process";
-import { mkdirSync, realpathSync, statSync } from "node:fs";
+import { mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -36,9 +36,16 @@ export function socketOf(program: string): string | undefined {
   }
 }
 
-/** Never where it was not asked for: HAYSTACK_STAYS=1 turns it on. What reads its input, or writes, is not even asked. */
-export const mayAsk = (argv: string[], env: Record<string, string | undefined>): boolean =>
-  env.HAYSTACK_STAYS === "1" && process.platform !== "win32" && !argv.some((a) => a === "-" || a === "--apply" || a === "--pure" || a === "--fresh" || a === "stay");
+type Env = Record<string, string | undefined>;
+/**
+ * Whether this hs has a process that stays (NS-1086): HAYSTACK_STAYS=1 and 0 say so, whatever else. Left unsaid, one that bun installed has, and a checkout, whose
+ * code is being changed, and CI, where nobody asks twice, have not. `program` is the real path: a checkout linked into a node_modules is still a checkout.
+ */
+export const stays = (program: string, env: Env): boolean => (env.HAYSTACK_STAYS ? env.HAYSTACK_STAYS === "1" : !env.CI && !env.GITHUB_ACTIONS && /[\\/]node_modules[\\/]/.test(program));
+
+/** What reads its input, or writes, is not even asked. */
+export const mayAsk = (argv: string[], program: string, env: Env): boolean =>
+  stays(program, env) && process.platform !== "win32" && !argv.some((a) => a === "-" || a === "--apply" || a === "--pure" || a === "--fresh" || a === "stay");
 
 /** How long to wait for an answer before doing the work here. The process answers one question at a time. */
 const PATIENCE_MS = 10_000;
@@ -62,14 +69,30 @@ export function ask(socket: string, question: Question): Promise<Reply | undefin
   });
 }
 
+/** One question alone starts nothing: a process is for whoever asks again within this long, unless it was asked for by name. */
+const AGAIN_MS = 10 * 60_000;
+/** Whether hs was asked lately and found no process, as the time of a file beside the socket says; from now on it was. */
+export function askedLately(socket: string, now = Date.now()): boolean {
+  const mark = socket.replace(/\.sock$/, ".asked");
+  const at = statSync(mark, { throwIfNoEntry: false })?.mtimeMs;
+  if (at !== undefined && now - at < AGAIN_MS) return true;
+  try {
+    writeFileSync(mark, "");
+  } catch {}
+  return false;
+}
+
 /** Asks the process that stays; true when it answered, and what it said is printed. With none there, one is started for next time and nobody waits for it. */
 export async function answered(program: string, argv: string[]): Promise<boolean> {
-  if (!mayAsk(argv, process.env)) return false;
+  // import.meta.path is real already; a name through a link would make a checkout look installed.
+  if (!mayAsk(argv, program, process.env)) return false;
   const socket = socketOf(program);
   if (!socket) return false;
   const { stdout: o, stderr: e } = process;
   const reply = await ask(socket, { cwd: process.cwd(), argv, env: process.env, tty: { out: !!o.isTTY, err: !!e.isTTY, columns: o.columns } });
   if (!reply) {
+    if (!process.env.HAYSTACK_STAYS && !askedLately(socket)) return false;
+    if (e.isTTY && !process.env.HAYSTACK_STAYS) e.write("hs: a process stays from here on, to answer sooner; hs help stays says what it is and how to turn it off\n");
     spawn(process.execPath, [...(program === process.execPath ? [] : process.execArgv), ...(program === process.execPath ? [] : [program]), "stay", socket], { detached: true, stdio: "ignore", cwd: "/" }).unref();
     return false;
   }

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ask, mayAsk, socketOf, type Reply } from "./stay-ask.ts";
+import { ask, askedLately, mayAsk, socketOf, stays, type Reply } from "./stay-ask.ts";
 import { onlyReads, serve } from "./stay-answer.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -146,9 +146,9 @@ test("what writes, waits or runs one of the repository's own commands is left to
   for (const words of ["bug x", "verify", "check", "land a", "note x", "nosuchword", "atlas --open"]) expect({ words, reads: onlyReads(words.split(" ")) }).toEqual({ words, reads: false });
   for (const words of ["", "show A-1", "--root /x next", "stats --json"]) expect({ words, reads: onlyReads(words.split(" ").filter(Boolean)) }).toEqual({ words, reads: true });
   const on = { HAYSTACK_STAYS: "1" };
-  expect(mayAsk(["next"], {})).toBe(false);
-  expect(mayAsk(["next"], on)).toBe(process.platform !== "win32");
-  for (const w of ["-", "--apply", "--pure", "--fresh"]) expect(mayAsk(["set", w], on)).toBe(false);
+  expect(mayAsk(["next"], CLI, {})).toBe(false);
+  expect(mayAsk(["next"], CLI, on)).toBe(process.platform !== "win32");
+  for (const w of ["-", "--apply", "--pure", "--fresh"]) expect(mayAsk(["set", w], CLI, on)).toBe(false);
   // A provider that has to run is one of the repository's commands.
   const own = join(dir, "own");
   mkdirSync(own);
@@ -170,6 +170,17 @@ test("what writes, waits or runs one of the repository's own commands is left to
   expect((alone(own, ["next"]) as { out: string }).out).toContain("K-2");
   expect(await same(own, "next")).toContain("K-2"); // read by the one who asked, and kept
 }, 60_000);
+
+test("an installed hs has one without being asked to, from the second question on; a checkout and CI have not, and a word turns it on or off (NS-1086)", async () => {
+  const [installed, checkout] = ["/u/.bun/install/global/node_modules/needlestack/bin/hs", "/u/work/needlestack/bin/hs"];
+  expect([stays(installed, {}), stays(checkout, {})]).toEqual([true, false]);
+  expect([stays(installed, { CI: "true" }), stays(installed, { GITHUB_ACTIONS: "true" }), stays(installed, { HAYSTACK_STAYS: "0" })]).toEqual([false, false, false]);
+  expect([stays(checkout, { HAYSTACK_STAYS: "1" }), stays(installed, { HAYSTACK_STAYS: "1", CI: "true" })]).toEqual([true, true]);
+  const at = join(dir, "lately.sock");
+  const now = Date.now();
+  expect([askedLately(at, now), askedLately(at, now + 1_000)]).toEqual([false, true]);
+  expect(askedLately(at, now + 11 * 60_000)).toBe(false);
+});
 
 test("no process, one that was killed, or half an answer is no answer; and each hs has a socket of its own", async () => {
   expect(await ask(join(dir, "none.sock"), { cwd: main, argv: ["next"], env: ENV, tty: { out: false, err: false } })).toBeUndefined();
