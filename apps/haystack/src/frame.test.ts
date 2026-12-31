@@ -145,6 +145,7 @@ test("a noun is explained once, where the page has not; not in a command, a titl
   expect(draw(f, x).split("\n").at(-1)).toBe("  (held: set aside on purpose, with a reason)");
   expect(draw(f)).not.toContain("set aside");
   expect(draw({ ...f, aspects: f.aspects.map((a) => ({ ...a, theirs: true })) }, x)).not.toContain("set aside"); // a stream the repository calls so
+  expect(draw({ name: "X", about: "p", lede: ["each lane is quick"], quoted: true, aspects: [] }, x)).not.toContain("a folder and a branch"); // a sprint's goal
   expect(draw({ ...f, after: ["held: A-1 (held on purpose; not counted)"] }, x)).not.toContain("set aside");
   expect(draw({ ...f, aspects: [{ name: "open", value: "2 items" }] }, { name: "x" })).not.toContain("(");
 });

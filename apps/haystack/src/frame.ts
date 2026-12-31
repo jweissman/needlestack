@@ -30,6 +30,8 @@ export interface Frame {
   about: string;
   /** Sentences before the aspects. */
   lede?: string[];
+  /** Those are the repository's own words, a sprint's goal, and not ours to explain. */
+  quoted?: true;
   aspects: Aspect[];
   /** The widest name its aspects can have, where some are not always there: the column then never moves. */
   wide?: number;
@@ -125,7 +127,7 @@ export function draw(f: Frame, command?: Worded, on: Surface = {}): string {
   }
   for (const l of f.after ?? []) out.push(...fit(l, room + pad).map((x) => (x ? `  ${x}` : "")));
   // The front page says what our own nouns mean, where it has not (NS-864). One part alone was asked for by someone who read that.
-  const nouns = command ? unexplained([...(f.place ? [f.about] : f.about.split(" · ").slice(1)), ...(f.lede ?? []), ...f.aspects.flatMap((a) => [a.theirs ? "" : a.name, ...[a.value].flat(), ...(a.lines ?? [])]), ...(f.after ?? [])].join("\n")) : [];
+  const nouns = command ? unexplained([...(f.place ? [f.about] : f.about.split(" · ").slice(1)), ...(f.quoted ? [] : (f.lede ?? [])), ...f.aspects.flatMap((a) => [a.theirs ? "" : a.name, ...[a.value].flat(), ...(a.lines ?? [])]), ...(f.after ?? [])].join("\n")) : [];
   // In brackets, so that it is not taken for one more word to type.
   if (nouns.length) out.push(...wrap(`(${nouns.map((w) => `${w}: ${GLOSS[w]}`).join("; ")})`, room + pad).map((l) => `  ${as("aside", l)}`));
   return out.join("\n");

@@ -217,7 +217,7 @@ async function runningRun({ call: { o, json }, ctx, S, items }: Asked, sp: Runni
       {
         name: "SPRINT",
         about: `${basename(ctx.root)} · ${sp.id} · ${sp.start} → ${sp.end} · ${sp.path}`,
-        ...(sp.goal ? { lede: [sp.goal] } : {}),
+        ...(sp.goal ? { lede: [sp.goal], quoted: true as const } : {}),
         aspects: prog.map((p, n) => ({ name: p.stream, theirs: true, value: `${said[n]!.padEnd(wide)}  ${p.open.join(" ")}`.trimEnd() })),
         after: held.length ? [`held: ${held.join(" ")} (held on purpose; not counted)`] : [],
       },
