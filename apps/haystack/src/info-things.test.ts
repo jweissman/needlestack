@@ -78,6 +78,26 @@ test("each kind says what it is, where it stands and what belongs to it, and the
   expect(codes.filter(([, code]) => code !== 0)).toEqual([]);
 }, 60_000);
 
+test("a ruling that is a heading of a document opens too: its state, what replaced it, its items and who names it (NS-1084)", async () => {
+  put("doc/RULINGS.md", [
+    "# Rulings", "", "### DR-1 · Lamps are tin · 2026-01-02 · ~~superseded~~", "", "Tin is cheap,", "and light. For A-2.", "", "Superseded by: DR-12.", "",
+    "### DR-12 · Lamps are brass · 2026-02-03 · active", "", "Tin rusts. Rows: A-1, Z-9.", "", "#### Why", "", "It was seen in the hall.", "", "### DR-13 · The hall is dry · 2026-02-04 · active", "", "Adds to: DR-12.", "",
+  ].join("\n"));
+  const of = async (...name: string[]) => JSON.parse(await does("info", ...name, "--json")).entries[0];
+  expect(await of("DR-1")).toEqual({
+    kind: "decision", name: "DR-1", what: { text: "Lamps are tin", source: "doc/RULINGS.md:3" },
+    stands: [{ text: "2026-01-02, superseded" }, { text: "replaced by DR-12", source: "hs info DR-12" }, { text: "Tin is cheap, and light. For A-2." }],
+    belongs: [{ text: expect.stringContaining("A-2 "), source: "hs info A-2" }], proof: [], lately: [], more: ["context doc/RULINGS.md"],
+  });
+  const brass = await of("decision", "dr-12");
+  expect(brass).toMatchObject({ name: "DR-12", stands: [{ text: "2026-02-03, active" }, { text: "Tin rusts. Rows: A-1, Z-9." }] });
+  expect(brass.belongs.map((b: { source: string }) => b.source)).toEqual(["hs info A-1"]); // Z-9 is no item here
+  expect(brass.lately).toEqual([{ text: "named by DR-13 The hall is dry", source: "doc/RULINGS.md:18" }, { text: "named by DR-1 Lamps are tin", source: "doc/RULINGS.md:3" }]);
+  expect((await hs("info", "DR-2")).code).toBe(1);
+  expect((await hs("info", "lane", "DR-12")).code).toBe(1);
+  rmSync(join(root, "doc/RULINGS.md"));
+}, 60_000);
+
 test("a thing that is not there is refused, and a kind before the name holds it to that kind", async () => {
   expect((await hs("info", "S-9")).err).toContain('called "S-9"');
   expect(await hs("info", "lane", "S-1")).toMatchObject({ code: 1, out: "", err: expect.stringContaining('no lane is called "S-1"') });

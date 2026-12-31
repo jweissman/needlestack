@@ -1,6 +1,8 @@
 // What hs info says of a thing that a report names and the register does not (NS-941): a file or spec, a lane, a landing, a sprint, a decision.
 // Each is one question of the facts tables, whose rows are the entry's lines: (part, text, source). No 'what' row: there is no such thing.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { asked } from "../../asking.ts";
 import { gitRaw } from "../../git.ts";
 import type { RunContext } from "../../run-context.ts";
@@ -52,6 +54,49 @@ const ASKED: Record<Thing, string> = {
     union all select $name, 'more', 'context ' || $name, null from f`,
 };
 
+/**
+ * A ruling that is a heading of a document and not a file of its own, as `### DR-676 · its title · 2026-12-31 · active` is (NS-1084): what the heading says, what its
+ * section says first, what replaced it where the section says so, the items it names, and the rulings of the same document that name it.
+ */
+async function ruling(ctx: RunContext, name: string): Promise<Entry | undefined> {
+  if (!/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(name)) return undefined;
+  const at = (gitRaw(ctx.root, "grep", "--untracked", "-nIiE", `^#{1,6} +[*\`]*${name}([^A-Za-z0-9_-]|$)`, "--", "*.md") ?? "").split("\n")[0]!;
+  const [, path, line] = /^(.+?):(\d+):/.exec(at) ?? [];
+  if (!path) return undefined;
+  const lines = readFileSync(join(ctx.root, path), "utf8").split("\n");
+  const ID = /^#{1,6} +[*`]*([A-Za-z][A-Za-z0-9]*-\d+)[*`]*[\s:·—–-]*(.*)$/;
+  const [, id, said] = ID.exec(lines[Number(line) - 1]!)!;
+  const parts = said!.replace(/[*`~]/g, "").split(" · ");
+  // A section ends at the next heading of its own depth or above.
+  const depth = (l: string) => /^(#{1,6}) /.exec(l)?.[1]!.length ?? 9;
+  const end = lines.findIndex((l, i) => i >= Number(line) && depth(l) <= depth(lines[Number(line) - 1]!));
+  const body = lines.slice(Number(line), end < 0 ? undefined : end).join("\n").trim();
+  const source = `${path}:${line}`;
+  const by = /(?:superseded|replaced) by:? +[*`]*([A-Za-z][A-Za-z0-9]*-\d+)/i.exec(body)?.[1];
+  const names = [...new Set(body.match(/\b[A-Z][A-Z0-9]*-\d+\b/g) ?? [])];
+  const items = ((await asked(ctx, `select ${ITEM.replace(", 'hs", " text, 'hs")} source from item i where i.id in (select value from json_each($names))`, { names: JSON.stringify(names) }))?.rows ?? []) as { text: string; source: string }[];
+  const itself = new RegExp(`(?<![\\w-])${id}(?![\\w-])`);
+  const later: Line[] = [];
+  let head: { n: number; text: string } | undefined;
+  lines.forEach((l, i) => {
+    const h = ID.exec(l);
+    if (h) head = { n: i + 1, text: `${h[1]} ${h[2]!.replace(/[*`~]/g, "").split(" · ")[0]}` };
+    else if (depth(l) < 9) head = undefined;
+    else if (head && head.n !== Number(line) && itself.test(l) && later.at(-1)?.source !== `${path}:${head.n}`) later.push({ text: `named by ${head.text}`, source: `${path}:${head.n}` });
+  });
+  const first = body.split(/\n\s*\n/)[0]!.replace(/\s+/g, " ");
+  return {
+    kind: "decision",
+    name: id!,
+    what: { text: parts[0] || id!, source },
+    stands: [...(parts.length > 1 ? [{ text: parts.slice(1).join(", ") }] : []), ...(by ? [{ text: `replaced by ${by}`, source: `hs info ${by}` }] : []), ...(first ? [{ text: first }] : [])],
+    belongs: items,
+    proof: [],
+    lately: later.reverse(),
+    more: [`context ${path}`],
+  };
+}
+
 /** The entry of the first kind that has a thing of this name; a file's may be followed by the line it was printed with. */
 export async function thing(ctx: RunContext, printed: string, kind?: Thing): Promise<Entry | undefined> {
   for (const is of kind ? [kind] : THINGS) {
@@ -64,5 +109,5 @@ export async function thing(ctx: RunContext, printed: string, kind?: Thing): Pro
     const lately = [...of("lately"), ...commits.map((l) => ({ text: l.slice(l.indexOf("\t") + 1), source: l.slice(0, l.indexOf("\t")) }))];
     return { kind: is, name: what.name, what: of("what")[0]!, stands: of("stands"), belongs: of("has"), proof: of("proof"), lately, more: of("more").map((m) => m.text) };
   }
-  return undefined;
+  return !kind || kind === "decision" ? ruling(ctx, printed) : undefined;
 }
