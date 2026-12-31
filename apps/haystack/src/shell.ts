@@ -5,6 +5,7 @@ import { commandForm, commandText, type Command } from "../../../packages/protoc
 import { ranSomething } from "./gitmemo.ts";
 import { taskOf } from "./invocations.ts";
 import { notWhileStaying } from "./stays.ts";
+import { TheirFails } from "./their-fails.ts";
 
 const TAIL = 20;
 
@@ -163,6 +164,7 @@ export async function shell(
   const tail: string[] = [];
   const stderr: string[] = [];
   const fails: string[] = [];
+  const theirs = new TheirFails();
   const block: string[] = [];
   let stdout = "";
   const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {
@@ -178,6 +180,7 @@ export async function shell(
         if (!fails.includes(line) && fails.length < FAIL_LINES) fails.push(...blockOf(block), line);
         block.length = 0;
       } else if (block.push(line) > FAIL_BACK) block.shift();
+      theirs.read(line);
       onLine?.(line, name);
     };
     for await (const chunk of stream) {
@@ -200,6 +203,7 @@ export async function shell(
     const outcome = outcomeOf(exitCode, tail, timedOut, sig);
     const ended = endedBy({ outcome, timedOut }, sig);
     if (ended && !timedOut && tail.push(ended) > TAIL) tail.shift();
+    if (!fails.length && outcome === "failed") fails.push(...theirs.said());
     return { exitCode, stdout, tail, timedOut, outcome, stderr, ...(fails.length ? { fails: fails.slice(0, FAIL_LINES) } : {}) };
   } finally {
     ranSomething();
