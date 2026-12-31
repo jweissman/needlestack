@@ -63,5 +63,13 @@ test("a to-do list that hs cannot follow is named by hs init, with what would ma
   expect(run("register", "--state", "open")).toMatch(/T-1[\s\S]*T-3[\s\S]*2 items/);
   expect(readFileSync(join(root, "docs/atlas.md"), "utf8")).toContain("- pin:"); // boxes name no area, so the promises need a page
   expect(run("feature", "Say how many tins")).toContain("take it back: delete its line in TODO.md"); // a box holds no reason, and hs set would refuse one
+  // Pages with next to nothing on them say what is so, and what would put something there (NS-1100).
+  expect(run("atlas")).toContain("nothing on the map yet: docs/atlas.md names nothing the product does");
+  run("pins");
+  expect(run("stats")).toContain("none run yet: hs verify"); // a look at no pins is not a pass
+  const features = run("features");
+  expect(features).toContain("2 with no priority");
+  expect(features).not.toContain("at least 0");
+  expect(run("notes")).toContain('no notes yet: hs note -m "…" keeps one');
   rmSync(root, { recursive: true, force: true });
 });

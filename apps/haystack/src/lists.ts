@@ -62,7 +62,7 @@ export function atlasNames(v: AtlasView): Map<Node, string> {
 
 export function atlasFrame(v: AtlasView, root: string): Frame {
   const t = v.totals;
-  if (!t.capabilities && !t.items) return { name: "ATLAS", about: 'nothing on the map yet: name a capability in the register, or [atlas] source = "…" in .haystack', aspects: [] };
+  if (!t.capabilities && !t.items) return { name: "ATLAS", about: v.source ? `nothing on the map yet: ${v.source} names nothing the product does. Under a ## heading of it, write - \`NAME\` and what that is (the page itself shows how)` : 'nothing on the map yet: name a capability in the register, or [atlas] source = "…" in .haystack', aspects: [] };
   const names = atlasNames(v);
   // The sections, where they fit a screen; else the aspects they are in.
   const sections = v.nodes.flatMap((n) => (n.children.length ? n.children : [n]));

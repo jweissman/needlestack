@@ -66,7 +66,7 @@ async function notesRun(call: Call): Promise<Report | number> {
   const grep = grepOf(o);
   const shown = (o.flags.has("all") ? all : all.filter((n) => !n.triaged)).filter((n) => matches(grep, n.author, n.text, n.triaged));
   const lines = shown.map((n) => `${dayOf(n.at)}  ${n.author.padEnd(12)} ${n.text}${n.triaged ? `  → ${n.triaged}` : ""}`);
-  return { data: shown, page: lines.join("\n") || (all.length ? "every note is triaged" : "no notes yet — haystack note -m \"…\"") };
+  return { data: shown, page: lines.join("\n") || (all.length ? "every note is triaged" : "no notes yet: hs note -m \"…\" keeps one") };
 }
 
 export const command: Command = {

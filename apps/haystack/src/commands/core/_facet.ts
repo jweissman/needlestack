@@ -133,11 +133,12 @@ async function count(asked: Asked, bare: boolean): Promise<Report> {
   const byPri = [...new Set(open.map((i) => i.pri || "none"))].sort().map((p) => [p, open.filter((i) => (i.pri || "none") === p).length] as const);
   const lately = await week(asked);
   const data = { schema: READS_SCHEMA, total: mine.length, open: open.length, held, closed, by_pri: Object.fromEntries(byPri), week: lately && { filed: lately.filed, closed: lately.closed, at_least: lately.atLeast }, ...asked.data };
-  const least = lately?.atLeast ? "at least " : "";
+  // "At least 0" says nothing.
+  const least = (n: number) => `${lately?.atLeast && n ? "at least " : ""}${n}`;
   const aspects = [
-    { name: "open", value: `${open.length}${byPri.length ? ` (${byPri.map(([p, n]) => `${p} ${n}`).join(", ")})` : ""}${held ? `; ${held} more held` : ""}` },
+    { name: "open", value: `${open.length}${byPri.length ? ` (${byPri.map(([p, n]) => (p === "none" ? `${n} with no priority` : `${p} ${n}`)).join(", ")})` : ""}${held ? `; ${held} more held` : ""}` },
     { name: "closed", value: String(closed) },
-    { name: "7 days", value: lately ? `${least}${lately.filed} filed, ${least}${lately.closed} closed` : await untold(ctx) },
+    { name: "7 days", value: lately ? `${least(lately.filed)} filed, ${least(lately.closed)} closed` : await untold(ctx) },
   ];
   const how = { name: "more", value: [...(mine.length ? [`hs ${noun} list, the open ones, one a line`, "list --all", "--state S", "--pri P", "--capability C"] : []), `hs help ${noun}, what a ${SINGULAR[noun]} is`] };
   const about = `${basename(ctx.root)} · ${mine.length ? `${mine.length} in the register` : none(noun)}`;

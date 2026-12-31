@@ -264,8 +264,8 @@ function gatesOf(root: string, entries: LedgerEntry[], head: string | null): Sta
   })();
   const gates = [...last.values()]
     .filter((e) => !e.capability.startsWith("register") && e.origin !== "observation")
-    // Its receipt says passed, of nothing: no ratchet is declared, so none was measured (NS-851).
-    .filter((e) => e.capability !== "ratchets" || !Array.isArray(e.digest.ratchets) || e.digest.ratchets.length > 0)
+    // Its receipt says passed, of nothing: no ratchet or pin is declared, so none was measured (NS-851).
+    .filter((e) => !["ratchets", "pins"].includes(e.capability) || !Array.isArray(e.digest[e.capability]) || (e.digest[e.capability] as unknown[]).length > 0)
     .sort((a, b) => b.finished_at.localeCompare(a.finished_at))
     .map((e) => ({
       capability: e.capability,
