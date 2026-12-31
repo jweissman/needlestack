@@ -129,6 +129,16 @@ declared = { file = "doc/features/travel.feature", locator = "@PIN-2" }
 `;
 const STRICTER = `stricter = "hs holds the census of authored scenario ids; the native gate never did"\n`;
 
+/** Asked once, for the two tests that read it (NS-1047). */
+const once = <T>(make: () => T) => {
+  let made: { it: T } | undefined;
+  return () => (made ??= { it: make() }).it;
+};
+const declaredStricter = once(() => {
+  const root = repo({ config: DECLARED + PIN + STRICTER });
+  return { root, p: parity(root) };
+});
+
 describe("NS-625 acceptance: a stricter identity census counts only when declared", () => {
   test("the fixture is Kyrie's shape: the pin mutation removes the identity, hs verify fails, the native gate stays green (this passes today)", () => {
     const root = repo({ pins: [] });
@@ -168,14 +178,13 @@ describe("NS-625 acceptance: a stricter identity census counts only when declare
   }, T);
 
   test("3. declared: it counts in the check (exit 0) and in parity (12 of 12, established), and the reason is kept", () => {
-    const root = repo({ config: DECLARED + PIN + STRICTER });
+    const { root, p } = declaredStricter();
     const r = check(root);
     expect(r.code, r.all).toBe(0);
     const pin = entry(json(r.out), "pin");
     expect(pin).toMatchObject({ gone: true, hs_failed: true, oracle_failed: false, counts: true });
     expect(pin.why).toContain("stricter");
     expect(pin.why).toContain("never did");
-    const p = parity(root);
     expect(p.report.completeness).toEqual({ required: 12, run: 12, not_run: [] });
     expect(caseOf(p.report, "missing pin").verdict).toBe("stricter");
     expect(caseOf(p.report, "missing pin").why).toContain("never did");
@@ -184,9 +193,8 @@ describe("NS-625 acceptance: a stricter identity census counts only when declare
   }, T);
 
   test("4. readiness names the census hs took over under provider and census integrity", () => {
-    const root = repo({ config: DECLARED + PIN + STRICTER });
+    const { root } = declaredStricter();
     expect(hs(root, "shadow", "--adoption").code).toBe(0);
-    parity(root);
     const r = hs(root, "shadow", "report", "--gate-readiness", "--json");
     const integrity = json(r.out).responsibilities.find((x: any) => x.id === "provider-integrity");
     const said = integrity.reasons.join("\n");
@@ -254,9 +262,13 @@ describe("NS-628 acceptance: a capability declared in JSON is removed whole", ()
   // Strict JSON, and the provider rejects a capability with no id: deleting only the id line breaks it, and removing the last element needs the comma before it to go.
   const map = `{\n  "capabilities": [\n    {\n      "id": "travel",\n      "title": "Travel",\n      "notes": ["roads", "bridges"]\n    },\n    {\n      "id": "trade",\n      "title": "Trade"\n    },\n    {\n      "id": "ledger",\n      "title": "Ledger"\n    }\n  ]\n}\n`;
 
-  test("9. check: the whole enclosing object goes, the provider still runs and drops only that capability, and the receipt names the span", () => {
+  const checked = once(() => {
     const root = repo({ map });
-    const r = check(root);
+    return { root, r: check(root) };
+  });
+
+  test("9. check: the whole enclosing object goes, the provider still runs and drops only that capability, and the receipt names the span", () => {
+    const { r } = checked();
     const cap = entry(json(r.out), "capability");
     expect(cap.id).toBe("ledger"); // the first id the provider emits (they sort); last in the map, so the comma before it goes too
     expect(cap.declaration).toMatchObject({ path: "doc/feature-map.json", line: 13 });
@@ -277,8 +289,7 @@ describe("NS-628 acceptance: a capability declared in JSON is removed whole", ()
   }, T);
 
   test("11. (passes today, must keep) the checkout is untouched, and the line form still works on one-per-line maps", () => {
-    const root = repo({ map });
-    check(root);
+    const { root } = checked();
     expect(sh(root, "status", "--porcelain")).toBe("");
     const flat = repo({ config: `\n[adopt.mutations.missing_capability]\ndeclared = { file = "doc/feature-map.json", locator = '"id": "trade"' }\n` });
     const c = caseOf(parity(flat).report, "missing capability");

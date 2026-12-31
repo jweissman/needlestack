@@ -26,7 +26,7 @@
 //     - active-landing is never "ready" for a repository with no [landing.external] and no landing queue; it is
 //       "blocked" there, and a reason names what is missing.
 import { describe, expect, test } from "bun:test";
-import { COMMAND_MUTATIONS, hs, json, kyrie, sh } from "../../../test/kyrie-fixture.ts";
+import { COMMAND_MUTATIONS, copyOf, hs, json, kyrie, sh } from "../../../test/kyrie-fixture.ts";
 
 const IDS = ["read-side-queries", "provider-integrity", "quasi-static-gate", "support-task-execution", "landing-queue-observation", "active-landing"];
 const NAMES = ["read-side queries", "provider and census integrity", "required quasi-static gate", "support-task execution", "landing-queue observation", "active landing orchestration"];
@@ -35,7 +35,7 @@ const by = (report: any, id: string) => report.responsibilities.find((r: any) =>
 const readiness = (root: string, ...more: string[]) => hs(root, "shadow", "report", "--gate-readiness", "--json", ...more);
 
 /** One observation at HEAD and one parity run: Kyrie's position at v0.3.3 (9 of 12, one revision of five). */
-function observed(config = "", commits = 0) {
+const observed = (config = "", commits = 0) => copyOf(`observed ${commits} ${config}`, () => {
   const root = kyrie(config);
   for (let i = 0; i < commits; i++) {
     hs(root, "shadow", "--adoption");
@@ -44,7 +44,7 @@ function observed(config = "", commits = 0) {
   expect(hs(root, "shadow", "--adoption").code).toBe(0);
   hs(root, "adopt", "parity", "--json");
   return root;
-}
+});
 
 describe("NS-581 acceptance: the fixture and today's readiness (these pass today)", () => {
   const root = observed();

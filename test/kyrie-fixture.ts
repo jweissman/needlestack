@@ -7,7 +7,7 @@
 //   capabilities  a JSON map, one per line          doc/feature-map.json
 // The provider reads all three; it never reads the proof file, so deleting a proof line leaves every identity in place.
 // The native oracle (scripts/native.ts) fails, naming the id, when an identity is missing from its declaring source.
-import { appendFileSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, constants, cpSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -69,8 +69,21 @@ provider = "native"
 oracle = "bun scripts/native.ts"
 `;
 
+/** Each repository built here once, by what it was built from: what a test is given is a copy, its own to change (NS-1047). */
+const built = new Map<string, string>();
+const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "hs-ns58x-")));
+/** A copy of the repository that `make` gives for `key`, made the first time it is asked for. What git and hs keep of it goes along. */
+export function copyOf(key: string, make: () => string): string {
+  if (!built.has(key)) built.set(key, make());
+  const root = temp();
+  cpSync(built.get(key)!, root, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+  return root;
+}
+
 /** A committed repository; `config` is appended to .haystack (e.g. an [adopt.mutations] or declared table). */
-export function kyrie(config = ""): string {
+export const kyrie = (config = ""): string => copyOf(`kyrie ${config}`, () => made(config));
+
+function made(config: string): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "hs-ns58x-")));
   for (const d of ["doc/features", "test", "scripts", "ratchets"]) mkdirSync(join(root, d), { recursive: true });
   writeFileSync(join(root, "doc/register.md"), "# Register\n\n| id | what | state |\n| --- | --- | --- |\n| OR-1 | roads are continuous | open |\n| OR-2 | bridges hold | open |\n| OR-3 | tolls are fair | open |\n");

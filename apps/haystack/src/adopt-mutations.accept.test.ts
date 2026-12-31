@@ -42,6 +42,13 @@ import { COMMAND_MUTATIONS, DECLARED_MUTATIONS, IDS, PROOF_ONLY_PIN_MUTATION, hs
 
 const KINDS = ["item", "pin", "capability"] as const;
 const check = (root: string, ...more: string[]) => hs(root, "adopt", "mutations", "check", "--json", ...more);
+const answers = new Map<string, ReturnType<typeof hs>>();
+/** What hs answers in a repository nothing has changed, asked once: the tests that only read the answer share it (NS-1047). */
+const asked = (...args: string[]) => {
+  const key = args.join(" ");
+  if (!answers.has(key)) answers.set(key, hs(kyrie(), ...args));
+  return answers.get(key)!;
+};
 const entry = (report: { mutations: any[] }, kind: string) => report.mutations.find((m) => m.kind === kind)!;
 const lineAt = (root: string, path: string, line: number) => read(root, path).split("\n")[line - 1] ?? "";
 
@@ -71,7 +78,7 @@ describe("NS-580 acceptance: the fixture has Kyrie's shape (these pass today)", 
 
   test("hs verify passes cold, and today's parity runs 9 of 12: the three missing kinds are not run, and the default pin mutation deleted the proof line (Kyrie's report)", () => {
     expect(hs(root, "verify").code).toBe(0);
-    const p = hs(root, "adopt", "parity", "--json");
+    const p = asked("adopt", "parity", "--json");
     const report = JSON.parse(p.out);
     expect(report.completeness).toEqual({ required: 12, run: 9, not_run: ["missing item", "missing pin", "missing capability"] });
     expect(report.established).toBe(false);
@@ -126,7 +133,7 @@ describe("NS-580 acceptance: hs adopt mutations check", () => {
   });
 
   test("text output names kind, sample id, declaration path:line, and prints the [adopt.mutations] hint to keep it", () => {
-    const text = hs(root, "adopt", "mutations", "check");
+    const text = asked("adopt", "mutations", "check");
     expect(text.code, text.all).toBe(0);
     for (const kind of KINDS) expect(text.out).toContain(kind);
     expect(text.out).toContain("doc/features/travel.feature:");
@@ -182,8 +189,7 @@ describe("NS-580 acceptance: an ineffective mutation is named, not 'not run'", (
 
   test("3b. parity reports the same: verdict ineffective with the provider-still-emits wording, never 'no way to remove' or the bare 'still gives every identity'", () => {
     // no configuration: parity's default mutation deletes the proof line, as it did for Kyrie
-    const root = kyrie();
-    const p = hs(root, "adopt", "parity", "--json");
+    const p = asked("adopt", "parity", "--json");
     const pin = JSON.parse(p.out).cases.find((c: any) => c.case === "missing pin");
     expect(pin.verdict).toBe("ineffective");
     expect(pin.why).toMatch(/ineffective: removed .*test\/travel\.test\.ts.*, provider still emits PIN-\d; the declaration appears to be doc\/features\/travel\.feature/);
@@ -239,19 +245,18 @@ describe("NS-580 acceptance: parity uses confirmed mutations", () => {
   }, 120_000);
 
   test("5b. without confirmed mutations, parity is not established and names the three kinds (today's behaviour, kept)", () => {
-    const root = kyrie();
-    const p = hs(root, "adopt", "parity", "--json");
+    const p = asked("adopt", "parity", "--json");
     const report = JSON.parse(p.out);
     expect(report.established).toBe(false);
     expect(report.completeness.run).toBeLessThan(report.completeness.required);
     expect(report.completeness.not_run).toEqual(["missing item", "missing pin", "missing capability"]);
     expect(p.code).toBe(1);
-    expect(hs(root, "adopt", "parity").out).toContain("not run");
+    expect(asked("adopt", "parity").out).toContain("not run");
   }, 120_000);
 
   test("5c. the hint the check prints, written to .haystack, confirms the mutations: parity then runs 12 of 12", () => {
     const root = kyrie();
-    const r = hs(root, "adopt", "mutations", "check");
+    const r = asked("adopt", "mutations", "check");
     expect(r.code, r.all).toBe(0);
     const at = r.out.indexOf("[adopt.mutations");
     expect(at).toBeGreaterThanOrEqual(0);
