@@ -18,8 +18,10 @@ for (const k of ["AUTHOR", "COMMITTER"]) {
   process.env[`GIT_${k}_NAME`] = "t";
   process.env[`GIT_${k}_EMAIL`] = "t@t";
 }
+/** git's own upkeep runs on after a commit has ended, and its lock went away under a copy of the folder (`copyOf`): main was red for it on 31 December. */
+const NO_UPKEEP = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 export const sh = (cwd: string, ...args: string[]) => {
-  const r = Bun.spawnSync(["git", ...args], { cwd, stderr: "pipe" });
+  const r = Bun.spawnSync(["git", ...NO_UPKEEP, ...args], { cwd, stderr: "pipe" });
   if (r.exitCode !== 0) throw new Error(r.stderr.toString());
   return r.stdout.toString().trim();
 };
