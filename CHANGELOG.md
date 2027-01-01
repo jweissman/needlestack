@@ -2,6 +2,53 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.9.2 (2027-01-01)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.9.2/install.sh | sh`
+
+### Enhancements
+
+- NS-1099: hs help is chaotic because the commands are: three to look at one thing (show, info, context), two that sound…
+- NS-1144: A verdict says how many things it was over. judge("pins", [], []) is holds, so a rule that looked at nothing…
+- NS-1152: Every check has a breaker: a change under which it must fail, tried on throwaway copies as…
+- NS-1161: Rust tests can be named by a promise: #[test] functions in src and tests are read, and cargo runs them. Today…
+- NS-1165: The process that stays can be ended by a command, and is said once to whoever has it started, also where the…
+- NS-1166: A release asks scripts/proofs-check.ts too, on a scratch copy, beside the soak: a proof that is reused is a…
+
+### Fixes
+
+- NS-1134: Output that a trial called the worst, with what to cut: hs verify --json is the 9.5 KB stream of events also…
+- NS-1160: A bug filed while a landing gates stops it at the end, after the whole gate, for hs bug and the close write…
+- NS-1162: A Severity column is half read: hs init says nothing of it, --pri P0 finds none, lint calls critical rows…
+- NS-1163: Bare hs says 0 open where a list is there and cannot be read (a column Ref for the id): hs init says "not…
+- NS-1164: Words that sent a stranger the wrong way: the [boundary.layers] allow example of the README fails; set…
+
+Commits since v0.9.1:
+
+- 9cce3198 S-60: the retro
+- b9c6f427 Baselines after shorter
+- a4489d6f Land NS-1099 NS-1134: close their register items
+- 7e183243 A lane is not called help, and two older tests ask for the shorter hs help all
+- 256a7668 The fixture's repositories have no git upkeep running while they are copied
+- 0ae9cbd2 NS-1099, NS-1134: help is one line for each command, and what a trial called the worst output is cut
+- dd85c469 Baselines after words
+- e4d1dd88 Land NS-1164 NS-1165 NS-1160 NS-1162 NS-1163: close their register items
+- acb540bc NS-1164: five lines that sent a stranger the wrong way
+- d48dfa5e NS-1165: hs stay stop ends the process that stays, and that one was started is said once
+- 283ef35d NS-1160: a row filed while a landing gates is kept over the register that lands
+- d1e5ef78 NS-1162, NS-1163: a priority in words is a priority, and a list that cannot be read is named
+- 75ac7287 Baselines after rust
+- 83fb78da Land NS-1161: close its register item
+- ef36698b NS-1161: a promise can name a Rust test
+- 256a469b Baselines after breakers
+- e48b62d2 Land NS-1166 NS-1152: close their register items
+- 43d50279 NS-1166: a release asks whether what hs calls proved is true
+- dfacd7c0 NS-1152: every kind of rule a gate can ask for has been seen to fail
+- 4800d6f0 Baselines after over
+- fa233c7b Land NS-1144: close its register item
+- fd9c5e4b NS-1144: a verdict says how many things it is over
+- 20dc8499 S-60 begins: what a verdict is over, and checks that were seen to fail
+
 ## v0.9.1 (2027-01-01)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.9.1/install.sh | sh`
