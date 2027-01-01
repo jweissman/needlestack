@@ -14,7 +14,7 @@ import { isBuiltin } from "./support-scripts.ts";
 import { leaves } from "./held.ts";
 import { DEFAULT_KINDS, leadingState, STATE_WORDS, stateOf } from "./register-words.ts";
 import { aliasOf, parseRegister } from "./register-parse.ts";
-import { noIdColumn, otherIdColumn, testsOf, trunkName, type Tests } from "./init-find.ts";
+import { HISTORY, INCIDENTAL, noIdColumn, otherIdColumn, REGISTER_NAMES, testsOf, trunkName, type Tests } from "./init-find.ts";
 
 export interface Discovery {
   manager: "bun" | "npm" | "pnpm" | "yarn" | undefined;
@@ -77,7 +77,6 @@ export interface Candidate {
 
 /** At most this many registers are proposed; the rest are listed, for a person to add. */
 const MOST = 3;
-const HISTORY = /(^|[/._-])(archive[sd]?|history|historical|old|legacy|records?|done|closed|retired|attic)([/._-]|$)/i;
 const GENERATED = /\b(generated|do not edit|don't edit|auto-?generated|cache only)\b/i;
 // A file that says, near its top, it is no longer where live rows are kept (Kyrie's retrial, PR #2 item 2).
 const RETIRED = /\b(no longer (?:holds?|keeps?|contains?|has|tracks?)\b[^.\n]{0,30}\b(?:rows|items|entries|work|issues|bugs)|superseded by|has moved to|now lives? in|kept for (?:the )?record|is (?:frozen|retired))\b/i;
@@ -88,9 +87,6 @@ const DESIGN = /(^|\/)(design|designs|decisions?|adrs?|rfcs?|proposals?)\//i;
 const WRAPPERS = ["script/support", "scripts/support", "bin/support", "script/dev", "scripts/dev", "bin/dev", "script/run", "scripts/run", "bin/run", "script/task", "scripts/task"];
 // Commands that are the wrapper talking about itself.
 const SELF = new Set(["help", "usage", "-h", "--help", "*"]);
-const REGISTER_NAMES = /(register|backlog|bugs?|issues|defects|todo|tasks|tickets|punchlist|roadmap)/i;
-// Pages that mention work without keeping it (issue #5: Kyrie's current-sprint table and nightly report were proposed).
-const INCIDENTAL = /(^|[/._-])(sprints?|current-sprint|nightly|reports?|status|standups?|weekly|daily|retros?|minutes|release-notes)([/._-]|$)/i;
 // A planning appliance's names: a script, bin or tool named for it, or a package script.
 const APPLIANCE = /^(scripts?|bin|tools?)\/(haystack|planning|census|feature-?map)[\w.-]*$/i;
 

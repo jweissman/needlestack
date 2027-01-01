@@ -154,7 +154,7 @@ const words = (v: string | undefined) => (v ?? "").split(/[\s,]+/).filter(Boolea
 /** A row with no place for this field: a checklist line (which holds a kind, as a tag), or a table without the column. */
 function noPlace(flag: string, row: RegisterRow | undefined): boolean {
   if (row?.shape === "checklist") return flag !== "kind";
-  return (!row?.shape || row.shape === "table") && !Object.keys(row?.cells ?? {}).some((h) => h !== "__width" && (h === flag || ALIAS_OF(h) === flag));
+  return (!row?.shape || row.shape === "table") && !Object.keys(row?.cells ?? {}).some((h) => h !== "__width" && (h === flag || ALIAS_OF(h) === flag || (flag === "pri" && ALIAS_OF(h) === "severity")));
 }
 
 /** Why a requested field did not survive, in terms of the shape it was written into. */

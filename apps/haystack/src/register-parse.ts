@@ -2,7 +2,7 @@
 
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { hashtags, inOrder, type Item, type RegisterRow } from "./register-item.ts";
-import { checklistKind, DEFAULT_KINDS, dispositionOfReason, dispositionWord, kindOfTag, leadingState, stateOf, stateWords, within } from "./register-words.ts";
+import { checklistKind, DEFAULT_KINDS, dispositionOfReason, dispositionWord, kindOfTag, leadingState, stateOf, stateWords, within, priorityOf } from "./register-words.ts";
 
 export const ALIASES: Record<string, keyof Item> = {
   id: "id",
@@ -249,6 +249,8 @@ export function normalize(rows: RegisterRow[], config: RegisterConfig = {}): { i
       else if (field === "tags") (item.tags ??= []).push(...value.split(/[\s,]+/).map((t) => t.replace(/^#/, "").toLowerCase()).filter(Boolean));
       else if (field && value) (item as unknown as Record<string, unknown>)[field] = value;
     }
+    // A priority in words is read as P0 to P3, and a severity is one where no priority is given (NS-1162).
+    item.pri = item.pri ? (priorityOf(item.pri) ?? item.pri) : (priorityOf(item.severity) ?? "");
     // A state may carry a date, as in "open (2026-11-30)".
     item.tags = [...new Set([...hashtags(item.what), ...(item.tags ?? [])])];
     const rawState = item.state;

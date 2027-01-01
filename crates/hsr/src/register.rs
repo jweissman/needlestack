@@ -76,6 +76,17 @@ pub(crate) fn split_row(line: &str) -> Vec<&str> {
     cells
 }
 
+/// The priority a word of a Priority or a Severity column means (register-words.ts `priorityOf`).
+fn priority(word: &str) -> Option<&'static str> {
+    Some(match word.trim().to_lowercase().as_str() {
+        "critical" | "blocker" | "urgent" | "highest" | "s0" => "P0",
+        "high" | "major" | "s1" => "P1",
+        "medium" | "moderate" | "normal" | "minor" | "s2" => "P2",
+        "low" | "trivial" | "lowest" | "s3" => "P3",
+        _ => return None,
+    })
+}
+
 pub(crate) fn decode_cell(cell: &str) -> Cow<'_, str> {
     if cell.contains(r"\|") {
         Cow::Owned(cell.replace(r"\|", "|"))
@@ -315,6 +326,15 @@ impl Reader {
                 Some("disposition") => column = value.into_owned(),
                 _ => {}
             }
+        }
+        // A priority in words is read as P0 to P3, and a severity is one where no priority is given (NS-1162).
+        let said = if item.pri.is_empty() {
+            item.severity.as_deref().unwrap_or_default()
+        } else {
+            item.pri.as_str()
+        };
+        if let Some(pri) = priority(said) {
+            item.pri = pri.to_owned();
         }
         let raw_state = if decode_pipes {
             decode_cell(raw_state)

@@ -52,6 +52,8 @@ export interface Stats {
     faults: string[];
     /** Sources committed once and unreadable now (NS-421, NS-430): the counts above are partial and an absence is unknown. Absent when whole. */
     partial?: { source: string; why: string; restore: string }[];
+    /** Lists of work that are there and hs cannot read, each with what to do; looked for where there is no item at all (NS-1163). */
+    not_read?: string[];
   };
   flow: {
     opened: RegisterEvent[];
@@ -361,6 +363,11 @@ function registerOf(ctx: RunContext, work: Item[], open: Item[], stateOf: (i: It
   };
 }
 
+async function listsLeftOut(root: string, items: readonly Item[]): Promise<{ not_read?: string[] }> {
+  const lists = items.length ? [] : await (await import("./init-find.ts")).listsNotRead(root);
+  return lists.length ? { not_read: lists } : {};
+}
+
 /** What opened, closed and reopened in the window, and how old and how stale the open work is. */
 function flowOf(ctx: RunContext, open: Item[], versions: Awaited<ReturnType<typeof pastOf>>, { events, items: history }: ReturnType<typeof transitions>, since: string, now: Date): Stats["flow"] {
   // Flow is about work; initiatives are the frame it moves in.
@@ -460,7 +467,7 @@ export async function stats(ctx: RunContext, opts: { windowDays?: number; now?: 
       dirty: statusPorcelain(ctx.root).split("\n").filter(Boolean).length,
       commits_in_window: inWindowCount,
     },
-    register: registerOf(ctx, work, open, stateOf, commitments, register),
+    register: { ...registerOf(ctx, work, open, stateOf, commitments, register), ...(await listsLeftOut(ctx.root, register.items)) },
     flow: flowOf(ctx, open, versions, moves, since, now),
     initiatives: p.initiatives,
     blockers,
@@ -563,6 +570,7 @@ export function summaryFrame(s: Stats, extra: { sprint?: string; goal?: Goal; si
       ...(r.partial?.length ? [`? PARTIAL: ${r.partial.map((p) => p.source).join(", ")} unread (hs stats register)`] : []),
     ],
   });
+  for (const l of r.not_read ?? []) aspects.push({ name: "not read", value: l });
   // Said only when something is on its way: "none in flight; nothing blocked" is no news.
   const q = s.queue;
   const up = s.lanes.unpushed;

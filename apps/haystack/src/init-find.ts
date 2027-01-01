@@ -21,6 +21,23 @@ export function otherIdColumn(text: string): string | undefined {
   return undefined;
 }
 
+export const HISTORY = /(^|[/._-])(archive[sd]?|history|historical|old|legacy|records?|done|closed|retired|attic)([/._-]|$)/i;
+export const REGISTER_NAMES = /(register|backlog|bugs?|issues|defects|todo|tasks|tickets|punchlist|roadmap)/i;
+// Pages that mention work without keeping it (issue #5: Kyrie's current-sprint table and nightly report were proposed).
+export const INCIDENTAL = /(^|[/._-])(sprints?|current-sprint|nightly|reports?|status|standups?|weekly|daily|retros?|minutes|release-notes)([/._-]|$)/i;
+
+/** The lists of work a repository has and hs cannot read, each with what to do: for a page that would say "0 open" above them (NS-1163). */
+export async function listsNotRead(root: string): Promise<string[]> {
+  const files = ((tryGit(root, "ls-files", "-z", "--", "*.md")) ?? "").split("\0").filter((f) => REGISTER_NAMES.test(f) && !HISTORY.test(f) && !INCIDENTAL.test(f));
+  const out: string[] = [];
+  for (const f of files.slice(0, 50)) {
+    const file = Bun.file(join(root, f));
+    const column = (await file.exists()) && file.size < 2_000_000 ? otherIdColumn(await file.text()) : undefined;
+    if (column) out.push(`${f}: its table has a status and no ID column. Rename "${column}" to ID, and name the file in .haystack: [register] sources = ["${f}"]`);
+  }
+  return out;
+}
+
 /** What init says of such a list, and what --register refuses it with. */
 export const noIdColumn = (file: string, column: string) => `${file}: its table has a status and no ID column. Rename "${column}" to ID and hs init reads it`;
 

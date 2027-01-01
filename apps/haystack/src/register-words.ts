@@ -95,6 +95,26 @@ function candidatesOf(words: Record<string, string[]>) {
   return c;
 }
 
+/** The words a Priority or a Severity column uses for P0 to P3 (NS-1162); crates/hsr/src/register.rs `priority` has the same. */
+const PRIORITY_WORDS = [["critical", "blocker", "urgent", "highest", "s0"], ["high", "major", "s1"], ["medium", "moderate", "normal", "minor", "s2"], ["low", "trivial", "lowest", "s3"]];
+
+/** The priority a word means, or undefined where it says none that is known. */
+export function priorityOf(word: string | undefined): string | undefined {
+  const w = word?.trim().toLowerCase();
+  const n = w ? PRIORITY_WORDS.findIndex((list) => list.includes(w)) : -1;
+  return n < 0 ? undefined : `P${n}`;
+}
+
+/** A priority in the words of the column it goes into, by what its other cells say: P1, High, S1 or major. */
+export function priorityCell(pri: string, cells: readonly string[], severity: boolean): string {
+  const same = cells.find((c) => priorityOf(c) === pri);
+  if (same) return same.trim();
+  const sample = cells.find((c) => priorityOf(c)) ?? (severity ? "Critical" : undefined);
+  if (!sample) return pri;
+  const word = /^s\d$/i.test(sample.trim()) ? pri.replace("P", "S") : ["Critical", "High", "Medium", "Low"][Number(pri[1])]!;
+  return /^[a-z]/.test(sample.trim()) ? word.toLowerCase() : word;
+}
+
 /** Edit distance, for near misses ("opne", "stauts"). */
 export function distance(a: string, b: string): number {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);

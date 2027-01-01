@@ -255,7 +255,7 @@ function lintTables(source: string, found: ReturnType<typeof tables>, parsed: Re
       const near = KNOWN_COLUMNS.includes(col) ? undefined : KNOWN_COLUMNS.find((k) => k.length > 3 && within(col, k, k.length >= 6 ? 2 : 1));
       if (near) add("warning", where, "unknown-column", `column "${col}" is not read; did you mean "${near}"?`);
     }
-    for (const need of ["what", "state", "pri"]) if (!t.header.some((h) => KNOWN_COLUMNS.includes(h) && aliasOf(h) === need)) add("warning", where, "missing-column", `table has no ${need} column`);
+    for (const need of ["what", "state", "pri"]) if (!t.header.some((h) => KNOWN_COLUMNS.includes(h) && (aliasOf(h) === need || (need === "pri" && aliasOf(h) === "severity")))) add("warning", where, "missing-column", `table has no ${need} column`);
   }
   // Id prefixes per table: a stray prefix is usually a typo.
   for (const t of found) {

@@ -209,7 +209,8 @@ async function nextRun(call: Call): Promise<number | undefined> {
   tell({ next: options.map(({ command, why }) => ({ command, why })) });
   if (call.json) console.log(JSON.stringify({ schema: NEXT_SCHEMA, options, pulls: pulls.readPulls(ctx.root) ?? null }, null, 2));
   else {
-    if (!options.length) console.log(await isNew(ctx) ? "nothing is filed yet: hs feature 'what you want' or hs bug 'what is wrong' files the first piece of work" : "✓ nothing needs you: hs stats for where things stand");
+    const lists = options.length || !(await isNew(ctx)) ? [] : await (await import("../../init-find.ts")).listsNotRead(ctx.root);
+    if (!options.length) console.log(lists.length ? ["there is a list of work that hs cannot read:", ...lists.map((l) => `  ${l}`)].join("\n") : await isNew(ctx) ? "nothing is filed yet: hs feature 'what you want' or hs bug 'what is wrong' files the first piece of work" : "✓ nothing needs you: hs stats for where things stand");
     // In a pipe its lines are the steps and nothing else, at most four (NS-491): a script takes the first, and --json has the pull requests.
     else if (!process.stdout.isTTY && !call.action) {
       const w = Math.max(...options.map((o) => o.command.length));

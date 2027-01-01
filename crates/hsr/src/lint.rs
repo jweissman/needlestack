@@ -115,7 +115,7 @@ pub fn report(root: &Path, config: &Value, facts: &Facts, atlas: &Atlas, manifes
                 if !table
                     .header
                     .iter()
-                    .any(|column| field(column) == Some(needed))
+                    .any(|column| field(column) == Some(needed) || (needed == "pri" && field(column) == Some("severity")))
                 {
                     report.add(
                         "warning",

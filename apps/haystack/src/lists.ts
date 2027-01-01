@@ -62,19 +62,19 @@ export function atlasNames(v: AtlasView): Map<Node, string> {
 
 export function atlasFrame(v: AtlasView, root: string): Frame {
   const t = v.totals;
-  if (!t.capabilities && !t.items) return { name: "ATLAS", about: v.source ? `nothing on the map yet: ${v.source} names nothing the product does. Under a ## heading of it, write - \`NAME\` and what that is (the page itself shows how)` : 'nothing on the map yet: name a capability in the register, or [atlas] source = "…" in .haystack', aspects: [] };
+  if (!t.capabilities && !t.items) return { name: "ATLAS", about: v.source ? `nothing on the map yet: ${v.source} names nothing the product does. Under a ## heading of it, write - \`NAME\` and what that is (the page itself shows how)${v.unmapped.length ? `. ${count(v.unmapped.length, "item")} ${v.unmapped.length === 1 ? "is" : "are"} filed and on no part of it` : ""}` : 'nothing on the map yet: name a capability in the register, or [atlas] source = "…" in .haystack', aspects: [] };
   const names = atlasNames(v);
   // The sections, where they fit a screen; else the aspects they are in.
   const sections = v.nodes.flatMap((n) => (n.children.length ? n.children : [n]));
   const [shown, more] = rows(byOpen(sections.length <= FEW + 1 ? sections : v.nodes), "atlas --all");
   const bare = leaves(v.nodes).filter((c) => !pinned(c)).length;
-  return frame("ATLAS", root, `${t.closed - t.refused} item${t.closed - t.refused === 1 ? "" : "s"} done, ${t.open} open${t.held ? `, ${t.held} held` : ""}`, {
+  return frame("ATLAS", root, `${t.closed - t.refused} item${t.closed - t.refused === 1 ? "" : "s"} done, ${t.open} open${t.held ? `, ${t.held} held` : ""}${v.unmapped.length ? `, ${v.unmapped.length} not on the map` : ""}`, {
     lede: v.stale ? [`⚠ ${title(v.stale, 100)}`] : [],
     aspects: [
       ...shown.map((n) => ({ name: names.get(n)!, theirs: true, value: says(n.rollup) })),
       ...(t.unfiled ? [{ name: "unfiled", value: `${t.unfiled} of ${count(t.capabilities, "capability", "capabilities")} have no item filed` }] : []),
       ...(bare ? [{ name: "unpinned", value: `${bare} of ${t.capabilities} have no pin (a test that proves a claim)` }] : []),
-      ...(v.unmapped.length ? [{ name: "unmapped", value: `${count(v.unmapped.length, "item")} not on the map` }] : []),
+      ...(v.unmapped.length ? [{ name: "unmapped", value: `${count(v.unmapped.length, "item")} not on the map: hs atlas unmapped` }] : []),
       way("hs atlas NAME opens a part", "--all prints the whole map"),
     ],
     after: more,

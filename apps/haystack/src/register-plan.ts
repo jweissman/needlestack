@@ -5,7 +5,7 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { dayOf } from "./calendar.ts";
 import type { Item, RegisterRow } from "./register-item.ts";
 import { ALIASES, escapeKinds, escapeMeta, FIELD, isCut, parseRegister, splitRow, tables, type Table } from "./register-parse.ts";
-import { checkClosure, checklistKind, DEFAULT_KINDS, dispositionWord, leadingState, STATE_WORDS, stateOf, stateWords } from "./register-words.ts";
+import { checkClosure, checklistKind, DEFAULT_KINDS, dispositionWord, leadingState, STATE_WORDS, stateOf, stateWords, priorityCell } from "./register-words.ts";
 import { lookFor, readRegister, unreadWords } from "./register.ts";
 
 
@@ -69,10 +69,18 @@ export function insertRow(text: string, source: string, values: Record<string, s
     const tags = target.header.some((h) => (ALIASES[h] ?? h) === "tags");
     values = tags ? { ...values, tags: `${values.tags ?? ""} #${values.kind}`.trim() } : { ...values, what: `${values.what} #${values.kind}` };
   }
+  if (values.pri) values = { ...values, ...priorityIn(target.header, text, source, values.pri) };
   const row = `| ${target.header.map((h) => escapeCell(values[ALIASES[h] ?? h] ?? values[h] ?? "")).join(" | ")} |`;
   const lines = text.split("\n");
   insertLine(lines, target.end, row);
   return lines.join("\n");
+}
+
+/** A priority as the table writes it: in its priority column, or as a severity where it has only that, and in the words its rows use (NS-1162). */
+function priorityIn(header: readonly string[], text: string, source: string, pri: string): { pri?: string; severity?: string } {
+  const field = header.some((h) => ALIASES[h] === "pri") || !header.some((h) => ALIASES[h] === "severity") ? "pri" : "severity";
+  const cells = parseRegister(text, source).flatMap((r) => Object.entries(r.cells).flatMap(([h, v]) => (ALIASES[h] === field && v ? [v] : [])));
+  return { [field]: priorityCell(pri, cells, field === "severity") };
 }
 
 /** Rewrites one cell of an existing row, located by its bronze source line. */
@@ -321,6 +329,10 @@ export async function planSetField(root: string, config: RegisterConfig = {}, id
   if (field === "what") value = value.replace(/\s+/g, " ").replace(/\|/g, "/").trim();
   if (field === "what" && !value) throw new Error("--what needs some words");
   const text = written ?? (await Bun.file(`${root}/${item.source}`).text());
-  const before = rawCell(text, item, field);
-  return { path: item.source, next: setCell(text, item, field, value), description: `set ${id} ${field} ${before || "—"} → ${value}` };
+  const row = parseRegister(text, item.source).find((r) => r.line === item.line);
+  const asWritten = field === "pri" && row && row.shape !== "checklist" ? Object.entries(priorityIn(Object.keys(row.cells), text, item.source, value))[0]! : undefined;
+  const [place, cell] = (asWritten ?? [field, value]) as ["pri" | "severity", string];
+  const before = rawCell(text, item, place);
+  if (cell !== value) return { path: item.source, next: setCell(text, item, place, cell), description: `set ${id} ${field} ${before || "—"} → ${cell} (${value})` };
+  return { path: item.source, next: setCell(text, item, place, value), description: `set ${id} ${field} ${before || "—"} → ${value}` };
 }

@@ -219,8 +219,8 @@ describe("hs lint, atlas and punchlist", () => {
       "docs/register.md",
       text
         .replace("| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| WG-1", "| id | what | kind | state | pri | capability | owner | colour | impcat | impact |\n|---|---|---|---|---|---|---|---|---|---|\n| WG-1")
-        .replace("| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify |", "| WG-1 | slugify drops unicode letters | defect | open | high | slugify | dana | red | | enormous |")
-        .replace("| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | P2 | count |", "| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | high | count | | | | |"),
+        .replace("| WG-1 | slugify drops unicode letters | defect | open | P1 | slugify |", "| WG-1 | slugify drops unicode letters | defect | open | soon | slugify | dana | red | | enormous |")
+        .replace("| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | P2 | count |", "| WG-2 | widgetCount counted blank names | defect | closed (2026-11-02) | soon | count | | | | |"),
     );
     const r = await f.hs("lint", "--json");
     expect(r.code).toBe(1);
@@ -229,7 +229,7 @@ describe("hs lint, atlas and punchlist", () => {
     expect(errors.map((e: { rule: string }) => e.rule)).toEqual(["impact"]);
     expect(warnings.map((w: { rule: string; message: string }) => `${w.rule}: ${w.message}`).sort()).toEqual([
       // WG-2 is closed: history keeps the priorities of its day, so only the open WG-1 is named.
-      "priority-format: WG-1 priority \"high\" is not P0–P3; it is ranked as unknown",
+      "priority-format: WG-1 priority \"soon\" is not P0–P3; it is ranked as unknown",
       'unknown-column: column "impcat" is not read; did you mean "impact"?',
     ]);
     const v = await f.hs("verify");
