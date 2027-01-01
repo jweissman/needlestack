@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ran } from "./proofs.ts";
-import { inRounds, round } from "./rounds.ts";
+import { inRounds, passAlone, round } from "./rounds.ts";
 
 const ran = (failed: string[]) => ({ failed, ms: 1000, said: [] }) as unknown as Ran;
 
@@ -61,3 +61,13 @@ test("hs check that is stopped says what it found and what it did not reach, kee
     rmSync(root, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("a spec that failed on a busy machine is run once by itself, and is no red where it then passes; nothing is asked on a quiet one (NS-1171)", async () => {
+  const asked: unknown[] = [];
+  const go = async (some: string[], o: object) => (asked.push([some, o]), ran(["b"]));
+  const ms = new Map([["a", 1000], ["b", 1000], ["long", 40_000]]);
+  expect(await passAlone(["a", "b"], ms, 1.7, go)).toEqual(["a"]);
+  expect(asked).toEqual([[["a", "b"], { workers: 1, round: true }]]);
+  for (const [failed, load] of [[["a"], 0.9], [[], 3], [["long"], 3], [["1", "2", "3", "4", "5", "6", "7"], 3]] as [string[], number][]) expect(await passAlone(failed, ms, load, go)).toEqual([]);
+  expect(asked).toHaveLength(1);
+});

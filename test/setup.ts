@@ -12,6 +12,9 @@ delete process.env.HAYSTACK_PROGRESS;
 // A suite run as a heavy task (NS-542) inherits the slot its parent holds; tests take and test slots of their own.
 delete process.env.HAYSTACK_SLOT;
 
+// hs check runs a red again where the machine is busy (NS-1171), and under the suite it always is: a test says itself when it means that.
+process.env.HAYSTACK_LOAD = "0.5";
+
 // A repository a test makes lives for seconds, so git's upkeep of it is waste: after a commit git starts `git maintenance` (2,036 of the suite's 27,409
 // git processes), a new repository gets 15 sample hooks, and every object is flushed to disk (NS-675). An empty hooks directory stays: tests write there.
 const quiet = [["maintenance.auto", "false"], ["gc.auto", "0"], ["core.fsync", "none"]] as const;

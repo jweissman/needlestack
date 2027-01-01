@@ -28,7 +28,8 @@ export interface Excuses {
 /** More failed files than this is a broken batch or a broken machine, not a flake. */
 export const MOST_FILES = 3;
 
-export const loadNow = (): number => +(loadavg()[0]! / Math.max(1, cpus().length)).toFixed(2);
+/** The work the machine has for each core. HAYSTACK_LOAD says it in its place: a test of what a busy machine does is then the same on any. */
+export const loadNow = (): number => +Number(process.env.HAYSTACK_LOAD || loadavg()[0]! / Math.max(1, cpus().length)).toFixed(2);
 
 // Under GitHub Actions bun opens a group for each file, unless an agent runs it (CLAUDECODE), so it is not seen by running this by hand (NS-848).
 const HEADER = /^(?:::group::)?([^\s:]\S*\.(?:test|spec)\.[cm]?[jt]sx?):\s*$/;

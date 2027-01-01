@@ -403,7 +403,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
       else if (!tests) detail.push(`${proof.file} does not exist`);
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
-      else if (failedNow(ending(proof))) detail.push(`"${proof.test}" failed on its last run (haystack pins --run)`);
+      else if (failedNow(ending(proof))) detail.push(`"${proof.test}" failed on its last run: ${/\.[cm]?[jt]sx?$/.test(proof.file) ? `hs proofs run ${proof.file}` : "hs pins --run"} runs it again`);
       if (detail.length > sound) failed.push({ spec: proof.file, test: proof.test, revision: ending(proof)?.revision ?? revision });
       proofs.set(proofKey(capability, pin.id, proof.file, proof.test), { ...(detail.length > sound ? { fault: detail[sound] } : {}), ran: passedNow(ending(proof)) });
     }

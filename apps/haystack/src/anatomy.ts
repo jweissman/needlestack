@@ -54,8 +54,8 @@ export function pinReasonWords(detail: string[], error?: string, proof?: string)
     if (m) return `its test file is gone: ${m[1]}`;
     m = d.match(/^"(.*)" is skip, todo or failing$/s);
     if (m) return `its test is switched off: ${m[1]}`;
-    m = d.match(/^"(.*)" failed on its last run/s);
-    if (m) return `its test failed: ${m[1]}`;
+    m = d.match(/^"(.*)" failed on its last run(?:: (.*) runs it again)?/s);
+    if (m) return `its test failed: ${m[1]}${m[2] ? ` (again: ${m[2]})` : ""}`;
     m = d.match(/^(.+) is quarantined(?:: (.*))?$/s);
     if (m) return `its test file is quarantined: ${m[1]}${m[2] ? ` (${m[2]})` : ""}`;
     return proof === "runner" ? `its command failed: ${first(d.trim()).trim()}` : first(d);

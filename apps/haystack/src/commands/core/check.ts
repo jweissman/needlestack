@@ -239,26 +239,29 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const untimed = wants.some((s) => !ms.has(s));
   if (wants.length) say(`  › ${wants.length} spec${wants.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
   const long = untimed ? wants.length > 10 : expected > 30;
-  const { inRounds } = await import("../../rounds.ts");
+  const { inRounds, passAlone } = await import("../../rounds.ts");
   const go = (slot?: string) => inRounds(wants, (some, o) => proofs.run(root, some, ctx.revision, { slot, workers, ...o }), { long: long && !within, ms, failed: lately, workers, say });
   const before = (await import("../../worktree.ts")).dirtyProofInputs(root, ctx.revision);
   const { done: run, ran, left: cut, stopped } = wants.length ? await take(long, go) : { done: [], ran: undefined, left: [], stopped: undefined };
   left.push(...cut);
+  const load = (await import("../../flakes.ts")).loadNow();
+  const alone = new Set(stopped ? [] : await passAlone(ran?.failed ?? [], ms, load, (some, o) => proofs.run(root, some, ctx.revision, o)));
   const { specs: now, tests } = await proofs.lookup(root, there);
   const its = await pytest(root, within || stopped ? [] : python, atlas.outside, say); // a budget holds only what has a time kept, and these have none
-  const failed = new Set([...(ran?.failed ?? []), ...its.failed]);
+  const failed = new Set([...(ran?.failed ?? []).filter((s) => !alone.has(s)), ...its.failed]);
   const unrun = [...notOurs, ...its.problems.keys()];
   if (within || stopped) left.push(...python);
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...[...run, ...its.ends.keys()].map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...unrun.map((s) => [s, "not ours"] as const), ...[...out.keys()].map((s) => [s, "quarantined"] as const)]);
   const testsOf = (s: string) => its.ends.get(s) ?? reported?.passed.get(s) ?? tests(s);
   const ended = (s: string, t: string) => endOf(testsOf(s), t);
-  const { red, why } = await whatFailed(ran?.said ?? [], run);
+  const { red: reds, why } = await whatFailed(ran?.said ?? [], run);
+  const red = reds.filter((r) => !alone.has(r.file));
   await remember(ctx, { claims, written }, did, ended, before, [...red, ...its.red], gadgets);
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known, true) } : {}),
     gadgets: gadgets.map(({ butForPins: _, bare: __, failed: ___, ...g }) => g), seconds: Math.round(((ran?.ms ?? 0) + its.ms) / 100) / 10,
-    ...(stopped ? { stopped } : {}), never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : (why(s, t) ?? its.why(s, t))), (s, t) => otherName(Object.keys(testsOf(s) ?? {}), t)),
+    ...(stopped ? { stopped } : {}), ...(alone.size ? { busy: { load, specs: [...alone] } } : {}), never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : (why(s, t) ?? its.why(s, t))), (s, t) => otherName(Object.keys(testsOf(s) ?? {}), t)),
     specs: { run: run.length + its.ends.size, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass

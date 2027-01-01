@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { apartIn, byCapability, checkFrame, fitting, never, standing, unloaded, type Checked, type Claim, type Did } from "./check.ts";
+import { apartIn, broken, byCapability, checkFrame, fitting, never, standing, unloaded, type Checked, type Claim, type Did } from "./check.ts";
 import { draw } from "./frame.ts";
 import { endOf } from "./pins.ts";
 
@@ -319,4 +319,10 @@ test("whose the reds are is said before they are, and the change's own are named
   expect(page([ran("x", "before"), ran("z", "since")])).toMatch(/your change ✗ 1 of 2 reds is its doing; the other was there before it: it fails the same without it\n +a\.test\.ts › z  \(not red without it\)/);
   expect(page([ran("x", "before"), name])).toContain("your change ? 1 of 2 reds was there before it: it fails the same without it; 1 promise names no test there is, and whether that is new is not known");
   expect(page(undefined)).not.toContain("your change");
+});
+
+test("specs that failed on a busy machine and passed alone are named, and fail nothing (NS-1171)", () => {
+  const c = { about: "x", gadgets: [], parts: [], seconds: 1, busy: { load: 1.7, specs: ["a.test.ts"] }, specs: { run: 2, failed: [], proved: 0, left: [], elsewhere: 0 } } as unknown as Checked;
+  expect(draw(checkFrame(c, "hs check"))).toMatch(/busy +\? 1 spec failed while the machine had 1\.7 times the work it has cores for, and passed alone\n +a\.test\.ts/);
+  expect(broken(c)).toBe(false);
 });

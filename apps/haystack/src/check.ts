@@ -114,6 +114,8 @@ export interface Checked {
   edited?: string[];
   /** For a change: each red, and whether it was there before it (at-base.ts). */
   reds?: { spec: string; test: string; when: "before" | "since" | "unknown"; /** It was run at the base to tell. */ ran?: true; /** Nothing failed: a promise names a test that is not there. */ name?: true }[];
+  /** Specs that failed while the machine had `load` times the work it has cores for, and passed when they were run by themselves (NS-1171). */
+  busy?: { load: number; specs: string[] };
   /** It was stopped before its end: `specs.left` was not reached (NS-1170). */
   stopped?: true;
   /** NS-929: set where nothing was checked: what would give the check something to look at. */
@@ -243,6 +245,7 @@ export function checkFrame(c: Checked, again: string, behind: readonly string[] 
     ...(c.specs.reported?.unread.length ? [{ name: "report", value: "not taken, so its specs were run or are proved as before", lines: c.specs.reported.unread } as Aspect] : []),
     ...(c.specs.reported?.misread?.length ? [{ name: "names", mark: "?", value: `${many(c.specs.reported.misread.length, "test")} hs reads in a spec, and the suite had none of that name: a pin on one proves nothing`, lines: [...c.specs.reported.misread.slice(0, SHOWN), ...(c.specs.reported.misread.length > SHOWN ? [`and ${c.specs.reported.misread.length - SHOWN} more: --json has them all`] : [])] } as Aspect] : []),
     ...skips(skipped),
+    ...(c.busy ? [{ name: "busy", mark: "?" as const, value: `${many(c.busy.specs.length, "spec")} failed while the machine had ${c.busy.load} times the work it has cores for, and passed alone`, lines: c.busy.specs }] : []),
     ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} ${c.stopped ? "had not run when this was stopped" : "did not fit"}, so ${many(sum(c.parts, (p) => p.unsaid) - skipped.length, "promise")} ${sum(c.parts, (p) => p.unsaid) - skipped.length === 1 ? "was" : "were"} not looked at: ${again} ${c.stopped && again.endsWith("--changed") ? "goes on from here" : "runs them all"}`, lines: [...c.specs.left.slice(0, SHOWN), ...(c.specs.left.length > SHOWN ? [`… ${c.specs.left.length - SHOWN} more: --json lists them`] : [])] } as Aspect] : []),
     // Most of them, or it is not worth a line: nobody opened hs proofs for the weeks that it was all of ours (NS-879).
     ...(c.never && c.never.specs * 2 >= c.never.of && c.never.specs > 3 ? [{ name: "reuse", value: `${c.never.specs} of ${c.never.of} specs run every time, whatever changed, since hs cannot see all they use. The dearest reason, in ${c.never.reasons[0]!.specs}: ${c.never.reasons[0]!.why}. hs proofs lists them` } as Aspect] : []),
