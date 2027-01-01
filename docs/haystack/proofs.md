@@ -83,6 +83,9 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
   (NS-1169): what fails there twice was there before, and what does not is the change's. That takes up to a minute, or with `--within` up to half as long again as
   you gave, and some ten seconds more in a large repository to make the worktree (`[land]` or `[adopt]` `link` and `setup` make it ready). What there was no time
   for, and what bun does not run, *may* be the change's. A promise that names no test there is counts apart, where the map may have changed.
+- A run of more than half a minute goes in rounds (NS-1170): what failed last and what is cheapest first, for some 15 seconds, then 30, then a minute each. After
+  each it says on stderr how many specs have run and which failed. Stopped by Ctrl-C or by a time limit, it prints its report of the rounds that ended, names what it
+  did not reach, and exits 1. Those rounds are kept, so `hs check --changed`, asked again, goes on from there.
 - What changed is counted from the trunk: `[land] trunk`, else `main`, else `master`, here or on origin; `--base REF` names another. Where this clone has none of
   them, or not the history that joins it to your commits, `check --changed`, `assess` and `repo at-stake` refuse with exit 2: compared with `HEAD` they would pass over
   everything that is committed. A pull request's checkout is such a clone unless it is fetched whole (`actions/checkout` with `fetch-depth: 0`).

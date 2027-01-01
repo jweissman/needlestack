@@ -833,6 +833,10 @@ export interface RunOptions {
   workers?: number;
   /** This run answers for another, which writes the line of both. */
   within?: boolean;
+  /** Ends it: nothing is recorded, and the run is refused. */
+  signal?: AbortSignal;
+  /** A later round of one check (rounds.ts): counted with the first, but for a lookup that was wrong. */
+  round?: boolean;
 }
 
 /** The specs shared out among so many processes at most, the dearest first and each to the one with the least to do. */
@@ -882,7 +886,7 @@ export async function tryLeftOut(root: string, specs: string[], revision: string
  * Runs every spec named and keeps what each read; says what a lookup would have skipped. Isolated, the run is the spec's record. In a shared process one
  * spec's cache can answer for another's work, so there a spec keeps the inputs it had, each as it is now, and gains those it was seen to use.
  */
-export async function run(root: string, specs: string[], revision: string, { slot, shared, workers, within }: RunOptions = {}): Promise<Ran> {
+export async function run(root: string, specs: string[], revision: string, { slot, shared, workers, within, signal, round }: RunOptions = {}): Promise<Ran> {
   const dir = dirOf(root);
   if (!dir) throw new Error("not a git repository (or --pure), so hs keeps no proofs here");
   const before = known(root, specs).specs;
@@ -903,10 +907,15 @@ export async function run(root: string, specs: string[], revision: string, { slo
       const report = join(tmp, `${i}.xml`);
       const argv = ["bun", "test", `--config=${join(tmp, "bunfig.toml")}`, shared ? "--no-isolate" : "--isolate", `--timeout=${TIMEOUT_MS}`, "--reporter=junit", `--reporter-outfile=${report}`, ...some.map((x) => `./${x}`)];
       const p = Bun.spawn(argv, { cwd: root, stdin: "ignore", stdout: "ignore", stderr: "pipe", env: { ...process.env, ...taskOf(root), HAYSTACK_READS: tmp, HAYSTACK_READS_OF: undefined, HAYSTACK_READS_ROOT: undefined, HAYSTACK_READS_REVISION: its, ...(shared ? { HAYSTACK_READS_SHARED: "1" } : {}), ...(slot ? { HAYSTACK_SLOT: slot } : {}) } });
+      const end = () => p.kill("SIGKILL");
+      signal?.addEventListener("abort", end);
+      if (signal?.aborted) end();
       const text = await new Response(p.stderr).text();
       const code = await p.exited;
+      signal?.removeEventListener("abort", end);
       return { specs: some, code, text, results: existsSync(report) ? specResults(readFileSync(report, "utf8")) : new Map() as ReturnType<typeof specResults> };
     }));
+    if (signal?.aborted) throw new Error("the run was stopped");
 
     const seen = new Map<string, Seen>();
     const imports = new Map<string, string[]>();
@@ -961,7 +970,7 @@ export async function run(root: string, specs: string[], revision: string, { slo
     ranSomething();
     const ms = Date.now() - began;
     const said = ends.filter((e) => e.code).map((e) => e.text);
-    if (!within) logged(dir, { at, revision, ran: specs.length, failed: failed.length, skipped: would.length, wrong, ms });
+    if (!within && (!round || wrong.length)) logged(dir, { at, revision, ran: specs.length, failed: failed.length, skipped: would.length, wrong, ms });
     return { specs: before, failed, skipped: would.length, skippedMs: would.reduce((n, b) => n + (b.last?.ms ?? 0), 0), wrong, ms, output: said.join("\n"), said };
   } finally {
     rmSync(tmp, { recursive: true, force: true });

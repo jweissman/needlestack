@@ -122,7 +122,7 @@ async function askBase(ctx: Awaited<ReturnType<Call["context"]>>, base: string, 
   const ms = await timesOf(ctx.root, [], ctx.config.assess?.timings);
   const ran = new Set(reds.filter((r) => !absent.has(r)).map((r) => r.spec)); // a test that failed is asked about before a name that is wrong
   const specs = [...new Set(reds.filter((r) => r.when === "unknown" && isSpec(r.spec)).map((r) => r.spec))].sort((a, b) => Number(ran.has(b)) - Number(ran.has(a)) || (ms.get(a) ?? 0) - (ms.get(b) ?? 0));
-  if (!specs.length) return reds;
+  if (!specs.length || !seconds) return reds;
   console.error(`  › ${specs.length} spec${specs.length === 1 ? "" : "s"} that failed, as the files were before the change: ${seconds} s at most`);
   const testsIn = (s: string) => reds.filter((r) => r.spec === s && r.test !== WHOLE && !absent.has(r)).map((r) => r.test);
   const { endsAtBase } = await import("../../culprit.ts");
@@ -170,7 +170,7 @@ async function answer(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked,
   const C = await import("../../check.ts");
   const behind = await knownOf(ctx, failed, began, true);
   if (behind.known.length) found.behind = behind.known;
-  const reds = o.base === undefined ? undefined : await redsOf(ctx, found, o.base, o.within ? Math.min(60, Math.max(10, Math.round(Number(o.within) / 2))) : 60);
+  const reds = o.base === undefined ? undefined : await redsOf(ctx, found, o.base, found.stopped ? 0 : o.within ? Math.min(60, Math.max(10, Math.round(Number(o.within) / 2))) : 60);
   if (reds) found.reds = reds;
   const { editedSince, editedWords } = await import("../../edited.ts");
   const edited = C.broken(found) ? await editedSince(ctx.root, Date.parse(began)) : [];
@@ -233,19 +233,22 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const due = wanted.filter((s) => !reported?.passed.has(s));
   const { workers, take } = await room(ctx, within, say);
   const ms = await timesOf(root, known, ctx.config.assess?.timings);
-  const { run, left } = within ? C.fitting(due, ms, new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec)), Number(within), workers) : { run: due, left: [] };
-  const expected = Math.max(run.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...run.map((s) => ms.get(s) ?? 0)) / 1000;
-  const untimed = run.some((s) => !ms.has(s));
-  if (run.length) say(`  › ${run.length} spec${run.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
-  const go = (slot?: string) => proofs.run(root, run, ctx.revision, { slot, workers });
-  const long = untimed ? run.length > 10 : expected > 30;
+  const lately = new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec));
+  const { run: wants, left } = within ? C.fitting(due, ms, lately, Number(within), workers) : { run: due, left: [] };
+  const expected = Math.max(wants.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...wants.map((s) => ms.get(s) ?? 0)) / 1000;
+  const untimed = wants.some((s) => !ms.has(s));
+  if (wants.length) say(`  › ${wants.length} spec${wants.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
+  const long = untimed ? wants.length > 10 : expected > 30;
+  const { inRounds } = await import("../../rounds.ts");
+  const go = (slot?: string) => inRounds(wants, (some, o) => proofs.run(root, some, ctx.revision, { slot, workers, ...o }), { long: long && !within, ms, failed: lately, workers, say });
   const before = (await import("../../worktree.ts")).dirtyProofInputs(root, ctx.revision);
-  const ran = run.length ? await take(long, go) : undefined;
+  const { done: run, ran, left: cut, stopped } = wants.length ? await take(long, go) : { done: [], ran: undefined, left: [], stopped: undefined };
+  left.push(...cut);
   const { specs: now, tests } = await proofs.lookup(root, there);
-  const its = await pytest(root, within ? [] : python, atlas.outside, say); // a budget holds only what has a time kept, and these have none
+  const its = await pytest(root, within || stopped ? [] : python, atlas.outside, say); // a budget holds only what has a time kept, and these have none
   const failed = new Set([...(ran?.failed ?? []), ...its.failed]);
   const unrun = [...notOurs, ...its.problems.keys()];
-  if (within) left.push(...python);
+  if (within || stopped) left.push(...python);
   const did = new Map<string, Did>([...[...(reported?.passed.keys() ?? [])].map((s) => [s, "passed"] as const), ...[...run, ...its.ends.keys()].map((s) => [s, failed.has(s) ? "failed" : "passed"] as const), ...skip.map((s) => [s, "proved"] as const), ...left.map((s) => [s, "left"] as const), ...gone.map((s) => [s, "gone"] as const), ...unrun.map((s) => [s, "not ours"] as const), ...[...out.keys()].map((s) => [s, "quarantined"] as const)]);
   const testsOf = (s: string) => its.ends.get(s) ?? reported?.passed.get(s) ?? tests(s);
   const ended = (s: string, t: string) => endOf(testsOf(s), t);
@@ -255,7 +258,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
     ...(change?.changed.length ? { rests: KNOWN(change.known, true) } : {}),
     gadgets: gadgets.map(({ butForPins: _, bare: __, failed: ___, ...g }) => g), seconds: Math.round(((ran?.ms ?? 0) + its.ms) / 100) / 10,
-    never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : (why(s, t) ?? its.why(s, t))), (s, t) => otherName(Object.keys(testsOf(s) ?? {}), t)),
+    ...(stopped ? { stopped } : {}), never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : (why(s, t) ?? its.why(s, t))), (s, t) => otherName(Object.keys(testsOf(s) ?? {}), t)),
     specs: { run: run.length + its.ends.size, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass
