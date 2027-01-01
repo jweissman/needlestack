@@ -5,7 +5,7 @@
 // Deterministic, local, trunk-based; every landing leaves a receipt in
 // <git common dir>/haystack/landings/ (landing-record.ts).
 
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RunContext } from "./run-context.ts";
 import { gitRaw, gitText } from "./git.ts";
@@ -16,7 +16,9 @@ import { noteRed } from "./landing-history.ts";
 import { citing, receiptText, type Landing } from "./landing-record.ts";
 import { markLanded, readLanes, type LandedMark } from "./lanes.ts";
 import { addedIds, judgeIds, readLeases } from "./leases.ts";
+import { withLock } from "./lock.ts";
 import { entering } from "./observation.ts";
+import { mergeRegister } from "./register-merge.ts";
 import { expandSources, readRegister } from "./register.ts";
 import { slotWaited } from "./slots.ts";
 
@@ -61,7 +63,7 @@ export async function land(asked: RunContext, names: string[], opts: LandOptions
     const followed = await followTrunk(b, f, ctx, names);
     if ("again" in followed) return followed.again;
     ({ base, rebased } = followed);
-    failure = moveTrunk(b, f.head, base);
+    failure = await withLock(b.root, "register", async () => moveTrunk(b, f.head, base, opts.say));
     if (failure !== undefined) status = "ff-failed";
   }
   if (status === "landed") await markLanes(b, f);
@@ -252,9 +254,9 @@ function rebasedOnto(b: Batch, head: string, now: string): string | undefined {
 }
 
 /** Fast-forwards the trunk; compare-and-swap so a trunk that moved meanwhile is never clobbered. Why it did not move, where it did not. */
-function moveTrunk(b: Batch, head: string, base: string): string | undefined {
+function moveTrunk(b: Batch, head: string, base: string, say?: (line: string) => void): string | undefined {
   try {
-    if (checkedOut(b.root) === b.trunk) git(b.root, "merge", "--ff-only", "--quiet", head);
+    if (checkedOut(b.root) === b.trunk) withFiled(b, head, say, () => git(b.root, "merge", "--ff-only", "--quiet", head));
     else git(b.root, "update-ref", `refs/heads/${b.trunk}`, head, base);
     return undefined;
   } catch (e) {
@@ -262,6 +264,42 @@ function moveTrunk(b: Batch, head: string, base: string): string | undefined {
     ok(b.root, "update-ref", `refs/haystack/${b.id}`, head);
     return (e as Error).message;
   }
+}
+
+/**
+ * NS-1160: what was filed in the checkout while the gate ran stays there, uncommitted, over the register that lands. Merged by row before anything is
+ * touched, so a row that both changed stops the landing with the checkout as it was. The caller holds the register's lock.
+ */
+function withFiled(b: Batch, head: string, say: ((line: string) => void) | undefined, move: () => void): void {
+  const dirty = new Set(lines(git(b.root, ...PLAIN, "diff", "--name-only")));
+  const staged = new Set(lines(git(b.root, ...PLAIN, "diff", "--name-only", "--cached")));
+  const kept = expandSources(b.root, b.config.register?.sources).filter((f) => dirty.has(f) && !staged.has(f)).flatMap((file) => {
+    const [was, lands] = [gitRaw(b.root, "show", `HEAD:${file}`), gitRaw(b.root, "show", `${head}:${file}`)];
+    const path = join(b.root, file);
+    if (was === undefined || lands === undefined || was === lands || !existsSync(path)) return [];
+    const here = readFileSync(path, "utf8");
+    // A checkout with other line endings than its commits is left to git, which refuses.
+    if (here.includes("\r\n") !== was.includes("\r\n")) return [];
+    const merged = mergeRegister(was, lands, here);
+    if (merged.conflicts.length) throw new Error(`${file} was changed here while the gate ran, and so was the same place in the batch: ${merged.conflicts.join(", ")}`);
+    return [{ file, path, here, text: merged.text }];
+  });
+  // A copy under a ref until the rows are back: a landing killed in between loses nothing.
+  const copies = kept.map((k, i) => {
+    const ref = `refs/haystack/${b.id}-filed-${i}`;
+    git(b.root, "update-ref", ref, git(b.root, "hash-object", "-w", "--no-filters", "--", k.file));
+    return ref;
+  });
+  let moved = false;
+  try {
+    if (kept.length) git(b.root, "checkout", "--quiet", "--", ...kept.map((k) => k.file));
+    move();
+    moved = true;
+  } finally {
+    for (const k of kept) writeFileSync(k.path, moved ? k.text : k.here);
+  }
+  for (const ref of copies) git(b.root, "update-ref", "-d", ref);
+  if (kept.length) say?.(`${kept.map((k) => k.file).join(", ")}: what was filed while the gate ran is kept, and not committed`);
 }
 
 /** The lanes' branches keep their own commits (rebase-ff cherry-picks; squash and merge make new ones): record what landed so they stop showing as ahead (NS-258). */

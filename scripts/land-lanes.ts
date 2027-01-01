@@ -51,6 +51,8 @@ export function saidOf(stdout: string, stderr: string, most = 20): string {
   return (verdict.length ? verdict.slice(0, most) : lines(stderr).slice(-most)).join("\n");
 }
 
+const REGISTER = "docs/register.md";
+
 /** CI's run of the push that made SHA the tip of main (or of another branch, as it was asked for), waited for: true only when it ended green. */
 export async function greenOn(root: string, sha: string, say: (line: string) => void, branch = "main", event = "push"): Promise<boolean> {
   const began = Date.now();
@@ -109,10 +111,12 @@ if (import.meta.main) {
       if (!(await holds(`${all}: queued`, root, "bun", "bin/hs", "landing", "enqueue", lanes.join(","), ...(lanes.length > 1 ? ["--batch"] : []), ...(mend ? ["--tag", "mend"] : []), "--apply"))) return false;
       if (!(await holds(`${all}: landed and pushed`, root, "bun", "bin/hs", "landing", "run", "--apply")) || lanes.some((l) => existsSync(at(l)))) return false;
       if (!(await holds("the baselines", root, "bun", "bin/hs", "ratchets", "--update"))) return false;
-      if (await git("status", "--porcelain", "--", ".", ":!ratchets")) return say("more than baselines changed"), false;
+      if (await git("status", "--porcelain", "--", ".", ":!ratchets", `:!${REGISTER}`)) return say("more than baselines changed"), false;
       if (!(await git("status", "--porcelain"))) return true;
-      await git("add", "ratchets");
-      await git("commit", "-q", "-m", `Baselines after ${all}`);
+      // An item filed while the gate ran is in the baselines' list of ids, so its row goes with them (NS-1160).
+      const filed = !!(await git("status", "--porcelain", "--", REGISTER));
+      await git("add", "ratchets", REGISTER);
+      await git("commit", "-q", "-m", `Baselines after ${all}${filed ? ", and what was filed meanwhile" : ""}`);
       return holds("the baselines pushed", root, "git", "push", "-q");
     },
   };

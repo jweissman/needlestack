@@ -595,6 +595,35 @@ describe("a failed repo:test names the failing test (NS-389)", () => {
     expect(sh(ctx.root, "show", "main:register.md")).toContain("| TK-1 | one | open |");
   });
 
+  test("NS-1160: a row filed while the gate runs is kept over the register that lands, and one that both changed stops the landing with the checkout as it was", async () => {
+    const during = async (edit: string) => {
+      const ctx = tkRepo();
+      const file = join(ctx.root, "register.md");
+      const script = join(mkdtempSync(join(tmpdir(), "hs-meanwhile-")), "edit.ts");
+      writeFileSync(script, `const f = ${JSON.stringify(file)}; const t = await Bun.file(f).text(); await Bun.write(f, ${edit});`);
+      ctx.config = { ...SENSITIVE, support: { test: { command: `${process.execPath} ${script}`, permissions: ["repository:read"] } } };
+      await subjectBranch(ctx, "TK-9", "TK-1: do the thing");
+      const said: string[] = [];
+      const l = await land(ctx, ["TK-9"], { say: (x) => void said.push(x) });
+      return { l, said, text: readFileSync(file, "utf8"), committed: sh(ctx.root, "show", "main:register.md"), refs: sh(ctx.root, "for-each-ref", "--format=%(refname)", "refs/haystack") };
+    };
+    const row = "| TK-77 | filed meanwhile | defect | open |";
+    const added = await during(`t.trimEnd() + "\\n${row}\\n"`);
+    expect(added.l.status).toBe("landed");
+    expect(added.l.closed).toEqual(["TK-1"]);
+    expect(added.text).toContain(row);
+    expect(added.text).toMatch(/TK-1 .*closed/);
+    expect(added.committed).not.toContain("TK-77");
+    expect(added.said.join("\n")).toContain("register.md: what was filed while the gate ran is kept, and not committed");
+    expect(added.refs).not.toContain("filed");
+
+    const clash = await during(`t.replace(/^(\\| TK-1 .*)open/m, "$1held")`);
+    expect(clash.l.status).toBe("ff-failed");
+    expect(clash.l.failure).toContain("TK-1");
+    expect(clash.text).toMatch(/TK-1 .*held/);
+    expect(clash.text).not.toContain("<<<<<<<");
+  });
+
   test("NS-422: an ff-failed landing proposes its closures and closes nothing, in the receipt and in both histories", async () => {
     const ctx = tkRepo();
     ctx.config = { ...SENSITIVE, support: { test: { command: `git -C ${ctx.root} commit --quiet --allow-empty -m moved`, permissions: ["repository:read"] } } };
