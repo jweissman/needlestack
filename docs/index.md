@@ -169,6 +169,7 @@ historical is input only.
 | [Readiness](design/2026-12-23-readiness.md) | Each capability of the atlas in one state, by a rule a person can check; it replaced `hs health` |
 | [A report is brief](design/2026-12-23-a-report-is-brief.md) | One screen at any size of repository, `--short` for one line, and what a number means behind its word |
 | [Evidence of any tool](design/2026-12-31-evidence-of-any-tool.md) | A provider lists the tests of a language hs does not know, and runs them: an optional `tests` and `run`; the schema stays 1 |
+| [What hs is worth to an agent](design/2027-01-01-what-hs-is-worth-to-an-agent.md) | A pilot of four runs, with hs and without: all four right, and three places where hs was in the way |
 
 ## Reading documents correctly
 
