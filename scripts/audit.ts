@@ -25,7 +25,12 @@ if (import.meta.main) {
   const [minutes, seed] = [flag("--minutes", 2), flag("--seed", (Date.now() % 1_000_000) + 1)];
   const root = join(import.meta.dir, "..");
   const hsr = join(root, "target/release/hsr");
-  if (Bun.spawnSync(["cargo", "build", "--release", "-q", "--manifest-path", join(root, "crates/hsr/Cargo.toml")], { stdin: "ignore", stdout: "ignore", stderr: "inherit" }).exitCode) process.exit(2);
+  // What the compiler warns of is said only where it fails: in a release it stood where the audit's own words should have.
+  const built = Bun.spawnSync(["cargo", "build", "--release", "-q", "--manifest-path", join(root, "crates/hsr/Cargo.toml")], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  if (built.exitCode) {
+    console.error(built.stderr.toString());
+    process.exit(2);
+  }
 
   const soak = async (what: string, by: number, ...more: string[]): Promise<Soaked> => {
     const p = Bun.spawn([process.execPath, join(import.meta.dir, "soak.ts"), root, "--seed", String(by), ...more], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
