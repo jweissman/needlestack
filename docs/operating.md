@@ -71,7 +71,7 @@ itself, and whatever hs gets wrong becomes a note or an item.
      capability (`hs register set NS-n --capability C --reason R --apply`), or the release lint fails.
      A practice to repeat is no item: write it into this page, where the next sprint will read it. An item for it is closed after one time (NS-824, NS-860).
      Then `hs ratchets --update` and `hs lint --strict`, after the retro and not before it: it has just filed new items.
-   - **Is "proved" true?** When the sprint touched proofs, run `bun scripts/proofs-check.ts CLONE` twice with different `--seed`s on a scratch copy of
+   - **Is "proved" true?** The release asks it of this repository's quick specs (`repo:proved`, half a minute). When the sprint touched proofs, also run `bun scripts/proofs-check.ts CLONE` twice with different `--seed`s on a scratch copy of
      an adopter's repository with its specs on record. It breaks code at random and runs what hs still calls proved; it found NS-777. When what a spec may start was touched, run it on a scratch
      clone of this repository too, with `--in apps/haystack/src`: our specs start programs, and an adopter's may not.
    - **Is "closed" true?** Every few sprints, have an agent that built none of it try what the closed items promised, read only. On 25 December 2026 that found
