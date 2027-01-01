@@ -19,7 +19,8 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "hs-soak-")));
 const root = join(home, "clone");
 const CLI = join(import.meta.dir, "../apps/haystack/src/cli.ts");
 const HS = join(import.meta.dir, "../bin/hs"); // and not cli.ts: bun would load the bunfig.toml of the folder it is asked in
-const env: Record<string, string | undefined> = { ...process.env, HAYSTACK_STAYS: undefined, CLAUDECODE: undefined, HAYSTACK_TELEMETRY: "off", HAYSTACK_RUNNER: "local:soak" };
+// Asked as on a desk, wherever it runs: in CI hs ratchets measures again, and that is this repository's whole suite for one answer.
+const env: Record<string, string | undefined> = { ...process.env, CI: undefined, GITHUB_ACTIONS: undefined, HAYSTACK_STAYS: undefined, CLAUDECODE: undefined, HAYSTACK_TELEMETRY: "off", HAYSTACK_RUNNER: "local:soak" };
 const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=soak", "-c", "user.email=soak@example.com", "-c", "core.hooksPath=/dev/null", ...a], { cwd: root, stderr: "pipe" });
 const lines = (...a: string[]) => git(...a).stdout.toString().split("\n").filter(Boolean);
 const run = async (argv: string[], cwd: string, env: Record<string, string | undefined>): Promise<Reply> => {
