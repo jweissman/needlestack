@@ -105,7 +105,7 @@ export interface Checked {
   /** hs verify's own word, and the repository's check task's; absent when one capability was asked about. */
   gadgets: { name: string; ok: boolean; says: string[] }[];
   parts: Part[];
-  specs: { run: number; /** Of those, the ones no changed file accounts for, and what does for the most of them (NS-884). */ apart?: { specs: number; why: string }; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number; /** Why a Python proof said nothing: pytest is not here, say. */ problems?: string[]; };
+  specs: { run: number; /** Of those, the ones close to a change that no promise names, and how many more it reaches that were not run (NS-1174). */ unnamed?: number; further?: number; /** Of those, the ones no changed file accounts for, and what does for the most of them (NS-884). */ apart?: { specs: number; why: string }; failed: string[]; /** Specs not run because a report of this run names their tests as passed, the tasks that wrote one, and why a report was not taken. */ reported?: { specs: number; by: string[]; /** When the pass was, where it is a kept one (NS-883). */ at?: string; unread: string[]; /** Tests hs reads in a spec that the suite did not have (NS-874). */ misread?: string[] }; /** Each failed test, where the run named them all. */ red?: { spec: string; test: string; why?: string }[]; proved: number; left: string[]; elsewhere: number; /** Why a Python proof said nothing: pytest is not here, say. */ problems?: string[]; };
   /** Those of the specs asked about that must run every time. */
   never?: Never;
   /** What else is known of each test that failed (views/behind.ts). */
@@ -144,7 +144,8 @@ export function never(known: readonly { open?: true; why?: string; last?: { ms: 
  */
 export function standing(specs: readonly string[], claims: readonly Claim[], proved: ReadonlySet<string>, held: ReadonlySet<string>): string[] {
   const open = new Set(claims.filter((c) => !held.has(c.id)).flatMap((c) => c.proofs.map((p) => p.file)));
-  return specs.filter((s) => proved.has(s) || !open.has(s));
+  const named = new Set(claims.flatMap((c) => c.proofs.map((p) => p.file)));
+  return specs.filter((s) => proved.has(s) || (named.has(s) && !open.has(s)));
 }
 
 /** How many of the specs that ran did so for something that is no changed file, with the reason most of them share. Pure. */
@@ -159,7 +160,7 @@ const sum = (parts: readonly Part[], f: (p: Part) => number) => parts.reduce((n,
 
 export const broken = (c: Checked): boolean => c.gadgets.some((g) => !g.ok) || c.specs.failed.length > 0 || c.parts.some((p) => p.broke.length > 0);
 /** Nothing failed, and something was not looked at: never a pass (exit 0 is kept for a budget that was asked for). */
-export const partial = (c: Checked): boolean => c.parts.some((p) => p.unsaid > 0);
+export const partial = (c: Checked): boolean => c.parts.some((p) => p.unsaid > 0) || c.specs.left.length > 0;
 
 /** What would give hs check something to look at. About a change it is the specs alone, so only a pin does. Pure. */
 export const wouldCheck = (changed: boolean): string[] => [
@@ -233,6 +234,7 @@ export function checkFrame(c: Checked, again: string, behind: readonly string[] 
     const red = (c.specs.red ?? []).filter((r) => r.spec === s);
     return [`${s} failed in ${red.length > 1 ? `${red.length} tests` : "a test"} no promise names${red.length ? "" : `: hs proofs run ${s} shows it`}`, ...red.slice(0, SHOWN).flatMap((r) => [`  › ${r.test}`, ...(r.why ? [`    ${r.why}`] : [])]), ...(red.length > SHOWN ? [`  and ${red.length - SHOWN} more: hs proofs run ${s}`] : [])];
   };
+  const unseen = sum(c.parts, (p) => p.unsaid) - skipped.length;
   const aspects: Aspect[] = [
     ...(c.nothing ? [{ name: "nothing", mark: "?", value: "was checked, so nothing passed. Any of these gives it something to check:", lines: c.nothing } as Aspect] : []),
     ...c.gadgets.map((g): Aspect => ({ name: g.name, mark: g.ok ? "✓" : "✗", value: g.says[0] ?? "", ...(g.says.length > 1 ? { lines: g.says.slice(1) } : {}) })),
@@ -240,13 +242,14 @@ export function checkFrame(c: Checked, again: string, behind: readonly string[] 
     ...whose(c.reds ?? []),
     ...failing(c.parts),
     ...unnamed(c.parts),
-    { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.apart ? [`${c.specs.apart.specs} of them for something other than these files: ${c.specs.apart.why}`] : []), ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, ${c.specs.reported.at ? `which passed on these same files ${since(c.specs.reported.at)}` : "run just now"}, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
+    { name: "specs", value: [`${c.specs.run} run in ${c.seconds} s`, ...(c.specs.unnamed ? [`${c.specs.unnamed} of them named by no promise`] : []), ...(c.specs.apart ? [`${c.specs.apart.specs} of them for something other than these files: ${c.specs.apart.why}`] : []), ...(c.specs.reported?.specs ? [`${c.specs.reported.specs} not run: ${c.specs.reported.by.map((t) => `repo:${t}`).join(" and ")}, ${c.specs.reported.at ? `which passed on these same files ${since(c.specs.reported.at)}` : "run just now"}, names their tests as passed`] : []), ...(c.specs.failed.length ? [`${c.specs.failed.length} failed`] : []), ...(c.specs.proved ? [`${c.specs.proved} not run: they passed, and nothing they read has changed`] : [])], ...(others.length ? { mark: "✗" as const, lines: others.flatMap(unpromised) } : {}) },
     ...(behind.length ? [{ name: "behind it", value: "what hs knows of each test that failed", lines: [...behind] } as Aspect] : []),
     ...(c.specs.reported?.unread.length ? [{ name: "report", value: "not taken, so its specs were run or are proved as before", lines: c.specs.reported.unread } as Aspect] : []),
     ...(c.specs.reported?.misread?.length ? [{ name: "names", mark: "?", value: `${many(c.specs.reported.misread.length, "test")} hs reads in a spec, and the suite had none of that name: a pin on one proves nothing`, lines: [...c.specs.reported.misread.slice(0, SHOWN), ...(c.specs.reported.misread.length > SHOWN ? [`and ${c.specs.reported.misread.length - SHOWN} more: --json has them all`] : [])] } as Aspect] : []),
     ...skips(skipped),
+    ...(c.specs.further ? [{ name: "further", value: `${many(c.specs.further, "test file")} that no promise names reach the change only through other files, and were not run: the whole suite does` } as Aspect] : []),
     ...(c.busy ? [{ name: "busy", mark: "?" as const, value: `${many(c.busy.specs.length, "spec")} failed while the machine had ${c.busy.load} times the work it has cores for, and passed alone`, lines: c.busy.specs }] : []),
-    ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} ${c.stopped ? "had not run when this was stopped" : "did not fit"}, so ${many(sum(c.parts, (p) => p.unsaid) - skipped.length, "promise")} ${sum(c.parts, (p) => p.unsaid) - skipped.length === 1 ? "was" : "were"} not looked at: ${again} ${c.stopped && again.endsWith("--changed") ? "goes on from here" : "runs them all"}`, lines: [...c.specs.left.slice(0, SHOWN), ...(c.specs.left.length > SHOWN ? [`… ${c.specs.left.length - SHOWN} more: --json lists them`] : [])] } as Aspect] : []),
+    ...(c.specs.left.length ? [{ name: "left", mark: "?", value: `${many(c.specs.left.length, "spec")} ${c.stopped ? "had not run when this was stopped" : "did not fit"}, ${unseen ? `so ${many(unseen, "promise")} ${unseen === 1 ? "was" : "were"} not looked at` : "and no promise names them"}: ${again} ${c.stopped && again.endsWith("--changed") ? "goes on from here" : "runs them all"}`, lines: [...c.specs.left.slice(0, SHOWN), ...(c.specs.left.length > SHOWN ? [`… ${c.specs.left.length - SHOWN} more: --json lists them`] : [])] } as Aspect] : []),
     // Most of them, or it is not worth a line: nobody opened hs proofs for the weeks that it was all of ours (NS-879).
     ...(c.never && c.never.specs * 2 >= c.never.of && c.never.specs > 3 ? [{ name: "reuse", value: `${c.never.specs} of ${c.never.of} specs run every time, whatever changed, since hs cannot see all they use. The dearest reason, in ${c.never.reasons[0]!.specs}: ${c.never.reasons[0]!.why}. hs proofs lists them` } as Aspect] : []),
     ...(c.specs.elsewhere ? [{ name: "elsewhere", mark: "?", value: `${many(c.specs.elsewhere, "proof")} hs cannot run${c.specs.problems ? "" : ": not a spec of bun's, pytest's or cargo's"}`, ...(c.specs.problems ? { lines: c.specs.problems.slice(0, SHOWN) } : {}) } as Aspect] : []),

@@ -13,11 +13,12 @@ import type { Atlas } from "./atlas.ts";
 import { keptTimes, readTimings } from "./lint.ts";
 import { atlasPins } from "./pins.ts";
 import { gitText } from "./git.ts";
-import { headShaFromFiles } from "./gitmemo.ts";
+import { headShaFromFiles, indexZ } from "./gitmemo.ts";
 import { costOf, costSays, isSpec, proofWorkers, type Cost } from "./check.ts";
 import { waiting } from "./phase.ts";
 import { clause, listed } from "./frame.ts";
-import { aboutTests } from "./source-reads.ts";
+import { besideTests, nearTests } from "./near-tests.ts";
+import { aboutTests, isTestFile } from "./source-reads.ts";
 
 export interface Promise_ {
   id: string;
@@ -68,6 +69,10 @@ export interface Assessment {
   must_run: string[];
   /** What running them takes, by the times kept (NS-1027). */
   cost?: Cost;
+  /** The tests no promise names that the change is likeliest to break: hs check --changed runs them too (NS-1174, near-tests.ts). */
+  unnamed: string[];
+  /** How many more it reaches, through other files: these are not run for it. */
+  further: number;
   /** Those of them that no changed file accounts for, and what does: a file the change does not hold (a merge), what git or the environment says, a run that failed (NS-884). */
   apart: { spec: string; why: string }[];
   /** Providers with nothing that can be read here, and why: what their promises are is not known, so neither is what is affected (NS-827). */
@@ -212,6 +217,9 @@ export function assess(input: {
   asked?: string;
   /** What hs proofs has recorded of each spec. A whole record is what the spec read, so it is asked before the imports, which are what it might. */
   recorded?: ReadonlyMap<string, Recorded>;
+  /** Every file git follows, and the time kept of each spec: for the tests no promise names. */
+  files?: readonly string[];
+  ms?: ReadonlyMap<string, number>;
 }): Assessment {
   const changed = new Set(input.changed);
   // Walked back from the few files that changed, not on from every proof.
@@ -219,6 +227,8 @@ export function assess(input: {
   for (const [from, tos] of input.graph) for (const to of tos) importers.get(to)?.push(from) ?? importers.set(to, [from]);
   const reachedBy = new Map([...changed].map((f) => [f, reach(importers, f)]));
   const affected: Affected[] = [];
+  const tests = [...new Set([...changed, ...input.graph.keys(), ...(input.files ?? [])])].filter((f) => isSpec(f) && isTestFile(f) && (input.exists?.(f) ?? true));
+  const beside = besideTests({ changed: input.changed, tests, files: input.files ?? [], ms: input.ms ?? new Map(), workers: proofWorkers() });
   const must_run = new Set<string>();
   const apart = new Map<string, string>();
   // Of a promise's proofs, those that still stand as the files are need not run again (NS-940); all do where its provider says it does not hold.
@@ -233,6 +243,8 @@ export function assess(input: {
     for (const { file } of p.proofs) {
       const to = ledTo(file, input.recorded?.get(file), reachedBy);
       for (const f of to.hits) hits.add(f);
+      // With no whole record nobody knows what it reads, and no import need say so: its package does (NS-1174).
+      if (!to.hits.length && !input.recorded?.get(file)?.whole && beside.has(file)) hits.add(beside.get(file)!);
       if (to.apart) apart.set(file, to.apart);
     }
     const not = p.proofs.find((x) => apart.has(x.file));
@@ -260,7 +272,10 @@ export function assess(input: {
   const next = [...new Set(affected.filter((a) => a.state !== "proved").map((a) => a.next ?? (a.provider ? "hs verify" : "hs assess --run")))];
   const specs = [...new Set(proofs.filter(RUNS))];
   const whole = specs.filter((f) => input.recorded?.get(f)?.whole).length;
-  return { base: input.base, revision: input.revision, changed: input.changed, affected, known: { recorded: whole, imported: specs.length - whole }, must_run: [...must_run].sort(), apart: [...apart].filter(([spec]) => must_run.has(spec)).map(([spec, why]) => ({ spec, why })).sort((a, b) => a.spec.localeCompare(b.spec)), unclaimed, only_read, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
+  const named = new Set(proofs);
+  const reached = tests.filter((f) => !named.has(f) && ledTo(f, input.recorded?.get(f), reachedBy).hits.length);
+  const { near, further } = nearTests({ changed, reached, beside: [...beside.keys()].filter((t) => !named.has(t)), graph: input.graph });
+  return { base: input.base, revision: input.revision, changed: input.changed, affected, known: { recorded: whole, imported: specs.length - whole }, must_run: [...must_run].sort(), unnamed: near, further: further.length, apart: [...apart].filter(([spec]) => must_run.has(spec)).map(([spec, why]) => ({ spec, why })).sort((a, b) => a.spec.localeCompare(b.spec)), unclaimed, only_read, untraced, ...(generated.size ? { generated: [...generated].map(([command, files]) => ({ command, files })) } : {}), next };
 }
 
 /** Whether a provider said so of this revision: "+dirty" on one side alone says nothing of the files it reads. */
@@ -374,6 +389,7 @@ export function renderAssessment(a: Assessment): string {
     if (told.length < reasons.length) out.push(`  … and ${reasons.slice(told.length).reduce((n, [, same]) => n + same.length, 0)} for ${reasons.length - told.length} other reasons: hs assess --json lists them all`);
   }
   if (a.changed.length && a.known.recorded + a.known.imported) out.push("", KNOWN(a.known, !!cost));
+  if (a.unnamed.length + a.further) out.push("", `Of the tests no promise names: ${a.unnamed.length} close to the change, which hs check --changed runs too${a.further ? ` · ${a.further} it reaches through other files, which it does not` : ""}`);
   if (a.unclaimed.length) {
     out.push("", `Changed, and no promise's proof imports or reads it (${a.unclaimed.length})`);
     for (const l of listed(a.unclaimed, (f) => `! ${f}`, "assess --json lists them all", { most: 4 })) out.push(`  ${l}`);
@@ -438,7 +454,7 @@ async function gathered(ctx: import("./run-context.ts").RunContext, opts: { base
     };
     // What a provider cannot have seen, a recorded run of the spec may have (hs proofs).
     const ended: Parameters<typeof assess>[0]["ended"] = (of) => (of.some((p) => ending(p)?.now && ending(p)!.ended === "failed") ? "failed" : of.length && of.every((p) => passedNow(ending(p))) ? "proved" : undefined);
-    return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun, exists: (f) => existsSync(`${ctx.root}/${f}`), madeBy: generatedBy(ctx.config.land?.merge), ended, recorded, asked: opts.base });
+    return assess({ base, revision: ctx.revision, changed, promises, graph, lastRun, exists: (f) => existsSync(`${ctx.root}/${f}`), madeBy: generatedBy(ctx.config.land?.merge), ended, recorded, asked: opts.base, files: indexZ(ctx.root).map(([path]) => path), ms });
   };
   // NS-370: with [assess] declared, the repository's lanes and timings decide what runs here.
   const cfg = ctx.config.assess;

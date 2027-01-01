@@ -346,7 +346,7 @@ Is everything we promise true? verify, then every spec the feature map names, sa
 
 - `hs check [--within SECONDS] [--json]`<br>what hs verify judges, your own check task if you have one, then the specs the feature map's pins name
 - `hs check ITEM|CAPABILITY|ASPECT`<br>the specs of that part alone
-- `hs check --changed [--base REF]`<br>the specs that what you changed can reach, by what each read when it last ran, and by imports where that is not recorded
+- `hs check --changed [--base REF]`<br>the promises' specs that what you changed can reach, by what each read when it last ran or else by imports, and the tests close to it that no promise names
   - `--within SECONDS`: those that failed last, then the cheapest, that fit; what did not is said, and never called a pass
   - `--all`: also what is proved: once ten full runs here have been right, a spec whose inputs are unchanged is not run again
 

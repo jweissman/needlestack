@@ -161,6 +161,43 @@ test("--changed runs what the change reaches and nothing else, and says what tha
   expect(hs("check", "--changed", "--base", "main")).toMatchObject({ code: 0 });
 }, 60_000);
 
+test("--changed also runs the tests it reaches that no promise names, one the change adds among them, and is no pass where they did not fit (NS-1174)", () => {
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root });
+  write("src/hue.ts", "export const hue = 1;\n");
+  write("hue.test.ts", 'import { expect, test } from "bun:test";\nimport { hue } from "./src/hue.ts";\ntest("the hue is one", () => { expect(hue).toBe(1); });\n');
+  write("far.test.ts", 'import { test } from "bun:test";\ntest("has nothing to do with it", () => {});\n');
+  git("add", "-A");
+  git("commit", "-qm", "a test no promise names");
+  const base = git("rev-parse", "HEAD").stdout.toString().trim();
+  write("src/hue.ts", "export const hue = 2;\n");
+  write("new.test.ts", 'import { test } from "bun:test";\ntest("is new", () => {});\n');
+  expect(JSON.parse(hs("assess", "--base", base, "--json").out).unnamed).toEqual(["hue.test.ts", "new.test.ts"]);
+  const r = hs("check", "--changed", "--base", base);
+  expect(r.code).toBe(1);
+  expect(r.out).toMatch(/hue\.test\.ts failed in a test no promise names[\s\S]*the hue is one/);
+  expect(r.out).toContain("2 of them named by no promise");
+  expect(r.out).not.toContain("far.test.ts");
+  const left = hs("check", "--changed", "--base", base, "--within", "0.001");
+  expect(left.out).toMatch(/^\? +CHECK|CHECK +\?|\? /m);
+  expect(left.out).toContain("did not fit, and no promise names them");
+}, 60_000);
+
+test("a promise whose test lists a folder is asked again when its package changes, though no import leads there and no run is on record (NS-1174)", () => {
+  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: root });
+  write("lang/package.json", "{}");
+  write("lang/src/a.ts", "export const a = 1;\n");
+  write("lang/test/exports.test.ts", 'import { expect, test } from "bun:test";\nimport { readdirSync } from "node:fs";\ntest("has one file", () => { expect(readdirSync(`${import.meta.dir}/../src`).length).toBe(1); });\n');
+  const atlas = readFileSync(join(root, "a.md"), "utf8");
+  write("a.md", `${atlas.trimEnd()}\n  - pin: the language is one file → lang/test/exports.test.ts › has one file\n`);
+  git("add", "-A");
+  git("commit", "-qm", "a package");
+  write("lang/src/b.ts", "export const b = 1;\n");
+  const r = hs("check", "--changed", "--base", "HEAD");
+  write("a.md", atlas);
+  expect(r.code).toBe(1);
+  expect(r.out).toMatch(/the language is one file/);
+}, 60_000);
+
 test("a budget that leaves a promise out is no pass, and says so; a word that names nothing is refused", () => {
   write("bell.test.ts", BELL(1));
   hs("check", "bell");

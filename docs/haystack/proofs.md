@@ -73,6 +73,9 @@ one, then every spec the pins name, side by side, each isolated and recorded as 
   marked `?`, never `✓`. It exits 0, since that budget was asked for; anything not looked at without a budget exits 1.
 - Its runs count towards the ten that let hs skip a spec whose inputs have not changed (below). From then on it skips them, except in CI and with `--all`.
 - `hs check --changed` runs what your change can reach and leaves verify out. It is the one for between edits; `--within 60` goes with it.
+  It also runs tests that no promise names where they are close to the change: those you edited or added, those that import a file you changed, and the
+  package's own where they take under a minute together. Those it reaches only through other files are counted (`further`) and not run. A promise's test with no
+  run on record is run too when a file of its package changed, since a test that lists a folder imports nothing that would say so.
   It leaves a spec out only where that spec is proved. One whose record fails to hold for something that is no changed file is run too, and the report says how
   many and why: a new `.env`, what `git ls-files` says, a file that was built again, what came with a merge, a run that failed. So the first one after a merge is longer.
   `hs assess` gives the same answer without running anything, and `hs ci` repeats it on a pull request. A spec with a whole record is judged by what

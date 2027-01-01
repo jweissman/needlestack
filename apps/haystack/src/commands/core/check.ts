@@ -193,7 +193,7 @@ async function runDue(ctx: Awaited<ReturnType<Call["context"]>>, due: string[], 
   const { run: wants, left } = within ? fitting(due, ms, lately, Number(within), workers) : { run: due, left: [] };
   const expected = Math.max(wants.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...wants.map((s) => ms.get(s) ?? 0)) / 1000;
   const untimed = wants.some((s) => !ms.has(s));
-  if (wants.length) say(`  › ${wants.length} spec${wants.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
+  if (wants.length) say(`  › ${wants.length} spec${wants.length === 1 ? "" : "s"}${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
   const long = untimed ? wants.length > 10 : expected > 30;
   const { inRounds, passAlone } = await import("../../rounds.ts");
   const go = (slot?: string) => inRounds(wants, (some, o) => proofs.run(ctx.root, some, ctx.revision, { slot, workers, ...o }), { long: long && !within, ms, failed: lately, workers, say });
@@ -245,9 +245,9 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const claims: Claim[] = asked.map(({ capability, pin }) => ({ capability, id: pin.id, claim: pin.claim, proofs: pin.proofs }));
   if (about && !claims.length) return console.error(`hs check: no test proves anything about ${about}: hs atlas ${about} shows what is claimed`), 1;
 
-  const proofs = await import("../../proofs.ts");
+  const [unnamed, proofs] = [new Set(change?.unnamed), await import("../../proofs.ts")]; // a test that no promise names can be broken as well (NS-1174)
   const written = asked.flatMap(({ pin, provided }) => (provided ? [] : pin.proofs));
-  const { there, python, gone, notOurs, out } = C.sorted(root, C.specsOf(claims), await quarantined(root, ctx.config.pins?.quarantine), new Set(written.map((p) => p.file)), atlas.outside);
+  const { there, python, gone, notOurs, out } = C.sorted(root, [...new Set([...C.specsOf(claims), ...unnamed])].sort(), await quarantined(root, ctx.config.pins?.quarantine), new Set(written.map((p) => p.file)), atlas.outside);
   const known = (await proofs.lookup(root, there)).specs;
   const proved = new Set(known.filter((k) => k.state === "proved").map((k) => k.spec));
   const skip = change ? C.standing(there, claims, proved, new Set(change.affected.flatMap((x) => (x.state === "proved" ? [x.id] : [])))) : o.flags.has("all") || proofs.notEarned(root) ? [] : [...proved];
@@ -271,7 +271,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
     ...(change?.changed.length ? { rests: KNOWN(change.known, true) } : {}),
     gadgets: gadgets.map(({ butForPins: _, bare: __, failed: ___, ...g }) => g), seconds: Math.round(((ran?.ms ?? 0) + its.ms) / 100) / 10,
     ...(stopped ? { stopped } : {}), ...(alone.size ? { busy: { load, specs: [...alone] } } : {}), never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : (why(s, t) ?? its.why(s, t))), (s, t) => otherName(Object.keys(testsOf(s) ?? {}), t)),
-    specs: { run: run.length + its.ends.size, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
+    specs: { run: run.length + its.ends.size, ...(run.some((s) => unnamed.has(s)) ? { unnamed: run.filter((s) => unnamed.has(s)).length } : {}), ...(change?.further ? { further: change.further } : {}), apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },
   };
   if (!C.broken(found) && !about && !allPins(atlas).some(({ pin }) => pin.proofs.length) && gadgets.every((g) => g.bare)) found.nothing = C.wouldCheck(changed); // NS-929: not a pass
   return answer(ctx, found, [...gadgets.flatMap((g) => g.failed), ...found.parts.flatMap((p) => p.broke.flatMap((b) => (b.absent ? [] : [{ spec: b.file, test: b.test }]))), ...(found.specs.red ?? [])], began, { json, within, base: change?.base, again: `hs check${about ? ` ${about}` : changed ? " --changed" : ""}` });
@@ -288,7 +288,7 @@ export const command: Command = {
   usage: [
     "check [--within SECONDS] [--json]     what hs verify judges, your own check task if you have one, then the specs the feature map's pins name",
     "check ITEM|CAPABILITY|ASPECT          the specs of that part alone",
-    "check --changed [--base REF]          the specs that what you changed can reach, by what each read when it last ran, and by imports where that is not recorded",
+    "check --changed [--base REF]          the promises' specs that what you changed can reach, by what each read when it last ran or else by imports, and the tests close to it that no promise names",
     "    --within SECONDS                  those that failed last, then the cheapest, that fit; what did not is said, and never called a pass",
     "    --all                             also what is proved: once ten full runs here have been right, a spec whose inputs are unchanged is not run again",
   ],
