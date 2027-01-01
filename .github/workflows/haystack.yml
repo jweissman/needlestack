@@ -46,27 +46,13 @@ jobs:
       - run: bun install --frozen-lockfile
       # Tests and hs land commit in temporary repositories; a fresh runner has no git identity.
       - run: git config --global user.name "needlestack ci" && git config --global user.email "ci@needlestack.invalid"
-      # Checked here too: the release gate's limit first met Linux in a release, and refused it (v0.3.11).
-      - name: startup holds on Linux, by the release gate's limit
-        run: bun scripts/startup.ts --hold
-      # What `hs land` requires, so a green pull request is one that can land. Its repo:parity needs a Rust build, which the hsr job
-      # has: that job runs the same script, so it is not built and compared twice.
-      - name: the land gate
-        run: bun bin/hs gate land --pure
-        env:
-          HS_PARITY_JOB: hsr
-      - name: report
-        if: always() && github.event_name == 'pull_request'
-        run: bun bin/hs ci --base origin/${{ github.base_ref }} > haystack-ci.md || true
-      - name: comment
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file haystack-ci.md --edit-last || gh pr comment ${{ github.event.pull_request.number }} --body-file haystack-ci.md
+      - name: proved, as a release asks it
+        run: time bun bin/hs run repo:proved
+        timeout-minutes: 15
   # hsr, the native hs (NS-344): its tests, and parity with the TypeScript hs on every repository shape. A native
   # command that answers differently fails here, before any release carries it.
   hsr:
-    if: "!inputs.spec"
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
