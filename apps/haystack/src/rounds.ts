@@ -58,10 +58,10 @@ const FEW = 6;
 
 /**
  * Those of the specs that failed which pass by themselves, where the machine had more to do than it has cores (NS-1171): a test about time fails so for nothing
- * the change did, and its red would stand until somebody ran it again. Nothing is asked on a quiet machine, nor where it would take over half a minute.
+ * the change did, and its red would stand until somebody ran it again. Nothing is asked on a quiet machine, nor where it would take over `most` ms.
  */
-export async function passAlone(failed: readonly string[], ms: ReadonlyMap<string, number>, load: number, go: (some: string[], o: RunOptions) => Promise<Ran>): Promise<string[]> {
-  if (load <= 1 || !failed.length || failed.length > FEW || failed.reduce((n, s) => n + (ms.get(s) ?? UNTIMED), 0) > 30_000) return [];
+export async function passAlone(failed: readonly string[], ms: ReadonlyMap<string, number>, load: number, go: (some: string[], o: RunOptions) => Promise<Ran>, most = 30_000): Promise<string[]> {
+  if (load <= 1 || !failed.length || failed.length > FEW || failed.reduce((n, s) => n + (ms.get(s) ?? UNTIMED), 0) > most) return [];
   const again = new Set((await go([...failed], { workers: 1, round: true })).failed);
   return failed.filter((s) => !again.has(s));
 }

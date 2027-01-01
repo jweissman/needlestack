@@ -3,6 +3,7 @@ import { tell } from "../../envelope.ts";
 import { failedIn, knownOf, one, verdictsOf } from "../kit.ts";
 import type { Call, Command } from "../registry.ts";
 import type { Checked, Claim, Did } from "../../check.ts";
+import type { Known } from "../../proofs.ts";
 import { plainName, type TestEnd } from "../../test-ends.ts";
 
 /** What hs verify, or the repository's own check task, found: its word, what it judged (a gate of the repository's own can leave out a ratchet), and what broke. */
@@ -182,6 +183,28 @@ async function answer(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked,
   return C.broken(found) || found.nothing || (C.partial(found) && !o.within) ? 1 : 0;
 }
 
+/** Runs the specs that are due, in rounds where it is long, and asks again of those that failed on a busy machine. `left`: what did not fit, or was not reached. */
+async function runDue(ctx: Awaited<ReturnType<Call["context"]>>, due: string[], known: readonly Known[], within: string | undefined, say: (s: string) => unknown) {
+  const { fitting } = await import("../../check.ts");
+  const proofs = await import("../../proofs.ts");
+  const { workers, take } = await room(ctx, within, say);
+  const ms = await timesOf(ctx.root, known, ctx.config.assess?.timings);
+  const lately = new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec));
+  const { run: wants, left } = within ? fitting(due, ms, lately, Number(within), workers) : { run: due, left: [] };
+  const expected = Math.max(wants.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...wants.map((s) => ms.get(s) ?? 0)) / 1000;
+  const untimed = wants.some((s) => !ms.has(s));
+  if (wants.length) say(`  › ${wants.length} spec${wants.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
+  const long = untimed ? wants.length > 10 : expected > 30;
+  const { inRounds, passAlone } = await import("../../rounds.ts");
+  const go = (slot?: string) => inRounds(wants, (some, o) => proofs.run(ctx.root, some, ctx.revision, { slot, workers, ...o }), { long: long && !within, ms, failed: lately, workers, say });
+  const before = (await import("../../worktree.ts")).dirtyProofInputs(ctx.root, ctx.revision);
+  const { done: run, ran, left: cut, stopped } = wants.length ? await take(long, go) : { done: [], ran: undefined, left: [], stopped: undefined };
+  left.push(...cut);
+  const load = (await import("../../flakes.ts")).loadNow();
+  const alone = new Set(stopped ? [] : await passAlone(ran?.failed ?? [], ms, load, (some, o) => proofs.run(ctx.root, some, ctx.revision, o), within ? Number(within) * 500 : undefined));
+  return { run, ran, left, stopped, before, load, alone };
+}
+
 async function checkRun(call: Call): Promise<number | undefined> {
   const { o, json, root } = call;
   const about = o.words[1];
@@ -231,21 +254,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const wanted = there.filter((s) => !skip.includes(s));
   const reported = ctx.reports?.length ? (await import("../../spec-report.ts")).settle(root, ctx.reports, testsBySpec(claims, wanted)) : undefined;
   const due = wanted.filter((s) => !reported?.passed.has(s));
-  const { workers, take } = await room(ctx, within, say);
-  const ms = await timesOf(root, known, ctx.config.assess?.timings);
-  const lately = new Set(known.filter((k) => k.last?.ended === "failed").map((k) => k.spec));
-  const { run: wants, left } = within ? C.fitting(due, ms, lately, Number(within), workers) : { run: due, left: [] };
-  const expected = Math.max(wants.reduce((n, s) => n + (ms.get(s) ?? 0), 0) / workers, ...wants.map((s) => ms.get(s) ?? 0)) / 1000;
-  const untimed = wants.some((s) => !ms.has(s));
-  if (wants.length) say(`  › ${wants.length} spec${wants.length === 1 ? "" : "s"} the feature map names${expected ? `, about ${Math.max(1, Math.round(expected))} s` : ""}`);
-  const long = untimed ? wants.length > 10 : expected > 30;
-  const { inRounds, passAlone } = await import("../../rounds.ts");
-  const go = (slot?: string) => inRounds(wants, (some, o) => proofs.run(root, some, ctx.revision, { slot, workers, ...o }), { long: long && !within, ms, failed: lately, workers, say });
-  const before = (await import("../../worktree.ts")).dirtyProofInputs(root, ctx.revision);
-  const { done: run, ran, left: cut, stopped } = wants.length ? await take(long, go) : { done: [], ran: undefined, left: [], stopped: undefined };
-  left.push(...cut);
-  const load = (await import("../../flakes.ts")).loadNow();
-  const alone = new Set(stopped ? [] : await passAlone(ran?.failed ?? [], ms, load, (some, o) => proofs.run(root, some, ctx.revision, o)));
+  const { run, ran, left, stopped, before, load, alone } = await runDue(ctx, due, known, within, say);
   const { specs: now, tests } = await proofs.lookup(root, there);
   const its = await pytest(root, within || stopped ? [] : python, atlas.outside, say); // a budget holds only what has a time kept, and these have none
   const failed = new Set([...(ran?.failed ?? []).filter((s) => !alone.has(s)), ...its.failed]);

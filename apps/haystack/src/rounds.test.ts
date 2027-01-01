@@ -69,6 +69,7 @@ test("a spec that failed on a busy machine is run once by itself, and is no red 
   expect(await passAlone(["a", "b"], ms, 1.7, go)).toEqual(["a"]);
   expect(asked).toEqual([[["a", "b"], { workers: 1, round: true }]]);
   for (const [failed, load] of [[["a"], 0.9], [[], 3], [["long"], 3], [["1", "2", "3", "4", "5", "6", "7"], 3]] as [string[], number][]) expect(await passAlone(failed, ms, load, go)).toEqual([]);
+  expect(await passAlone(["a", "b"], ms, 3, go, 1500)).toEqual([]);
   expect(asked).toHaveLength(1);
 });
 
