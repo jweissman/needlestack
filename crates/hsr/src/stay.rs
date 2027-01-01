@@ -143,14 +143,19 @@ mod unix {
         lately
     }
 
+    /// Whether this user is still to be told that a process stays (stay-ask.ts `toTell`).
+    fn to_tell(socket: &Path) -> bool {
+        fs::OpenOptions::new().write(true).create_new(true).open(socket.with_file_name("told")).is_ok()
+    }
+
     /// Starts one for next time; nobody waits for it.
     fn start(program: &Path, socket: &Path) {
         let asked_for = set("HAYSTACK_STAYS").is_some();
         if !asked_for && !asked_lately(socket) {
             return;
         }
-        if !asked_for && std::io::stderr().is_terminal() {
-            eprintln!("hs: a process stays from here on, to answer sooner; hs help stays says what it is and how to turn it off");
+        if !asked_for && to_tell(socket) {
+            eprintln!("hs: a process stays from here on, to answer sooner; hs stay stop ends it, and hs help stays says what it is (said once)");
         }
         let mut command = Command::new(program);
         command.arg("stay").arg(socket).current_dir("/").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

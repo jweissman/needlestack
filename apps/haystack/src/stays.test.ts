@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ask, askedLately, mayAsk, socketOf, stays, type Reply } from "./stay-ask.ts";
+import { ask, askedLately, mayAsk, socketOf, stays, type Reply, stop, toTell } from "./stay-ask.ts";
 import { onlyReads, serve } from "./stay-answer.ts";
 
 const CLI = join(import.meta.dir, "cli.ts");
@@ -235,3 +235,25 @@ test.skipIf(process.platform === "win32")("the launcher finds its own folder thr
   expect([version(dir, join(far, "x/hs2"), "--version"), version(dir, "hs", "--version"), version(far, "./hs", "--version"), version(far, "sh", "hs", "--version")]).toEqual([said, said, said, said]);
   for (const f of ["hs", "haystack"]) expect(readFileSync(join(import.meta.dir, "../../../bin", f), "utf8").split("\n")[1]).not.toMatch(/dirname|pwd|env true/);
 }, 60_000);
+
+test("hs stay stop ends each process that stays of this user, after what it is answering; one of an older hs is said to end by itself, and a user is told once that one stays (NS-1165)", async () => {
+  const folder = join(dir, "sockets");
+  mkdirSync(folder);
+  expect(await stop(folder)).toStartWith("no process stays\n");
+  const at = join(folder, "a.sock");
+  let finish = () => {};
+  const asked: string[] = [];
+  const ends = serve(at, (q) => (asked.push(q.argv[0]!), new Promise((r) => (finish = () => r({ code: 0, out: "whole", err: "" })))));
+  while (!existsSync(at)) await Bun.sleep(5);
+  expect([askedLately(at), askedLately(at)]).toEqual([false, true]);
+  const answer = ask(at, { cwd: main, argv: ["one"], env: {}, tty: { out: false, err: false } }, 20_000, 20_000);
+  while (!asked.length) await Bun.sleep(5);
+  expect(await stop(folder)).toStartWith("✓ ended 1 process that stayed\n");
+  finish();
+  expect([await answer, await ends, existsSync(at)]).toEqual([{ code: 0, out: "whole", err: "" }, 0, false]);
+  expect(askedLately(at)).toBe(false); // the next question is a first one again
+  const old = Bun.listen({ unix: join(folder, "old.sock"), socket: { data: (s) => void (s.write('{"self":true}'), s.end()) } });
+  expect(await stop(folder)).toStartWith("1 process did not take the word (of an older hs, or busy)");
+  old.stop(true);
+  expect([toTell(at), toTell(at)]).toEqual([true, false]);
+}, 30_000);

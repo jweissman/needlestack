@@ -288,5 +288,5 @@ export async function once(argv: string[]): Promise<number> {
   }
 }
 
-if (process.argv[2] === "stay") await (await import("./stay-answer.ts")).start(process.argv[3], once);
+if (process.argv[2] === "stay" && process.argv[3]?.endsWith(".sock")) await (await import("./stay-answer.ts")).start(process.argv[3], once);
 else process.exitCode = await once(process.argv.slice(2));

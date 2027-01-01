@@ -32,7 +32,7 @@ export const TOPICS: Record<string, string> = {
             what writes, or runs a command of the repository, is done by the hs you typed
   holds     some 100 MB; no port, a socket in your own temporary folder that only you can open; of files it
             writes what any hs does, its own caches under .git, and none of yours
-  ends      after half an hour without a question, or when hs is updated
+  ends      with hs stay stop; else after half an hour without a question, or when hs is updated
   off       HAYSTACK_STAYS=0 in the environment; =1 turns it on where it is off: in CI, and in a checkout of hs
   whose     an hs that bun installed, and the binaries of install.sh on Linux and macOS
   sure?     a wrong answer is a bug: ask again with HAYSTACK_STAYS=0, and report where the two differ`,

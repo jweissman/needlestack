@@ -2,7 +2,7 @@
 // nothing of hs's. Whatever goes wrong here is no answer, and then hs does the work itself, as it does without such a process.
 
 import { spawn } from "node:child_process";
-import { mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,9 @@ export interface Question {
 /** `self`: not one for a process that stays, so the one who asked runs it. */
 export type Reply = { code: number; out: string; err: string } | { self: true };
 
+/** The folder of this user's sockets. */
+export const folderOf = (): string => join(tmpdir(), `hs-${userInfo().uid}`);
+
 /**
  * Where the process of this very hs listens: another version, or the same one installed again, is another file, so no process ever answers for a newer hs.
  * The folder is this user's alone; one that somebody else made is not used. The native program names it the same way (crates/hsr/src/stay.rs).
@@ -26,7 +29,7 @@ export function socketOf(program: string): string | undefined {
     const at = realpathSync(program);
     const s = statSync(at, { bigint: true });
     const { uid } = userInfo();
-    const dir = join(tmpdir(), `hs-${uid}`);
+    const dir = folderOf();
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const d = statSync(dir);
     if (uid >= 0 && (d.uid !== uid || (d.mode & 0o077) !== 0)) return undefined;
@@ -96,6 +99,16 @@ export function askedLately(socket: string, now = Date.now()): boolean {
   return false;
 }
 
+/** Whether this user is still to be told that a process stays: once, whatever the output goes to, so that an agent or a script hears of it too (NS-1165). */
+export function toTell(socket: string): boolean {
+  try {
+    writeFileSync(join(socket, "..", "told"), "", { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Asks the process that stays; true when it answered, and what it said is printed. With none there, one is started for next time and nobody waits for it. */
 export async function answered(program: string, argv: string[]): Promise<boolean> {
   // import.meta.path is real already; a name through a link would make a checkout look installed.
@@ -106,7 +119,7 @@ export async function answered(program: string, argv: string[]): Promise<boolean
   const reply = await ask(socket, { cwd: process.cwd(), argv, env: process.env, tty: { out: !!o.isTTY, err: !!e.isTTY, columns: o.columns } });
   if (!reply) {
     if (!process.env.HAYSTACK_STAYS && !askedLately(socket)) return false;
-    if (e.isTTY && !process.env.HAYSTACK_STAYS) e.write("hs: a process stays from here on, to answer sooner; hs help stays says what it is and how to turn it off\n");
+    if (!process.env.HAYSTACK_STAYS && toTell(socket)) e.write("hs: a process stays from here on, to answer sooner; hs stay stop ends it, and hs help stays says what it is (said once)\n");
     spawn(process.execPath, [...(program === process.execPath ? [] : process.execArgv), ...(program === process.execPath ? [] : [program]), "stay", socket], { detached: true, stdio: "ignore", cwd: "/" }).unref();
     return false;
   }
@@ -115,4 +128,36 @@ export async function answered(program: string, argv: string[]): Promise<boolean
   e.write(reply.err);
   process.exitCode = reply.code;
   return true;
+}
+
+/** What `hs stay stop` sends in place of a question, and what it hears back from one that ends. */
+export const STOP = `${JSON.stringify({ stop: true })}\n`;
+export const STOPPED = JSON.stringify({ stopped: true });
+
+/** One process told to end: whether it does, or is of an hs that knows no such word; undefined where nobody listens. */
+function told(socket: string): Promise<boolean | undefined> {
+  return new Promise((done) => {
+    let got = "";
+    const s = connect(socket, () => void s.write(STOP));
+    s.setEncoding("utf8");
+    s.setTimeout(2_000, () => (s.destroy(), done(false)));
+    s.on("error", () => done(undefined));
+    s.on("data", (d: string) => void (got += d));
+    s.on("end", () => done(got === STOPPED));
+  });
+}
+
+/** hs stay stop (NS-1165): ends each process that stays of this user, of whatever hs it is, by asking it. Nothing is killed. */
+export async function stop(folder: string): Promise<string> {
+  const names = existsSync(folder) ? readdirSync(folder) : [];
+  const said = await Promise.all(names.filter((n) => n.endsWith(".sock")).map((n) => told(join(folder, n))));
+  // The next question is a first one again.
+  for (const n of names.filter((n) => n.endsWith(".asked"))) rmSync(join(folder, n), { force: true });
+  const [ended, older] = [said.filter((x) => x === true).length, said.filter((x) => x === false).length];
+  const many = (n: number) => `${n} process${n === 1 ? "" : "es"}`;
+  return [
+    ended ? `✓ ended ${many(ended)} that stayed` : older ? "" : "no process stays",
+    older ? `${many(older)} did not take the word (of an older hs, or busy): each ends by itself after half an hour with no question` : "",
+    "another starts when hs is asked twice within ten minutes; HAYSTACK_STAYS=0 in your environment keeps it off",
+  ].filter(Boolean).join("\n");
 }

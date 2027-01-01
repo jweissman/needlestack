@@ -7,7 +7,7 @@ import { format } from "node:util";
 import { COMMANDS } from "./commands/index.ts";
 import { options } from "./commands/kit.ts";
 import { booleanFlags } from "./commands/registry.ts";
-import { ask, type Question, type Reply } from "./stay-ask.ts";
+import { ask, STOP, STOPPED, type Question, type Reply } from "./stay-ask.ts";
 import { builtFrom } from "./self.ts";
 import { isLeft, nextQuestion, RunItYourself, stay } from "./stays.ts";
 
@@ -97,6 +97,7 @@ export async function serve(socket: string, answer: (q: Question) => Promise<Rep
       s.on("data", (d: string) => {
         text += d;
         if (!text.endsWith("\n")) return;
+        if (text === STOP) return void (s.end(STOPPED), end()); // what is being answered is answered first
         const leave = () => s.end(JSON.stringify({ self: true } satisfies Reply));
         if (busy) return void leave(); // sooner done by the one who asks than after another's question
         clearTimeout(idle);
@@ -124,8 +125,7 @@ export async function serve(socket: string, answer: (q: Question) => Promise<Rep
 }
 
 /** With the word stay and a socket, as the asking half starts it. */
-export const start = async (socket: string | undefined, once: Once): Promise<void> => {
-  if (!socket) return void (console.error("hs: the process that stays is started by hs itself, where HAYSTACK_STAYS=1"), (process.exitCode = 2));
+export const start = async (socket: string, once: Once): Promise<void> => {
   const was = builtFrom();
   process.exitCode = await serve(socket, answerer(once, onlyReads), () => builtFrom() !== was);
   process.exit(); // what a question left open does not keep it alive

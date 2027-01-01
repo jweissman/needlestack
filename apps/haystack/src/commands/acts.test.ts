@@ -190,6 +190,7 @@ const UNTRIED: Record<string, string> = {
 
 /** Acts a command declares that this repository cannot lead it to, with why. */
 const UNSEEN: Record<string, Partial<Record<Act, string>>> = {
+  stay: { "stop processes": "it would end those of whoever runs the suite; stays.test.ts ends one of its own" },
   update: { "stop processes": "it ends hs servers under way when it installs a release, and a test installs none" },
 };
 

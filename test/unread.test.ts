@@ -20,7 +20,7 @@ const FAULT = "the cellar is flooded";
 /** What these say is of the code, of git, of hs itself or of files kept here. */
 const NOT_ITS_BUSINESS = [
   "repo", "repo hotspots", "repo nightly", "proofs", "ratchets", "boundaries", "domains", "baselines", "facts", "facts changed", "facts report changes-together", "list", "upkeep", "mission", "plan", "notes",
-  "decisions", "initiatives", "lane", "lane ids", "landing", "help ideas", "capabilities", "support", "state", "explain verify",
+  "decisions", "initiatives", "lane", "lane ids", "landing", "help ideas", "capabilities", "support", "state", "stay", "explain verify",
 ];
 
 beforeAll(async () => {

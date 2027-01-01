@@ -25,6 +25,8 @@ const calls = join(top, "calls");
 const ENV = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: top, NO_COLOR: "1", HAYSTACK_TELEMETRY: "off", HAYSTACK_RUNNER: "local:scene" };
 type Env = Record<string, string | undefined>;
 
+const told = () => join(top, `hs-${userInfo().uid}`, "told");
+
 /** A folder with the native hs and an hs-ts beside it. */
 function installed(name: string, hsTs: (to: string) => void): { hs: string; ts: string; socket: string } {
   const dir = join(top, name);
@@ -39,6 +41,7 @@ function installed(name: string, hsTs: (to: string) => void): { hs: string; ts: 
   process.env.TMPDIR = top;
   const socket = socketOf(ts)!;
   process.env.TMPDIR = was;
+  writeFileSync(told(), ""); // as for a user who has heard of it
   return { hs, ts, socket };
 }
 const script = (to: string) => writeFileSync(to, `#!/bin/sh\necho "$1" >> '${calls}'\n[ "$1" = stay ] && exit 0\nHAYSTACK_STAYS=0 exec '${process.execPath}' '${HS}' "$@"\n`);
@@ -153,8 +156,14 @@ describe.skipIf(!built)("the native hs asks the process that stays before it ans
     expect(await run([at.hs, "next"])).toEqual(want);
     expect(await ran()).toEqual(["next"]);
     rmSync(at.socket);
-    expect(await run([at.hs, "next"])).toEqual(want);
+    rmSync(told());
+    // That one stays is said where it is started, once, and also where nothing is a terminal (NS-1165).
+    const second = await run([at.hs, "next"]);
+    expect({ ...second, err: "" }).toEqual({ ...want, err: "" });
+    expect(second.err).toContain("a process stays from here on, to answer sooner; hs stay stop ends it");
     expect(await ran(true)).toEqual(["next", "stay"]);
+    expect((await run([at.hs, "next"])).err).toBe(want.err);
+    await ran(true);
     // By name it is started at once.
     rmSync(at.socket.replace(/sock$/, "asked"));
     await run([at.hs, "next"], { ...ENV, HAYSTACK_STAYS: "1" });
