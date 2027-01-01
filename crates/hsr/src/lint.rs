@@ -415,14 +415,18 @@ fn vouched(manifests: &Manifests) -> impl Iterator<Item = (&str, &str, &str, &st
 /// NS-1030: whether one of those is in a language, or named by a template, that only the TypeScript hs reads.
 pub fn vouched_need_typescript(root: &Path, manifests: &Manifests) -> bool {
     vouched(manifests).any(|(_, _, file, test)| {
-        (test.contains("${") || file.ends_with(".py") || file.ends_with("_test.go") || file.ends_with("_spec.rb"))
+        (test.contains("${") || file.ends_with(".py") || file.ends_with(".rs") || file.ends_with("_test.go") || file.ends_with("_spec.rb"))
             && root.join(file).is_file()
     })
 }
 
 /// A nested test's name with one separator (test-ends.ts `plainName`).
 fn plain(name: &str) -> String {
-    name.replace(" > ", " ").replace(" › ", " ")
+    static MODULES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\w)::(\w)").unwrap());
+    let name = name.replace(" > ", " ").replace(" › ", " ");
+    // Twice: a module of one letter stands at the end of one match and at the start of the next.
+    let once = MODULES.replace_all(&name, "$1 $2");
+    MODULES.replace_all(&once, "$1 $2").into_owned()
 }
 
 /// Whether one of these names is the test a pin names: whole, or its end from a group's start, as test-ends.ts `namesOf` (NS-1033, NS-1115).
@@ -435,7 +439,7 @@ fn answered<'a>(mut names: impl Iterator<Item = &'a String>, test: &str) -> bool
     let is = |name: &str| made.as_ref().map_or(name == wanted, |m| m.is_match(name));
     names.any(|name| {
         let parts: Vec<_> = name.split(" > ").collect();
-        is(&plain(name)) || (1..parts.len()).any(|from| is(&parts[from..].join(" ")))
+        is(&plain(name)) || (1..parts.len()).any(|from| is(&plain(&parts[from..].join(" "))))
     })
 }
 
@@ -493,7 +497,7 @@ fn pin_proofs_need_typescript(root: &Path, source: &str, atlas: &Atlas) -> bool 
     pins.iter().flat_map(|pin| &pin.proofs).any(|proof| {
         let file = proof.file.as_str();
         !JS_FILE.is_match(file)
-            && (file.ends_with(".py") || file.ends_with("_test.go") || file.ends_with("_spec.rb"))
+            && (file.ends_with(".py") || file.ends_with(".rs") || file.ends_with("_test.go") || file.ends_with("_spec.rb"))
             && root.join(file).is_file()
     })
 }

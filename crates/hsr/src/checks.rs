@@ -129,6 +129,7 @@ enum Suite {
     Python,
     Go,
     Ruby,
+    Rust,
 }
 
 fn language(file: &str) -> Option<Suite> {
@@ -136,6 +137,7 @@ fn language(file: &str) -> Option<Suite> {
         "ts" | "tsx" | "js" | "jsx" | "mts" | "mjs" | "cts" | "cjs" => Some(Suite::Js),
         "py" => Some(Suite::Python),
         "go" if file.ends_with("_test.go") => Some(Suite::Go),
+        "rs" => Some(Suite::Rust),
         "rb" if file.ends_with("_spec.rb") => Some(Suite::Ruby),
         _ => None,
     }
@@ -163,6 +165,9 @@ impl Scanner {
         if matches!(suite, Suite::Js) {
             return Ok(crate::javascript::tests(&text));
         }
+        if matches!(suite, Suite::Rust) {
+            return Ok(crate::rust_tests::tests(&text));
+        }
         if matches!(suite, Suite::Go) {
             return Ok(self
                 .go
@@ -178,7 +183,7 @@ impl Scanner {
             let raw = line.trim_start();
             let indent = line.len() - raw.len();
             let parsed = match suite {
-                Suite::Js | Suite::Go => unreachable!(),
+                Suite::Js | Suite::Go | Suite::Rust => unreachable!(),
                 Suite::Python => {
                     if raw.is_empty() || raw.starts_with('#') {
                         continue;
@@ -269,7 +274,7 @@ fn check_pin<'a>(
             .entry(file.to_owned())
             .or_insert_with(|| scanner.scan(root, file))
         {
-            Ok(tests) if !tests.contains(test) => {
+            Ok(tests) if !tests.contains(test) && !(file.ends_with(".rs") && crate::rust_tests::has(tests, test)) => {
                 status = "fails";
                 detail.push(format!("{file}: {test} is absent or disabled"));
             }

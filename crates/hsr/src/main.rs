@@ -15,6 +15,7 @@ mod plan;
 mod providers;
 mod reads;
 mod register;
+mod rust_tests;
 mod select;
 mod show;
 mod snapshot;

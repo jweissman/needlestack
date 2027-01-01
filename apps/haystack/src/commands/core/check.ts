@@ -61,12 +61,12 @@ async function whatFailed(said: string[], ran: readonly string[]) {
   return { red, why: (spec: string, test: string) => by.get(`${spec} › ${plainName(test)}`) ?? loads.get(spec) };
 }
 
-/** The Python proofs, one after another, through pytest or unittest: how the tests of each ended, or why there is nothing to say of it (NS-901). */
+/** The Python and Rust proofs, one after another, through pytest, unittest or cargo: how the tests of each ended, or why there is nothing to say of it (NS-901). */
 async function pytest(root: string, files: readonly string[], say: (s: string) => unknown) {
   const { namesOf, runProof } = await import("../../pins.ts");
   const [ends, problems, whys] = [new Map<string, Record<string, TestEnd>>(), new Map<string, string>(), new Map<string, Record<string, string>>()];
   const began = performance.now();
-  if (files.length) say(`  › ${files.length} Python proof${files.length === 1 ? "" : "s"}`);
+  if (files.length) say(`  › ${files.length} ${[...new Set(files.map((f) => (f.endsWith(".rs") ? "Rust" : "Python")))].join(" and ")} file${files.length === 1 ? "" : "s"} of tests`);
   for (const file of files) {
     const { tests, whys: said, problem } = await runProof(root, file);
     if (said) whys.set(file, said);

@@ -428,6 +428,7 @@ control plane stays as it was.
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
 - **0.9.2**:
+  - *Rust.* A promise can name a Rust test, `src/sums.rs › tests::adds_one` or `tests/whole.rs › adds_all`: `hs verify` reads `#[test]` functions (`#[tokio::test]`, `#[rstest]` and `#[test_case]` too), `#[ignore]` switches one off, and `hs check` runs the file's tests with `cargo test`. Where you have a command pin that runs `cargo test NAME`, name the test instead: cargo ends well when nothing has that name, so such a pin holds after a rename.
   - *Gates* say what each rule was over: `✓ held: pins (312) · repo:test (2,407 tests)`, and `(over no pin)` where there was nothing to look at. In JSON it is `over: { n, of }` on each verdict. The number of tests is read from what bun, pytest, unittest, cargo, node, jest, vitest and rspec print.
   - *`pins:ran`* with no pin at all is unknown; it held before.
 - **0.9.1**:

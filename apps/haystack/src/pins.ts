@@ -16,6 +16,7 @@ import type { AtlasPin, PinProof } from "./pin-syntax.ts";
 export { endOf, namesOf, otherName, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 import { type ProofRun, pythonEnv, runUnittest } from "./unittest.ts";
 import { endOf, namesOf, otherName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+import { runCargo, rustDeclared } from "./rust-tests.ts";
 import { forgetBetween } from "./stays.ts";
 
 const CALL = /(?<![.$])\b(describe|test|it)((?:\.\w+)*)\s*\(\s*(["'`])((?:\\.|(?!\3).)*)\3/g;
@@ -66,7 +67,7 @@ function describesAt(calls: Called[], source: string, depth: Int32Array, at: num
 /**
  * Test declarations by language (NS-288, the review's TestAdapter.discover): what a pin may name in a file, read
  * quasi-statically. JavaScript and TypeScript (test, it, describe); Python (test_ functions, and the methods of Test
- * classes and of unittest's TestCases as "Class > method"); Go (func TestX); RSpec (describe, context and it blocks, nested by indentation).
+ * classes and of unittest's TestCases as "Class > method"); Go (func TestX); RSpec (describe, context and it blocks, nested by indentation); Rust (#[test] functions, by their modules).
  * Another language returns undefined: hs cannot read it, and a provider can vouch for it instead.
  */
 export function declaredTestsIn(file: string, source: string): Map<string, { disabled: boolean }> | undefined {
@@ -74,6 +75,7 @@ export function declaredTestsIn(file: string, source: string): Map<string, { dis
   if (/\.py$/.test(file)) return pytestDeclared(source);
   if (/_test\.go$/.test(file)) return goDeclared(source);
   if (/_spec\.rb$/.test(file)) return rspecDeclared(source);
+  if (/\.rs$/.test(file)) return rustDeclared(source);
   return undefined;
 }
 
@@ -394,7 +396,7 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
       const tests = files.get(proof.file);
       const t = tests && declaredAs(tests, proof.test);
       if (held.has(proof.file)) detail.push(`${proof.file} is quarantined${held.get(proof.file) ? `: ${held.get(proof.file)}` : ""}`);
-      else if (tests === null) detail.push(`hs cannot read test declarations in ${proof.file} (it reads JS/TS, Python, Go and RSpec); a provider can vouch for them (docs/haystack/providers.md)`);
+      else if (tests === null) detail.push(`hs cannot read test declarations in ${proof.file} (it reads JS/TS, Python, Go, RSpec and Rust); a provider can vouch for them (docs/haystack/providers.md)`);
       else if (!tests) detail.push(`${proof.file} does not exist`);
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
@@ -439,10 +441,11 @@ export function recordPinRuns(root: string, revision: string, before: string | u
 }
 
 /**
- * One file of tests, run by the runner of its language (NS-288): pytest for Python, or unittest where there is no pytest, and bun for the rest. A runner that ended without writing its report (a syntax
+ * One file of tests, run by the runner of its language (NS-288): pytest for Python, or unittest where there is no pytest, cargo for Rust, and bun for the rest. A runner that ended without writing its report (a syntax
  * error, a missing interpreter) has said nothing about the tests: that is the problem, and nothing is recorded (NS-393).
  */
 export async function runProof(root: string, file: string): Promise<ProofRun> {
+  if (file.endsWith(".rs")) return runCargo(root, file);
   const py = file.endsWith(".py");
   const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Bun.randomUUIDv7()}.xml`);
   const argv = py ? ["python3", "-m", "pytest", file, "-q", `--junitxml=${tmp}`] : ["bun", "test", `./${file}`, "--reporter=junit", `--reporter-outfile=${tmp}`];
@@ -464,7 +467,7 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
   const proofs = chosen.flatMap(({ pin }) => pin.proofs);
   const noReport = new Map<string, string>();
   for (const file of new Set(proofs.map((p) => p.file))) {
-    if (!/\.(m?[jt]sx?|cjs|mts|cts|py)$/.test(file) || !(await Bun.file(join(root, file)).exists())) continue;
+    if (!/\.(m?[jt]sx?|cjs|mts|cts|py|rs)$/.test(file) || !(await Bun.file(join(root, file)).exists())) continue;
     const inputs = dirtyProofInputs(root, revision);
     const { tests, problem } = await runProof(root, file);
     ranSomething();

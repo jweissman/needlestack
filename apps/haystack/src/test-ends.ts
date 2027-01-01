@@ -2,8 +2,8 @@
 
 export type TestEnd = "passed" | "failed" | "skipped";
 
-/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, and a provider bun's own `group test`. */
-export const plainName = (test: string) => test.replace(/ [>›] /g, " ");
+/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, or cargo's `group::test`, and a provider bun's own `group test`. */
+export const plainName = (test: string) => test.replace(/ [>›] |(?<=\w)::(?=\w)/g, " ");
 
 /** What each example fills in a test's name: `${x}` in a template, and %s and its like in one of test.each or describe.each (NS-1040). */
 const FILLED = /\$\{[^}]*\}|%[sdifjop#]/;
@@ -17,13 +17,13 @@ export function namesOf(tests: Record<string, unknown>, test: string): string[] 
   const made = FILLED.test(plain) ? new RegExp(`^${plain.split(FILLED).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`, "s") : undefined;
   const is = (n: string) => (made ? made.test(n) : n === plain);
   const whole = Object.keys(tests).filter((n) => is(plainName(n)));
-  return whole.length ? whole : Object.keys(tests).filter((n) => n.split(" > ").some((_, i, parts) => i > 0 && is(parts.slice(i).join(" "))));
+  return whole.length ? whole : Object.keys(tests).filter((n) => n.split(" > ").some((_, i, parts) => i > 0 && is(plainName(parts.slice(i).join(" ")))));
 }
 
 /** For a name that none of these answer to: the one that is the same test under another group, as a pin is to name it (NS-1030). */
 export function otherName(names: readonly string[], test: string): string | undefined {
   const plain = plainName(test);
-  const own = (n: string) => n.split(" > ").at(-1)!;
+  const own = (n: string) => plainName(n.split(" > ").at(-1)!);
   const [found] = names.filter((n) => plain === own(n) || plain.endsWith(` ${own(n)}`)).sort((a, b) => own(b).length - own(a).length || a.length - b.length || (a < b ? -1 : 1));
   return found && plainName(found);
 }

@@ -1,0 +1,34 @@
+//! #[test] fn in_a_comment() {}
+/* #[test] /* fn nested() {} */ fn still_a_comment() {} } } */
+pub struct Borrowed<'a> { text: &'a str }
+pub fn add(a: i32) -> char { let _ = ("} mod tests {", r#"" } #[test] fn in_a_string() {}"#, '{', '\'', b'}', '\u{7d}'); 'x' }
+
+#[test]
+fn in_a_file_of_tests() { assert!(true); }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "no ] here")]
+    fn adds_two() { if true { panic!("{}", 2) } }
+
+    fn helper() {}
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn in_time() {}
+
+    #[test]
+    #[ignore = "slow"]
+    fn switched_off() {}
+
+    #[rstest]
+    #[case(1)]
+    fn of_cases(#[case] n: i32) {}
+
+    mod deep {
+        #[test]
+        fn r#r_is_a_name() {}
+    }
+}
