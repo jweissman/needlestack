@@ -240,12 +240,12 @@ export function checkFrame(c: Checked, again: string, behind: readonly string[] 
 }
 
 /**
- * The specs that are there, pytest's and cargo's among them apart, those that are not there, those in quarantine with why, and those hs has no runner for: what only a
+ * The specs that are there, pytest's, cargo's and a provider's among them apart, those that are not there, those in quarantine with why, and those hs has no runner for: what only a
  * provider names in those (not in `written`) is run its way, which hs does not know.
  */
-export function sorted(root: string, specs: readonly string[], quarantine: ReadonlyMap<string, string> = new Map(), written: ReadonlySet<string> = new Set(specs)) {
+export function sorted(root: string, specs: readonly string[], quarantine: ReadonlyMap<string, string> = new Map(), written: ReadonlySet<string> = new Set(specs), outside?: ReadonlyMap<string, unknown>) {
   const out = new Map(specs.flatMap((s) => (quarantine.has(s) ? [[s, quarantine.get(s)!] as const] : [])));
-  const py = (s: string) => /\.(py|rs)$/.test(s) && written.has(s);
+  const py = (s: string) => (/\.(py|rs)$/.test(s) || !!outside?.has(s)) && written.has(s);
   const ours = specs.filter((s) => (isSpec(s) || py(s)) && !quarantine.has(s));
   const there = ours.filter((s) => existsSync(join(root, s)));
   return { there: there.filter((s) => !py(s)), python: there.filter(py), gone: ours.filter((s) => !there.includes(s)), notOurs: specs.filter((s) => !isSpec(s) && !py(s) && !quarantine.has(s)), out };

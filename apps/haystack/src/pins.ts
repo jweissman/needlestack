@@ -4,6 +4,7 @@
 // no recorded run of that test failed. `haystack pins --run` records runs.
 
 import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { counted, dependOn, idOf, ranSomething, snap } from "./gitmemo.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
@@ -15,7 +16,7 @@ export { parsePin, slug, type AtlasPin, type PinProof } from "./pin-syntax.ts";
 import type { AtlasPin, PinProof } from "./pin-syntax.ts";
 export { endOf, namesOf, otherName, plainName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 import { type ProofRun, pythonEnv, runUnittest } from "./unittest.ts";
-import { endOf, namesOf, otherName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
+import { endOf, hsRuns, namesOf, otherName, pytestResults, specResults, type TestEnd } from "./test-ends.ts";
 import { runCargo, rustDeclared } from "./rust-tests.ts";
 import { forgetBetween } from "./stays.ts";
 
@@ -318,7 +319,9 @@ const judgedPins = (root: string, atlas: Atlas, revision: string, quarantineFile
   snap(root, `pin declarations\0${idOf(atlas)}\0${revision}\0${quarantineFile ?? ""}`, () => checkAtlasPinsNow(root, atlas, revision, quarantineFile));
 
 /** The tests a proof file declares, read once per request (NS-609). undefined: no such file; null: a language hs cannot read. */
-function declarationsOf(root: string, file: string, kept: DeclaredTests): Promise<Map<string, { disabled: boolean }> | null | undefined> {
+function declarationsOf(root: string, file: string, kept: DeclaredTests, outside?: Atlas["outside"]): Promise<Map<string, { disabled: boolean }> | null | undefined> {
+  const listed = outside?.get(file)?.tests; // a provider's own list, for a file hs runs nothing of (NS-1154)
+  if (listed) return Promise.resolve(existsSync(join(root, file)) ? listed : undefined);
   return snap(root, `declarations\0${file}`, async () => {
     counted("pin declarations");
     dependOn(join(root, file));
@@ -341,7 +344,7 @@ export async function misnamed(root: string, atlas: Atlas): Promise<Misnamed[]> 
   const out: Misnamed[] = [];
   for (const { capability, pin, provided } of allPins(atlas)) {
     for (const { file: spec, test } of provided ? pin.proofs : []) {
-      const names = [...((await declarationsOf(root, spec, kept))?.keys() ?? [])];
+      const names = [...((await declarationsOf(root, spec, kept, atlas.outside))?.keys() ?? [])];
       if (namesOf(Object.fromEntries(names.map((n) => [n, "passed" as const])), test).length) continue;
       const named = otherName(names, test);
       if (named) out.push({ id: pin.id, capability, spec, test, named });
@@ -391,12 +394,12 @@ async function checkAtlasPinsNow(root: string, atlas: Atlas, revision: string, q
     for (const proof of pin.proofs) {
       const sound = detail.length;
       if (!files.has(proof.file)) {
-        files.set(proof.file, await declarationsOf(root, proof.file, kept));
+        files.set(proof.file, await declarationsOf(root, proof.file, kept, atlas.outside));
       }
       const tests = files.get(proof.file);
       const t = tests && declaredAs(tests, proof.test);
       if (held.has(proof.file)) detail.push(`${proof.file} is quarantined${held.get(proof.file) ? `: ${held.get(proof.file)}` : ""}`);
-      else if (tests === null) detail.push(`hs cannot read test declarations in ${proof.file} (it reads JS/TS, Python, Go, RSpec and Rust); a provider can vouch for them (docs/haystack/providers.md)`);
+      else if (tests === null) detail.push(`hs cannot read test declarations in ${proof.file} (it reads JS/TS, Python, Go, RSpec and Rust); a provider can list and run them (docs/haystack/providers.md)`);
       else if (!tests) detail.push(`${proof.file} does not exist`);
       else if (!t) detail.push(`${proof.file} declares no test named "${proof.test}"`);
       else if (t.disabled) detail.push(`"${proof.test}" is skip, todo or failing`);
@@ -444,7 +447,9 @@ export function recordPinRuns(root: string, revision: string, before: string | u
  * One file of tests, run by the runner of its language (NS-288): pytest for Python, or unittest where there is no pytest, cargo for Rust, and bun for the rest. A runner that ended without writing its report (a syntax
  * error, a missing interpreter) has said nothing about the tests: that is the problem, and nothing is recorded (NS-393).
  */
-export async function runProof(root: string, file: string): Promise<ProofRun> {
+export async function runProof(root: string, file: string, outside?: Atlas["outside"]): Promise<ProofRun> {
+  const by = outside?.get(file);
+  if (by) return (await import("./outside-tests.ts")).runOutside(root, file, by);
   if (file.endsWith(".rs")) return runCargo(root, file);
   const py = file.endsWith(".py");
   const tmp = join(tmpdir(), `haystack-pins-${process.pid}-${Bun.randomUUIDv7()}.xml`);
@@ -467,9 +472,9 @@ export async function runAtlasPins(root: string, atlas: Atlas, revision: string,
   const proofs = chosen.flatMap(({ pin }) => pin.proofs);
   const noReport = new Map<string, string>();
   for (const file of new Set(proofs.map((p) => p.file))) {
-    if (!/\.(m?[jt]sx?|cjs|mts|cts|py|rs)$/.test(file) || !(await Bun.file(join(root, file)).exists())) continue;
+    if (!(hsRuns(file) || atlas.outside?.has(file)) || !(await Bun.file(join(root, file)).exists())) continue;
     const inputs = dirtyProofInputs(root, revision);
-    const { tests, problem } = await runProof(root, file);
+    const { tests, problem } = await runProof(root, file, atlas.outside);
     ranSomething();
     if (tests) recordPinRuns(root, revision, inputs, proofs.filter((p) => p.file === file).map((proof) => ({ proof, ended: endOf(tests, proof.test) })));
     else noReport.set(file, problem);

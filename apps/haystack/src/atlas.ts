@@ -12,6 +12,7 @@
 // assigned when not. Without an atlas file, one is derived from capability
 // paths such as `experience/viewport/zoom`.
 
+import type { Outside } from "./outside-tests.ts";
 import { meter } from "./style.ts";
 import type { Capability as ProvidedCapability } from "../../../packages/provider/src/index.ts";
 import { closedNotDelivered } from "./register-item.ts";
@@ -54,6 +55,8 @@ export interface AtlasNode {
 export interface Atlas {
   source: string | null;
   roots: AtlasNode[];
+  /** The tests that providers list, by file (NS-1154): what a pin may name in a language hs runs nothing of. */
+  outside?: ReadonlyMap<string, Outside>;
 }
 
 export interface Rollup {
@@ -497,7 +500,8 @@ export function capabilityAtlas(source: string, caps: ProvidedCapability[]): Atl
 }
 
 /** The atlas with each provided pin under its capability (a pin with no such capability is its provider's fault). */
-export function withProvided(atlas: Atlas, pins: { name: string; capability: string; claim: string; holds?: boolean; proofs?: { file: string; test: string }[] }[]): Atlas {
+export function withProvided(atlas: Atlas, pins: { name: string; capability: string; claim: string; holds?: boolean; proofs?: { file: string; test: string }[] }[], outside?: Atlas["outside"]): Atlas {
+  if (outside?.size) atlas = { ...atlas, outside };
   if (!pins.length) return atlas;
   const by = new Map<string, AtlasPin[]>();
   for (const p of pins) (by.get(p.capability) ?? by.set(p.capability, []).get(p.capability)!).push({ id: p.name, claim: p.claim, proofs: p.proofs ?? [], ...(p.holds === undefined ? {} : { holds: p.holds }) });

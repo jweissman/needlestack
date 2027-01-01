@@ -135,6 +135,7 @@
    "description": true,
    "command": true,
    "patch": true,
+   "run": true,
    "inputs": true,
    "timeout": true,
    "census": true,

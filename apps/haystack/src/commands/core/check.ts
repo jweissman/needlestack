@@ -61,14 +61,14 @@ async function whatFailed(said: string[], ran: readonly string[]) {
   return { red, why: (spec: string, test: string) => by.get(`${spec} › ${plainName(test)}`) ?? loads.get(spec) };
 }
 
-/** The Python and Rust proofs, one after another, through pytest, unittest or cargo: how the tests of each ended, or why there is nothing to say of it (NS-901). */
-async function pytest(root: string, files: readonly string[], say: (s: string) => unknown) {
+/** The proofs that bun does not run, one after another, through pytest, unittest, cargo or the provider that lists them: how the tests of each ended, or why there is nothing to say of it (NS-901). */
+async function pytest(root: string, files: readonly string[], outside: Parameters<typeof import("../../pins.ts").runProof>[2], say: (s: string) => unknown) {
   const { namesOf, runProof } = await import("../../pins.ts");
   const [ends, problems, whys] = [new Map<string, Record<string, TestEnd>>(), new Map<string, string>(), new Map<string, Record<string, string>>()];
   const began = performance.now();
-  if (files.length) say(`  › ${files.length} ${[...new Set(files.map((f) => (f.endsWith(".rs") ? "Rust" : "Python")))].join(" and ")} file${files.length === 1 ? "" : "s"} of tests`);
+  if (files.length) say(`  › ${files.length} ${[...new Set(files.map((f) => outside?.get(f)?.provider ?? (f.endsWith(".rs") ? "Rust" : "Python")))].join(" and ")} file${files.length === 1 ? "" : "s"} of tests`);
   for (const file of files) {
-    const { tests, whys: said, problem } = await runProof(root, file);
+    const { tests, whys: said, problem } = await runProof(root, file, outside);
     if (said) whys.set(file, said);
     if (tests) ends.set(file, tests);
     else problems.set(file, problem);
@@ -188,7 +188,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
 
   const proofs = await import("../../proofs.ts");
   const written = asked.flatMap(({ pin, provided }) => (provided ? [] : pin.proofs));
-  const { there, python, gone, notOurs, out } = C.sorted(root, C.specsOf(claims), await quarantined(root, ctx.config.pins?.quarantine), new Set(written.map((p) => p.file)));
+  const { there, python, gone, notOurs, out } = C.sorted(root, C.specsOf(claims), await quarantined(root, ctx.config.pins?.quarantine), new Set(written.map((p) => p.file)), atlas.outside);
   const known = (await proofs.lookup(root, there)).specs;
   const proved = new Set(known.filter((k) => k.state === "proved").map((k) => k.spec));
   const skip = change ? C.standing(there, claims, proved, new Set(change.affected.flatMap((x) => (x.state === "proved" ? [x.id] : [])))) : o.flags.has("all") || proofs.notEarned(root) ? [] : [...proved];
@@ -206,7 +206,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   const before = (await import("../../worktree.ts")).dirtyProofInputs(root, ctx.revision);
   const ran = run.length ? await take(long, go) : undefined;
   const { specs: now, tests } = await proofs.lookup(root, there);
-  const its = await pytest(root, within ? [] : python, say); // a budget holds only what has a time kept, and these have none
+  const its = await pytest(root, within ? [] : python, atlas.outside, say); // a budget holds only what has a time kept, and these have none
   const failed = new Set([...(ran?.failed ?? []), ...its.failed]);
   const unrun = [...notOurs, ...its.problems.keys()];
   if (within) left.push(...python);

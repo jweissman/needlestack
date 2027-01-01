@@ -939,7 +939,8 @@ hs adopt offboard
 
 Check a provider before adopting it: its manifest, its process, two runs alike, a linked worktree; keeps nothing.
 
-- `hs provider check --command CMD | --name NAME [--timeout S] [--no-worktree] [--json]`<br>run a provider as hs will and say everything wrong with it; accepts nothing, writes no census
+- `hs provider check --command CMD [--runner CMD] | --name NAME [--timeout S] [--no-worktree] [--json]`<br>run a provider as hs will and say everything wrong with it; accepts nothing, writes no census
+  - `--runner CMD`: what runs the tests of one file that it lists, and prints JUnit: tried on one of them
 
 ```sh
 hs provider check --command "bun test"

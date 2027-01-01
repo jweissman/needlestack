@@ -76,6 +76,28 @@ export function specResults(xml: string, twice?: Set<string>): Map<string, { ms:
   return out;
 }
 
+/** The files whose tests hs runs itself: JavaScript and TypeScript by bun, Python, Rust. Of any other, a provider may list the tests and run them (NS-1154). */
+export const hsRuns = (file: string): boolean => /\.(m?[jt]sx?|cjs|mts|cts|py|rs)$/.test(file);
+
+/** Each test of any tool's JUnit report: the suites around it, its class, its name, how it ended, and the first line of what a failed one said. */
+export function junitCases(xml: string): { suites: string[]; cls: string; name: string; ended: TestEnd; why?: string }[] {
+  const out: ReturnType<typeof junitCases> = [];
+  const suites: string[] = [];
+  for (const m of xml.matchAll(/<(\/?)testsuite\b((?:[^>"]|"[^"]*")*?)(\/?)>|<testcase\b((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    const [, end, suite, alone, test, inside = ""] = m;
+    const attr = (k: string) => unescape(new RegExp(`(?:^|\\s)${k}="([^"]*)"`).exec(suite ?? test ?? "")?.[1] ?? "");
+    if (test === undefined) {
+      if (end) suites.pop();
+      else if (!alone) suites.push(attr("name"));
+      continue;
+    }
+    const bad = /<(?:failure|error)\b((?:[^>"]|"[^"]*")*?)(?:\/>|>([\s\S]*?)<\/(?:failure|error)>)/.exec(inside);
+    const why = bad && (unescape(/\bmessage="([^"]*)"/.exec(bad[1]!)?.[1] ?? "") || unescape((bad[2] ?? "").replace(/<!\[CDATA\[|\]\]>/g, ""))).trim().split("\n")[0];
+    out.push({ suites: suites.filter(Boolean), cls: attr("classname"), name: attr("name"), ended: bad ? "failed" : /<skipped\b/.test(inside) ? "skipped" : "passed", ...(why ? { why } : {}) });
+  }
+  return out;
+}
+
 /** pytest's JUnit report of FILE, how each ended: "Class > test" for a method of a class, else the function's name. A parametrized one is all its cases. `whys` is given what a failed one said. */
 export function pytestResults(xml: string, file = "", whys: Record<string, string> = {}): Record<string, TestEnd> {
   const out: Record<string, TestEnd> = {};

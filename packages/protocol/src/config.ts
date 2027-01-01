@@ -135,6 +135,8 @@ export interface Provider extends CacheRule {
   command?: string;
   /** Answers a register change with whole files, or a refusal (NS-274); named by [register] adapter. */
   patch?: string;
+  /** Runs the tests of one file that the manifest lists: hs adds the file, and it prints JUnit XML (NS-1154). */
+  run?: string;
   inputs?: string[];
   timeout?: number;
   /**

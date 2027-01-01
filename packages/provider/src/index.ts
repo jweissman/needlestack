@@ -103,6 +103,34 @@ export interface Ratchet {
   unit?: string;
 }
 
+/** A test of the repository's that hs cannot read or run (NS-1154). A pin of the atlas may name it; the provider's `run` says how it ended. */
+export interface Test {
+  file: string;
+  /** As a pin names it: its groups and then its own name, joined by " > ". */
+  name: string;
+  /** Switched off: it proves nothing. */
+  disabled?: boolean;
+}
+
+/** Everything wrong with a manifest's `tests` list, in plain words. With `root`, each file must be there. */
+export function testFaults(list: unknown, root?: string): string[] {
+  if (!Array.isArray(list)) return ["tests is not a list"];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const gone = new Set<string>();
+  for (const [k, t] of (list as (Partial<Test> | null)[]).entries()) {
+    if (!t || typeof t.file !== "string" || !t.file || typeof t.name !== "string" || !t.name) out.push(`tests[${k}] needs a file and a name`);
+    else if (!insideRepository(t.file)) out.push(`tests: ${t.file} is outside the repository`);
+    else {
+      if (t.disabled !== undefined && typeof t.disabled !== "boolean") out.push(`tests: ${t.file} › ${t.name}: disabled is not true or false`);
+      if (seen.has(`${t.file}\0${t.name}`)) out.push(`tests: ${t.file} › ${t.name} is listed twice`);
+      if (root && !gone.has(t.file) && !seen.has(t.file) && !existsSync(join(root, t.file))) gone.add(t.file), out.push(`tests: ${t.file} does not exist`);
+      seen.add(t.file).add(`${t.file}\0${t.name}`);
+    }
+  }
+  return out;
+}
+
 /** A claim the repository makes that carries no authored id (NS-539). hs lists these and suggests ids for review; it never turns one into an identity. */
 export interface Unidentified {
   kind: "pin" | "item" | "capability";
@@ -146,6 +174,8 @@ export interface Manifest {
   pins: Pin[];
   /** Optional: the repository's held numbers (NS-333). */
   ratchets?: Ratchet[];
+  /** Optional: tests that hs cannot read or run (NS-1154). */
+  tests?: Test[];
   /** Optional: claims with no authored id (NS-539), for `hs adopt ids`. Never ids in waiting: hs derives nothing from them. */
   unidentified?: Unidentified[];
 }
@@ -164,6 +194,8 @@ export function revision(root = process.cwd()): string {
 
 const byId = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
+const byTest = (ts: Test[]) => { const key = (t: Test) => `${t?.file}\0${t?.name}`; return [...ts].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)); };
+
 /** The summary of the lists as given: counts and set digests. */
 export function summarize(lists: { items?: { id: string }[]; pins?: { id: string }[]; capabilities?: { id: string }[] }): Summary {
   const ids = (xs?: { id: string }[]) => (xs ?? []).map((x) => x.id);
@@ -178,12 +210,12 @@ export function summarize(lists: { items?: { id: string }[]; pins?: { id: string
 }
 
 /** A complete manifest: lists sorted by ID, so two runs over the same repository print the same bytes. */
-export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]; capabilities?: Capability[]; ratchets?: Ratchet[]; unidentified?: Unidentified[] }): Manifest {
+export function manifest(parts: { revision: string; items?: Item[]; pins?: Pin[]; capabilities?: Capability[]; ratchets?: Ratchet[]; tests?: Test[]; unidentified?: Unidentified[] }): Manifest {
   const items = byId(parts.items ?? []);
   const pins = byId(parts.pins ?? []).map((p) => ({ ...p, proofs: [...p.proofs].sort((a, b) => `${a.file}\n${a.test}`.localeCompare(`${b.file}\n${b.test}`)) }));
   const capabilities = byId(parts.capabilities ?? []);
   const ratchets = parts.ratchets && [...parts.ratchets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return { schema: SCHEMA, revision: parts.revision, summary: summarize({ items, pins, capabilities }), capabilities, items, pins, ...(ratchets ? { ratchets } : {}), ...(parts.unidentified ? { unidentified: parts.unidentified } : {}) };
+  return { schema: SCHEMA, revision: parts.revision, summary: summarize({ items, pins, capabilities }), capabilities, items, pins, ...(ratchets ? { ratchets } : {}), ...(parts.tests ? { tests: byTest(parts.tests) } : {}), ...(parts.unidentified ? { unidentified: parts.unidentified } : {}) };
 }
 
 /** A fault in a manifest, with the identity it concerns when there is one. */
@@ -267,7 +299,7 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
     if (!(rev.startsWith(head) || head.startsWith(rev))) fault("revision", `the manifest is for ${rev.slice(0, 12)}, the repository is at ${head.slice(0, 12)}`);
   }
   const lists = { items: m.items, pins: m.pins, capabilities: m.capabilities } as Record<string, unknown>;
-  if (!["items", "pins", "capabilities"].some((k) => Array.isArray(lists[k])) && !Array.isArray(m.ratchets)) fault("lists", "the manifest has no items, pins, capabilities or ratchets list");
+  if (!["items", "pins", "capabilities"].some((k) => Array.isArray(lists[k])) && !Array.isArray(m.ratchets) && !Array.isArray(m.tests)) fault("lists", "the manifest has no items, pins, capabilities, ratchets or tests list");
   const ids: Record<string, string[]> = { items: [], pins: [], capabilities: [] };
   for (const [what, list] of Object.entries(lists)) {
     if (list === undefined) continue;
@@ -326,6 +358,7 @@ export function validate(value: unknown, opts: { revision?: string; root?: strin
     if (badDeclaration) fault("declared", badDeclaration, cap?.id);
   }
   if (m.ratchets !== undefined && !Array.isArray(m.ratchets)) fault("ratchets", "ratchets is not a list");
+  if (m.tests !== undefined) for (const bad of testFaults(m.tests, opts.root)) fault("tests", bad);
   if (m.unidentified !== undefined) {
     const bad = unidentifiedFault(m.unidentified);
     if (bad) fault("unidentified", bad);
@@ -348,7 +381,7 @@ export function canonical(value: Manifest): string {
   const sortKeys = (x: unknown): unknown =>
     Array.isArray(x) ? x.map(sortKeys) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sortKeys((x as Record<string, unknown>)[k])])) : x;
   const listed = <T extends { id: string }>(xs?: T[]) => (Array.isArray(xs) ? byId(xs) : xs);
-  return JSON.stringify(sortKeys({ ...value, items: listed(value.items), pins: listed(value.pins), capabilities: listed(value.capabilities) }));
+  return JSON.stringify(sortKeys({ ...value, items: listed(value.items), pins: listed(value.pins), capabilities: listed(value.capabilities), ...(Array.isArray(value.tests) ? { tests: byTest(value.tests) } : {}) }));
 }
 
 /**

@@ -16,7 +16,8 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet } from "../../../packages/provider/src/index.ts";
+import type { Capability as ProvidedCapability, Item as ProvidedItem, Pin, Ratchet as ProvidedRatchet, Test as ProvidedTest } from "../../../packages/provider/src/index.ts";
+import { testFaults } from "../../../packages/provider/src/index.ts";
 import { notePlaces, SHOWN } from "./anatomy.ts";
 import { allCapabilities, type Atlas } from "./atlas.ts";
 import { commonDirOf, forget, gitDirOf, headShaFromFiles, memoized, recordsIn } from "./gitmemo.ts";
@@ -24,6 +25,7 @@ import { haystackDir, isPure, localState } from "./state.ts";
 import { cached, ruleKey } from "./measure.ts";
 import type { AtlasPinResult, PinProof } from "./pins.ts";
 import { staying, whileSame } from "./stays.ts";
+import { hsRuns } from "./test-ends.ts";
 
 export interface ProviderConfig {
   description?: string;
@@ -34,6 +36,8 @@ export interface ProviderConfig {
   census?: string;
   /** A named capability (NS-333): answers a request to tighten held ratchets with whole files, as an adapter's patch does. */
   tighten?: string;
+  /** Runs the tests of one file that its manifest lists, and prints JUnit (NS-1154). */
+  run?: string;
   /** What else a kept result depends on (NS-298). */
   cache_env?: string[];
   cache_ttl?: string;
@@ -70,6 +74,8 @@ export interface ProviderResult {
   capabilities?: ProvidedCapability[];
   /** IDs the provider gave that its census does not hold yet: a notice until `hs ratchets --update` adds them. */
   added?: { items: string[]; pins: string[]; capabilities?: string[]; ratchets?: string[] };
+  /** The tests it lists, for claims that the atlas makes (NS-1154). */
+  tests?: ProvidedTest[];
   /** Numeric ratchets the provider supplies (NS-333): they gate like .haystack ratchets, as `PROVIDER/NAME`. */
   ratchets?: ProvidedRatchet[];
   /** Ratchets that cannot be believed in this result, by name, and why: unreadable, or supplied before and now gone. */
@@ -127,7 +133,7 @@ let lastPrinted: { text: string; says: object } | undefined;
  */
 export function readManifest(name: string, text: string, revision: string, atlas?: Atlas, atlasIds: Set<string> = new Set(), root?: string): Omit<ProviderResult, "at"> {
   const base = { provider: name, revision, pins: [] as AtlasPinResult[], faults: [] as string[], proofs: {} as Record<string, PinProof[]> };
-  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown; capabilities?: unknown; ratchets?: unknown };
+  let m: { schema?: unknown; revision?: unknown; pins?: unknown; items?: unknown; summary?: unknown; capabilities?: unknown; ratchets?: unknown; tests?: unknown };
   const t = text.trim();
   if (t.startsWith("[")) {
     try {
@@ -141,7 +147,7 @@ export function readManifest(name: string, text: string, revision: string, atlas
     return { ...base, faults: [`provider ${name} printed no JSON manifest`] };
   }
   if (m.schema !== 1) return { ...base, faults: [`provider ${name}: manifest schema ${JSON.stringify(m.schema)} is not 1`] };
-  if (!Array.isArray(m.pins) && !Array.isArray(m.items) && !Array.isArray(m.capabilities) && !Array.isArray(m.ratchets)) return { ...base, faults: [`provider ${name}: manifest has no pins, items, capabilities or ratchets list`] };
+  if (!Array.isArray(m.pins) && !Array.isArray(m.items) && !Array.isArray(m.capabilities) && !Array.isArray(m.ratchets) && !Array.isArray(m.tests)) return { ...base, faults: [`provider ${name}: manifest has no pins, items, capabilities or ratchets list`] };
   m.pins ??= [];
   // Stale results prove nothing about this revision (a dirty tree is checked against its HEAD).
   const head = revision.replace(/\+dirty$/, "");
@@ -180,6 +186,12 @@ export function readManifest(name: string, text: string, revision: string, atlas
   if ((m as { unidentified?: unknown }).unidentified !== undefined) {
     const bad = unidentifiedFault((m as { unidentified?: unknown }).unidentified);
     if (bad) base.faults.push(`provider ${name}: ${bad}`);
+  }
+  if (m.tests !== undefined) {
+    const list = Array.isArray(m.tests) ? (m.tests as ProvidedTest[]) : [];
+    const ours = [...new Set(list.map((t) => String(t?.file)))].filter(hsRuns);
+    base.faults.push(...testFaults(m.tests, root).concat(ours.map((f) => `tests: hs reads and runs ${f} itself, so no provider lists its tests`)).map((f) => `provider ${name}: ${f}`));
+    Object.assign(base, { tests: list });
   }
   if (m.ratchets !== undefined) Object.assign(base, readRatchets(name, m.ratchets, base.faults));
   // Items: each needs an id, what it is, and a state; one that lacks them is a fault, not a silent drop.
@@ -538,6 +550,7 @@ export function judgeProviders(
   accept = true,
 ): ProviderResult[] {
   const atlasSource = typeof config.atlas === "string" ? config.atlas : config.atlas?.source;
+  const lists = new Map<string, string>(); // whose each file of tests is
   return outputs.map((r) => {
     const read = r.failed ? { provider: r.name, revision, pins: [], faults: [r.failed], proofs: {} } : readManifest(r.name, r.text, revision, atlas, atlasIds, root);
     const done: ProviderResult = { ...read, at: new Date().toISOString(), ...(r.input ? { input: r.input } : {}) };
@@ -545,6 +558,11 @@ export function judgeProviders(
     if (!r.failed) {
       if (config.register?.sources?.includes(`provider:${r.name}`) && !done.items) done.faults.push(`provider ${r.name}: [register] sources names it, but it gave no items list`);
       if (atlasSource === `provider:${r.name}` && !done.capabilities?.length) done.faults.push(`provider ${r.name}: [atlas] source names it, but it gave no capabilities`);
+    }
+    if (done.tests?.length && !config.provider?.[r.name]?.run) done.faults.push(`provider ${r.name}: it lists tests, and [provider.${r.name}] has no run to run them with`);
+    for (const file of new Set(done.tests?.map((t) => t.file))) {
+      if (lists.has(file)) done.faults.push(`provider ${r.name}: ${lists.get(file)} lists the tests of ${file} too; a file has one owner`);
+      else lists.set(file, r.name);
     }
     const census = config.provider?.[r.name]?.census;
     if (census && !r.failed) takeCensus(root, census, done);

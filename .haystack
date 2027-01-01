@@ -337,6 +337,7 @@ modules = { core = [
   "apps/haystack/src/checks.ts",
   "apps/haystack/src/execute.ts",
   "apps/haystack/src/run-context.ts",
+  "apps/haystack/src/outside-tests.ts",
   "apps/haystack/src/shell.ts",
   "apps/haystack/src/their-fails.ts",
   "apps/haystack/src/check-command.ts",

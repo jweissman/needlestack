@@ -20,6 +20,7 @@ import { toolVersion } from "./version.ts";
 import { worktreeDigest } from "./worktree.ts";
 import type { Envelope } from "./evidence.ts";
 import { loadAtlas, withProvided, type Atlas } from "./atlas.ts";
+import { outsideOf } from "./outside-tests.ts";
 import { atlasPins } from "./pins.ts";
 import { freshenProvided, capabilitiesOf, itemsOf, judgeProviders, lastAttempt, providerKey, providersOf, publishAccepted, readAcceptedManifest, runProviders, selectProviders, setDigest, type ProviderOutput, type ProviderResult, type ProviderRun } from "./providers.ts";
 import { providerRead } from "./register-unread.ts";
@@ -94,7 +95,7 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
     const caps = Object.fromEntries(providers.map((result) => [result.provider, result.capabilities]));
     const register = await readRegister(ctx.root, ctx.config.register, providers.length ? provided : undefined);
     const atlas = await loadAtlas(ctx.root, ctx.config.atlas, ctx.config.atlas?.source ? [] : register.items, caps);
-    return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs: [], created: new Date().toISOString(), config };
+    return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers), outsideOf(providers, ctx.config)), providers, outputs: [], created: new Date().toISOString(), config };
   }
   // NS-694: git status answers while the provider runs, not before it: together they take as long as the longer.
   const asked = providersOf(ctx.config).length ? prefetch(ctx.root, statusJob) : undefined;
@@ -121,7 +122,7 @@ async function build(ctx: FactsContext, run: ProviderRun["run"], fresh: boolean)
   const ids = new Set(atlasPins(atlas).map(({ pin }) => pin.id));
   // Attempted: kept as each provider's attempt. Accepted only when the command's verdict passes (acceptFacts).
   const providers = judgeProviders(ctx.root, outputs, ctx.revision, atlas, ids, ctx.config, false);
-  return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers)), providers, outputs, created: new Date().toISOString(), config };
+  return { revision: ctx.revision, provided, register, atlas: withProvided(atlas, providedPins(providers), outsideOf(providers, ctx.config)), providers, outputs, created: new Date().toISOString(), config };
 }
 
 /**
@@ -225,7 +226,7 @@ async function readAtlasNow(root: string, config: HaystackConfig, items: Paramet
   const results = selected.flatMap((s) => (s.result ? [s.result] : []));
   const provisional = selected.filter((s) => s.basis === "provisional" && !s.from).map((s) => s.provider);
   const caps = Object.fromEntries(results.map((r) => [r.provider, r.capabilities]));
-  const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results));
+  const atlas = withProvided(await loadAtlas(root, config.atlas, items, caps), providedPins(results), outsideOf(results, config));
   const providers = Object.keys(config.provider ?? {}).filter((n) => config.provider![n]!.command);
   // The revision is asked for only when a provider's staleness is judged against it (NS-331: a view that needs none starts no git).
   const head = providers.length ? (headShaFromFiles(root) ?? Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stderr: "ignore" }).stdout.toString().trim()) : "";

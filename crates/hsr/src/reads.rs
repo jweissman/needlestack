@@ -79,6 +79,7 @@ const HANDED: &[&str] = &[
     "pins",                   // where the quarantine is
     "provider.*.cache_env",   // part of what an accepted result was made under
     "provider.*.cache_ttl",   // an accepted result grows old
+    "provider.*.run",         // its tests are read and run by the TypeScript hs alone (NS-1154)
 ];
 
 /// Whether every table and key of the parsed .haystack is one hsr reads.

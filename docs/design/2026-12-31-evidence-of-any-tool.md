@@ -44,7 +44,8 @@ be one more thing to believe. Only fields are added, as the contract promises, a
 
 ## Rules
 
-- **hs's own reading wins.** For a file hs reads itself, a provider's list is a fault and not a second opinion.
+- **What hs runs is its own.** For a file in JavaScript, TypeScript, Python or Rust a provider's list is a fault, and not a second opinion. Of Go and RSpec hs
+  reads the names and runs nothing, so there a provider's list counts, and hs's reading does not.
 - **Nothing found is never a pass.** A test that is in the list and not in the report did not run: unknown. A file that two providers list is a fault.
 - **An exit code alone proves nothing**, and neither does a report alone: one that says all passed, from a run that ended badly, is unknown.
 - **`hs verify` runs `command` and never `run`.** With `--pure`, or while only reading, the last accepted answer for these inputs counts, or none does.
@@ -60,8 +61,8 @@ be one more thing to believe. Only fields are added, as the contract promises, a
 3. two runs alike give the same list;
 4. a file that does not exist is an error, and no report of nothing.
 
-The acceptance test is a language hs has no word of: a toy one, whose tests are a text file and whose runner is a shell script. Then Go, for which hs
-reads the names and runs nothing, through a provider of some twenty lines. The adapters for Python and Rust stay as they are: they work, and need no
+The acceptance test is a language hs has no word of: a toy one, whose tests are a text file and whose runner is a shell script. Perl was then tried by hand,
+as a real language that hs knows nothing of: a provider of 25 lines lists and runs its tests. Go and Kotlin have not been tried. The adapters for Python and Rust stay as they are: they work, and need no
 setting.
 
 ## Left out

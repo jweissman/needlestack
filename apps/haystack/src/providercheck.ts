@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { canonical, validate, type Fault, type Manifest } from "../../../packages/provider/src/index.ts";
 import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import { shell } from "./shell.ts";
+import { hsRuns } from "./test-ends.ts";
 import { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup } from "./worktree.ts";
 // NS-557: these live in the core layer (worktree.ts) so landing can prepare its worktree; re-exported for their old importers.
 export { MISSING_DEPENDENCY, prepareWorktree, tail, type Prepared, type WorktreeSetup };
@@ -35,7 +36,7 @@ export interface ProviderCheck {
    */
   timings: { setup_ms: number; provider_ms: number; total_ms: number };
   runs: { where: "here" | "worktree"; ms: number; exit: number; bytes: number; timedOut?: boolean }[];
-  counts?: { items: number; pins: number; capabilities: number };
+  counts?: { items: number; pins: number; capabilities: number; tests?: number };
   checks: Check[];
   outcome: "holds" | "fails";
   /** The smallest next step. */
@@ -58,6 +59,8 @@ export const RULES: Record<string, string> = {
   order: "lists come in a stable order (hs sorts them either way)",
   worktree: "it gives the same manifest from a linked worktree",
   inputs: "each file of the repository it reads is one of its declared inputs",
+  tests: "each test it lists has a file that is there and a name, once",
+  run: "its run reports each test it lists of a file, and no other; of a file that is not there it reports nothing",
 };
 
 interface Run {
@@ -150,7 +153,7 @@ const head = (root: string) => gitText(root, "rev-parse", "HEAD") ?? "";
  * Checks a provider command in `root`: twice here, once from a temporary linked worktree at HEAD (removed after).
  * `worktree: false` skips the third run.
  */
-export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup; register?: RegisterConfig; inputs?: string[] } = {}): Promise<ProviderCheck> {
+export async function checkProvider(root: string, command: string, opts: { timeout?: number; worktree?: boolean; name?: string; adopt?: WorktreeSetup; register?: RegisterConfig; inputs?: string[]; run?: string } = {}): Promise<ProviderCheck> {
   const timeout = opts.timeout ?? 600;
   const revision = head(root);
   const t0 = performance.now();
@@ -181,7 +184,8 @@ export async function checkProvider(root: string, command: string, opts: { timeo
     put(rule, messages.length ? "fails" : "holds", messages, mine.flatMap((f) => (f.id ? [f.id] : [])));
   }
   const m = read.value as Partial<Manifest>;
-  const counts = { items: m.items?.length ?? 0, pins: m.pins?.length ?? 0, capabilities: m.capabilities?.length ?? 0 };
+  if (m.tests !== undefined) await testsChecked(root, m.tests, faults, opts.run, timeout, put);
+  const counts = { items: m.items?.length ?? 0, pins: m.pins?.length ?? 0, capabilities: m.capabilities?.length ?? 0, ...(Array.isArray(m.tests) ? { tests: m.tests.length } : {}) };
 
   // Determinism: the same repository, run again, gives the same manifest (order aside).
   const second = await runOnce(command, root, timeout);
@@ -227,6 +231,29 @@ export async function checkProvider(root: string, command: string, opts: { timeo
     }
   }
   return finish(command, revision, runs, checks, counts, opts.name, () => setupMs, t0);
+}
+
+/** The tests it lists, and its `run` tried on them (NS-1154). */
+async function testsChecked(root: string, tests: NonNullable<Manifest["tests"]>, faults: Fault[], run: string | undefined, timeout: number, put: (rule: string, verdict: Check["verdict"], detail?: string[]) => unknown) {
+  const ours = [...new Set((Array.isArray(tests) ? tests : []).map((t) => String(t?.file)))].filter(hsRuns);
+  const wrong = [...faults.filter((f) => f.rule === "tests").map((f) => f.message), ...ours.map((f) => `hs reads and runs ${f} itself, so no provider lists its tests`)];
+  put("tests", wrong.length ? "fails" : "holds", wrong);
+  if (!wrong.length) put("run", ...(await tried(root, tests, run, timeout)));
+}
+
+/** Its `run` on the first file it lists that has a test switched on, and on one that is not there. */
+async function tried(root: string, tests: NonNullable<Manifest["tests"]>, run: string | undefined, timeout: number): Promise<[Check["verdict"], string[]]> {
+  if (!run) return ["fails", ["it lists tests, and nothing runs them: give [provider.NAME] run, or --runner here"]];
+  const { outsideOf, runOutside } = await import("./outside-tests.ts");
+  const files = outsideOf([{ provider: "it", tests }], { provider: { it: { run, timeout } } });
+  const first = [...files].find(([, f]) => [...f.tests.values()].some((t) => !t.disabled));
+  if (!first) return ["unknown", ["it lists no test that is switched on, so its run was not tried"]];
+  const ran = await runOutside(root, first[0], first[1]);
+  if (ran.problem !== undefined) return ["fails", [ran.problem]];
+  if (ran.strays.length) return ["fails", [`${first[0]}: its report names ${ran.strays.slice(0, 3).join(", ")}, which the list has not`]];
+  const nowhere = `no-such-folder/${first[0].split("/").at(-1)}`;
+  const none = await runOutside(root, nowhere, { run, timeout, tests: new Map() });
+  return none.problem === undefined ? ["fails", [`it reported tests of ${nowhere}, which is not there`]] : ["holds", []];
 }
 
 /**
@@ -313,6 +340,8 @@ function nextStep(c: Check): string {
       proofs: `give each pin holds (true or false) and at least one proof with a file and a test${at}`,
       deterministic: `make the output depend only on the repository: no times, random order or environment${at}`,
       order: "sort the lists by id (manifest(…) does)",
+      tests: "list each test once, by a file that is there and its name",
+      run: "make run print JUnit XML for the one file it is given, with the names as the list has them",
       worktree: c.ids?.length ? `read paths relative to the repository root it runs in, not the main checkout${at}` : "make it run from a fresh linked worktree (its stderr is above): it may need a file the worktree does not have",
     }[c.rule] ?? "fix the first failure above"
   );
@@ -320,7 +349,7 @@ function nextStep(c: Check): string {
 
 export function renderCheck(r: ProviderCheck): string {
   const mark = { holds: "✓", fails: "✗", unknown: "?" } as const;
-  const lines = [`PROVIDER CHECK  ${r.command}  at ${r.revision.slice(0, 7)}${r.counts ? ` · ${r.counts.items} items · ${r.counts.pins} pins · ${r.counts.capabilities} capabilities` : ""}`, ""];
+  const lines = [`PROVIDER CHECK  ${r.command}  at ${r.revision.slice(0, 7)}${r.counts ? ` · ${r.counts.items} items · ${r.counts.pins} pins · ${r.counts.capabilities} capabilities${r.counts.tests === undefined ? "" : ` · ${r.counts.tests} tests`}` : ""}`, ""];
   for (const c of r.checks) {
     lines.push(`  ${mark[c.verdict]} ${c.rule.padEnd(14)} ${RULES[c.rule] ?? ""}`);
     for (const d of c.detail.slice(0, 5)) lines.push(`      ${d}`);

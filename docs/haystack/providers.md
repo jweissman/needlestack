@@ -110,6 +110,35 @@ in `spec/travel.mag` are checked through `script/spec-pins.ts`. The adapter
 `script/register-adapter.ts` gives a page defect a `PG-` ID, refuses wanted
 behaviour, and moves a closed row to `doc/record/2024.md`.
 
+**Tests of any tool** (NS-1154). hs reads and runs the tests of JavaScript,
+TypeScript, Python and Rust itself. For any other language a provider lists
+the tests and runs them, and a claim in the atlas names one as it names any
+other: `→ t/cart.t › an empty cart is free`.
+
+```toml
+[provider.perl]
+command = "perl tools/tests.pl list"   # prints the manifest, with `tests`
+run = "perl tools/tests.pl run"        # hs adds one file; prints JUnit XML
+inputs = ["t/**", "lib/**", "tools/tests.pl"]
+```
+
+```json
+"tests": [{ "file": "t/cart.t", "name": "an empty cart is free" },
+          { "file": "t/cart.t", "name": "refunds", "disabled": true }]
+```
+
+- `hs verify` asks only whether the test is there and switched on. `hs check`
+  and `hs pins --run` run it.
+- A test in groups is named by them: `Cart > empty`. It is found in the report
+  by its suites, its `classname` or its name alone, and a case of a test with
+  parameters (`adds[1]`) counts as that test.
+- Nothing passes by default. A run that says nothing of a test that is switched
+  on, that reports no test, or that exits badly with no failure in its report,
+  proves nothing, and hs says which.
+- A list with no `run`, a file that two providers list, and a file that hs
+  runs itself are faults.
+- `hs provider check --name perl` tries both on one file before you rely on them.
+
 **Items where they live** (NS-215). A manifest may also carry `items`: wanted
 behaviour kept as scenarios in feature files, met scenarios, anything the
 repository files outside a Markdown register. List the provider among the
