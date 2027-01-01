@@ -2,6 +2,83 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.9.1 (2027-01-01)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.9.1/install.sh | sh`
+
+### Enhancements
+
+- NS-1095: The binaries of install.sh use the process that stays, as an hs that bun installed does: hs-ts is built from…
+- NS-1135: A stranger tries each release before the sprint closes, in a repository unlike ours; what it finds leads the…
+- NS-1140: Say in the documents what a fresh clone runs and where hs is second class: reads run nothing of the…
+- NS-1150: A release asks whether a process that stays is ever wrong: scripts/soak.ts found faults no test had, and was…
+
+### Fixes
+
+- NS-1127: hs defect list files a defect called "list", where hs defects list was meant; so would hs bug list. One word…
+- NS-1128: A landing that left a lane out exits 0: hs land sub div mod printed LEFT OUT: div, and hs landing run PARTLY…
+- NS-1129: The culprit of a refused landing is given with whichever line of the output came first: for Python unittest a…
+- NS-1130: hs init reads the state words of a table and not its kinds: with chore in the kind column the first hs check…
+- NS-1131: In a table with no kind column hs feature files what hs then lists as a defect ("the list has no place for a…
+- NS-1132: hs context FILE.py does not see which Python tests import the file, though the manual promises "the tests…
+- NS-1139: A write that takes over 30 s loses its lock to the next writer though it is alive and at work: two wrote at…
+- NS-1147: A gate that asks for pins alone passes over a promise that stands under no capability: only lint says that…
+- NS-1148: A baseline that is not JSON (a merge conflict in it, a cut) stops hs verify and hs gate with "JSON Parse…
+- NS-1151: land-lanes.ts lands nothing while CI on main is red, the lane that mends it too: linux-replace passed its…
+- NS-1155: An item is closed as shown by a test that is not there: a lane whose commit says Shown-by…
+- NS-1156: In a Rust repository whose Makefile has check, hs land lands a change whose tests fail: hs init writes the…
+- NS-1157: A test switched off by an option, test("a", { skip: true }, …) or { todo: "later" } as node --test has it…
+- NS-1158: A lane that is a clone does not take the user.name and user.email the repository has set for itself: its…
+- NS-1159: hs land --dry-run says would land where hs land then refuses, for main has uncommitted changes (hs bug makes…
+
+Commits since v0.9.0:
+
+- 1e744b40 The audit asks last what runs the repository's commands
+- 7fd19517 The release's audit asks as on a desk, also on GitHub's machine
+- 10c8f916 Baselines after sixty
+- 50f22ff6 hs starts with sixty modules again, and a release says which rule stopped it
+- 3bb925f3 S-59: the retro
+- 408c8598 The number of tests is the same on every machine, and a lane's test does not trip over a folder's random name
+- 0f7b2534 S-59: the retro
+- 813e09e4 Baselines after third
+- eb409493 Land NS-1155 NS-1156 NS-1157 NS-1158 NS-1159: close their register items
+- e872aa8e The update test takes a native hs only where it is as new as its source
+- 5d6f8bb0 NS-1155, NS-1156, NS-1157, NS-1158, NS-1159: a close names a test that is there, and a landing says what it did not run
+- bff406b6 What a third stranger met is filed
+- b4cf21f2 Baselines after audit
+- d27f38cc Land NS-1150 NS-1151: close their register items
+- fce5188b hs update ends the process that stays whoever started it: under a running hs mcp it was taken for a part of that, and left
+- 3a660e72 NS-1150: a release asks whether a process that stays is ever wrong, and whether we would see it
+- acd7549f NS-1151: the lane that mends a red main lands, once CI holds for it on a branch of its own
+- 791d2358 An audit a release can ask for: a process that stays under random changes, and a blind one that must be caught
+- d76236ec What two reviews and a red main taught is filed
+- ae0727bd Baselines after small-truths
+- 676c4788 Land NS-1140: close its register item
+- 90998033 NS-1140: the documents say which commands run what a clone declares, and what Windows lacks
+- 3bcad26c The test of a release's own process replaces the program, as an update does: Linux lets nobody write to one that runs
+- e500dfaf Baselines after asks-first
+- ce644256 Land NS-1095: close its register item
+- b05354c1 NS-1095: the native hs asks the process that stays before it answers or hands over
+- 04afced5 Baselines after lost-words
+- 7bb7d827 Land NS-1147 NS-1148: close their register items
+- 7d638a6b NS-1147: a gate that asks for pins alone says unknown of a promise under no capability, with its line
+- 49ff40a9 NS-1148: a baseline that is not JSON is named, with how to see what changed it and how to restore it
+- 2b5e220c Two faults a test found, and test adapters, are filed
+- 1333933b Baselines after plainly
+- ec77a1d8 Land NS-1139 NS-1132 NS-1131 NS-1130 NS-1129 NS-1128 NS-1127: close their register items
+- 5bfaaf55 The guides show who imports a file, as hs context now says
+- 4f5702f7 The laws of outcomes are held over every sequence, and hs context says that it reads leads
+- 32b6f30a NS-1139: a writer at work keeps its lock, and lets go only of its own
+- 178c88fc NS-1132: hs context names who imports a file where no boundary covers it
+- b145a05e Notes for those who update: exit codes, kinds, and whose failures are named
+- d92d9e16 NS-1131: a list with no place for a kind keeps it as a tag
+- f1b8d135 NS-1130: a kind of a repository's own is proposed by hs init, and unknown it is one fault
+- 2c7460ed NS-1129: a refused landing names the failed test of any runner, and its error
+- 17f11bb1 NS-1128: a landing that left a lane out exits 1
+- b05dbf7a NS-1127: hs bug files no single word
+- d0049792 The native program becomes the client; two reviews' finds are filed
+- 3f1a687a S-59 is planned: what a second stranger met is mended
+
 ## v0.9.0 (2026-12-31)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.9.0/install.sh | sh`
