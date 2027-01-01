@@ -114,10 +114,14 @@ while (Date.now() < until && server.exitCode === null && !(argv.includes("--blin
   for (const q of put) got.push(await stayed(q.words, q.cwd)); // all of them before hs alone has made anything ready
   rmSync(page, { force: true });
   const by: Reply[] = [];
-  const next = put.entries();
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    for (const [k, q] of next) by[k] = await alone(q.words, q.cwd);
-  }));
+  // What the process left is asked last: it runs the repository's commands, and what they make ready would be in an answer that is compared and was not there before.
+  const answered = (k: number): boolean => got[k] !== undefined && !("self" in got[k]!);
+  for (const first of [true, false]) {
+    const next = [...put.entries()].filter(([k]) => answered(k) === first).values();
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (const [k, q] of next) by[k] = await alone(q.words, q.cwd);
+    }));
+  }
   put.forEach(({ words }, k) => {
     const it = got[k];
     if (!it || "self" in it) return void left++;
