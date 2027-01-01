@@ -71,6 +71,12 @@ permissions = ["repository:read"]
 timeout = 900
 
 # A process that stays answers for everybody from 0.9.1 on: under random changes it says what hs alone says, and a blind one is caught.
+[support.proved]
+description = "What hs calls proved passes when the code is broken at random, and something that was broken is seen (scripts/proofs-audit.ts)"
+command = "bun scripts/proofs-audit.ts"
+permissions = ["repository:read"]
+timeout = 900
+
 [support.audit]
 description = "A process that stays is never wrong under random changes, and one that is blind to them is caught (scripts/audit.ts)"
 command = "bun scripts/audit.ts"
@@ -218,6 +224,7 @@ description = "Releasable: clean register, all checks hold, no open security P1,
 requires = [
   "repo:land_trial",  # what ships can land (NS-705)
   "repo:audit",  # what ships answers the same from a process that stays
+  "repo:proved",  # what ships calls proved is (NS-1166)
   "lint:strict",  # a release ships with no lint warnings either (NS-497)
   "pins",
   "ratchets",
