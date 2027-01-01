@@ -209,7 +209,7 @@ export function readBack(change: Change, ids: string[], before: Item[], after: I
   const { state, reason, ...rest } = change.fields;
   if (state && item.state !== stateOf(state, stateWords(config.register))) return `${change.id} reads ${item.state}, not ${state}`;
   if (reason) {
-    if (row?.shape === "checklist") return `--reason: a checklist line cannot hold a reason (the line is only a box, a priority and an owner); close it without --reason, or say why in the commit or a note`;
+    if (row?.shape === "checklist") return `--reason: a checklist line cannot hold a reason (the line is only a box, a priority and an owner); close it without --reason (hs set ${change.id} --state ${state ?? "closed"} --apply), or say why in the commit or a note`;
     const cell = flat(row?.cells.state ?? row?.cells.status ?? "");
     if (!viaAdapter && !cell.includes(flat(reason).replace(/\|/g, "/"))) return `--reason: ${change.id}'s state cell would not keep the reason`;
   }

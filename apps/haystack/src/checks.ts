@@ -1,7 +1,7 @@
 // Adding pins, ratchets and measures: a patch to .haystack, applied only when asked.
 // The result must still parse, and names never collide.
 
-import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
+import { commandForm, type HaystackConfig } from "../../../packages/protocol/src/index.ts";
 import type { FilePatch } from "./register-plan.ts";
 
 export type CheckSection = "pin" | "ratchet" | "measure";
@@ -34,6 +34,8 @@ export async function planCheckAdd(
   for (const key of ["description", "command", "compare", "baseline", "unit", "inputs"] as const) {
     const v = fields[key];
     if (v !== undefined && !(Array.isArray(v) && !v.length)) lines.push(`${key} = ${toml(v)}`);
+    // Said where it is so, as hs lint asks of one written by hand.
+    if (key === "command" && commandForm(fields.command).form === "shell") lines.push("shell = true");
   }
   const text = await Bun.file(`${root}/.haystack`).text();
   const next = `${text.trimEnd()}\n\n${lines.join("\n")}\n`;

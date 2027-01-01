@@ -246,6 +246,9 @@ const writable = async (root: string, config: RegisterConfig, id: string): Promi
 function writableIn(register: Awaited<ReturnType<typeof readRegister>>, id: string): Item {
   const item = lookFor(register, id);
   if (!item) throw new Error(`no item ${id}`);
+  // Which of the two is meant is not hs's to guess: the first was changed, and nothing said so (NS-1164).
+  const twice = register.faults.find((f) => f.includes(`: duplicate id ${id} (first at `));
+  if (twice) throw new Error(`${id} is there more than once: ${item.source}:${item.line} and ${twice.split(": duplicate id ")[0]}; give one of them another id, then change it`);
   kept(item);
   return item;
 }

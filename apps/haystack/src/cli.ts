@@ -58,6 +58,8 @@ const sayUnread = () => {
 
 /** One line for a word that is no command (NS-326): the nearest command or commands, if any, and where the list is. */
 function unknownCommand(word: string, what = "command"): string {
+  // The word for running one's tests is no command of hs's until the repository says what it runs (NS-1164): nothing is near it.
+  if (["test", "tests", "build"].includes(word) && what !== "command") return `hs: this repository has no task "${word}": hs init proposes the ones it finds, or write [support.${word}] command = "…" in .haystack`;
   const near = nearestCommands(COMMANDS, word);
   return `hs: no ${what} "${word}"${near.length ? ` (did you mean hs ${near.join(", hs ")}?)` : ""}; hs help all lists every command`;
 }

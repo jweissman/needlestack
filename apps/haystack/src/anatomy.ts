@@ -46,7 +46,8 @@ const first = (s: string) => s.split("\n")[0]!;
 /** Why a pin does not hold, as one clause. */
 export function pinReasonWords(detail: string[], error?: string, proof?: string): string {
   if (error) return `could not run: ${first(error)}`;
-  const out = detail.map((d) => {
+  // A command that printed nothing has nothing to quote.
+  const out = detail.filter((d) => d.trim()).map((d) => {
     let m = d.match(/^(.+) declares no test named "(.*)"$/s);
     if (m) return `its test is gone: ${m[1]} › ${m[2]}`;
     m = d.match(/^(.+) does not exist$/);
@@ -57,9 +58,9 @@ export function pinReasonWords(detail: string[], error?: string, proof?: string)
     if (m) return `its test failed: ${m[1]}`;
     m = d.match(/^(.+) is quarantined(?:: (.*))?$/s);
     if (m) return `its test file is quarantined: ${m[1]}${m[2] ? ` (${m[2]})` : ""}`;
-    return proof === "runner" ? `its command failed: ${first(d).trim()}` : first(d);
+    return proof === "runner" ? `its command failed: ${first(d.trim()).trim()}` : first(d);
   });
-  return out.length ? [...new Set(out)].slice(0, 3).join("; ") : proof === "runner" ? "its command failed" : "its proof does not hold";
+  return out.length ? [...new Set(out)].slice(0, 3).join("; ") : proof === "runner" ? "its command failed, and printed nothing" : "its proof does not hold";
 }
 
 /** NS-480: a provider's census ID that is no longer given, read from its fault line (providers.ts takeCensus). */
