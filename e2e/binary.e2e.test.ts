@@ -2,7 +2,7 @@
 // from, and runs the gate in a repository with no JavaScript in it.
 
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compile, stamp } from "../scripts/build-hs.ts";
@@ -74,7 +74,9 @@ test("the installed hs replaces itself: hs mcp is ended, a job under way is name
   const repo = join(dir, "updating");
   for (const d of [at, repo]) Bun.spawnSync(["mkdir", "-p", d]);
   const front = join(import.meta.dir, "../target/release/hsr");
-  const native = existsSync(front); // a checkout without cargo's build tests hs-ts as hs
+  // A checkout without cargo's build, or with one older than crates/, tests hs-ts as hs: an old hsr failed here for what it could not know yet.
+  const crates = join(import.meta.dir, "../crates");
+  const native = existsSync(front) && [...new Bun.Glob("**/*").scanSync(crates)].filter((f) => !f.includes("target/")).every((f) => statSync(join(crates, f)).mtimeMs <= statSync(front).mtimeMs);
   Bun.spawnSync(["cp", await binary(), join(at, native ? "hs-ts" : "hs")]);
   if (native) Bun.spawnSync(["cp", front, join(at, "hs")]);
   const hs = join(at, "hs");
