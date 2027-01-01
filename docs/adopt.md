@@ -427,6 +427,12 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.9.3**:
+  - *Tests of any language.* A provider may list tests in its manifest, `tests: [{ file, name, disabled }]`, and `[provider.NAME] run` says how to run those of one file, with JUnit as the answer: a promise can then name such a test, and `hs verify` and `hs check` read and run it as they do one of their own. `hs provider check … --runner CMD` tries both before you rely on them ([how](haystack/providers.md)). What hs reads itself (TypeScript, JavaScript, Python, Rust) is not taken from a provider.
+  - *Refused now.* A flag after `hs TASK` that hs does not know, as in `hs test --bail`: it was dropped without a word. What is meant for the task goes after `--` (`hs test -- --bail`). `hs TASK --last` shows the last run and does not start one.
+  - *What is behind a failure* (the promise, the last commits, whether it failed before) is said of tests that pytest, unittest, vitest, jest and RSpec name as failed, and no longer only of bun's. Go and cargo do not say which file a test is in, so there it is not said.
+  - *Python.* A promise may name a method as unittest prints it, `tests/test_order.py › OrderTest.test_zero`.
+  - *Unknown verdicts* all carry a cause in `--json`.
 - **0.9.2**:
   - *Shorter output.* `hs help all` is one line for each command; how one is typed is on its page (`hs help COMMAND`). `hs verify --json --compact` is one document, the receipt with its long lists cut, and no longer a stream; `--json` alone is as it was. A landing says what is quick only where it fails.
   - *The process that stays.* `hs stay stop` ends it. That one was started is said once to each user, on stderr, and now also where the output is not a terminal.
