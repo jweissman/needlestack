@@ -60,7 +60,8 @@ test("hs help all lists only the new homes; the old names still have pages and s
   try {
     const help = (await f.hs("help", "all")).stdout;
     for (const n of OLD) expect(help, n).not.toMatch(new RegExp(`^  ${n}\\b`, "m"));
-    for (const home of ["stats news|attention|readiness|doctor", "register kanban|punchlist|streams|epics|tidy|paths", "sprint initiatives", "ratchets NAME --trend", "pins NAME", "lane ids", "repo tasks | domains | boundaries | hotspots | areas | authorship", "notes handoffs", "capabilities profile", "ratchets --baselines", "adopt shadow", "adopt offboard"]) expect(help, home).toContain(home);
+    // How each is typed is on its command's page (NS-1099).
+    for (const home of ["stats news|attention|readiness|doctor", "register kanban|punchlist|streams|epics|tidy|paths", "sprint initiatives", "ratchets NAME --trend", "pins NAME", "lane ids", "repo tasks | domains | boundaries | hotspots | areas | authorship", "notes handoffs", "capabilities profile", "ratchets --baselines", "adopt shadow", "adopt offboard"]) expect((await f.hs("help", home.split(" ")[0]!)).stdout, home).toContain(home);
     for (const n of OLD) {
       const page = await f.hs("help", n);
       expect(page.code, n).toBe(0);

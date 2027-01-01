@@ -78,24 +78,11 @@ describe("NS-487: the porcelain is obvious", () => {
     expect(ls[0]).toBe(lines(stats.out)[0]!);
   });
 
-  test("hs help all lists the porcelain first, before every other command", async () => {
+  // hs help leads with what a person types every day (NS-1079), so hs help all is each command once, by what it is about (NS-1099).
+  test("hs help all lists each porcelain command once, a line each", async () => {
     const r = await hs(root, "help", "all");
     expect(r.code).toBe(0);
-    const text = r.out;
-    const pos = (name: string) => {
-      const m = new RegExp(`^\\s+${name}\\s`, "m").exec(text);
-      return m ? m.index : -1;
-    };
-    let prev = -1;
-    for (const c of PORCELAIN) {
-      const p = pos(c);
-      expect(p, `${c} listed`).toBeGreaterThan(-1);
-      expect(p, `${c} after the previous porcelain command`).toBeGreaterThan(prev);
-      prev = p;
-    }
-    // some well-known non-porcelain command appears only after the porcelain block
-    const stats = text.search(/^\s+stats\b/m);
-    expect(stats).toBeGreaterThan(prev);
+    for (const c of PORCELAIN) expect(r.out.match(new RegExp(`^  ${c}\\s{2,}\\S`, "gm")) ?? [], c).toHaveLength(1);
   });
 
   test("hs help does not list the frozen intake or publish commands", async () => {

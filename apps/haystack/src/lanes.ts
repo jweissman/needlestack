@@ -244,6 +244,8 @@ export function sparsePatterns(without: string[]): string[] {
 
 /** Make a lane: branch lane/<id> from trunk, and a working copy chosen by repository size. */
 export async function newLane(root: string, id: string, opts: LaneOptions & { from?: string; path?: string; item?: string; /** Paths the working copy is made without. */ without?: string[] } = {}): Promise<Lane> {
+  // hs land help is the page of hs land, with an exit code of 0: a script read it as a gate that passed.
+  if (id.toLowerCase() === "help") throw new Error("a lane cannot be called help: hs land help would print a page and land nothing");
   const lanes = await readLanes(root);
   const patterns = opts.without?.length ? sparsePatterns(opts.without) : undefined;
   // The files left out are never written: the index is filled only once git knows which they are. git keeps the choice for this copy alone.

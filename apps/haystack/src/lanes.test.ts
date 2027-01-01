@@ -182,3 +182,7 @@ test("a lane recorded through a symlinked path is listed once, not again as an u
   await removeLane(root, "NS-259", { deleteBranch: true, force: true });
   expect(existsSync(lane.path)).toBe(false);
 });
+
+test("a lane is not called help, for hs land help is a page and no landing", async () => {
+  expect(newLane("/nowhere-that-is-read", "Help")).rejects.toThrow("a lane cannot be called help");
+});

@@ -200,7 +200,7 @@ test("hs refuses an unknown flag with exit 2 before the command runs; a support 
   }
 });
 
-test("the porcelain is obvious: bare hs is the summary and a line naming the porcelain; hs help all leads with it, what a person would say first; frozen commands are hidden and still run (NS-487)", async () => {
+test("the porcelain is obvious: bare hs is the summary and a line naming the porcelain; hs help all has each of it; frozen commands are hidden and still run (NS-487)", async () => {
   const { cpSync } = await import("node:fs");
   const cli = (cwd: string, ...args: string[]) => Bun.spawnSync([process.execPath, join(process.cwd(), "apps/haystack/src/cli.ts"), ...args], { cwd, stdout: "pipe", stderr: "pipe", env: { ...process.env, HAYSTACK_RUNNER: "local:scene", NO_COLOR: "1" } });
   const repo = mkdtempSync(join(tmpdir(), "hs-bare-"));
