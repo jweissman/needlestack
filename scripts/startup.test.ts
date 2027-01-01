@@ -24,6 +24,12 @@ test("no command loads the warehouse, SQLite or the current-state tables before 
   expect(loaded).not.toContain("bun:sqlite");
 });
 
+test("hs starts with no more modules than a release allows: told in a lane, not first at the release", () => {
+  const most = Number(readFileSync(join(import.meta.dir, "../.haystack"), "utf8").match(/^\s*"measure:startup_modules <= (\d+)"/m)![1]);
+  const loaded = [...loadedWith(join(import.meta.dir, "../apps/haystack/src/cli.ts"))].filter((m) => m.startsWith("/"));
+  expect(loaded.length).toBeLessThanOrEqual(most);
+});
+
 test("a command that fails is an error, never a fast start", () => {
   expect(() => fastest({ bad: ["false"] }, 1)).toThrow("exited 1");
   expect(fastest({ good: ["true"] }, 2).good).toBeGreaterThan(0);

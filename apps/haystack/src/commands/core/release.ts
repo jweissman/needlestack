@@ -27,8 +27,7 @@ async function releaseRun(call: Call): Promise<number | undefined> {
     gh,
     async runGate() {
       const r = Bun.spawnSync([...selfArgv(), "--root", ctx.root, "gate", "release"], { cwd: ctx.root, stdout: "pipe", stderr: "pipe", maxBuffer: 64 * 1024 * 1024 });
-      const last = (r.stdout.toString() + r.stderr.toString()).trim().split("\n").filter(Boolean).at(-1) ?? "";
-      return { ok: r.exitCode === 0, detail: r.exitCode === 0 ? "hs gate release holds" : `hs gate release exited ${r.exitCode}: ${last.slice(0, 160)}` };
+      return { ok: r.exitCode === 0, detail: r.exitCode === 0 ? "hs gate release holds" : `hs gate release exited ${r.exitCode}: ${R.gateSaid(r.stdout.toString(), r.stderr.toString())}` };
     },
   });
   if (!o.flags.has("apply")) {

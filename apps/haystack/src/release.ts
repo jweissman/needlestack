@@ -103,6 +103,14 @@ export function realGh(root: string): Gh {
   };
 }
 
+/** Why a gate failed, from what it printed: each rule that fails with the line under it. Its progress, on stderr, is the answer only where it printed nothing else. */
+export function gateSaid(out: string, err: string): string {
+  const lines = out.split("\n");
+  const rules = lines.flatMap((l, i) => (/^ +✗ /.test(l) ? [[l.trim().slice(2), /^ {4,}\S/.test(lines[i + 1] ?? "") ? lines[i + 1]!.trim() : ""].filter(Boolean).join(": ")] : []));
+  const last = (t: string) => t.trim().split("\n").at(-1)!.trim();
+  return rules.length ? rules.slice(0, 3).join("; ") + (rules.length > 3 ? `; and ${rules.length - 3} more` : "") : (last(out) || last(err)).slice(0, 160);
+}
+
 // ---- versions and tags ----
 
 const SEMVER = /^\d+\.\d+\.\d+$/;

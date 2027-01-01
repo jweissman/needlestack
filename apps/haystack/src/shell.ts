@@ -5,7 +5,6 @@ import { commandForm, commandText, type Command } from "../../../packages/protoc
 import { ranSomething } from "./gitmemo.ts";
 import { taskOf } from "./invocations.ts";
 import { notWhileStaying } from "./stays.ts";
-import { TheirFails } from "./their-fails.ts";
 
 const TAIL = 20;
 
@@ -164,7 +163,7 @@ export async function shell(
   const tail: string[] = [];
   const stderr: string[] = [];
   const fails: string[] = [];
-  const theirs = new TheirFails();
+  const theirs = new (await import("./their-fails.ts")).TheirFails(); // loaded by what runs something, not by every start of hs
   const block: string[] = [];
   let stdout = "";
   const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {

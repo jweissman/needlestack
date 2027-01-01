@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readHaystackConfig } from "../../../packages/protocol/src/index.ts";
 import { readFile } from "node:fs/promises";
-import { addHotfix, recordHotfix, apply, grouped, nextVersion, newer, notesOf, plan, render, trim, type Gh } from "./release.ts";
+import { addHotfix, recordHotfix, apply, gateSaid, grouped, nextVersion, newer, notesOf, plan, render, trim, type Gh } from "./release.ts";
 
 let root: string;
 const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.email=a@b", "-c", "user.name=a", ...a], { cwd: root });
@@ -290,4 +290,11 @@ test("an item tagged #breaks and closed since the tag makes a minor, and says wh
   put("docs/register.md", was.replace("old closed thing", "old closed thing #breaks")); // it went out with the last release
   expect((await plan(root, await config(), { gh: gh(), runGate: gateOk, gate: true })).version).toBe("1.2.4");
   put("docs/register.md", was);
+});
+
+test("a release that its gate stops names the rule and what was read, not the last line of progress", () => {
+  const out = "✗ gate release: 1 thing no longer holds\n\n  ✗ measure:startup_modules <= 60\n      startup_modules = 61 modules\nat abc on local · 0.1s\n";
+  expect(gateSaid(out, "  › gate (intrinsic)\n")).toBe("measure:startup_modules <= 60: startup_modules = 61 modules");
+  expect(gateSaid("", "hs: no gate release\n")).toBe("hs: no gate release");
+  expect(gateSaid(["a", "b", "c", "d"].map((r) => `  ✗ ${r}`).join("\n"), "")).toBe("a; b; c; and 1 more");
 });
