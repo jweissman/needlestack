@@ -839,11 +839,15 @@ export interface RunOptions {
   round?: boolean;
 }
 
+/** A process is worth starting for four specs, or for this much work: the last few of a long check are its dearest, and would else wait for one another (NS-1170). */
+const WORTH = 5000;
+
 /** The specs shared out among so many processes at most, the dearest first and each to the one with the least to do. */
-function dealt(costs: Store["specs"], specs: string[], workers?: number): string[][] {
-  const n = Math.max(1, Math.min(workers ?? Math.min(6, availableParallelism() >> 1), Math.ceil(specs.length / 4)));
-  const shards = Array.from({ length: n }, () => ({ ms: 0, specs: [] as string[] }));
+export function dealt(costs: Readonly<Record<string, { ms: number }>>, specs: string[], workers?: number): string[][] {
   const cost = (s: string) => (Object.hasOwn(costs, s) ? costs[s]!.ms : 0) + 200;
+  const worth = Math.max(specs.length / 4, Math.min(specs.length, specs.reduce((n, s) => n + cost(s), 0) / WORTH));
+  const n = Math.max(1, Math.min(workers ?? Math.min(6, availableParallelism() >> 1), Math.ceil(worth)));
+  const shards = Array.from({ length: n }, () => ({ ms: 0, specs: [] as string[] }));
   for (const s of [...specs].sort((a, b) => cost(b) - cost(a))) {
     const least = shards.reduce((a, b) => (b.ms < a.ms ? b : a));
     least.ms += cost(s);

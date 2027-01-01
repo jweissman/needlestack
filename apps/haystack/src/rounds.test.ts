@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Ran } from "./proofs.ts";
+import { dealt, type Ran } from "./proofs.ts";
 import { inRounds, passAlone, round } from "./rounds.ts";
 
 const ran = (failed: string[]) => ({ failed, ms: 1000, said: [] }) as unknown as Ran;
@@ -70,4 +70,11 @@ test("a spec that failed on a busy machine is run once by itself, and is no red 
   expect(asked).toEqual([[["a", "b"], { workers: 1, round: true }]]);
   for (const [failed, load] of [[["a"], 0.9], [[], 3], [["long"], 3], [["1", "2", "3", "4", "5", "6", "7"], 3]] as [string[], number][]) expect(await passAlone(failed, ms, load, go)).toEqual([]);
   expect(asked).toHaveLength(1);
+});
+
+test("few specs that take long get a process each, and few that are quick share one (NS-1170)", () => {
+  const costs = (ms: number) => Object.fromEntries(["a", "b", "c", "d"].map((s) => [s, { ms }]));
+  expect(dealt(costs(60_000), ["a", "b", "c", "d"], 6)).toEqual([["a"], ["b"], ["c"], ["d"]]);
+  expect(dealt(costs(100), ["a", "b", "c", "d"], 6)).toHaveLength(1);
+  expect(dealt(costs(60_000), ["a", "b", "c", "d"], 2)).toHaveLength(2);
 });
