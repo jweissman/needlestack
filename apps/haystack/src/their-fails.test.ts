@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { shell } from "./shell.ts";
-import { TheirFails } from "./their-fails.ts";
+import { TheirFails, placedFails } from "./their-fails.ts";
 
 const said = (text: string) => {
   const t = new TheirFails();
@@ -29,4 +32,23 @@ test("what is no failed test is none: a log's ERROR, a list, and any of it in a 
   expect((await run("echo 'FAIL: greets by name'; exit 1")).fails).toEqual(["(fail) greets by name"]);
   expect((await run("echo 'FAIL: greets by name'")).fails).toBeUndefined();
   expect((await run("echo 'FAIL: printed by a test'; echo '(fail) the one that failed'; exit 1")).fails).toEqual(["FAIL: printed by a test", "(fail) the one that failed"]);
+});
+
+test("a failed test of another runner is given its file where the runner says it and the file is there (NS-960)", () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-placed-"));
+  try {
+    for (const f of ["tests/test_order.py", "spec/cart_spec.rb", "src/till.test.ts", "src/old.test.js"]) mkdirSync(join(root, f, ".."), { recursive: true }), writeFileSync(join(root, f), "");
+    const placed = (text: string) => placedFails(text.split("\n"), root);
+    expect(placed("FAILED tests/test_order.py::Order::test_zero[a-1] - AssertionError: 1 != 2\nFAILED tests/gone.py::test_b - x\n2 failed in 0.1s")).toEqual([{ file: "tests/test_order.py", test: "Order > test_zero", why: "AssertionError: 1 != 2" }]);
+    // Python 3.11 says the method in the brackets too; before it did not.
+    for (const name of ["test_zero (tests.test_order.Order.test_zero)", "test_zero (tests.test_order.Order)"]) expect(placed(`FAIL: ${name}`)).toEqual([{ file: "tests/test_order.py", test: "Order > test_zero" }]);
+    expect(placed(" FAIL  src/till.test.ts > till > sells one\nAssertionError: expected 1 to be 2")).toEqual([{ file: "src/till.test.ts", test: "till > sells one", why: "AssertionError: expected 1 to be 2" }]);
+    expect(placed("PASS src/a.test.js\nFAIL src/old.test.js (5.2 s)\n  ● till › sells one\n")).toEqual([{ file: "src/old.test.js", test: "till › sells one" }]);
+    expect(placed("rspec ./spec/cart_spec.rb:12 # Cart when empty costs nothing")).toEqual([{ file: "spec/cart_spec.rb", test: "Cart when empty costs nothing" }]);
+    // Nothing is guessed: go and cargo name no file here, and where bun ran, its own words are the ones read.
+    expect(placed("--- FAIL: TestSell (0.00s)")).toBeUndefined();
+    expect(placed("FAILED tests/test_order.py::test_a - x\n(fail) one of bun's")).toBeUndefined();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

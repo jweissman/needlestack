@@ -219,7 +219,7 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
   const under = editedWords(edited);
   for (const line of under) event("output", line);
   // NS-942: the failed tests are named from the whole output, here where they failed; the ledger keeps them.
-  const failed = r.exitCode !== 0 && r.fails ? failedTests(heard.join("\n"))?.map(({ file, ...f }) => ({ spec: file, ...f })) : undefined;
+  const failed = r.exitCode !== 0 && r.fails ? (failedTests(heard.join("\n")) ?? (await import("./their-fails.ts")).placedFails(heard, ctx.root))?.map(({ file, ...f }) => ({ spec: file, ...f })) : undefined;
   return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: [...r.tail, ...under], ...(tests === undefined ? {} : { tests }), ...(edited.length ? { edited: edited.slice(0, 20) } : {}), ...(failed ? { failed } : {}), ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
 };
 

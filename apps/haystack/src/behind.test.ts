@@ -133,3 +133,22 @@ test("a test that two rules name in two ways has failed once (NS-998)", () => {
   // By the pin's name where that is the end of the run's: it has the claim (NS-1115).
   expect(eachOnce([said("till > two apples"), said("two apples"), said("till > a pear")])).toEqual([said("two apples"), said("till > a pear")]);
 });
+
+test("a failed test of another runner is told of too, by the file its runner says and the name the map gives it (NS-960)", () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "hs-behind-py-")));
+  try {
+    const put = (p: string, t: string) => (mkdirSync(join(dir, p, ".."), { recursive: true }), writeFileSync(join(dir, p), t));
+    put(".haystack", '[register]\nsources = ["r.md"]\n\n[atlas]\nsource = "a.md"\n\n[support.test]\ncommand = "sh run.sh"\npermissions = ["repository:read"]\n\n[gate.done]\nrequires = ["repo:test"]\n');
+    put("r.md", "| id | what | kind | state | pri | capability |\n|---|---|---|---|---|---|\n| D-1 | nothing costs something | defect | open | P2 | order |\n");
+    put("a.md", "# A\n\n## I. Shop\n\n- `order` Order\n  - pin: nothing costs nothing (D-1) → tests/test_order.py › OrderTest.test_zero\n");
+    put("tests/test_order.py", "import unittest\n\nclass OrderTest(unittest.TestCase):\n    def test_zero(self):\n        pass\n");
+    put("run.sh", "echo 'FAIL: test_zero (tests.test_order.OrderTest.test_zero)'; echo 'AssertionError: 0 != 1'; exit 1\n");
+    for (const a of [["init", "-q"], ["add", "-A"], ["commit", "-qm", "D-1: a shop"]]) Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd: dir });
+    const p = Bun.spawnSync([process.execPath, CLI, "gate", "done"], { cwd: dir, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", COLUMNS: "200", HAYSTACK_OFFLINE: "1" } });
+    const said = block(p.stdout.toString());
+    expect([p.exitCode, said[0], said[1]]).toEqual([1, "tests/test_order.py › OrderTest > test_zero", "proves   nothing costs nothing (D-1)  (order · D-1)"]);
+    expect(said[2]).toContain("D-1: a shop");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

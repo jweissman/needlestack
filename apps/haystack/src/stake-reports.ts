@@ -32,8 +32,8 @@ export const SPEC = (path: string) => {
 /** The path of what a test is named for, beside it: a.test.ts, a_spec.rb and test_a.py are the tests of a.ts, a.rb and a.py. */
 export const TESTED = (path: string) => [[".test.", "."], [".spec.", "."], ["_test.", "."], ["_spec.", "."], ["/test_", "/"]].reduce((p, [mark, plain]) => `replace(${p}, '${mark}', '${plain}')`, path);
 
-/** A test's name with one separator, as test-ends.ts plainName has it: a run, a map and a provider each join a describe and its test their own way. */
-const PLAIN = (name: string) => `replace(replace(${name}, ' > ', ' '), ' › ', ' ')`;
+/** A test's name with one separator, as test-ends.ts plainName has it: a run, a map and a provider each join a describe and its test their own way, and unittest a class and its method by a dot. */
+const PLAIN = (name: string) => `case when instr(${name}, ' ') = 0 and ${name} glob '?*.test*' then replace(${name}, '.test', ' test') else replace(replace(${name}, ' > ', ' '), ' › ', ' ') end`;
 
 /** Whether the pinned name `pin` is the test `test`: the same, or a template (\`works on \${x}\`) that begins, and with one blank ends, as it does. */
 const IS_TEST = (pin: string, test: string) => `(${pin} = ${test} or (instr(${pin}, '${"$"}{') > 0 and substr(${test}, 1, instr(${pin}, '${"$"}{') - 1) = substr(${pin}, 1, instr(${pin}, '${"$"}{') - 1)
