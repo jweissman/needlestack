@@ -166,7 +166,7 @@ test("a budget that leaves a promise out is no pass, and says so; a word that na
   hs("check", "bell");
   const some = hs("check", "--within", "0.001");
   expect(some.out).toMatch(/^\? CHECK/);
-  expect(some.out).toMatch(/left +\? \d specs? did not fit, so \d promises were not looked at: hs check runs them all/);
+  expect(some.out).toMatch(/left +\? \d specs? did not fit, so \d promises were not looked at: hs check runs them all\n +\S+\.test\.ts/); // by name (NS-1168)
   expect(some.code).toBe(0);
   for (const words of [["check", "nosuch"], ["check", "--within", "soon"]]) expect(hs(...words)).toMatchObject({ code: 2, out: "" });
 }, 60_000);

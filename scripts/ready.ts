@@ -45,7 +45,17 @@ export function wrong(said: string, most = 8): string[] {
   return [...from.slice(0, most), ...(from.length > most ? [`… ${from.length - most} more`] : [])];
 }
 
-const line = (a: Answer) => [`${a.ok ? "✓" : "✗"} ${a.name}  ${a.seconds.toFixed(1)} s`, ...(a.ok ? [] : wrong(a.said).map((l) => `    ${l.trim()}`))].join("\n");
+/** The specs that hs check says it reached and had no time for (NS-1168): the landing runs them, and may be refused by one. */
+export function leftOut(said: string): string[] {
+  const lines = said.split("\n");
+  const at = lines.findIndex((l) => /^ +left +\? /.test(l));
+  if (at < 0) return [];
+  const under = lines.slice(at + 1);
+  const end = under.findIndex((l) => !/^ {6,}\S/.test(l));
+  return [lines[at]!.replace(/^ +left +\? /, "not run here: ").replace(/,? so \d+ promises.*$/, ""), ...under.slice(0, end < 0 ? undefined : end).map((l) => l.trim())];
+}
+
+const line = (a: Answer) => [`${a.ok ? "✓" : "✗"} ${a.name}  ${a.seconds.toFixed(1)} s`, ...(a.ok ? [] : wrong(a.said).map((l) => `    ${l.trim()}`)), ...leftOut(a.said).map((l, i) => `${i ? "      " : "    ? "}${l}`)].join("\n");
 
 if (import.meta.main) {
   const root = process.cwd();
