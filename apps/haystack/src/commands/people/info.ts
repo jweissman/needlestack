@@ -90,6 +90,7 @@ export const command: Command = {
   family: "status",
   order: 6,
   mode: "show",
+  hidden: true, // hs show NAME is the one word for it (NS-1099); this one runs as it did
   aspects: {},
   summary: "an entry about whatever hs names, an item, a file, a lane, a decision, a word of ours: what it is, where it stands, and what to ask next",
   booleans: ["all"],

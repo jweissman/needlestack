@@ -15,6 +15,8 @@ export const took = (ms: number) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` 
  * one as it ends, with its time. stdout and the receipt are unchanged. It is a switch in this process, never an
  * environment variable hs sets: the land gate's test suite inherited one and every spawned hs --json printed progress.
  */
+/** In a landing, what is over sooner than this is said only where it did not pass: a batch tried over and over, to find the lane to blame, was pages of what was quick and well (NS-1134). */
+const QUICK_MS = 2_000;
 let progressOn = false;
 export function showGateProgress(on = true): void {
   progressOn = on;
@@ -24,8 +26,12 @@ export function gateProgress(gate: string): ((req: string) => (r: Pick<Requireme
   const at = () => new Date().toTimeString().slice(0, 8);
   return (req) => {
     const started = performance.now();
-    console.error(`${at()} gate ${gate} · ${req} …`);
+    const begins = `${at()} gate ${gate} · ${req} …`;
+    const quick = process.env.HAYSTACK_PROGRESS ? undefined : setTimeout(() => console.error(begins), QUICK_MS);
+    if (!quick) console.error(begins);
     return (r) => {
+      clearTimeout(quick);
+      if (quick && r.passed && performance.now() - started < QUICK_MS) return;
       // What was not run now says whose pass it is: "0.0s" read as if nothing had been checked (NS-789).
       const reused = r.observations?.find((o) => o.id === req && o.execution === "reused")?.reused;
       console.error(`${at()} gate ${gate} · ${r.notRun ? "–" : r.passed ? "✓" : "✗"} ${req} ${reused ?? took(performance.now() - started)}`);

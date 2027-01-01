@@ -324,24 +324,26 @@ export function helpScreen(aliases: Record<string, string> = {}): string {
   ].join("\n");
 }
 
-/** `hs help all`: the porcelain first, then every listed command by family. */
+/** A summary in a line's width: cut where a clause of it ends, and the page has the whole. */
+const inALine = (s: string): string => {
+  if (s.length <= LINE) return s;
+  const at = Math.max(...[": ", "; ", " ("].map((stop) => s.lastIndexOf(stop, LINE)));
+  return at > 0 ? s.slice(0, at) : `${s.slice(0, s.lastIndexOf(" ", LINE - 1))}…`;
+};
+const LINE = 92;
+
+/** `hs help all`: every listed command once, a line each, by what it is about (NS-1099). How each is typed is on its page. */
 export function helpAll(r: Registry, aliases: Record<string, string> = {}): string {
-  const out = ["hs — repository appliance", "", "  hs [--root PATH] <command>        hs help COMMAND shows one command's page", "", "start here — hs (or hs status) shows where things stand", ""];
-  for (const [want, names] of Object.entries(EVERYDAY)) {
-    out.push(`  ${want}`);
-    for (const c of names.flatMap((n) => r.find(n) ?? [])) out.push(`    ${c.name.padEnd(10)}${c.summary}`);
-  }
-  out.push("");
+  const listed = r.all.filter((c) => !c.hidden);
+  const wide = Math.max(...listed.map((c) => c.name.length));
+  const out = [`hs has ${listed.length} commands. hs help COMMAND says how one is typed; hs (or hs status) says where things stand.`, ""];
   for (const [f, about] of Object.entries(FAMILIES)) {
-    const cmds = r.all.filter((c) => c.family === f && !c.hidden);
+    const cmds = listed.filter((c) => c.family === f);
     if (!cmds.length) continue;
-    out.push(`${f} — ${about}`, "");
-    for (const c of cmds) for (const l of c.usage) out.push(`  ${l}${c.experimental && l === c.usage[0] ? "   (experimental)" : ""}`);
-    out.push("");
+    out.push(`${f} — ${about}`, ...cmds.map((c) => `  ${c.name.padEnd(wide)}  ${inALine(c.summary)}${c.experimental ? "  (experimental)" : ""}`), "");
   }
   out.push(...ownWords(aliases));
-  out.push("Frozen commands still run by name (docs/decisions/2026-12-09-haystack-alone.md); hs help frozen lists them.", "");
-  out.push("Mutations are dry runs unless --apply is given.");
+  out.push("What changes an item, a branch or a file is a dry run until --apply, but for bug, feature and note. hs help frozen lists the commands that are no longer listed and still run.");
   return out.join("\n");
 }
 

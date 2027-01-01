@@ -79,14 +79,15 @@ function sharedSum(known: readonly Behind[]): string[] {
   ];
 }
 
-export function behindLines(all: readonly Behind[]): string[] {
+/** `claimed`: the page has said already which claim each proves, so here it is not said again (NS-1134). */
+export function behindLines(all: readonly Behind[], claimed = false): string[] {
   // Those that are this branch's alone come first: nobody else is looking at them.
   const known = [...all.filter((k) => !k.shared), ...all.filter((k) => k.shared)];
   const more = known.length - SHOWN;
   return [
     ...known.slice(0, SHOWN).flatMap((k) => [
       `${k.spec} › ${k.test}`,
-      ...(k.claims.length ? k.claims.map((c) => `  proves   ${c.claim}  (${[c.capability, ...c.items].join(" · ")})`) : ["  proves   nothing the feature map claims"]),
+      ...(claimed && k.claims.length ? [] : k.claims.length ? k.claims.map((c) => `  proves   ${c.claim}  (${[c.capability, ...c.items].join(" · ")})`) : ["  proves   nothing the feature map claims"]),
       ...k.commits.map((c, i) => `  ${i ? "       " : "touched"}  ${c.sha} ${c.at.slice(0, 10)} ${short(c.subject)}`),
       `  before   ${k.before.times ? `failed ${k.before.times === 1 ? "once" : `${k.before.times} times`}, last on ${k.before.last!.slice(0, 10)} ${k.before.where}${on(k.before.branches)}` : "no earlier failure of it is on record"}`,
       ...(k.shared ? sharedLines(k.shared) : []),

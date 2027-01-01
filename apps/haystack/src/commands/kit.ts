@@ -215,7 +215,7 @@ export function eachOnce<T extends Asked>(failed: readonly T[]): T[] {
 }
 
 /** What else hs knows of these failed tests: the same lines under hs verify, hs check and a landing. A history that cannot be read is said, and changes no verdict. */
-export async function knownOf(ctx: RunContext, all: readonly Asked[], before: string): Promise<{ known: Behind[]; lines: string[] }> {
+export async function knownOf(ctx: RunContext, all: readonly Asked[], before: string, claimed = false): Promise<{ known: Behind[]; lines: string[] }> {
   const failed = eachOnce(all);
   if (!failed.length || isPure()) return { known: [], lines: [] };
   try {
@@ -223,7 +223,7 @@ export async function knownOf(ctx: RunContext, all: readonly Asked[], before: st
     const touched = await lastCommits(ctx.root, failed);
     const branch = gitText(ctx.root, "symbolic-ref", "--short", "-q", "HEAD");
     const known = (await behind((plan, params) => askPlan(ctx, plan, params), failed.map((f) => ({ branch, ...f })), before, (f) => touched.get(askedAs(f))!, sharedWork(ctx.root, trunkTip(ctx.root, ctx.config.land?.trunk)))) ?? [];
-    return { known, lines: behindLines(known) };
+    return { known, lines: behindLines(known, claimed) };
   } catch (e) {
     return { known: [], lines: [`what hs knows of it could not be read: ${(e as Error).message.split("\n")[0]}`] };
   }

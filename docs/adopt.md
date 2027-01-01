@@ -428,6 +428,7 @@ control plane stays as it was.
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
 - **0.9.2**:
+  - *Shorter output.* `hs help all` is one line for each command; how one is typed is on its page (`hs help COMMAND`). `hs verify --json --compact` is one document, the receipt with its long lists cut, and no longer a stream; `--json` alone is as it was. A landing says what is quick only where it fails.
   - *The process that stays.* `hs stay stop` ends it. That one was started is said once to each user, on stderr, and now also where the output is not a terminal.
   - *Filing during a landing.* A row that `hs bug` adds while the gate runs no longer stops the landing at its last step: it is kept, uncommitted, over the register that lands.
   - *Priorities in words.* `Critical`, `High`, `Medium` and `Low` (also `S0` to `S3`, `blocker`, `major`, `trivial`) in a Priority column, or in a Severity column where a row has no priority, are read as P0 to P3: a gate with `no open P0` now sees a critical bug. `hs set --pri P1` writes the word your column uses.

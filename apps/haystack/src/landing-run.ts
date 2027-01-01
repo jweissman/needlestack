@@ -448,8 +448,7 @@ class QueueRun {
     this.move(item.id, "landed", full);
     this.step(item, "landed", full);
     if (out.length) this.report.partly = true;
-    if (out.length) this.report.notes.push(`${item.id}: left out ${out.map((o) => o.name).join(", ")}; re-queued as ${requeued.split(" ")[0]}`);
-    this.say(`${item.id}  ${full}`);
+    this.say(`${item.id}  ${out.length ? "partly landed" : full}`); // the report says the whole of it, once
     return "moved";
   }
 

@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compacted, compactText } from "./compact.ts";
 
@@ -35,3 +37,19 @@ test("hs REPORT --compact is its --json with the lists cut: one line, and the re
     expect(Object.keys(read)).toEqual(Object.keys(whole));
   }
 });
+
+test("hs verify --json --compact is one document: the receipt, cut, and none of the run's events (NS-1134)", () => {
+  const root = mkdtempSync(join(tmpdir(), "hs-compact-"));
+  try {
+    writeFileSync(join(root, "r.md"), "| id | what | state | pri |\n|---|---|---|---|\n| A-1 | one | open | P2 |\n");
+    writeFileSync(join(root, ".haystack"), '[register]\nsources = ["r.md"]\n');
+    for (const a of [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "one"]]) Bun.spawnSync(["git", ...a], { cwd: root });
+    const hs = (...a: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), ...a], { cwd: root, stdin: "ignore" }).stdout.toString().trim();
+    expect(hs("verify", "--json").split("\n").length).toBeGreaterThan(1);
+    const said = hs("verify", "--json", "--compact");
+    expect(said).not.toContain("\n");
+    expect(JSON.parse(said)).toMatchObject({ type: "receipt", status: "passed", capability: { name: "verify" } });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30_000);

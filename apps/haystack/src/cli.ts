@@ -107,18 +107,21 @@ const ran = async (command: Command, call: Call): Promise<number | undefined> =>
 async function inJson(command: Command, root: string, report: string, { strict, compact }: { strict: boolean; compact: boolean }, run: () => Promise<number | undefined>): Promise<number | undefined> {
   const log = console.log;
   const cut = compact ? (await import("./compact.ts")).compactText : (text: string) => text;
-  let answer: string | undefined;
+  let answer: string | undefined, event: string | undefined;
   takeTold();
   console.log = (...said: unknown[]) => {
     if (answer === undefined) {
       const first = String(said[0] ?? "");
+      // With --compact a run's events are not said, and its receipt is one answer like another (NS-1134).
+      if (compact && first.startsWith('{"type":"event"')) return void (event = first);
+      if (compact && event) return void ((event = undefined), (answer = first));
       if (/^\s*[{[]/.test(first) && !first.startsWith('{"type":"event"')) return void (answer = first);
       console.log = log;
       if (strict && !/^\s*(?:["{]|(?:-?\d[\d.eE+-]*|null|true|false)\s*$)/.test(first)) throw new Error(`hs ${command.name}: there is no JSON for this. It says: ${first.split("\n")[0]!.trim()}`);
       return log(...said);
     }
     console.log = log;
-    log(answer); // a stream, a record to a line: it is read as far as is wanted, and --compact cuts none of it
+    log(answer); // a stream, a record to a line: it is read as far as is wanted, and --compact cuts none of it, but for a receipt's events (above)
     answer = undefined;
     log(...said);
   };
@@ -129,6 +132,7 @@ async function inJson(command: Command, root: string, report: string, { strict, 
     return code;
   } finally {
     console.log = log;
+    if (event) log(event); // it ended with no receipt
     if (answer !== undefined) {
       const { about = [], ...known } = takeTold();
       const gaps = [...unreadProviders(), ...unreadSources()];

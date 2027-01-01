@@ -132,7 +132,7 @@ async function redsOf(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked,
 /** Says what was found, with what else is known of the tests that failed (NS-942), and gives the exit code. */
 async function answer(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked, failed: { spec: string; test: string }[], began: string, o: { json: boolean; within?: string; again: string; base?: string }): Promise<number> {
   const C = await import("../../check.ts");
-  const behind = await knownOf(ctx, failed, began);
+  const behind = await knownOf(ctx, failed, began, true);
   if (behind.known.length) found.behind = behind.known;
   const reds = o.base === undefined ? undefined : await redsOf(ctx, found, o.base);
   if (reds) found.reds = reds;
@@ -217,7 +217,7 @@ async function checkRun(call: Call): Promise<number | undefined> {
   await remember(ctx, { claims, written }, did, ended, before, [...red, ...its.red], gadgets);
   const found: Checked = {
     about: change ? `${basename(root)} · ${change.changed.length} file${change.changed.length === 1 ? "" : "s"} changed` : about ? `${basename(root)} · ${about}` : basename(root),
-    ...(change?.changed.length ? { rests: KNOWN(change.known) } : {}),
+    ...(change?.changed.length ? { rests: KNOWN(change.known, true) } : {}),
     gadgets: gadgets.map(({ butForPins: _, bare: __, failed: ___, ...g }) => g), seconds: Math.round(((ran?.ms ?? 0) + its.ms) / 100) / 10,
     never: C.never(now), parts: C.byCapability(claims, (s) => did.get(s) ?? "gone", (s, t) => ended(s, t) ?? "absent", (s, t) => (out.has(s) ? `its spec is quarantined${out.get(s) ? `: ${out.get(s)}` : ""}` : (why(s, t) ?? its.why(s, t))), (s, t) => otherName(Object.keys(testsOf(s) ?? {}), t)),
     specs: { run: run.length + its.ends.size, apart: C.apartIn(run, change?.apart ?? []), failed: [...failed], red: [...red, ...its.red].map((f) => ({ spec: f.file, test: f.test, ...(f.why ? { why: f.why } : {}) })), proved: skip.length, left, elsewhere: unrun.length, ...(its.problems.size ? { problems: [...its.problems.values()] } : {}), ...(reported ? { reported: { specs: reported.passed.size, by: reported.by, ...(reported.at ? { at: reported.at } : {}), unread: reported.unread, ...(reported.misread.length ? { misread: reported.misread } : {}) } } : {}) },

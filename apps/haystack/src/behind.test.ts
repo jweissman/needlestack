@@ -66,9 +66,12 @@ test("verify, check, land and the landing queue say the same of a failed test: i
   expect(readFileSync(join(root, ".git/haystack/receipts.ndjson"), "utf8")).toContain('"failed":[{"spec":"bell.test.ts","test":"the bell > rings"}]');
 
   const same = said.slice(0, 4);
-  const again = block(hs("check", "bell").out);
-  expect(again.slice(0, 4)).toEqual(same);
-  expect(again[4]).toMatch(/^before   failed 2 times, last on \d{4}-\d\d-\d\d here$/);
+  // hs check has said the claim above, with the test that proves it: here it is not said again (NS-1134).
+  const checked = hs("check", "bell").out;
+  expect(checked.slice(0, checked.indexOf("behind it"))).toContain("the bell is heard");
+  const again = block(checked);
+  expect(again.slice(0, 3)).toEqual([said[0]!, said[2]!, said[3]!]);
+  expect(again[3]).toMatch(/^before   failed 2 times, last on \d{4}-\d\d-\d\d here$/);
   expect(JSON.parse(hs("check", "bell", "--json").out).behind[0]).toMatchObject({ spec: "bell.test.ts", claims: [{ capability: "bell", items: ["D-1"] }], before: { where: "here" } });
 
   git("checkout", "-q", "main");

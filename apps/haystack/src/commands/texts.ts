@@ -24,6 +24,15 @@ export const START = `hs — the evidence for what your repository claims, from 
 
 /** Words hs prints that are ideas and not commands (NS-744): `hs help WORD`, `hs WORD help` and `hs WORD --help` explain each. */
 export const TOPICS: Record<string, string> = {
+  pin: `pin — a claim bound to the test that proves it
+
+  written   in the atlas, under the capability it is about:
+              - \`basket\` The basket
+                - pin: a dozen is a tenth off → test/basket.test.ts › a dozen of one fruit is a tenth off
+            the claim, an arrow, the test's file, a ›, and the test's name as its runner prints it; -> does for the arrow
+  items     (A-12) at the end of the claim says which items it closes
+  fails     hs verify, when the test is gone or switched off; hs check runs it
+  see       hs atlas NAME shows a capability's`,
   stays: `the process that stays — hs answers sooner when what it read is kept
 
   what      asked twice within ten minutes, hs leaves one process running, for you alone and for every repository and

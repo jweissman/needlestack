@@ -42,7 +42,7 @@ It exits 0 when it is done, 1 when a check failed or it could not do what was as
 
 ## All of them
 
-- **[status](#status)**: [`hs next`](#hs-next) · [`hs stats`](#hs-stats) · [`hs context`](#hs-context) · [`hs info`](#hs-info) · [`hs readiness`](#hs-readiness)
+- **[status](#status)**: [`hs next`](#hs-next) · [`hs stats`](#hs-stats) · [`hs context`](#hs-context) · [`hs readiness`](#hs-readiness)
 - **[register](#register)**: [`hs register`](#hs-register) · [`hs show`](#hs-show) · [`hs set`](#hs-set) · [`hs defects`](#hs-defects) · [`hs features`](#hs-features) · [`hs lint`](#hs-lint) · [`hs bug`](#hs-bug) · [`hs feature`](#hs-feature) · [`hs note`](#hs-note) · [`hs notes`](#hs-notes)
 - **[proof](#proof)**: [`hs verify`](#hs-verify) · [`hs check`](#hs-check) · [`hs assess`](#hs-assess) · [`hs atlas`](#hs-atlas) · [`hs pins`](#hs-pins) · [`hs proofs`](#hs-proofs) · [`hs ratchets`](#hs-ratchets) · [`hs measure`](#hs-measure) · [`hs gate`](#hs-gate) · [`hs boundaries`](#hs-boundaries)
 - **[sprint](#sprint)**: [`hs release`](#hs-release) · [`hs mission`](#hs-mission) · [`hs plan`](#hs-plan) · [`hs decide`](#hs-decide) · [`hs decisions`](#hs-decisions) · [`hs sprint`](#hs-sprint)
@@ -104,22 +104,6 @@ hs context landing refused config
 ```
 
 **See also** [`hs register`](#hs-register), [`hs facts`](#hs-facts), [`hs assess`](#hs-assess)
-
-### hs info
-
-An entry about whatever hs names, an item, a file, a lane, a decision, a word of ours: what it is, where it stands, and what to ask next.
-
-- `hs info [item|epic|initiative|capability|word] NAME [--all] [--json]`<br>one screen on NAME, each line with its source (--all: the whole);
-- `hs info [decision|sprint|landing|lane|file] NAME [--all] [--json]`<br>the same of these, by the name a report printed
-- `hs info [--json]`<br>what there are entries for here a kind before NAME picks one meaning where it has two
-
-```sh
-hs info NS-326
-hs info capability cli
-hs info epic
-```
-
-**See also** [`hs context`](#hs-context), [`hs register`](#hs-register), [`hs atlas`](#hs-atlas)
 
 ### hs readiness
 
@@ -188,7 +172,7 @@ hs show README.md
 hs show
 ```
 
-**See also** [`hs set`](#hs-set), [`hs info`](#hs-info), [`hs context`](#hs-context)
+**See also** [`hs set`](#hs-set), `hs info`, [`hs context`](#hs-context)
 
 ### hs set
 

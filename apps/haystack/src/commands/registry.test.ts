@@ -31,8 +31,13 @@ test("one registry: every command has a group, a mode, a summary and help lines,
 
 test("help is generated from the registry: hs help all lists every listed command by group, and each has a page (NS-295)", async () => {
   const all = helpAll(COMMANDS);
-  for (const c of COMMANDS.all.filter((x) => !x.hidden)) expect(all).toContain(`  ${c.usage[0]}`);
-  expect(all).not.toContain("  metric NAME");
+  // One line for each, and every line within a screen's width (NS-1099).
+  const listed = COMMANDS.all.filter((x) => !x.hidden).map((c) => c.name);
+  const named = all.split("\n").flatMap((l) => /^  (\S+) {2,}\S/.exec(l)?.[1] ?? []);
+  expect(named.toSorted()).toEqual(listed.toSorted());
+  expect(named).not.toContain("metric");
+  expect(all.split("\n").length).toBeLessThan(listed.length + 25);
+  expect(Math.max(...all.split("\n").filter((l) => l.startsWith("  ")).map((l) => l.length))).toBeLessThanOrEqual(115);
   const page = manPage(COMMANDS.find("board")!, COMMANDS);
   expect(page).toStartWith("hs kanban — ");
   expect(page).toContain("mode      show: reads only");
@@ -109,7 +114,7 @@ test("one new file is all a command takes: it is generated into the index, and a
     const { ALL } = await import(join(dir, "index.gen.ts"));
     const both = registry(ordered([...COMMANDS.all, ...ALL]));
     expect(both.find("hello")).toBeDefined();
-    expect(helpAll(both)).toContain("  hello [--json]   says hello");
+    expect(helpAll(both)).toMatch(/^  hello +\S/m);
     expect(manPage(both.find("hello")!, both)).toStartWith("hs hello — ");
     expect(await both.find("hello")!.run({} as never)).toBe(0);
     // Unordered commands follow their group's ordered ones, by name.
@@ -218,15 +223,7 @@ test("the porcelain is obvious: bare hs is the summary and a line naming the por
     rmSync(bare, { recursive: true, force: true });
   }
   const help = cli(process.cwd(), "help", "all").stdout.toString();
-  const at = (w: string) => help.indexOf(`\n    ${w.padEnd(10)}`);
-  const order = Object.values(EVERYDAY).flat();
-  expect(order.filter((n) => !COMMANDS.find(n))).toEqual([]);
-  const places = order.map(at);
-  expect(places.every((p) => p > 0)).toBe(true);
-  expect([...places].sort((a, b) => a - b)).toEqual(places);
-  const start = help.indexOf("start here");
-  expect(places[0]!).toBeGreaterThan(start);
-  expect(places[0]!).toBeLessThan(help.indexOf("status — "));
+  expect(Object.values(EVERYDAY).flat().filter((n) => !COMMANDS.find(n) || !new RegExp(`^  ${n} `, "m").test(help))).toEqual([]);
   // hs help says to type `hs status`, so its page opens too.
   expect(cli(process.cwd(), "help", "status").stdout.toString()).toStartWith("hs stats — ");
   expect(help).toContain("hs help frozen");
@@ -348,7 +345,7 @@ test("NS-744: every idea hs names is explained by hs help WORD, WORD help and WO
   // A topic is never shadowed by a command, or nobody would read it.
   // defects and features are nouns as well (NS-938): the command answers the bare word, and hs help WORD keeps the definition.
   const nouns = ["defects", "features"];
-  for (const w of Object.keys(TOPICS).filter((w) => !nouns.includes(w))) expect([w, COMMANDS.find(w)?.name]).toEqual([w, undefined]);
+  for (const w of Object.keys(TOPICS).filter((w) => !nouns.includes(w))) expect([w, COMMANDS.find(w)?.gone ? undefined : COMMANDS.find(w)?.name]).toEqual([w, undefined]); // one that is gone hides nothing: its help is the topic
   const hs = (...a: string[]) => {
     const r = Bun.spawnSync([process.execPath, join(COMMANDS_DIR, "../../../../bin/hs"), ...a], { stdout: "pipe", stderr: "pipe" });
     return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };

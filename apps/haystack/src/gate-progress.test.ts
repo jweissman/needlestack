@@ -73,3 +73,23 @@ test("a step that was not run now says whose pass it is, and gives no time (NS-7
   const again = { id: "repo:test", value: "", sources: [], revision: "r", at: "", execution: "reused" as const, reused: "its run earlier in this gate" };
   expect(captured(() => gateProgress("land")!("repo:test")({ passed: true, observations: [again] }))[1]).toEndWith("✓ repo:test its run earlier in this gate");
 });
+
+test("in a landing, what is quick and passes is not said, what fails is, and what takes longer says that it began and that it ended (NS-1134)", async () => {
+  delete process.env.HAYSTACK_PROGRESS;
+  showGateProgress();
+  const lines: string[] = [];
+  const error = console.error;
+  console.error = (...a: unknown[]) => void lines.push(a.join(" "));
+  try {
+    const progress = gateProgress("land")!;
+    progress("lint")({ passed: true });
+    progress("pins")({ passed: false });
+    const long = progress("repo:test");
+    await Bun.sleep(2_100);
+    long({ passed: true });
+  } finally {
+    console.error = error;
+    showGateProgress(false);
+  }
+  expect(lines.map((l) => l.slice(9).replace(/ \d+\.\ds$/, ""))).toEqual(["gate land · ✗ pins", "gate land · repo:test …", "gate land · ✓ repo:test"]);
+});
