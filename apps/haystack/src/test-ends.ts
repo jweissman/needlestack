@@ -2,8 +2,8 @@
 
 export type TestEnd = "passed" | "failed" | "skipped";
 
-/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, or cargo's `group::test`, and a provider bun's own `group test`. */
-export const plainName = (test: string) => test.replace(/ [>›] |(?<=\w)::(?=\w)/g, " ");
+/** A nested test's name with one separator: the run records `group > test`, a map may say `group › test`, cargo's `group::test` or unittest's `Group.test_it` (NS-1133), and a provider bun's own `group test`. */
+export const plainName = (test: string) => test.replace(/^(\w+)\.(test\w*)$/, "$1 $2").replace(/ [>›] |(?<=\w)::(?=\w)/g, " ");
 
 /** What each example fills in a test's name: `${x}` in a template, and %s and its like in one of test.each or describe.each (NS-1040). */
 const FILLED = /\$\{[^}]*\}|%[sdifjop#]/;

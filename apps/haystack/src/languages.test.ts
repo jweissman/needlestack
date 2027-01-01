@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { declaredTestsIn, pytestResults } from "./pins.ts";
+import { endOf } from "./test-ends.ts";
 import { runUnittest } from "./unittest.ts";
 
 const names = (file: string, src: string) => [...(declaredTestsIn(file, src) ?? new Map()).entries()].map(([n, t]) => `${n}${t.disabled ? " (off)" : ""}`);
@@ -107,6 +108,11 @@ test("a unittest TestCase's methods are tests, whatever the class is called (NS-
   // Pytest names the module and the class: with the file known, a class is one whatever its name.
   const xml = `<testcase classname="tests.test_litres.LitresTest" name="test_two_coats"/><testcase classname="tests.test_litres" name="test_alone"/>`;
   expect(pytestResults(xml, "tests/test_litres.py")).toEqual({ "LitresTest > test_two_coats": "passed", test_alone: "passed" });
+});
+
+test("a test of a class is found by the name that unittest prints too, and a file's name is no such name (NS-1133)", () => {
+  const ran = { "LitresTest > test_two_coats": "passed", "reads a.test.ts": "failed", test_alone: "passed" } as const;
+  expect([endOf(ran, "LitresTest.test_two_coats"), endOf(ran, "LitresTest.test_three"), endOf(ran, "a.test_alone"), endOf(ran, "reads a test.ts")]).toEqual(["passed", undefined, undefined, undefined]);
 });
 
 test.skipIf(!Bun.which("python3"))("where there is no pytest a TestCase is run by unittest, and a file that cannot be loaded says why (NS-1114)", async () => {

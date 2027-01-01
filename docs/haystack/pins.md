@@ -13,7 +13,9 @@ From then on the claim can't quietly stop being true:
 - rename or delete that test, mark it `skip`, `todo` or `failing`, or let its last run fail: `hs verify` says which claim no longer holds;
 - `hs check NS-12` runs the proofs one item claims (or a capability, an
   aspect, `all`), and records the results for the next `hs verify`: is it
-  still true? A Python proof (`FILE.py`) runs through `python3 -m pytest`, or through unittest where there is no pytest;
+  still true? A Python proof (`FILE.py`) runs through `python3 -m pytest`, or through unittest where there is no pytest.
+  A method is named `OrderTest > test_zero`, or as unittest prints it, `OrderTest.test_zero`. unittest runs no `test_` function outside a class, and
+  pytest does: `hs verify` starts neither and takes such a function for a test; `hs check` runs it, and says so where it is none;
 - `hs pins --run` runs every proof;
 - the atlas page shows each capability with its claims and their state.
 
