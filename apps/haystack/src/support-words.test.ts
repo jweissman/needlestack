@@ -36,6 +36,22 @@ test("the CLI passes words to a support task as \"$@\"", async () => {
   expect(p.exitCode).toBe(0);
 });
 
+test("a flag that hs does not know is refused before the task runs, goes to it after --, and --last shows the last run (NS-1167)", () => {
+  const hs = (...words: string[]) => {
+    const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "../../../bin/hs"), ...words], { cwd: root, stderr: "pipe" });
+    return { code: p.exitCode, said: p.stdout.toString() + p.stderr.toString() };
+  };
+  Bun.spawnSync(["git", "init", "-q"], { cwd: root }); // where the last run is kept
+  for (const name of ["echo", "repo:echo"]) {
+    const refused = hs(name, "alpha", "--bail");
+    expect([refused.code, refused.said.includes("words:["), refused.said.includes(`hs ${name} -- --bail`)]).toEqual([2, false, true]);
+  }
+  expect(hs("echo", "alpha", "--", "--bail").said).toContain("words:[alpha --bail]");
+  expect(hs("echo", "--input", "WHO=Ada").said).toContain("who:[Ada]");
+  const last = hs("echo", "--last");
+  expect([last.code, last.said.includes("repo:echo: passed"), last.said.includes("› repo:echo")]).toEqual([0, true, false]);
+});
+
 test("MCP run_capability has no args field, and words sent anyway never reach the command", async () => {
   const out: any[] = [];
   const msgs = [

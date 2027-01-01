@@ -309,6 +309,17 @@ export async function runCapability(ctx: RunContext, name: string, o: Options, a
   return exitOfStatus(receipt.status);
 }
 
+/**
+ * A task of the repository's own, by what was typed for it. Its words go to it; a flag that hs does not know is refused, since it reached nobody: `hs test --bail`
+ * ran the whole suite without it (NS-1167). After -- a flag is a word, and the task gets it.
+ */
+export async function runTask(ctx: RunContext, typed: string, capability: string, o: Options): Promise<number> {
+  const bad = [...o.flags, ...o.values.keys()].find((k) => !GLOBAL_BOOLEAN.includes(k) && k !== "root" && k !== "input");
+  if (bad === undefined) return runCapability(ctx, capability, o, o.words.slice(1));
+  console.error(`hs: hs ${typed} does not take --${bad}, and nothing was run; what comes after -- goes to the task: hs ${typed} -- --${bad}`);
+  return 2;
+}
+
 export async function patchFile(root: string, path: string, next: string, description: string, apply: boolean) {
   if (!apply) {
     console.log(`dry run: ${description}\nre-run with --apply`);

@@ -14,7 +14,7 @@ import type { RunContext } from "./run-context.ts";
 import type { Call, Command } from "./commands/registry.ts";
 import { loadHandlers } from "./handlers.ts";
 import { COMMANDS } from "./commands/index.ts";
-import { context, options, runCapability, GLOBAL_BOOLEAN } from "./commands/kit.ts";
+import { context, options, runTask, GLOBAL_BOOLEAN } from "./commands/kit.ts";
 import { applySynonyms, booleanFlags, helpAll, helpFrozen, helpScreen, manPage, nearestCommands, isGone, HELP_LINE, typedAs, unknownFlag, valueless } from "./commands/registry.ts";
 import { shapeOf, unknownWord } from "./commands/words.ts";
 import { expandAlias } from "./aliases.ts";
@@ -215,7 +215,7 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
   const next = command && dug(command, call.action, argv);
   if (next) return main(["--root", root, ...next], false);
   if (command) {
-    // A flag the command does not take is refused before it runs (NS-467). Support tasks and capabilities pass their words through, below.
+    // A flag the command does not take is refused before it runs (NS-467). A task of the repository is asked below.
     const refused = unknownFlag(command, call.o) ?? valueless(command, call.o, new Set([...GLOBAL_BOOLEAN, ...booleanFlags(COMMANDS)]));
     if (refused) {
       console.error(refused);
@@ -264,9 +264,9 @@ async function main(argv: string[], expandingAliases = true): Promise<number> {
     const expanded = expandAlias(c.config, argv, subject);
     if (expanded) return main(["--root", root, ...expanded], false);
   }
-  if (resolve(c.config, subject) && subject.includes(":")) return runCapability(c, subject, o, o.words.slice(1));
+  if (resolve(c.config, subject) && subject.includes(":")) return runTask(c, subject, subject, o);
   // The repository's own support by its own name: `hs test` is repo:test, `hs release v2` is repo:release v2.
-  if (c.config.support?.[subject]) return runCapability(c, `repo:${subject}`, o, o.words.slice(1));
+  if (c.config.support?.[subject]) return o.flags.has("last") ? main(["--root", root, "support", ...argv], false) : runTask(c, subject, `repo:${subject}`, o);
   // An idea is explained, not refused; with anything more it is a command that is not there.
   const idea = topicOf(subject);
   if (idea && (!action || (action === "help" && !name))) {

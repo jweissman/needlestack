@@ -190,10 +190,9 @@ test("hs refuses an unknown flag with exit 2 before the command runs; a support 
     const near = hs(dir, "verify", "--pur");
     expect(near.exitCode).toBe(2);
     expect(near.stderr.toString()).toContain("(did you mean --pure?)");
-    // A support task takes its words as they come, flags included.
-    const task = hs(dir, "echoer", "--whatever", "hello");
-    expect(task.stderr.toString()).not.toContain("does not take");
-    expect(task.exitCode).toBe(0);
+    // A support task takes its words as they come, and flags after --: without it one was dropped, and nothing said so (NS-1167).
+    expect(hs(dir, "echoer", "--whatever", "hello").exitCode).toBe(2);
+    expect(hs(dir, "echoer", "--", "--whatever", "hello").stdout.toString()).toContain("got:--whatever hello");
     expect(hs(dir, "echoer", "hello").stdout.toString()).toContain("got:hello");
   } finally {
     rmSync(dir, { recursive: true, force: true });
