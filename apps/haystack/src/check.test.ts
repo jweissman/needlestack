@@ -312,5 +312,11 @@ test("whose the reds are is said before they are, and the change's own are named
   const red = (test: string, when: "before" | "since" | "unknown") => ({ spec: "a.test.ts", test, when });
   expect(page([red("x", "before")])).toContain("your change ✓ the one red was there before it: nothing its spec ran is changed");
   expect(page([red("x", "before"), red("y", "unknown"), red("z", "since")])).toMatch(/your change \? 2 of 3 reds may be its doing; the other was there before it: nothing its spec ran is changed\n +a\.test\.ts › z  \(not so before it\)\n +a\.test\.ts › y\n/);
+  // Run at the base, it is said for certain (NS-1169); a wrong name is not counted among what the change may have broken.
+  const ran = (test: string, when: "before" | "since") => ({ ...red(test, when), ran: true as const });
+  const name = { ...red("n", "unknown"), name: true as const };
+  expect(page([ran("x", "before"), ran("y", "before")])).toContain("your change ✓ all 2 reds were there before it: they fail the same without it");
+  expect(page([ran("x", "before"), ran("z", "since")])).toMatch(/your change ✗ 1 of 2 reds is its doing; the other was there before it: it fails the same without it\n +a\.test\.ts › z  \(not red without it\)/);
+  expect(page([ran("x", "before"), name])).toContain("your change ? 1 of 2 reds was there before it: it fails the same without it; 1 promise names no test there is, and whether that is new is not known");
   expect(page(undefined)).not.toContain("your change");
 });

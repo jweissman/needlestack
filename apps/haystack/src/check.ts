@@ -113,7 +113,7 @@ export interface Checked {
   /** The files changed while it ran, where something failed (edited.ts). */
   edited?: string[];
   /** For a change: each red, and whether it was there before it (at-base.ts). */
-  reds?: { spec: string; test: string; when: "before" | "since" | "unknown" }[];
+  reds?: { spec: string; test: string; when: "before" | "since" | "unknown"; /** It was run at the base to tell. */ ran?: true; /** Nothing failed: a promise names a test that is not there. */ name?: true }[];
   /** NS-929: set where nothing was checked: what would give the check something to look at. */
   nothing?: string[];
   /** What the specs took, not what they waited for. */
@@ -199,13 +199,23 @@ function skips(all: readonly { claim: string; file: string; test: string }[]): A
   return [{ name: "skipped", mark: "?", value: `${many(all.length, "promise")} not proved: its test skipped itself here`, lines }];
 }
 
-/** Whose the reds are, said before they are: those the change has no part in, and those it may have (NS-1032). */
+/** Whose the reds are, said before they are: those the change has no part in, those it made or may have made (NS-1032, NS-1169), and the wrong names of which that is not known. */
 function whose(reds: NonNullable<Checked["reds"]>): Aspect[] {
   if (!reds.length) return [];
-  const [before, mine] = [reds.filter((r) => r.when === "before").length, reds.filter((r) => r.when !== "before").sort((a, b) => a.when.localeCompare(b.when))];
-  const stood = `there before it: nothing ${before === 1 ? "its spec" : "their specs"} ran is changed`;
-  const value = !mine.length ? `${reds.length === 1 ? "the one red was" : `all ${reds.length} reds were`} ${stood}` : `${mine.length} of ${many(reds.length, "red")} may be its doing${before ? `; ${before === 1 ? "the other was" : `the other ${before} were`} ${stood}` : ""}`;
-  return [{ name: "your change", mark: mine.length ? "?" : "✓", value, lines: [...mine.slice(0, FEW).map((r) => `${r.spec} › ${r.test}${r.when === "since" ? "  (not so before it)" : ""}`), ...(mine.length > FEW ? [`… ${mine.length - FEW} more: --json lists them`] : [])] }];
+  const old = reds.filter((r) => r.when === "before");
+  const names = reds.filter((r) => r.when === "unknown" && r.name);
+  const mine = reds.filter((r) => r.when !== "before" && !names.includes(r)).sort((a, b) => a.when.localeCompare(b.when));
+  const [n, one] = [old.length, old.length === 1];
+  const stood = `there before it: ${old.some((r) => r.ran) ? `${one ? "it fails" : "they fail"} the same without it` : `nothing ${one ? "its spec" : "their specs"} ran is changed`}`;
+  const sure = mine.every((r) => r.when === "since" && r.ran);
+  const all = names.length || mine.length ? `${n} of ${many(reds.length, "red")} ${one ? "was" : "were"}` : one ? "the one red was" : `all ${n} reds were`;
+  const value = [
+    ...(mine.length ? [`${mine.length} of ${many(reds.length, "red")} ${sure ? (mine.length === 1 ? "is" : "are") : "may be"} its doing`] : []),
+    ...(n ? [`${!mine.length ? all : names.length ? `${n} ${one ? "was" : "were"}` : one ? "the other was" : `the other ${n} were`} ${stood}`] : []),
+    ...(names.length ? [`${many(names.length, "promise")} ${names.length === 1 ? "names" : "name"} no test there is, and whether that is new is not known`] : []),
+  ].join("; ");
+  const mark = mine.length && sure ? "✗" : mine.length || names.length ? "?" : "✓";
+  return [{ name: "your change", mark, value, lines: [...mine.slice(0, FEW).map((r) => `${r.spec} › ${r.test}${r.when === "since" ? (r.ran ? "  (not red without it)" : "  (not so before it)") : ""}`), ...(mine.length > FEW ? [`… ${mine.length - FEW} more: --json lists them`] : [])] }];
 }
 
 export function checkFrame(c: Checked, again: string, behind: readonly string[] = []): Frame {

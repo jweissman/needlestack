@@ -113,20 +113,56 @@ async function unreadable(ctx: Awaited<ReturnType<Call["context"]>>, json: boole
   return true;
 }
 
+type Reds = NonNullable<Checked["reds"]>;
+const WHOLE = "the file as a whole";
+
+/** The reds of which no record says whether the change made them: their specs are run at the base, as one would by hand, for a minute at most (NS-1169). */
+async function askBase(ctx: Awaited<ReturnType<Call["context"]>>, base: string, reds: Reds, absent: ReadonlySet<Reds[number]>, seconds: number): Promise<Reds> {
+  const { isSpec, proofWorkers } = await import("../../check.ts");
+  const ms = await timesOf(ctx.root, [], ctx.config.assess?.timings);
+  const ran = new Set(reds.filter((r) => !absent.has(r)).map((r) => r.spec)); // a test that failed is asked about before a name that is wrong
+  const specs = [...new Set(reds.filter((r) => r.when === "unknown" && isSpec(r.spec)).map((r) => r.spec))].sort((a, b) => Number(ran.has(b)) - Number(ran.has(a)) || (ms.get(a) ?? 0) - (ms.get(b) ?? 0));
+  if (!specs.length) return reds;
+  console.error(`  › ${specs.length} spec${specs.length === 1 ? "" : "s"} that failed, as the files were before the change: ${seconds} s at most`);
+  const testsIn = (s: string) => reds.filter((r) => r.spec === s && r.test !== WHOLE && !absent.has(r)).map((r) => r.test);
+  const { endsAtBase } = await import("../../culprit.ts");
+  const { whenOf } = await import("../../at-base.ts");
+  const { land, adopt } = ctx.config;
+  const [setup, section] = land?.link || land?.setup ? [land, "land"] : [adopt, "adopt"];
+  // What could not be asked stays unknown, and the check has still said what it found.
+  const ends = await endsAtBase(ctx.root, base, new Map(specs.map((s) => [s, testsIn(s)])), seconds * 1000, { workers: proofWorkers(), setup: { link: setup?.link, setup: setup?.setup }, section }).catch((e: Error) => void console.error(`  · not asked: ${e.message.split("\n")[0]}`));
+  return reds.map((r) => {
+    const then = r.when === "unknown" ? ends?.get(r.spec)?.(r.test === WHOLE ? undefined : r.test) : undefined;
+    const when = then && whenOf(then, absent.has(r));
+    return when && when !== "unknown" ? { ...r, when, ran: true as const } : r;
+  });
+}
+
 /** Each red of a change, and whether it was there before it (NS-1032). A wrong name is as old as the map that gives it, so where that changed it is not known. */
-async function redsOf(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked, base: string): Promise<Checked["reds"]> {
-  const broke = found.parts.flatMap((p) => p.broke.map((b) => ({ spec: b.file, test: b.test, absent: !!b.absent })));
-  const all = [...new Map([...broke, ...(found.specs.red ?? []).map((r) => ({ spec: r.spec, test: r.test, absent: false }))].map((r) => [`${r.spec}\0${plainName(r.test)}`, r])).values()];
+async function redsOf(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked, base: string, seconds: number): Promise<Checked["reds"]> {
+  // A promise whose test did not fail, in a spec that did, names one that is not there, or the spec did not load: what the base says of the name tells which.
+  const failed = new Set((found.specs.red ?? []).map((r) => `${r.spec}\0${plainName(r.test)}`));
+  const broke = found.parts.flatMap((p) => p.broke.map((b) => ({ spec: b.file, test: b.test, name: !!b.absent, absent: !!b.absent || !failed.has(`${b.file}\0${plainName(b.test)}`) })));
+  const all = [...new Map([...broke, ...(found.specs.red ?? []).map((r) => ({ spec: r.spec, test: r.test, name: false, absent: false }))].map((r) => [`${r.spec}\0${plainName(r.test)}`, r])).values()];
   // One that failed and names no test did not load, or was stopped.
-  for (const spec of found.specs.failed) if (!all.some((r) => r.spec === spec && !r.absent)) all.push({ spec, test: "the file as a whole", absent: false });
+  for (const spec of found.specs.failed) if (!all.some((r) => r.spec === spec && !r.absent)) all.push({ spec, test: WHOLE, name: false, absent: false });
   if (!all.length) return undefined;
   const { changesSince } = await import("../../git-trunk.ts");
   const changed = changesSince(ctx.root, base);
   const when = await (await import("../../at-base.ts")).redAtBase(ctx.root, base, changed, all);
   const { providersOf } = await import("../../providers.ts");
   const makes = providersOf(ctx.config).map(([, p]) => p.inputs?.map((g) => new Bun.Glob(g.replace(/^!/, ""))));
-  const map = [...changed.keys()].some((f) => f === ctx.config.atlas?.source || f === ".haystack" || makes.some((globs) => !globs || globs.some((g) => g.match(f))));
-  return all.map(({ spec, test, absent }) => ({ spec, test, when: absent && map ? "unknown" : when(spec, test) }));
+  // A provider may read every test file, to see which names are there; what it makes of one says nothing of a promise about another.
+  const { isTestFile } = await import("../../source-reads.ts");
+  const map = [...changed.keys()].some((f) => f === ctx.config.atlas?.source || f === ".haystack" || (!isTestFile(f) && makes.some((globs) => !globs || globs.some((g) => g.match(f)))));
+  const names = new Set<Reds[number]>(); // those whose test is not there
+  const reds: Reds = all.map(({ spec, test, name, absent }) => {
+    const red = { spec, test, when: absent && (map || changed.has(spec)) ? "unknown" as const : when(spec, test), ...(name && !changed.has(spec) ? { name: true as const } : {}) };
+    if (absent) names.add(red);
+    return red;
+  });
+  const dark = (r: Reds[number]) => names.has(r) && (map || changed.has(r.spec));
+  return [...(await askBase(ctx, base, reds.filter((r) => !dark(r)), names, seconds)), ...reds.filter(dark)];
 }
 
 /** Says what was found, with what else is known of the tests that failed (NS-942), and gives the exit code. */
@@ -134,7 +170,7 @@ async function answer(ctx: Awaited<ReturnType<Call["context"]>>, found: Checked,
   const C = await import("../../check.ts");
   const behind = await knownOf(ctx, failed, began, true);
   if (behind.known.length) found.behind = behind.known;
-  const reds = o.base === undefined ? undefined : await redsOf(ctx, found, o.base);
+  const reds = o.base === undefined ? undefined : await redsOf(ctx, found, o.base, o.within ? Math.min(60, Math.max(10, Math.round(Number(o.within) / 2))) : 60);
   if (reds) found.reds = reds;
   const { editedSince, editedWords } = await import("../../edited.ts");
   const edited = C.broken(found) ? await editedSince(ctx.root, Date.parse(began)) : [];

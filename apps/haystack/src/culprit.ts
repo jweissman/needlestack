@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitOk, gitStrict as git } from "./git.ts";
-import { specResults, type TestEnd } from "./test-ends.ts";
+import { endOf, specResults, type TestEnd } from "./test-ends.ts";
 import { prepareWorktree, type WorktreeSetup } from "./worktree.ts";
 
 /** How a test ended at a commit. absent: it, or its file, is not there yet. unknown: the run says nothing of it (the file did not load, or took too long). */
@@ -57,7 +57,7 @@ export function endedAs(r: Ended, test: string | undefined): At {
   if (!r.there) return "absent";
   if (r.late) return "unknown";
   if (test === WHOLE) return r.ok ? "passed" : "failed";
-  const said = Object.hasOwn(r.tests, test) ? r.tests[test]! : undefined;
+  const said = endOf(r.tests, test);
   if (said) return said === "failed" ? "failed" : "passed";
   // A file that did not load names no test: that is not the test being absent.
   return r.ok || Object.values(r.tests).includes("failed") ? "absent" : "unknown";
@@ -131,28 +131,10 @@ async function askSpec(spec: string, n: number, suspects: number[], run: (k: num
   return out;
 }
 
-/** Runs the specs over the stack, each worker in a throwaway worktree of its own. Nothing is recorded: the runs are of other commits than this one. */
-export async function blame(root: string, base: string, commits: Commit[], specs: string[], o: BlameOptions): Promise<Blame> {
-  const began = performance.now();
+/** Works in throwaway worktrees, side by side, and leaves none of them behind. Nothing is recorded: the runs are of other commits than this one. */
+async function inTrees(root: string, sha: string, n: number, o: BlameOptions, work: (wt: string, go: (sha: string) => void) => Promise<void>): Promise<void> {
   const temp = mkdtempSync(join(tmpdir(), "hs-blame-"));
-  const found: Blame = { base, commits, failures: [], passing: [], runs: 0, ms: 0 };
-  const suspects: number[] = [];
-  const left = [...specs];
-  const trees = Array.from({ length: Math.min(o.workers, specs.length) }, (_, k) => join(temp, String(k)));
-  const work = async (wt: string) => {
-    const go = walker(root, wt, o);
-    for (let spec = left.shift(); spec; spec = left.shift()) {
-      const file = spec;
-      const failures = await askSpec(file, commits.length, suspects, (k, only) => {
-        go(k < 0 ? base : commits[k]!.sha);
-        found.runs++;
-        return runSpec(wt, file, `${wt}.xml`, o.timeout ?? 120_000, only);
-      });
-      found.failures.push(...failures);
-      if (!failures.length) found.passing.push(file);
-      o.say?.(`${specs.length - left.length} of ${specs.length} asked, ${found.runs} runs`);
-    }
-  };
+  const trees = Array.from({ length: n }, (_, k) => join(temp, String(k)));
   const away = () => {
     for (const wt of trees) gitOk(root, "worktree", "remove", "--force", wt);
     rmSync(temp, { recursive: true, force: true });
@@ -167,13 +149,69 @@ export async function blame(root: string, base: string, commits: Commit[], specs
   for (const s of ["SIGINT", "SIGTERM"] as const) process.once(s, stopped);
   try {
     // One after another: git worktree add reads its siblings (NS-689).
-    for (const wt of trees) git(root, "worktree", "add", "--detach", "-q", wt, commits.at(-1)!.sha);
-    await Promise.all(trees.map(work));
+    for (const wt of trees) git(root, "worktree", "add", "--detach", "-q", wt, sha);
+    await Promise.all(trees.map((wt) => work(wt, walker(root, wt, o))));
   } finally {
     for (const s of ["SIGINT", "SIGTERM"] as const) process.off(s, stopped);
     away();
   }
+}
+
+/** Gives each of these to whichever worker is free. */
+async function each<T>(left: T[], work: (one: T) => Promise<void>): Promise<void> {
+  for (let one = left.shift(); one !== undefined; one = left.shift()) await work(one);
+}
+
+/** Runs the specs over the stack. */
+export async function blame(root: string, base: string, commits: Commit[], specs: string[], o: BlameOptions): Promise<Blame> {
+  const began = performance.now();
+  const found: Blame = { base, commits, failures: [], passing: [], runs: 0, ms: 0 };
+  const suspects: number[] = [];
+  const left = [...specs];
+  await inTrees(root, commits.at(-1)!.sha, Math.min(o.workers, specs.length), o, (wt, go) => each(left, async (spec) => {
+    const failures = await askSpec(spec, commits.length, suspects, (k, only) => {
+      go(k < 0 ? base : commits[k]!.sha);
+      found.runs++;
+      return runSpec(wt, spec, `${wt}.xml`, o.timeout ?? 120_000, only);
+    });
+    found.failures.push(...failures);
+    if (!failures.length) found.passing.push(spec);
+    o.say?.(`${specs.length - left.length} of ${specs.length} asked, ${found.runs} runs`);
+  }));
   return { ...found, ms: Math.round(performance.now() - began) };
+}
+
+/**
+ * How tests ended at the base, for as long as `ms` allows; a spec there was no time for is left out (NS-1169). `reds`: by spec, the tests that failed, or
+ * nothing where the question is of the file. All run in one worktree, as a suite does: each costs ten seconds to make where there are 20,000 files, and that is
+ * not counted. A red there clears the change, so one run is not taken for it: a test counts as red where it failed twice. The tests are run alone, which is
+ * sooner; where one then passes, the whole file is run, since a test may fail only after the others.
+ */
+export async function endsAtBase(root: string, base: string, reds: ReadonlyMap<string, readonly string[]>, ms: number, o: BlameOptions): Promise<Map<string, (test: string | undefined) => At>> {
+  const ends = new Map<string, (test: string | undefined) => At>();
+  await inTrees(root, base, 1, o, async (wt, go) => {
+    go(base);
+    const until = Date.now() + ms;
+    const ask = async ([k, [spec, tests]]: [number, readonly [string, readonly string[]]]) => {
+      const run = async (only?: string) => (Date.now() < until ? runSpec(wt, spec, `${wt}-${k}.xml`, until - Date.now(), only) : undefined);
+      const both = (r?: Ended): r is Ended => !!r && !r.late && tests.length > 0 && tests.every((t) => endedAs(r, t) === "failed");
+      const alone = tests.length ? onlyThese(tests) : undefined;
+      let first = alone ? await run(alone) : undefined;
+      let again = both(first) ? await run(alone) : undefined;
+      if (!both(again)) [first, again] = [await run(), undefined];
+      if (!first || first.late) return;
+      again ??= first.there && !first.ok ? await run() : first;
+      if (!again || again.late) return;
+      const [one, two] = [first, again];
+      ends.set(spec, (test) => {
+        const [a, b] = [endedAs(one, test), endedAs(two, test)];
+        return a === b ? a : "unknown";
+      });
+    };
+    const left = [...[...reds].entries()];
+    await Promise.all(Array.from({ length: Math.min(o.workers, reds.size) }, () => each(left, ask)));
+  });
+  return ends;
 }
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
