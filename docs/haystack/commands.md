@@ -451,7 +451,7 @@ Numbers that may only get better; --update tightens improved baselines.
 
 - `hs ratchets [--json]`<br>each number against its baseline; one read from a task's output (a test suite) says when it was last read, if the task has not passed on these files
 - `hs ratchets --run`<br>runs those tasks too, as hs verify and the gates do; so does a CI run
-- `hs ratchets --update`<br>measures all, and tightens the baselines that improved
+- `hs ratchets --update [--run]`<br>tightens the baselines that improved and records new ids; a number read from a task that has not passed on these files is named, and read with --run
 - `hs ratchets --grep PATTERN [--json]`<br>those that match, one a line
 - `hs ratchets NAME [--run] [--json]`<br>one ratchet: its definition, baseline and last reading
 - `hs ratchets NAME --update | --adopt`<br>tighten its baseline, or replace a lost one with today's value

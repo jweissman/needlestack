@@ -16,7 +16,7 @@ export interface RunContext {
   /** false: judge only. A requirement that needs a command is unknown, naming it, and the command is not run (NS-395). Default: run. */
   run?: boolean;
   /** true: a ratchet read from a support task starts no task (NS-836). One with no kept pass on these files is unknown, with its last reading and age. */
-  still?: boolean;
+  still?: boolean | "where kept";
   /** Set by who will not wait: the long tasks that were not started, for them to run later (NS-932, putOff). */
   wanted?: Set<string>;
   /** The observation policy (observation.ts): a read observes, a command documented to collect says so. Default: collect. */

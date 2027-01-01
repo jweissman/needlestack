@@ -39,8 +39,13 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
     }
   }
   if (!only) changed.push(...(await tightenProvided(ctx)));
+  const unread = new Map<string, string[]>();
   for (const r of measured) {
     const ratchet = ctx.config.ratchet?.[r.name];
+    if (r.stale && ratchet?.from) {
+      unread.set(ratchet.from, [...(unread.get(ratchet.from) ?? []), r.name]);
+      continue;
+    }
     if (ratchet?.baseline && r.reading === undefined && r.status === "error" && !existsSync(`${ctx.root}/${ratchet.baseline}`)) changed.push(`${r.name}: no first baseline written: ${r.detail}`);
     if (!ratchet?.baseline || r.reading === undefined) continue;
     if (r.lost) {
@@ -58,6 +63,7 @@ export async function tightenRatchets(ctx: RunContext, only?: string, adopt = fa
       changed.push(`${r.name}: ${r.baseline ?? "none"} → ${r.reading}${zero}`);
     }
   }
+  for (const [from, names] of unread) changed.push(`not read: ${names.join(", ")}: ${from} has not passed on these files (hs ratchets --update --run runs it)`);
   return changed;
 }
 

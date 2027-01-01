@@ -115,3 +115,24 @@ test("NS-404: new IDs are one notice in verify's watch list and in stats; offboa
   expect(haystackFiles(root, ctx().config)).toContain("ratchets/identities.json");
   expect(haystackFiles(root, ctx(false).config)).not.toContain("ratchets/identities.json");
 });
+
+test("hs ratchets --update records a new id without running the suite that a number is read from, and names that number (NS-1173)", () => {
+  const hs = (...a: string[]) => {
+    const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1", HAYSTACK_OFFLINE: "1", CI: undefined };
+    return Bun.spawnSync([process.execPath, join(import.meta.dir, "cli.ts"), "ratchets", "--update", ...a], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", env }).stdout.toString();
+  };
+  w(".haystack", '[register]\nsources = ["register.md"]\ncensus = "identities.json"\n\n[atlas]\nsource = "atlas.md"\n\n[support.test]\ncommand = "echo ran >> .git/ran; echo 7 pass"\npermissions = ["repository:read"]\ncache_inputs = ["*.ts"]\n\n[ratchet.passing]\nfrom = "repo:test"\npattern = "(\\\\d+) pass"\ncompare = "nondecreasing"\nbaseline = "passing.json"\n');
+  const runs = () => Bun.spawnSync(["cat", ".git/ran"], { cwd: root }).stdout.toString().split("\n").length - 1;
+  // The first number is read, since it was asked to be written.
+  expect(hs()).toContain("passing: none → 7");
+  commit("held");
+  w("register.md", `${REGISTER}| T-3 | third | open | P2 |\n`);
+  w("a.test.ts", `${TESTS}// more\n`);
+  const before = runs();
+  const said = hs();
+  expect(said).toContain("census identities: +1");
+  expect(said).toContain("not read: passing: repo:test has not passed on these files (hs ratchets --update --run runs it)");
+  expect(runs()).toBe(before);
+  hs("--run");
+  expect(runs()).toBe(before + 1);
+});

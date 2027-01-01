@@ -34,6 +34,10 @@ export async function putOff(ctx: RunContext, name: string, needOutput: boolean)
   return true;
 }
 
+/** Whether a number is not worth a run of its task. To write baselines one without any is read all the same, and one whose task keeps no pass, or it never would be (NS-1173). */
+const isStill = async (ctx: RunContext, task: string, ratchet: Ratchet): Promise<boolean> =>
+  ctx.still === "where kept" ? !!ctx.config.support![task]!.cache_inputs?.length && (await readBaseline(ctx.root, ratchet)) !== undefined : !!ctx.still;
+
 /** A ratchet that reads a support task's output (NS-450): the task runs once in this gate run, the pattern's last match is the reading. */
 async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, base: { name: string; compare: string; description?: string }, tasks: RunContext): Promise<RatchetResult> {
   const fail = (detail: string): RatchetResult => ({ ...base, status: "error", detail });
@@ -47,7 +51,7 @@ async function readFromTask(ctx: RunContext, name: string, ratchet: Ratchet, bas
   }
   if (!ratchet.pattern) return fail(`from = "${ratchet.from}" needs a pattern: a regular expression whose one capture group is the number`);
   const last = readings(ctx.root, { kind: "ratchet", name }).at(-1);
-  if (ctx.wanted ? await putOff(ctx, task, true) : ctx.still && !(await keptPass(ctx, task))) {
+  if (ctx.wanted ? await putOff(ctx, task, true) : (await isStill(ctx, task, ratchet)) && !(await keptPass(ctx, task))) {
     const was = last?.value === undefined ? "it was never read here" : `it was ${last.value} ${since(last.at)} at ${last.revision.slice(0, 9)}`;
     return { ...base, ...(last?.value === undefined ? {} : { reading: last.value }), baseline: await readBaseline(ctx.root, ratchet), status: "error", stale: true, detail: `${was}, and repo:${task} has not passed on these files${ctx.wanted ? "" : "; --run runs it"}`, ...(ctx.wanted ? { later: true as const } : {}) };
   }
