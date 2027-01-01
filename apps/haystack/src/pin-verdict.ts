@@ -1,7 +1,7 @@
 // A pin as it was judged: the result, its words, and the verdict over a set. Nothing here runs a command.
 
 import { censusGone, censusNext } from "./anatomy.ts";
-import { judge as verdictOf, pinObservation, type Outcome } from "./evidence.ts";
+import { causeOf, judge as verdictOf, pinObservation, type Outcome } from "./evidence.ts";
 
 export interface PinResult {
   name: string;
@@ -55,7 +55,7 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
     { n: pins.length, of: "pin" },
     observations,
     bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)),
-    [...unread, ...(ran && !pins.length ? ["there is no pin, so none of them ran"] : []), ...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
+    [...unread.map((why) => ({ why, cause: "config" as const })), ...(ran && !pins.length ? [{ why: "there is no pin, so none of them ran", cause: "never run" as const }] : []), ...bad.filter((p) => p.error).map((p) => ({ why: prefix + pinReason(p), cause: causeOf(p.error!) })), ...pins.filter(neverRun).map((p) => ({ why: `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`, cause: p.stale ? ("stale" as const) : ("never run" as const) }))],
     [...(unread.length ? ["hs lint"] : []), ...bad.flatMap(pinNexts), ...pins.filter(neverRun).map(pinNext)],
   );
   const failed = bad.flatMap((p) => p.failed ?? []).map((f) => ({ rule, ...f }));

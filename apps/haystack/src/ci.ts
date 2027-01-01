@@ -6,7 +6,7 @@ import type { RegisterConfig } from "../../../packages/protocol/src/index.ts";
 import type { RatchetResult } from "./ratchet-verdict.ts";
 import { allPins, type AtlasPinResult } from "./pins.ts";
 import type { Atlas } from "./atlas.ts";
-import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, verdictWords, type Envelope } from "./evidence.ts";
+import { envelope, judge, nextSteps, outcomeOf, pinObservation, ratchetObservation, tally, unmeasured, verdictWords, type Envelope } from "./evidence.ts";
 import { pinNext } from "./pin-verdict.ts";
 import { expandSources, type Item } from "./register.ts";
 import { normalize, parseRegister } from "./register-parse.ts";
@@ -101,7 +101,7 @@ export function evidenceOf(r: CiReport, revision = "HEAD", at = new Date().toISO
     [...pins, ...ratchets],
     [
       judge("touched pins", { n: pins.length, of: "pin" }, pins, r.pins.filter((p) => !p.holds).map((p) => `${p.name} does not hold`), [], r.pins.filter((p) => !p.holds).map(pinNext)),
-      judge("ratchets", { n: ratchets.length, of: "ratchet" }, ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => `${x.name} ${x.stale ? "was not" : "could not be"} measured`), bad.map((x) => (x.stale ? "hs ci --run" : `hs ratchets ${x.name} --run${x.status === "error" ? " --fresh" : ""}`))),
+      judge("ratchets", { n: ratchets.length, of: "ratchet" }, ratchets, bad.filter((x) => x.status === "regressed").map((x) => `${x.name} regressed`), bad.filter((x) => x.status === "error").map((x) => ({ why: `${x.name} ${x.stale ? "was not" : "could not be"} measured`, cause: unmeasured(x) })), bad.map((x) => (x.stale ? "hs ci --run" : `hs ratchets ${x.name} --run${x.status === "error" ? " --fresh" : ""}`))),
     ],
     at,
   );

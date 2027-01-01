@@ -1,7 +1,7 @@
 // A ratchet's reading as it was judged: the one judgment, its words and the verdict over a set. Nothing here reads or runs.
 
 import type { HaystackConfig } from "../../../packages/protocol/src/index.ts";
-import { judge as verdictOf, outcomeOf as envelopeOutcome, ratchetObservation, type Outcome } from "./evidence.ts";
+import { judge as verdictOf, outcomeOf as envelopeOutcome, ratchetObservation, unmeasured, type Outcome } from "./evidence.ts";
 
 /** observed: a held number hs reads but has no reading for (a source without a command, NS-209). */
 export type RatchetStatus = "held" | "improved" | "regressed" | "unbaselined" | "error" | "observed";
@@ -104,7 +104,7 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
     return ratchetObservation({ ...r, sources: c ? [c.command, c.from ? `${c.from} /${[c.pattern, ...(c.plus ?? [])].join("/ + /")}/` : undefined, c.baseline, ...(c.inputs ?? [])].filter((x): x is string => !!x) : r.file ? [r.file] : [] }, revision, at);
   });
   const fails = ratchets.filter((r) => ratchetOutcome(r) === "fails").map((r) => prefix + ratchetReason(r)!);
-  const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => prefix + ratchetReason(r)!);
+  const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => ({ why: prefix + ratchetReason(r)!, cause: unmeasured(r) }));
   const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider || r.later ? "hs verify" : `hs ratchets ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
   // A held value with no command is the repository's own to gate, not an hs ratchet (NS-392): observed beside the verdict, never counted in it.
   const judged = observations.filter((o) => o.cause !== "unread");

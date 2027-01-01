@@ -239,3 +239,13 @@ test("a trace that could not have happened is refused, not judged (NS-699)", () 
   expect(() => judgeTrace(2, { mode: "collect", ran: [step(0, "holds")] })).toThrow("requirement 2 was not run");
   expect(() => judgeTrace(1, { mode: "collect", ran: [step(0, "holds"), step(0, "holds")] })).toThrow("twice");
 });
+
+test("what is unknown always says its cause, also where nothing was seen (NS-1145)", async () => {
+  const { pinsVerdict } = await import("./pin-verdict.ts");
+  const { ratchetsVerdict } = await import("./ratchet-verdict.ts");
+  const pins = (ps: Parameters<typeof pinsVerdict>[1], ran: boolean, unread: string[] = []) => pinsVerdict("pins", ps, "r", "t", "", ran, unread).verdict;
+  const held = { name: "a", holds: true, detail: [], proof: "reference" as const };
+  const ratchet = (over: object) => ratchetsVerdict("ratchets", [{ name: "n", compare: "nonincreasing", status: "error", ...over } as never], {} as never, "r", "t").verdict;
+  const said = [pins([], true), pins([held], false, ["docs/atlas.md:3: pin is not nested"]), pins([held], true), pins([{ ...held, stale: "other files" }], true), pins([{ ...held, holds: false, error: "timed out after 5s" }], false), ratchet({}), ratchet({ later: true })];
+  expect(said.map((v) => [v.outcome, v.causes])).toEqual([["unknown", ["never run"]], ["unknown", ["config"]], ["unknown", ["never run"]], ["unknown", ["stale"]], ["unknown", ["broke"]], ["unknown", ["broke"]], ["unknown", ["never run"]]]);
+});

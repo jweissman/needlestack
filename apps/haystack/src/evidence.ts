@@ -79,10 +79,14 @@ export interface Over {
 }
 export const overWords = ({ n, of }: Over): string => `${n.toLocaleString("en-US")} ${n === 1 ? of : of.endsWith("y") ? `${of.slice(0, -1)}ies` : `${of}s`}`;
 
-export interface Verdict {
+export type Verdict = Told & ({ outcome: "holds" | "fails"; /** Each distinct cause when it does not hold: "product" only when the software itself is wrong (NS-324). */ causes?: Cause[] } | { outcome: "unknown"; /** What is unknown says why, always: a check that broke, one never run and a wrong setting are different work (NS-1145). */ causes: Cause[] });
+
+/** A reason that something is not known, and its cause. */
+export interface Unknown { why: string; cause: Cause }
+
+interface Told {
   /** The requirement as written: `pins`, `ratchet:tests`, `register: no open P0`, `health >= 70`. */
   rule: string;
-  outcome: Outcome;
   /** The observations it read, by id. */
   evidence: string[];
   /** Not there in one kept by an hs before 0.9.2, nor where nothing could be looked at. */
@@ -93,8 +97,6 @@ export interface Verdict {
   witnesses?: string[];
   /** The tests that failed, where they are known (NS-942). */
   failed?: FailedTest[];
-  /** Each distinct cause when it does not hold: "product" only when the software itself is wrong (NS-324). */
-  causes?: Cause[];
   /** The smallest commands that would move it: re-run one check, look at one boundary. */
   next?: string[];
 }
@@ -223,18 +225,15 @@ export const envelope = (revision: string, observations: Observation[], verdicts
 export const when = (e: Envelope, o: Observation) => ({ revision: o.revision ?? e.revision, at: o.at ?? e.created });
 
 /** A verdict over observations: fails when any reason is a failure, unknown when the only reasons are not-run. */
-export function judge(rule: string, over: Over, observations: Observation[], fails: string[], unknown: string[] = [], next: string[] = []): Verdict {
-  const outcome: Outcome = fails.length ? "fails" : unknown.length ? "unknown" : "holds";
-  const causes = [...new Set<Cause>([...(fails.length ? (["product"] as const) : []), ...observations.flatMap((o) => (o.cause ? [o.cause] : []))])];
-  return {
-    rule,
-    outcome,
+export function judge(rule: string, over: Over, observations: Observation[], fails: string[], unknown: Unknown[] = [], next: string[] = []): Verdict {
+  const causes = [...new Set<Cause>([...(fails.length ? (["product"] as const) : []), ...observations.flatMap((o) => (o.cause ? [o.cause] : [])), ...unknown.map((u) => u.cause)])];
+  const told = {
     over,
     evidence: observations.map((o) => o.id),
-    explanation: [...fails, ...unknown],
-    ...(outcome !== "holds" && causes.length ? { causes } : {}),
-    ...(outcome !== "holds" && next.length ? { next: [...new Set(next)].slice(0, 5) } : {}),
+    explanation: [...fails, ...unknown.map((u) => u.why)],
   };
+  if (!fails.length && !unknown.length) return { rule, outcome: "holds", ...told };
+  return { rule, outcome: fails.length ? "fails" : "unknown", ...told, causes, ...(next.length ? { next: [...new Set(next)].slice(0, 5) } : {}) };
 }
 
 /** The next commands across verdicts that do not hold, without repeats. */
@@ -282,6 +281,9 @@ interface RatchetShape {
   later?: true;
 }
 
+/** Why a ratchet has no reading. */
+export const unmeasured = (r: Pick<RatchetShape, "detail" | "later">): Cause => (r.later ? "never run" : causeOf(r.detail || "could not be measured"));
+
 export function ratchetObservation(r: RatchetShape, revision: string, at: string): Observation {
   const error = r.status === "error" ? r.detail || "could not be measured" : undefined;
   return {
@@ -292,7 +294,7 @@ export function ratchetObservation(r: RatchetShape, revision: string, at: string
     at,
     execution: error ? "error" : r.cached ? "reused" : "ran",
     ...(r.cached && !error ? { reused: r.reused ?? "its declared inputs are unchanged" } : {}),
-    ...(error ? { error, cause: r.later ? ("never run" as const) : causeOf(error) } : {}),
+    ...(error ? { error, cause: unmeasured(r) } : {}),
     // A held value with no command that reads it was seen, never read today: its cause says so (NS-392).
     ...(r.status === "observed" ? { cause: "unread" as const } : {}),
   };

@@ -1,7 +1,7 @@
 // What a gate's requirement answers, and the requirements a higher layer owns: `cold >= 0.8`, `readiness >= 70` (handlers.ts registers them, NS-308).
 // Apart from gate.ts so that registering them at startup does not load what judges a gate.
 
-import type { Cause, FailedTest, Observation, Outcome, Over, Verdict } from "./evidence.ts";
+import type { Cause, FailedTest, Observation, Over, Verdict } from "./evidence.ts";
 import { registerShape } from "./requirements.ts";
 import type { RunContext } from "./run-context.ts";
 
@@ -27,14 +27,12 @@ interface Said {
  */
 export type Judged = Said & ({ outcome: "holds"; over: Over; causes?: undefined } | { outcome: "fails"; causes?: Cause[] } | { outcome: "unknown"; causes: Cause[] });
 
-export interface RequirementResult extends Said {
+export type RequirementResult = Judged & {
   requirement: string;
   passed: boolean;
-  outcome: Outcome;
-  causes?: Cause[];
   /** Fail-fast: never run, because this earlier requirement did not hold ("blocked by REQ"). */
   blockedBy?: string;
-}
+};
 
 export const resultOf = (requirement: string, judged: Judged): RequirementResult => ({ requirement, passed: judged.outcome === "holds", ...judged });
 
@@ -48,7 +46,7 @@ export const misconfigured = (problem: string): Judged => unknown(problem, "conf
 /** A verdict over a set of checks (evidence.ts), as a requirement's answer. */
 export function judgedBy({ observations, verdict: v }: { observations: Observation[]; verdict: Verdict }): Judged {
   const said = { detail: v.explanation, over: v.over ?? { n: observations.length, of: "observation" }, observations, next: v.next, ...(v.failed ? { failed: v.failed } : {}) };
-  return v.outcome === "holds" ? { ...said, outcome: v.outcome } : v.outcome === "fails" ? { ...said, outcome: v.outcome, causes: v.causes } : { ...said, outcome: v.outcome, causes: v.causes ?? ["broke"] };
+  return v.outcome === "unknown" ? { ...said, outcome: v.outcome, causes: v.causes } : v.outcome === "fails" ? { ...said, outcome: "fails", causes: v.causes } : { ...said, outcome: "holds" };
 }
 
 /** What a judge is asked: the requirement as written, what stands after its colon, and when. */

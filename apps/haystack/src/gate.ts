@@ -2,7 +2,7 @@
 // tasks (docs/ontology.md). A gate passes when every requirement passes.
 
 import type { Handler } from "./capability-run.ts";
-import { envelope, judge as verdictOf, judgeTrace, outcomeOf, statusOf, type Cause, type Envelope, type Trace } from "./evidence.ts";
+import { envelope, judge as verdictOf, judgeTrace, outcomeOf, statusOf, type Envelope, type Trace, type Verdict } from "./evidence.ts";
 import { judgeBoundaries, judgeBoundary, judgeLint, judgeMeasure, judgePin, judgePins, judgeRatchet, judgeRatchets } from "./gate-checks.ts";
 import { judgeRegister } from "./gate-register.ts";
 import { misconfigured, resultOf, rules, unknown, type Judge, type Judged, type RequirementResult } from "./gate-rules.ts";
@@ -87,15 +87,15 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
   const failures = requirements.filter((r) => !r.passed && !r.notRun).flatMap((r) => (r.detail.length ? r.detail.map((d) => `${r.requirement}: ${d}`) : [`${r.requirement}: failed`]));
   // The same words, as verdicts over observations: one per requirement, citing what it read.
   const observations = [...new Map(requirements.flatMap((r) => r.observations ?? []).map((o) => [o.id, o])).values()];
-  const verdicts = requirements.map((r) => ({
+  const verdicts = requirements.map((r): Verdict => ({
     rule: r.requirement,
-    outcome: r.outcome,
+    ...(r.outcome === "unknown" ? { outcome: r.outcome, causes: r.causes } : { outcome: r.outcome, ...(r.passed ? {} : { causes: r.causes ?? ["product"] }) }),
     ...(r.over ? { over: r.over } : {}),
     evidence: (r.observations ?? []).map((o) => o.id),
     ...(r.witnesses?.length ? { witnesses: r.witnesses } : {}),
     ...(!r.passed && r.failed?.length ? { failed: r.failed } : {}),
     explanation: r.passed ? [] : r.detail.length ? r.detail : ["failed"],
-    ...(r.passed ? {} : { causes: r.causes ?? (r.outcome === "fails" ? (["product"] as Cause[]) : ["broke" as Cause]), ...(r.next?.length ? { next: r.next } : {}) }),
+    ...(!r.passed && r.next?.length ? { next: r.next } : {}),
   }));
   const evidence: Envelope = { ...envelope(ctx.revision, observations, verdicts), trace };
   if (opts.keep !== false) (await import("./facts.ts")).keepEvidence(ctx.root, name === "verify" ? "verify" : `gate:${name}`, evidence);
