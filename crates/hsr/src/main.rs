@@ -282,7 +282,22 @@ fn answer(mut args: Vec<String>, original: Vec<String>) -> Result<u8> {
                 } else {
                     format!(" · {} faults (hs verify)", facts.faults.len())
                 };
-                out.push_str(&format!("{} item{}{faults}\n", picked.len(), if picked.len() == 1 { "" } else { "s" }));
+                // NS-1121: what `--state open` leaves out that somebody has begun, as the TypeScript hs says it.
+                let begun = if state == Some("open") && wanted("--where").is_none() {
+                    reported
+                        .iter()
+                        .filter(|i| {
+                            i.state == "active"
+                                && kind.is_none_or(|k| i.kind == k)
+                                && pri.is_none_or(|p| i.pri.to_lowercase() == p.to_lowercase())
+                                && capability.is_none_or(|c| i.capability.as_deref() == Some(c))
+                        })
+                        .count()
+                } else {
+                    0
+                };
+                let also = if begun == 0 { String::new() } else { format!(" · {begun} more begun: --state active") };
+                out.push_str(&format!("{} item{}{also}{faults}\n", picked.len(), if picked.len() == 1 { "" } else { "s" }));
                 use std::io::Write;
                 let mut stdout = std::io::stdout().lock();
                 if let Err(error) = stdout.write_all(out.as_bytes()).and_then(|()| stdout.flush())

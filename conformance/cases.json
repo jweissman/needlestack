@@ -466,7 +466,7 @@
     "C-1      P1  defect      open    basket         Adding zero apples is allowed",
     "C-3      P2  requirement open    receipt        A receipt lists every fruit with a | between columns",
     "C-5      P3  direction   open                   Prices from a file",
-    "3 items",
+    "3 items · 1 more begun: --state active",
     ""
    ]
   },

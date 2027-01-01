@@ -1,6 +1,6 @@
 // NS-930: `hs register` refuses a filter value nothing has, with the nearest there is; a known value no item has now is a true none.
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,4 +40,32 @@ test("a known value that no item has is a true none, and another word for a stat
     expect([r.code, r.all.trim()]).toEqual([0, "0 items"]);
   }
   expect(register("--state", "done").all).toContain("T-2");
+});
+
+test("what --state open leaves out that somebody has begun is counted after it, in both readers (NS-1121)", () => {
+  const was = readFileSync(join(root, "r.md"), "utf8");
+  writeFileSync(join(root, "r.md"), `${was}| T-3 | begun | In progress | defect | P1 | hall |\n`);
+  try {
+    expect(register("--state", "open").all).toEndWith("1 item · 1 more begun: --state active\n");
+    expect(register("--state", "open", "--pri", "P2").all).toEndWith("1 item\n");
+    expect(register("--state", "closed").all).toEndWith("1 item\n");
+    const hsr = join(import.meta.dir, "../../../target/release/hsr");
+    if (existsSync(hsr)) expect(Bun.spawnSync([hsr, "register", "--state", "open"], { cwd: root }).stdout.toString()).toMatch(/1 item( · 1 more begun: --state active)?\n$/); // one built before this says less
+  } finally {
+    writeFileSync(join(root, "r.md"), was);
+  }
+});
+
+test("what Python compiles in a task goes beside the clone's records where the tree does not ignore it (NS-1138)", () => {
+  const was = readFileSync(join(root, ".haystack"), "utf8");
+  writeFileSync(join(root, ".haystack"), `${was}\n[support.py]\ncommand = "echo at=$PYTHONPYCACHEPREFIX= python"\npermissions = ["repository:read"]\n`);
+  const said = () => Bun.spawnSync([process.execPath, BIN, "support", "py"], { cwd: root, env: { ...process.env, PYTHONPYCACHEPREFIX: undefined, HAYSTACK_TELEMETRY: "off" } }).stdout.toString();
+  try {
+    expect(said()).toMatch(/at=\S+\/\.git\/haystack\/pycache=/);
+    writeFileSync(join(root, ".gitignore"), "__pycache__/\n");
+    expect(said()).toContain("at== python");
+  } finally {
+    writeFileSync(join(root, ".haystack"), was);
+    rmSync(join(root, ".gitignore"), { force: true });
+  }
 });

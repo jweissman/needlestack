@@ -78,6 +78,14 @@ function ownedBy({ o, facts }: Asked): (i: Item) => boolean {
   return (i) => i.owner?.toLowerCase() === asked;
 }
 
+/** What `--state open` leaves out that is open work to whoever asks: what somebody has begun (NS-1121). With --where it is not said. hsr says the same. */
+async function alsoBegun(all: Asked): Promise<string> {
+  const asked = await selection(all);
+  if (asked.state !== "open" || whereWithGrep(all.o)) return "";
+  const n = select(asReported(all.facts.items), { ...asked, state: "active" }).filter(ownedBy(all)).length;
+  return n ? ` · ${n} more begun: --state active` : "";
+}
+
 /** hs register: the items a selection picks, or with --by how many of each. */
 async function list(all: Asked): Promise<number> {
   const { ctx, o, facts, json } = all;
@@ -109,7 +117,7 @@ async function list(all: Asked): Promise<number> {
       lines = cells.map((r) => r.map((c, k) => (k === r.length - 1 ? c : c.padEnd(wide[k]!))).join(" ").trimEnd());
     } else lines = items.map(itemLine);
     for (const l of lines) console.log(cut(l));
-    console.log(`${items.length} item${items.length === 1 ? "" : "s"}${faults}`);
+    console.log(`${items.length} item${items.length === 1 ? "" : "s"}${await alsoBegun(all)}${faults}`);
   }
   return 0;
 }
