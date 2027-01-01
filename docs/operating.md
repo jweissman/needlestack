@@ -76,6 +76,8 @@ itself, and whatever hs gets wrong becomes a note or an item.
      clone of this repository too, with `--in apps/haystack/src`: our specs start programs, and an adopter's may not.
    - **Is "closed" true?** Every few sprints, have an agent that built none of it try what the closed items promised, read only. On 25 December 2026 that found
      12 of 198 done in part. Reproduce what it reports before filing any of it.
+   - **From here one script does it:** `bun scripts/close-sprint.ts S-NN VERSION` pushes the retro, releases, tries the release cold and drafts the next sprint. It stops
+     at the first step that does not pass. The suite runs here while GitHub builds, so the cycle does not run it again (NS-1136). The steps, each by hand:
    - **Release.** Push, wait for main's CI (`gh run watch`), then `bun bin/hs release` (a dry run that lists the
      checks) and `bun bin/hs release --apply`, which runs the release gate (it also lands a
      trial lane in a scratch clone with the hs about to ship, NS-705) and dispatches `release.yml`. Never push
