@@ -29,7 +29,7 @@ test("a regime passes when two of its last three runs reach the bar and all thre
 test("cold reports feed a gate (cold >= 0.8) and readiness's newcomers line", () => {
   [report("adopt", 0.6, 9), report("adopt", 0.9, 4), report("adopt", 0.8, 1)].forEach(write);
   expect(readReports(root, config)).toHaveLength(3);
-  expect(coldRule("cold >= 0.8", root, config, now)).toEqual({ ok: true, detail: "adopt: 2 of the last 3 at 0.8 or better" });
+  expect(coldRule("cold >= 0.8", root, config, now)).toEqual({ ok: true, regimes: 1, detail: "adopt: 2 of the last 3 at 0.8 or better" });
   expect(coldRule("cold: adopt >= 0.9", root, config, now)?.ok).toBe(false);
   expect(coldRule("not a cold rule", root, config, now)).toBeNull();
   const facet = coldFacet(root, config, now);
@@ -52,6 +52,6 @@ test("models advise, mechanisms gate: a run's gate score is its mechanical crite
   expect(standing("adopt", readReports(root, config), 0.8, now).passes).toBe(true);
   // A regime judged only by a model neither gates nor counts toward health.
   const judged = { cold: { read: { prompt: "p", criteria: ["judge: right item?"] } } } as never;
-  expect(coldRule("cold >= 0.8", root, judged, now)).toEqual({ ok: false, detail: "only advisory cold regimes (judged by a model); a gate needs mechanical criteria" });
+  expect(coldRule("cold >= 0.8", root, judged, now)).toEqual({ ok: false, regimes: 0, detail: "only advisory cold regimes (judged by a model); a gate needs mechanical criteria" });
   expect(coldFacet(root, judged, now)).toMatchObject({ known: false, says: "only advisory regimes (judges, no mechanical criteria)" });
 });

@@ -49,3 +49,31 @@ export class TheirFails {
     return [...this.why].flatMap(([name, why]) => [...(why ? [`error: ${why}`] : []), `(fail) ${name}`]);
   }
 }
+
+/** What a runner says at its end of the tests that passed; the first group is how many. A run of several, as cargo's crates or a script that calls two, says it several times. */
+const PASSED: RegExp[] = [
+  /^\s*(\d+) pass$/, // bun
+  /^=+ .*?(\d+) passed.* in [\d.]+s.* =+$/, // pytest
+  /^(\d+) passed.* in [\d.]+s/, // pytest -q
+  /^test result: \w+\. (\d+) passed;/, // cargo
+  /^(?:ℹ|#) pass (\d+)$/, // node
+  /^\s*Tests:? .*?(\d+) passed/, // jest, vitest
+  /^(\d+) examples?, 0 failures/, // rspec
+  /^Ran (\d+) tests? in /, // unittest
+];
+
+/** How many tests passed by the runner's own words in the whole of its output, or undefined where it says nothing that is known here: then it is a command that passed. */
+export function testsPassed(lines: string[]): number | undefined {
+  let n: number | undefined;
+  for (const raw of lines) {
+    if (raw.length > 400) continue;
+    const line = raw.replace(/\x1b\[[\d;]*m/g, "").trimEnd();
+    for (const form of PASSED) {
+      const m = form.exec(line);
+      if (!m) continue;
+      n = (n ?? 0) + Number(m[1]);
+      break;
+    }
+  }
+  return n;
+}

@@ -145,14 +145,14 @@ export function coldFacet(root: string, config: RunContext["config"], now = new 
 }
 
 /** A gate requirement: `cold >= 0.8` (every regime) or `cold: NAME >= 0.8`. */
-export function coldRule(rule: string, root: string, config: RunContext["config"], now = new Date()): { ok: boolean; detail: string } | null {
+export function coldRule(rule: string, root: string, config: RunContext["config"], now = new Date()): { ok: boolean; detail: string; regimes: number } | null {
   const m = /^cold(?::\s*(\S+))?\s*>=\s*([0-9.]+)$/.exec(rule.trim());
   if (!m) return null;
   const bar = Number(m[2]);
   const names = m[1] ? [m[1]] : regimesOf(config).filter((r) => !advisoryOnly(r)).map((r) => r.name);
-  if (!names.length) return { ok: false, detail: regimesOf(config).length ? "only advisory cold regimes (judged by a model); a gate needs mechanical criteria" : "no cold regimes declared" };
+  if (!names.length) return { ok: false, regimes: 0, detail: regimesOf(config).length ? "only advisory cold regimes (judged by a model); a gate needs mechanical criteria" : "no cold regimes declared" };
   const reports = readReports(root, config);
   const st = names.map((n) => standing(n, reports, bar, now));
   const bad = st.filter((s) => !s.passes);
-  return { ok: !bad.length, detail: bad.length ? bad.map((s) => `${s.regime}: ${s.why}`).join("; ") : st.map((s) => `${s.regime}: ${s.why}`).join("; ") };
+  return { ok: !bad.length, regimes: st.length, detail: bad.length ? bad.map((s) => `${s.regime}: ${s.why}`).join("; ") : st.map((s) => `${s.regime}: ${s.why}`).join("; ") };
 }

@@ -52,9 +52,10 @@ export function pinsVerdict(rule: string, pins: PinResult[], revision: string, a
   const bad = pins.filter((p) => !p.holds);
   const verdict = verdictOf(
     rule,
+    { n: pins.length, of: "pin" },
     observations,
     bad.filter((p) => !p.error).map((p) => prefix + pinReason(p)),
-    [...unread, ...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
+    [...unread, ...(ran && !pins.length ? ["there is no pin, so none of them ran"] : []), ...bad.filter((p) => p.error).map((p) => prefix + pinReason(p)), ...pins.filter(neverRun).map((p) => `${prefix}${p.name} ${p.stale ? `has a stale run: ${p.stale}` : "was never run: it holds by reference only, no recorded run"}`)],
     [...(unread.length ? ["hs lint"] : []), ...bad.flatMap(pinNexts), ...pins.filter(neverRun).map(pinNext)],
   );
   const failed = bad.flatMap((p) => p.failed ?? []).map((f) => ({ rule, ...f }));

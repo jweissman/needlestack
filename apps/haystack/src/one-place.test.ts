@@ -27,7 +27,7 @@ test("a gate's mark for words is given by support-run.ts alone (NS-517)", () => 
 test("no judge of a gate says whether it passed: that is worked out from its outcome, in one place (NS-977)", () => {
   const judges = ["gate-checks.ts", "gate-register.ts", "gate-task.ts", "handlers.ts"];
   expect(uses(/\bpassed: (true|false|!|r\.|bad)/).filter((f) => judges.includes(f))).toEqual([]);
-  expect(resultOf("lint", holdsIf(true, { detail: [] }))).toEqual({ requirement: "lint", passed: true, outcome: "holds", detail: [] });
+  expect(resultOf("lint", holdsIf(true, { over: { n: 3, of: "item" }, detail: [] }))).toEqual({ requirement: "lint", passed: true, outcome: "holds", over: { n: 3, of: "item" }, detail: [] });
   // What is not known never passes, and says why it is not.
   expect(resultOf("lint", unknown("no source", "unread", ["hs lint"]))).toEqual({ requirement: "lint", passed: false, outcome: "unknown", detail: ["no source"], causes: ["unread"], next: ["hs lint"] });
 });

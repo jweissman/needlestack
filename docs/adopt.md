@@ -427,6 +427,9 @@ control plane stays as it was.
 
 What a new version answers differently, or no longer takes. Everything else is in the [release notes](https://github.com/jweissman/needlestack/releases).
 
+- **0.9.2**:
+  - *Gates* say what each rule was over: `✓ held: pins (312) · repo:test (2,407 tests)`, and `(over no pin)` where there was nothing to look at. In JSON it is `over: { n, of }` on each verdict. The number of tests is read from what bun, pytest, unittest, cargo, node, jest, vitest and rspec print.
+  - *`pins:ran`* with no pin at all is unknown; it held before.
 - **0.9.1**:
   - *Closes.* `Shown-by: FILE › TEST` has to name a test that is there and not switched off. Where it is not, the item stays open and the landing says why; where a close has to say what shows it (`closes_say`), nothing lands. `hs set --shown` refuses it too. Other words are taken as they are.
   - *Landings.* `hs init` writes a `[gate.land]` that runs your `check` where you have no task called `test`, and `hs land` says so when its gate runs none of the checks you declare. A dry run says that uncommitted changes on your trunk would stop the landing.

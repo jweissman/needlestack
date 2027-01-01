@@ -22,5 +22,5 @@ export async function boundariesVerdict(ctx: RunContext, rule: string, at: strin
     if (circling.length) fails.push(`${prefix}${name}: ${circling.length} allowed import${circling.length === 1 ? " is" : "s are"} now part of a cycle of modules (hs boundaries ${name})`);
     if (r.knot.baseline !== undefined && r.knot.size > r.knot.baseline) fails.push(`${prefix}${name}: a knot of ${r.knot.size} files import each other (baseline ${r.knot.baseline})`);
   }
-  return { found, observations, verdict: verdictOf(rule, observations, fails, [], observations.filter((o) => fails.some((f) => f.startsWith(`${prefix}${o.id.slice("boundary:".length)}:`))).map((o) => `hs boundaries ${o.id.slice("boundary:".length)}`)) };
+  return { found, observations, verdict: verdictOf(rule, { n: found.length, of: "boundary" }, observations, fails, [], observations.filter((o) => fails.some((f) => f.startsWith(`${prefix}${o.id.slice("boundary:".length)}:`))).map((o) => `hs boundaries ${o.id.slice("boundary:".length)}`)) };
 }

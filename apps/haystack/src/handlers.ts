@@ -96,7 +96,7 @@ export function loadHandlers(): void {
     judge: async (ctx, req) => {
       const { coldRule } = await import("./cold.ts");
       const r = coldRule(req, ctx.root, ctx.config);
-      return r ? holdsIf(r.ok, { detail: [r.detail] }) : misconfigured(`cannot read "${req}" (cold >= 0.8, or cold: NAME >= 0.8)`);
+      return r ? holdsIf(r.ok, { over: { n: r.regimes, of: "regime" }, detail: [r.detail] }) : misconfigured(`cannot read "${req}" (cold >= 0.8, or cold: NAME >= 0.8)`);
     },
   });
   // The share of asked-for capabilities that are ready (readiness.ts): `readiness >= 60`.
@@ -105,7 +105,7 @@ export function loadHandlers(): void {
     judge: async (ctx, _req, m) => {
       const { headline, readiness } = await import("./readiness.ts");
       const r = await readiness(ctx);
-      return holdsIf(r.share !== undefined && r.share >= Number(m[1]), { detail: [r.share === undefined ? headline(r) : `readiness ${r.share}: ${headline(r)}`] });
+      return holdsIf(r.share !== undefined && r.share >= Number(m[1]), { over: { n: r.asked_for, of: "capability" }, detail: [r.share === undefined ? headline(r) : `readiness ${r.share}: ${headline(r)}`] });
     },
   });
   // NS-764: the score it judged is gone, and readiness's number is not it: a gate that asks for one fails and says so.

@@ -107,7 +107,8 @@ export function ratchetsVerdict(rule: string, ratchets: RatchetResult[], config:
   const unknown = ratchets.filter((r) => ratchetOutcome(r) === "unknown").map((r) => prefix + ratchetReason(r)!);
   const next = ratchets.filter((r) => r.status === "regressed" || r.status === "error").map((r) => (r.provider || r.later ? "hs verify" : `hs ratchets ${r.name} --run${r.status === "error" ? " --fresh" : ""}`));
   // A held value with no command is the repository's own to gate, not an hs ratchet (NS-392): observed beside the verdict, never counted in it.
-  return { observations, verdict: verdictOf(rule, observations.filter((o) => o.cause !== "unread"), fails, unknown, next) };
+  const judged = observations.filter((o) => o.cause !== "unread");
+  return { observations, verdict: verdictOf(rule, { n: judged.length, of: "ratchet" }, judged, fails, unknown, next) };
 }
 
 /** The line a run says of one ratchet. */

@@ -110,6 +110,7 @@ mode = "collect"                          # or "fail-fast"; optional, collect is
   failure first is failed. The verdicts can be judged again from the trace without running anything.
 - **`haystack gate NAME`** runs one gate and reports each requirement's verdict; it exits
   non-zero if the gate fails. **`haystack gate`** lists the gates.
+- **A verdict is over something:** a rule that holds says over how many things (`over`: pins, items, tests). What none of them means is the rule's own: `no open P0` over no item holds, `pins:ran` over no pin is unknown.
 - **`verify` is a gate:** if `[gate.verify]` is not defined, it means
   `["lint", "pins", "ratchets"]`.
 

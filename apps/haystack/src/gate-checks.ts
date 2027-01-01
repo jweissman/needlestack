@@ -20,6 +20,7 @@ export const judgeLint: Judge = async ({ ctx, req, at }) => {
   const r = await lintFacts(ctx);
   const failing = strict ? [...r.errors, ...r.warnings] : r.errors;
   return holdsIf(!failing.length, {
+    over: { n: r.checked.rows, of: "item" },
     detail: failing.map((i) => `${i.where}: ${i.message}`),
     observations: [lintObservation(ctx, r, at), ...providerObservations(await factsOf(ctx), ctx.config)],
     next: [strict ? "hs lint --strict" : "hs lint"],
@@ -70,5 +71,5 @@ export const judgeMeasure: Judge = async ({ ctx, req, arg, at }) => {
   const [r] = await takeMeasures(ctx, name);
   const seen: Observation = { id: `measure:${name}`, value: r?.value, sources: [commandText(m.command), ...(m.inputs ?? [])], revision: ctx.revision, at, execution: r?.value === undefined ? "error" : r.cached ? "reused" : "ran", ...(r?.cached ? { reused: r.reused ?? "its declared inputs are unchanged" } : {}), ...(r?.value === undefined ? { error: r?.error ?? "no reading" } : {}) };
   if (r?.value === undefined) return unknown(`${name} could not be measured (${r?.error})`, observing(ctx) ? "never run" : "broke", [`hs measure ${name}`], { observations: [seen] });
-  return holdsIf(b.within(r.value), { detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] });
+  return holdsIf(b.within(r.value), { over: { n: 1, of: "number" }, detail: [`${name} = ${r.value}${r.unit ? ` ${r.unit}` : ""}`], observations: [seen] });
 };

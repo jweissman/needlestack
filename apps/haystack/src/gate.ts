@@ -87,6 +87,7 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
   const verdicts = requirements.map((r) => ({
     rule: r.requirement,
     outcome: r.outcome,
+    ...(r.over ? { over: r.over } : {}),
     evidence: (r.observations ?? []).map((o) => o.id),
     ...(r.witnesses?.length ? { witnesses: r.witnesses } : {}),
     ...(!r.passed && r.failed?.length ? { failed: r.failed } : {}),
@@ -109,7 +110,7 @@ export async function runGate(ctx: RunContext, name: string, opts: { failFast?: 
 export async function judgeVerify(ctx: RunContext, opts: { run?: boolean } = {}): Promise<{ evidence: Envelope; gate?: GateResult; built?: Verification }> {
   // NS-928: the kernel's verify comes here without the runner's own look at the shape of the file.
   const wrong = shapeProblems(ctx.config).map((p) => `register: ${p.where}: ${p.message}`);
-  if (wrong.length) return { evidence: envelope(ctx.revision, [], [verdictOf("register", [], wrong, [], ["hs lint"])]) };
+  if (wrong.length) return { evidence: envelope(ctx.revision, [], [verdictOf("register", { n: 0, of: "item" }, [], wrong, [], ["hs lint"])]) };
   if (ctx.config.gate?.verify) {
     const gate = await runGate(opts.run === undefined ? ctx : { ...ctx, run: opts.run }, "verify");
     return { evidence: gate.evidence, gate };

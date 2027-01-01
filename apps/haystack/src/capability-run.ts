@@ -208,10 +208,11 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
   const r = !task?.heavy || slots.slotsOff() ? await runIt() : ctx.slot ? await runIt(await ctx.slot.take(want)) : await slots.withSlot(want, runIt);
   if (signal?.aborted) return receipt("cancelled", { tail: r.tail }, r.exitCode);
   ctx.reports?.push(...reports);
+  const tests = (await import("./their-fails.ts")).testsPassed(heard);
   // NS-710: a pass is kept whoever asked for the run, so a suite run in a lane answers its landing's gate. Not one given words or
   // inputs of its own: it may have run a part.
   if (inputs_digest && r.exitCode === 0 && !r.timedOut && !req.args?.length && !Object.keys(req.inputs ?? {}).length) {
-    keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said));
+    keepPass(ctx.root, capability.name.slice(5), inputs_digest, ctx.revision, keptOutput(said), tests);
     for (const report of reports) await reported!.keepReport(ctx.root, inputs_digest, report);
   }
   const edited = r.exitCode !== 0 || r.timedOut ? await editedSince(ctx.root, began) : [];
@@ -219,7 +220,7 @@ export const runDeclared: Handler = async ({ ctx, req, capability, event, receip
   for (const line of under) event("output", line);
   // NS-942: the failed tests are named from the whole output, here where they failed; the ledger keeps them.
   const failed = r.exitCode !== 0 && r.fails ? failedTests(heard.join("\n"))?.map(({ file, ...f }) => ({ spec: file, ...f })) : undefined;
-  return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: [...r.tail, ...under], ...(edited.length ? { edited: edited.slice(0, 20) } : {}), ...(failed ? { failed } : {}), ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
+  return receipt(r.exitCode === 0 && !r.timedOut ? "passed" : "failed", { tail: [...r.tail, ...under], ...(tests === undefined ? {} : { tests }), ...(edited.length ? { edited: edited.slice(0, 20) } : {}), ...(failed ? { failed } : {}), ...(r.exitCode !== 0 && r.stderr?.length ? { stderr: r.stderr.slice(-5) } : {}), ...(r.fails ? { fails: r.fails } : {}), ...(r.outcome ? { outcome: r.outcome } : {}), ...(inputs_digest ? { inputs_digest } : {}) }, r.exitCode);
 };
 
 /** A support task run by hs itself (support-run.ts): a declared command, so it needs nothing of the engine (execute.ts). */

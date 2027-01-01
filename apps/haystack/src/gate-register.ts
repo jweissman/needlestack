@@ -52,7 +52,7 @@ export const judgeRegister: Judge = async ({ ctx, arg, at }) => {
     if (!bad.length && faults.length) return unknown(`the register was not wholly read, so "${arg}" cannot be claimed: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ""}`, "unread", ["hs lint"], { observations });
     // NS-945: nothing found under a name nothing has is no absence.
     if (!bad.length && resolved.problem !== undefined) return unknown(`"register: ${arg}": ${resolved.problem}`, resolved.cause, ["hs lint"], { observations });
-    return holdsIf(!bad.length, { detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} ${state(i)}: ${i.what}`), observations, ...(bad.length ? { witnesses: bad.map((i) => i.id) } : {}) });
+    return holdsIf(!bad.length, { over: { n: scoped ? picked.length : items.length, of: "item" }, detail: bad.map((i) => `${i.id} ${i.pri} ${i.kind} ${state(i)}: ${i.what}`), observations, ...(bad.length ? { witnesses: bad.map((i) => i.id) } : {}) });
   } catch (e) {
     return misconfigured((e as Error).message);
   }

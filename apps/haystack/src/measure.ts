@@ -209,7 +209,7 @@ function writeMemo<T extends object>(root: string, name: string, change: (curren
   }
 }
 
-type CacheFile = Record<string, { at: string; revision: string; result: unknown; output?: string }>;
+type CacheFile = Record<string, { at: string; revision: string; result: unknown; output?: string; tests?: number }>;
 
 function loadCache(root: string): CacheFile {
   const d = dir(root);
@@ -347,6 +347,8 @@ export interface PassRecord {
   revision: string;
   /** The end of the passing run's output (NS-450), so a ratchet that reads the task can be answered from the cache. */
   output?: string;
+  /** How many tests passed in it, where its runner says so (NS-1144). */
+  tests?: number;
 }
 
 /** The digest of a support task's command (and hs version) and the files its globs match, and the pass kept for it. */
@@ -355,17 +357,17 @@ export async function passFor(root: string, name: string, command: Command, glob
   const d = sharedDir(root);
   const found = d && !sawNothing(digest) ? loadCacheAt(d)[`support:${name}@${digest}`] : undefined;
   const entry = found && youngEnough(found.at, rule) ? found : undefined;
-  return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision, ...(entry.output === undefined ? {} : { output: entry.output }) } } : {}) };
+  return { digest, ...(entry ? { hit: { digest, at: entry.at, revision: entry.revision, ...(entry.output === undefined ? {} : { output: entry.output }), ...(entry.tests === undefined ? {} : { tests: entry.tests }) } } : {}) };
 }
 
 /** How many trees a task's pass is kept for: a few lanes and trunk are worked on in turn, and each one's gate would else forget the others' (NS-701). */
 export const KEPT_PASSES = 8;
 
-export function keepPass(root: string, name: string, digest: string, revision: string, output?: string) {
+export function keepPass(root: string, name: string, digest: string, revision: string, output?: string, tests?: number) {
   const d = sharedDir(root);
   if (!d) return;
   try {
-    const entry = { at: new Date().toISOString(), revision, result: "passed", ...(output === undefined ? {} : { output }) };
+    const entry = { at: new Date().toISOString(), revision, result: "passed", ...(output === undefined ? {} : { output }), ...(tests === undefined ? {} : { tests }) };
     updateCache(d, (cache) => {
       const kept = Object.keys(cache).filter((k) => k.startsWith(`support:${name}@`)).sort((a, b) => cache[b]!.at.localeCompare(cache[a]!.at));
       for (const k of kept.slice(KEPT_PASSES - 1)) delete cache[k];

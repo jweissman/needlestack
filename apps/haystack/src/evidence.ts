@@ -68,12 +68,25 @@ export interface FailedTest {
   why?: string;
 }
 
+/**
+ * How many things a verdict is over, and what they are (NS-1144): a rule that looked at nothing must not read as one that found nothing wrong. What none of them
+ * means is the rule's to say: right for `no open P0`, not known for `pins:ran`.
+ */
+export interface Over {
+  n: number;
+  /** One of them: pin, test, item. */
+  of: string;
+}
+export const overWords = ({ n, of }: Over): string => `${n.toLocaleString("en-US")} ${n === 1 ? of : of.endsWith("y") ? `${of.slice(0, -1)}ies` : `${of}s`}`;
+
 export interface Verdict {
   /** The requirement as written: `pins`, `ratchet:tests`, `register: no open P0`, `health >= 70`. */
   rule: string;
   outcome: Outcome;
   /** The observations it read, by id. */
   evidence: string[];
+  /** Not there in one kept by an hs before 0.9.2, nor where nothing could be looked at. */
+  over?: Over;
   /** Why, in words; empty when it holds. */
   explanation: string[];
   /** The ids that show it does not hold, when it is a claim about items (NS-695). */
@@ -210,12 +223,13 @@ export const envelope = (revision: string, observations: Observation[], verdicts
 export const when = (e: Envelope, o: Observation) => ({ revision: o.revision ?? e.revision, at: o.at ?? e.created });
 
 /** A verdict over observations: fails when any reason is a failure, unknown when the only reasons are not-run. */
-export function judge(rule: string, observations: Observation[], fails: string[], unknown: string[] = [], next: string[] = []): Verdict {
+export function judge(rule: string, over: Over, observations: Observation[], fails: string[], unknown: string[] = [], next: string[] = []): Verdict {
   const outcome: Outcome = fails.length ? "fails" : unknown.length ? "unknown" : "holds";
   const causes = [...new Set<Cause>([...(fails.length ? (["product"] as const) : []), ...observations.flatMap((o) => (o.cause ? [o.cause] : []))])];
   return {
     rule,
     outcome,
+    over,
     evidence: observations.map((o) => o.id),
     explanation: [...fails, ...unknown],
     ...(outcome !== "holds" && causes.length ? { causes } : {}),

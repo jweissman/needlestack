@@ -80,7 +80,7 @@ export async function verify(ctx: RunContext): Promise<Verification> {
   const linted = facts.providers.length ? await lint(ctx.root, ctx.config, facts.provided, facts.atlas) : await lint(ctx.root, ctx.config);
   const lintSeen = lintObservation(ctx, linted, at);
   const providerSeen = providerObservations(facts, ctx.config);
-  const registerV = verdictOf("register", [lintSeen, ...providerSeen], linted.errors.map((i) => `register: ${i.where}: ${i.message}`), [], ["hs lint"]);
+  const registerV = verdictOf("register", { n: linted.checked.rows, of: "item" }, [lintSeen, ...providerSeen], linted.errors.map((i) => `register: ${i.where}: ${i.message}`), [], ["hs lint"]);
   const pinsV = pinsVerdict("pins", pins, ctx.revision, at, "pin: ");
   const ratchetsV = ratchetsVerdict("ratchets", ratchets, ctx.config, ctx.revision, at, "ratchet: ");
   const { observations: boundarySeen, verdict: boundariesV } = await boundariesVerdict(ctx, "boundaries", at, "boundary: ");

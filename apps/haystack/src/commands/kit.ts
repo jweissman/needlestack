@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { withScripts } from "../support-scripts.ts";
 import { commandText, commandWay, findRoot, normalizeHaystackConfig, readHaystackConfig, type Command, type HaystackConfig, type Ratchet, type Receipt, type RunEvent } from "../../../../packages/protocol/src/index.ts";
 import { resolve } from "../capabilities.ts";
-import { exitOfStatus, type FailedTest } from "../evidence.ts";
+import { exitOfStatus, overWords, type FailedTest, type Over } from "../evidence.ts";
 import { execute } from "../execute.ts";
 import { terminalWords } from "../capability-run.ts";
 import { pinNexts, pinReason, pinsOutcome, type PinResult } from "../pin-verdict.ts";
@@ -235,6 +235,10 @@ export async function behindBlock(ctx: RunContext, failed: readonly Asked[], bef
   return lines.length ? ["  behind it", ...lines.map((l) => `    ${l}`)] : [];
 }
 
+/** A rule that holds, and over how many things: said where there is more than the one it names, and where there is none (NS-1144). */
+const heldWords = ({ requirement: r, over }: { requirement: string; over?: Over }): string =>
+  !over || over.n === 1 ? r : over.n === 0 ? `${r} (over no ${over.of})` : overWords(over).endsWith(` ${r}`) ? `${r} (${over.n.toLocaleString("en-US")})` : `${r} (${overWords(over)})`;
+
 export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false, behind: string[] = []) {
   if (sawNothing(r)) return console.log([NONE[r.capability.name]!, ...behind].join("\n"));
   const verdicts = verdictsOf(r);
@@ -251,14 +255,16 @@ export function printReceipt(r: Receipt, held: RunEvent[] = [], verbose = false,
     console.log(`${verdictWords(name, failures).replace(/^[✗?]/, mark)}\n`);
     for (const l of [...failureLines(failures), ...(behind.length ? ["", ...behind, ""] : [])]) console.log(l);
     // A gate is a list of requirements: say which held, so a failure reads against the whole.
-    const held = ((r.outputs as { requirements?: { requirement: string; passed: boolean }[] })?.requirements ?? []).filter((q) => q.passed).map((q) => q.requirement);
+    const held = ((r.outputs as { requirements?: { requirement: string; passed: boolean; over?: Over }[] })?.requirements ?? []).filter((q) => q.passed).map(heldWords);
     if (r.capability.name === "gate" && held.length) console.log(`  ✓ held: ${held.join(" · ")}`);
   } else if (r.status === "passed" && !bad.length && (verbose || held.every(plainHold))) {
     // NS-485: quiet when all is well: one line, the verdict and where it was judged.
     // NS-300: and how the pins hold, so a static presence never reads like a passing run.
     const how = proofWords(pinsOfReceipt(r.outputs));
     const n = held.filter(plainHold).length;
-    const said = r.capability.name === "pins" && how ? `✓ pins hold: ${how}` : `${mark} ${name} passed${r.capability.name === "pins" ? (n ? ` · ${n} hold` : "") : how ? ` · pins: ${how}` : ""}`;
+    // A rule that passed and had nothing to look at is said, or it reads as one that found nothing wrong.
+    const none = ((r.outputs as { requirements?: { requirement: string; over?: Over }[] })?.requirements ?? []).filter((q) => q.over?.n === 0).map(heldWords);
+    const said = r.capability.name === "pins" && how ? `✓ pins hold: ${how}` : `${mark} ${name} passed${r.capability.name === "pins" ? (n ? ` · ${n} hold` : "") : how ? ` · pins: ${how}` : ""}${none.length ? ` · ${none.join(" · ")}` : ""}`;
     console.log(`${said}  ${trailerOf(r)}`);
     return;
   } else console.log(`${mark} ${name} ${r.status === "passed" ? "passed" : r.status}`);
