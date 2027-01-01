@@ -1,9 +1,11 @@
 // One request for a capability, from the words it may carry to its receipt, bound to the capability version, inputs,
 // runner and revision. What a built-in does is the engine's (execute.ts); a declared command is run here.
 
+import { join } from "node:path";
 import type { Receipt, RunEvent, RunStatus } from "../../../packages/protocol/src/index.ts";
 import { resolve, type Capability } from "./capabilities.ts";
 import { failedTests } from "./flakes.ts";
+import { gitOk } from "./git.ts";
 import { keepHead } from "./head.ts";
 import { record } from "./ledger.ts";
 import { keepPass, passFor } from "./measure.ts";
@@ -11,6 +13,7 @@ import { entering } from "./observation.ts";
 import { shapeProblems } from "./requirements.ts";
 import type { RunContext } from "./run-context.ts";
 import { shell } from "./shell.ts";
+import { haystackDir } from "./state.ts";
 import { toolVersion } from "./version.ts";
 
 /** The lines of a pass a cache entry keeps: enough for a summary at the end. */
@@ -83,6 +86,11 @@ function env(req: Request, capability: Capability, ctx: RunContext): Record<stri
   // A landing puts one version of a file after another in one folder, within a second: Python takes what it compiled of the first for the second, where both are
   // as long, and trunk was blamed for what a lane broke.
   if (ctx.excuses) out.PYTHONDONTWRITEBYTECODE = "1";
+  // What Python compiles is kept out of a tree that does not ignore it, which would read as changed after each run (NS-1138).
+  else if (/\bpy|\btox\b|\bnox\b|\bmake\b|\bjust\b/.test(String(capability.command)) && !process.env.PYTHONPYCACHEPREFIX && !gitOk(ctx.root, "check-ignore", "-q", "__pycache__/a.pyc")) {
+    const kept = haystackDir(ctx.root);
+    if (kept) out.PYTHONPYCACHEPREFIX = join(kept, "pycache");
+  }
   return out;
 }
 
