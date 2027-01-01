@@ -95,7 +95,7 @@ test("lane new --item: strict refuses an outside item, and nothing is made; in t
   const no = await hs("lane", "new", "x2", "--item", "F-2");
   expect(no.code).not.toBe(0);
   expect(no.stderr).toContain('F-2 is not in S-1: hs sprint add F-2 --reason "…" --apply, or tag it #hotfix');
-  expect((await hs("lane", "list")).stdout).not.toContain("x2");
+  expect((await hs("lane", "list")).stdout).toContain("no lanes"); // and not by its name: the folder it is in has one made at random
   for (const id of ["F-1", "F-3", "F-4"]) expect((await hs("lane", "new", `l-${id}`, "--item", id)).code).toBe(0);
   // A lane without --item is not checked.
   expect((await hs("lane", "new", "free")).code).toBe(0);

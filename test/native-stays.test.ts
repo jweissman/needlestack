@@ -78,15 +78,17 @@ beforeAll(() => {
 });
 afterAll(() => void (built && rmSync(top, { recursive: true, force: true })));
 
-describe.skipIf(!built)("the native hs asks the process that stays before it answers or hands over", () => {
-  let at: ReturnType<typeof installed>;
-  beforeAll(() => void (at = installed("one", script)));
-  afterEach(async () => { for (const stop of fakes.splice(0)) await stop(); });
-  beforeEach(async () => {
-    await ran();
-    rmSync(at.socket.replace(/sock$/, "asked"), { force: true });
-  });
+// Not inside the group: bun counts a skipped group that has one of these as a test more, and the number of tests would depend on the machine.
+let at: ReturnType<typeof installed>;
+beforeAll(() => void (built && (at = installed("one", script))));
+afterEach(async () => { for (const stop of fakes.splice(0)) await stop(); });
+beforeEach(async () => {
+  if (!built) return;
+  await ran();
+  rmSync(at.socket.replace(/sock$/, "asked"), { force: true });
+});
 
+describe.skipIf(!built)("the native hs asks the process that stays before it answers or hands over", () => {
   test("the answer is byte for byte that of hs alone, errors and exit code too, and hs-ts is not run for what the process answers", async () => {
     const server = Bun.spawn([process.execPath, CLI, "stay", at.socket], { cwd: top, env: ENV, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
     try {
