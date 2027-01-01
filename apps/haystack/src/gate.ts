@@ -29,6 +29,9 @@ export interface GateResult {
 const WHOLE: Record<string, Judge> = { lint: judgeLint, "lint:strict": judgeLint, pins: judgePins, "pins:ran": judgePins, ratchets: judgeRatchets, boundaries: judgeBoundaries };
 const KINDS: Record<string, Judge> = { pin: judgePin, ratchet: judgeRatchet, boundary: judgeBoundary, measure: judgeMeasure, register: judgeRegister, repo: judgeTask };
 
+/** Each kind of rule a gate can ask for, as it is written: breakers.test.ts has for each a change under which it fails, so that a new one comes with its own (NS-1152). */
+export const ruleKinds = (): string[] => [...Object.keys(WHOLE), ...Object.keys(KINDS).map((k) => `${k}:`), ...rules.map((r) => /^\^(\w+)/.exec(r.match.source)?.[1] ?? r.match.source)];
+
 async function requirement(ctx: RunContext, req: string, gate: string): Promise<Judged> {
   const [head, ...rest] = req.split(":");
   const judge = Object.hasOwn(WHOLE, req) ? WHOLE[req] : Object.hasOwn(KINDS, head!) ? KINDS[head!] : undefined;
