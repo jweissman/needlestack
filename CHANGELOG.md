@@ -2,6 +2,52 @@
 
 Each release, newest first. `release.yml` writes these; a tag is never moved, so a fix is a new version.
 
+## v0.9.3 (2027-01-01)
+
+Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.9.3/install.sh | sh`
+
+### Enhancements
+
+- NS-960: What is behind a failure (NS-942) is said of the tests bun names in its output, and of a pin that names its…
+- NS-1149: A language is configuration: a test adapter declares how to list the tests of a file, the disabled ones too…
+- NS-1154: A provider gives evidence and not only claims: schema 2 carries observations with digests of what was read…
+- NS-1168: bun run ready says which specs the change reaches and it did not run for time, by name, so that a landing's…
+
+### Fixes
+
+- NS-1133: Python names in a pin: a test_ function outside a class in a file that unittest runs passes hs verify and is…
+- NS-1167: hs test --last runs the whole suite (4 min) where hs support test --last shows the last receipt: a flag that…
+
+### Other
+
+- NS-1136: hs sprint cycle --apply runs the whole suite again (4 min) minutes after the release passed it on the same…
+- NS-1137: test/timings.json is of 24 December and lacks 86 of 351 test files, so the gate cannot spread them well over…
+- NS-1145: An unknown verdict need not say its cause: judge() gives none where its observations have none, though the…
+
+Commits since v0.9.2:
+
+- 675822e9 S-61: the retro
+- 2b0c92a8 Land NS-1137: close its register item
+- b56d4c28 NS-1137: each of the 371 test files has its time kept, and the gate is no faster for it
+- ec713e17 Baselines after py-names
+- c8a3d514 Land NS-960 NS-1133: close their register items
+- c515f40b NS-960: what is behind a failure is said of other runners' tests too
+- 8864dd55 NS-1133: a Python test is found by the name that unittest prints
+- fcd68be8 What hs is worth to an agent: a pilot of four runs, and three findings (NS-1169, NS-1170, NS-1171)
+- c134a4bd Baselines after task-flags
+- 0739a4a7 Land NS-1145 NS-1136 NS-1167: close their register items
+- cc168167 NS-1145: what is unknown always says its cause
+- 1380fc6a NS-1136: a sprint closes by one script, and the suite runs while the release is built
+- 4547179b NS-1167: a flag a task does not get is refused, and hs NAME --last shows its last run
+- 5f631b15 Baselines after any-tool
+- db8cf40b Land NS-1154 NS-1149: close their register items
+- 50f601fd NS-1154, NS-1149: a provider lists and runs the tests of a language hs does not know
+- a14460ef Evidence of any tool: a provider gives tests (NS-1154, NS-1149)
+- 483162c4 Baselines after left-out
+- 757f6f5b Land NS-1168: close its register item
+- 0b4f54a7 NS-1168: what a minute had no time for is named
+- d1a85fa8 S-61 begins: evidence of any tool through one format, and the worth of hs measured
+
 ## v0.9.2 (2027-01-01)
 
 Install: `curl -fsSL https://raw.githubusercontent.com/jweissman/needlestack/v0.9.2/install.sh | sh`
