@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haystack: a specification · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/tutorial.html">Tutorial</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/manual.html">Manual</a><a href="../commands/index.html">Commands</a><a href="../docs/haystack/README.html">Ideas</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="haystack-a-specification">Haystack: a specification</h1>
+<p>What any implementation of hs must do, in numbered rules. Two exist, one in TypeScript and one in Rust, and they are held to the same answers.</p>
+<p>Each rule names what holds it: a <strong>case</strong> of <a href="https://github.com/jweissman/needlestack/blob/main/conformance/cases.json">the contract</a>, which every implementation answers alike, or a <strong>test</strong>. A rule that nothing held would be a wish, so a test
+refuses one here, and refuses a judged case that no rule speaks for (<code>scripts/specification.test.ts</code>). For learning hs, see <a href="tutorial.html">the tutorial</a>; for every flag, <a href="haystack/commands.html">the reference</a>. Where
+this page and <a href="https://github.com/jweissman/needlestack/blob/main/docs/ontology.md">the ontology</a> differ, the ontology is right and this is a fault.</p>
+<h2 id="0-terms">0. Terms</h2>
+<pre><code class="language-text">Repository  R        a tree of files under git, with one settings file, .haystack
+Item        i        { id, what, kind, state, pri?, capability?, owner?, needs: {id}, … }, read from a register
+State                open | active | held | closed
+Capability  c        one thing the product does: a leaf of the map
+Pin         p        { id, capability, claim, proofs: [Proof] }
+Proof                Test(file, name) | Command(line)
+Ratchet     r        { command, baseline b, order ≼ }       x ≼ b reads &quot;x is no worse than b&quot;
+Boundary    B        { modules, allow, adopted: {import} }
+Gate        g        a list of requirements, with a mode: collect | fail-fast
+Outcome              fails &lt; unknown &lt; holds                 a total order
+</code></pre>
+<p>An <strong>observation</strong> is something seen at one state of the files: a test's ending, a number a command printed. A <strong>verdict</strong> is an outcome with its reasons, judged from files and observations.</p>
+<h2 id="1-outcomes">1. Outcomes</h2>
+<ul>
+<li><strong>1.1</strong> The outcome of several verdicts is the worst of them: one that fails makes the whole fail, and with none failing, one unknown makes it unknown.
+[case: two rules fail at once] [case: a gate stops at its first failure] [case: nothing is wrong]
+[test: apps/haystack/src/outcome-laws.test.ts › the outcome of several verdicts is the worst of them, in whatever order they stand and however often]
+[test: apps/haystack/src/outcome-laws.test.ts › a gate that stops at the first that does not hold has that one's outcome, and only what holds exits 0]</li>
+<li><strong>1.2</strong> What was not looked at is <em>unknown</em>. It is never <em>holds</em>, and never <em>fails</em>. [case: what counts a number fails] [case: what counts a number says none]
+[test: apps/haystack/src/pins.test.ts › a runner that leaves no report says nothing about the test: unknown (cause broke), never failed (NS-393)]</li>
+<li><strong>1.3</strong> Nothing to check is not a pass. [test: apps/haystack/src/check-nothing.test.ts › with nothing to check, hs check says so, names what would give it something, and does not pass]
+[test: apps/haystack/src/less-is-no-better.test.ts › whatever is lost of a file, nothing that was wrong holds for it, or what stops hs names the file (NS-1144)]</li>
+<li><strong>1.4</strong> A command exits 0 when it did what was asked, 1 when a check failed or it could not, and 2 when it was not a use of the command.
+[test: apps/haystack/src/commands/plumbing.test.ts › a failing check exits 1, a refused use exits 2, an unknown capability exits 1; each is a declared code]</li>
+</ul>
+<h2 id="2-the-register">2. The register</h2>
+<ul>
+<li><strong>2.1</strong> An id names one item. Two items with one id fail. [case: two items share an id]</li>
+<li><strong>2.2</strong> Every source that is named must be there and hold a register, whatever the others hold. [case: the register's file is gone] [case: a register file holds no register]
+[case: a source that is not there stands beside one that is]</li>
+<li><strong>2.3</strong> An empty register is a register. [case: a register table has no rows]</li>
+<li><strong>2.4</strong> A register that could not be read is never answered as an empty one. [test: apps/haystack/src/unread.test.ts › a register that was not read is never answered as an empty one: next says what to run, readiness gives no number, and every page says it left it out (NS-797)]</li>
+<li><strong>2.5</strong> <em>open</em> does not count what is held; a report says what is held beside it. [test: apps/haystack/src/one-word.test.ts › open is one number in every report, and what is held is said beside it, never in it (NS-816)]</li>
+<li><strong>2.6</strong> A key of the settings that hs does not read is named, and changes no verdict. [case: a check has a key nobody reads]
+[test: apps/haystack/src/lint.test.ts › a key hs does not read is named with those it does; a baseline that is not a file is an error (NS-708)]</li>
+<li><strong>2.7</strong> A line of a checklist is a <em>feature</em> unless a tag says another kind (<code>#defect</code>, or <code>#bug</code> for the same). Where the settings' kinds have no <code>feature</code>, it is a requirement, or else a defect.
+[test: apps/haystack/src/register-fidelity.test.ts › a checklist line is a feature unless a tag says another kind, and a written line reads back as asked (NS-1105)]
+[test: apps/haystack/src/register-fidelity.test.ts › where the settings' kinds have no feature, a checklist line is the nearest of them (NS-1105)]</li>
+<li><strong>2.8</strong> Work that is done is not closed with a word for work that was refused. [test: apps/haystack/src/register.test.ts › work that is done is never closed with a word for work that was refused (NS-1112)]</li>
+<li><strong>2.9</strong> A row that stands in no table (below a blank line, a line of text or a heading) fails with its line, and so does a merge conflict left standing; until it is mended no item is added.
+[test: apps/haystack/src/register-cut.test.ts › a blank line, a line of text or a heading in a table is a fault that names the first row lost and the line that did it]
+[test: apps/haystack/src/register-cut.test.ts › a conflict left standing is the one fault said, at its line]
+[test: apps/haystack/src/register-cut.test.ts › the register says it with its faults, and an item is not added until it is mended]</li>
+</ul>
+<h2 id="3-pins">3. Pins</h2>
+<p>Let <em>declared(f, n)</em> be: file <em>f</em> is there and declares a test <em>n</em>, which is not skipped, to do, or expected to fail.</p>
+<ul>
+<li><strong>3.1</strong> <code>hs verify</code> runs no test. A pin on Test(f, n) holds there only if <em>declared(f, n)</em>. [case: a pin's spec is gone] [case: a pin's test is renamed] [case: a pin's test is skipped]</li>
+<li><strong>3.2</strong> <code>hs check</code> runs them. A claim holds when <strong>every</strong> test it names passed; one that was not looked at is neither held nor broken.
+[test: apps/haystack/src/check.test.ts › a promise holds when every test it names passed; one that was not looked at is neither held nor broken]</li>
+<li><strong>3.3</strong> An observation counts for the files it was made on. A failure seen at other files does not fail a pin, and a pass seen at other files does not prove it.
+[test: apps/haystack/src/pins.test.ts › a failing run from an older revision does not fail the pin at HEAD]
+[test: apps/haystack/src/pins.test.ts › a passing run from an older revision is stale at HEAD: reference only, with a cause and a way forward]</li>
+<li><strong>3.4</strong> A pass is taken again without a run only if everything the test read still says what it said. Which commit, lane or folder it ran in does not matter.
+[test: apps/haystack/src/proofs.test.ts › a spec that passed is proved while everything it read is as it was, and each way of reading is seen]
+[test: apps/haystack/src/proofs.test.ts › another lane with the same files has every one proved]</li>
+<li><strong>3.5</strong> A pin that names a command must give one. [case: a pin has no command]</li>
+<li><strong>3.6</strong> A promise written where hs is not told to look fails, and says so. [test: e2e/newcomer.e2e.test.ts › a promise tied to a test holds from the first minute, and is missed when the test goes (NS-1098)]</li>
+<li><strong>3.7</strong> A test is named by its whole name, or by the end of it from a group's start: <code>till &gt; two apples</code> is also <code>two apples</code>. Where several end so, each must hold.
+[test: apps/haystack/src/pins.test.ts › a test inside describe is found by its own name, as the run that proves it finds it (NS-1115)]</li>
+</ul>
+<h2 id="4-ratchets">4. Ratchets</h2>
+<ul>
+<li><strong>4.1</strong> With reading <em>x</em> and baseline <em>b</em>, a ratchet holds exactly when <em>x ≼ b</em>. [case: a number is at its baseline] [case: a number is better than its baseline]
+[case: a number that may only fall rose] [case: a number that may only rise fell]</li>
+<li><strong>4.2</strong> A ratchet that has never had a baseline holds, and is said to have none. One whose baseline was lost fails. [case: a number has no baseline yet]
+[test: apps/haystack/src/lost.test.ts › a committed ratchet baseline that is deleted is lost: it fails with the restore hint and --update refuses; adopt replaces it]</li>
+<li><strong>4.3</strong> A ratchet must say in which file its baseline is kept. [case: a number keeps no baseline anywhere] [case: a number's baseline is written where its file is named]</li>
+<li><strong>4.4</strong> A landing whose baselines are worse than the trunk's is refused, unless a person accepts it.
+[test: apps/haystack/src/land-safety.test.ts › a nonincreasing ratchet baseline that rises is refused] [test: apps/haystack/src/land-safety.test.ts › a deleted baseline is refused]</li>
+</ul>
+<h2 id="5-boundaries">5. Boundaries</h2>
+<p>Let <em>V</em> be the imports that cross a line the boundary draws, and <em>A</em> those adopted when it was set.</p>
+<ul>
+<li><strong>5.1</strong> A boundary holds only if <em>V ⊆ A</em>: a new crossing fails, however it is written and whatever else was mended. [case: the core imports the ui] [case: the core imports the ui's folder]
+[case: the core imports the ui by the name it compiles to]</li>
+<li><strong>5.2</strong> A module that matches no file fails: a rule about nothing is a mistake. [case: a boundary's module matches no file]</li>
+<li><strong>5.3</strong> Where a boundary says that every file has a module, a file in none fails. [case: every file is in a module] [case: a file is in no module, where each must be]
+[case: a folder is in no module, where each file must be]</li>
+</ul>
+<h2 id="6-gates">6. Gates</h2>
+<ul>
+<li><strong>6.1</strong> A gate requires something. [case: a gate requires nothing]</li>
+<li><strong>6.2</strong> A gate that collects judges every requirement. [case: a gate collects every failure] [case: a gate asks only what holds]</li>
+<li><strong>6.3</strong> A fail-fast gate goes in the order written and stops at the first that does not hold. Each later one is <em>unknown</em>, blocked by it, and none of them is run.
+[case: a gate stops at its first failure] [test: apps/haystack/src/gate.test.ts › gate mode: fail-fast never runs what follows the first failure; collect runs all (NS-361)]</li>
+<li><strong>6.4</strong> A requirement that names what is not there is <em>unknown</em>, so the gate does not pass. [case: a gate names a rule there is not] [case: a gate's rule names a capability that is not there]</li>
+<li><strong>6.5</strong> A rule on the register is judged on the items. [case: a gate wants no open P1, and one is]</li>
+</ul>
+<h2 id="7-landing">7. Landing</h2>
+<p>Let <em>T</em> be the trunk, <em>L</em> a list of lanes, and <em>T ⊕ L</em> the trunk with their commits put on it in order.</p>
+<ul>
+<li><strong>7.1</strong> The gate is judged on <em>T ⊕ L</em>, in a folder aside, and the trunk becomes exactly the tree that was judged, or stays.
+[test: apps/haystack/src/land.test.ts › a clean batch of lanes is stacked, gated once and fast-forwarded onto trunk with a receipt]
+[test: apps/haystack/src/land.test.ts › NS-397: a landing never publishes a head its own gate rejects, and the receipt's judged revision is the published head]</li>
+<li><strong>7.2</strong> If <em>T ⊕ L</em> fails, those that fail it are found and left out, and what lands is a set that was itself judged.
+[test: apps/haystack/src/land.test.ts › bisect finds every culprit in a batch and lands exactly the set it last gated]</li>
+<li><strong>7.3</strong> If <em>T</em> fails by itself, no lane is blamed and nothing lands. [test: apps/haystack/src/landing-trunk-fails.accept.test.ts › no bisect, exit 1, nothing lands: main and origin are unchanged]</li>
+<li><strong>7.4</strong> A lane that loosens a gate is refused until a person accepts it by name. [test: apps/haystack/src/land.test.ts › a lane that removes a requirement is refused without --accept-config, shown with its diff, and lands with it, recorded in the receipt]</li>
+<li><strong>7.5</strong> A commit closes the items its subject begins with, and none that it only mentions.
+[test: apps/haystack/src/land.test.ts › NS-419: a stacked commit's leading ids close their items; mid-sentence mentions, closed and unknown ids do not]</li>
+<li><strong>7.6</strong> A landing whose gate ran no command of the repository's own says that no test ran. [test: apps/haystack/src/land.test.ts › a landing whose gate runs nothing of the repository's own says that no test ran (NS-1110)]</li>
+</ul>
+<h2 id="8-reading-and-writing">8. Reading and writing</h2>
+<ul>
+<li><strong>8.1</strong> What only asks changes nothing, and runs none of the repository's commands. [test: apps/haystack/src/reads-dont-run.test.ts › hs stats, hs news and hs mission run no task: with nothing recorded, the ratchets target is not observed]</li>
+<li><strong>8.2</strong> A dry run writes nothing, and shows the lines that would change. [test: apps/haystack/src/register-fidelity.test.ts › a dry run names the destination and shows the changed lines]</li>
+<li><strong>8.3</strong> A write keeps every field it was given, or refuses whole. [test: apps/haystack/src/register-fidelity.test.ts › closing a checklist item with --reason is refused rather than reported as saved; without it the box changes]</li>
+<li><strong>8.4</strong> <code>hs verify --pure</code> takes nothing from earlier runs and leaves nothing behind. [test: apps/haystack/src/state.test.ts › hs verify --pure reuses nothing and leaves nothing: no local state, no spool; a plain run keeps and declares it (NS-297)]</li>
+<li><strong>8.5</strong> A process kept warm answers as a new one would: the same words, errors and exit code, and any change to the files is in the very next answer.
+[test: apps/haystack/src/stays.test.ts › it says what hs says alone: words, errors and exit code, from any folder of any working tree and by a link to it]
+[test: apps/haystack/src/stays.test.ts › a change is seen by the very next question: a line added, an edit of the same size with its time put back, a file taken away]</li>
+<li><strong>8.6</strong> A <code>--json</code> answer that is one document has its envelope under <code>hs</code>, and an array is under <code>rows</code>.
+[test: apps/haystack/src/envelope.test.ts › the envelope goes in front of an answer's own keys, and an array becomes its rows, whichever way it is printed (NS-845)]</li>
+<li><strong>8.7</strong> What <code>--compact</code> leaves out, it counts, by its place. [test: apps/haystack/src/compact.test.ts › a long list keeps its first five, one inside a list two, and what is left out is counted by its place (NS-1104)]</li>
+<li><strong>8.8</strong> A question in words hs does not know is refused by name, with what there is. [test: apps/haystack/src/steps.test.ts › a step that is not there, or a field its table lacks, is refused with what there is]</li>
+</ul>
+<h2 id="9-what-this-does-not-promise">9. What this does not promise</h2>
+<ul>
+<li><strong>A pin deleted from the map is noticed only where the repository keeps a census</strong> (<code>[register] census</code>): then a vanished id fails by name. Without one, a promise can be taken away in silence.</li>
+<li><strong>3.4 is as good as the record of what a test read.</strong> What hs cannot see a test read (the network, the clock) is not in it.</li>
+<li><strong>Where a rule here names a test and not a case, only the TypeScript is held to it.</strong> The Rust answers the everyday questions, and hands over the rest.</li>
+</ul>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/d5461c8">d5461c8</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

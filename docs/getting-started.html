@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started: hs in a repository you already have · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/tutorial.html">Tutorial</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/manual.html">Manual</a><a href="../commands/index.html">Commands</a><a href="../docs/haystack/README.html">Ideas</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="getting-started-hs-in-a-repository-you-already-have">Getting started: hs in a repository you already have</h1>
+<p>You have code, tests, and a list of things to do. In ten minutes hs reads the list, holds one test to its promise, and puts a change on your main branch only once its checks pass. Nothing you
+have is moved. (New to the idea? <a href="tutorial.html">The tutorial</a> begins in an empty folder.)</p>
+<p>This page is run as a test, on the small repository below. Use your own, or make this one to follow along word for word.</p>
+<details><summary>The repository we begin with</summary>
+<p><code>package.json</code>:</p>
+<pre><code class="language-json">{ &quot;name&quot;: &quot;paint&quot;, &quot;scripts&quot;: { &quot;test&quot;: &quot;bun test&quot; } }
+</code></pre>
+<p><code>src/litres.ts</code>:</p>
+<pre><code class="language-ts">export const litres = (m2: number, coats = 1) =&gt; Math.ceil((m2 * coats) / 10);
+</code></pre>
+<p><code>test/litres.test.ts</code>:</p>
+<pre><code class="language-ts">import { expect, test } from &quot;bun:test&quot;;
+import { litres } from &quot;../src/litres&quot;;
+
+test(&quot;two coats take twice the paint&quot;, () =&gt; {
+  expect(litres(20, 2)).toBe(4);
+});
+</code></pre>
+<p><code>TODO.md</code>:</p>
+<pre><code class="language-md"># To do
+
+- [ ] T-1 Windows are painted over: take them off the wall
+- [x] T-2 Two coats
+- [ ] T-3 Say the price
+</code></pre>
+<pre><code class="language-sh">git init -q -b main &amp;&amp; git add -A &amp;&amp; git commit -qm &quot;Paint for a wall&quot;
+</code></pre>
+</details>
+<h2 id="1-look-before-you-keep-anything">1. Look before you keep anything</h2>
+<p><code>hs init</code> reads the repository and says what it would set up. It writes nothing.</p>
+<pre><code class="language-console">$ hs init
+hs init sets up paint:
+
+  your list   TODO.md
+  promises    docs/atlas.md, a new page: what the product does, and the test that proves each promise
+  tests       your own test command, run by hs test and before a change lands
+  every push  .github/workflows/haystack.yml, which runs hs verify on each pull request and push to main
+  settings    .haystack, shown below; every line of it is yours to change
+
+nothing is written yet: hs init --apply writes it
+…
+</code></pre>
+<p>Your list can be a table, a checklist, or a heading for each issue. What it needs is an id for each item, such as <code>T-1</code>, so that a commit, a test and a person can all mean the same one. A
+list without ids is named there as <code>not read</code>.</p>
+<pre><code class="language-console">$ hs init --apply
+wrote .haystack
+wrote docs/atlas.md: where a promise is tied to the test that proves it
+…
+$ hs register --state open
+T-1 … Windows are painted over: take them off the wall
+T-3 … Say the price
+2 items
+</code></pre>
+<h2 id="2-hold-one-test-to-its-promise">2. Hold one test to its promise</h2>
+<p>You have a test that matters. Say in <code>docs/atlas.md</code> what it promises, and to which item it belongs:</p>
+<pre><code class="language-md">- `amount` How much paint a wall takes
+  - pin: two coats take twice the paint → test/litres.test.ts › two coats take twice the paint (T-2)
+</code></pre>
+<pre><code class="language-console">$ hs check
+✓ CHECK  paint
+  verify   ✓ holds: register · pins
+  promises ✓ 1 of 1 proved · in 1 capability
+…
+</code></pre>
+<p>From now on <code>hs verify</code>, which takes a moment and runs no test, fails if that test is renamed, skipped or deleted. It reads the tests of JavaScript, TypeScript, Python, Go, RSpec and Rust by name; for another language a promise is a command that runs its test (<code>hs pins add NAME --command C</code>). Keep what you have:</p>
+<pre><code class="language-sh">git add -A &amp;&amp; git commit -qm &quot;hs, and the first promise&quot;
+</code></pre>
+<h2 id="3-make-a-change-beside-your-work">3. Make a change beside your work</h2>
+<p>A <strong>lane</strong> is one change, in a folder and a branch of its own. You, a colleague and an agent can each have one.</p>
+<pre><code class="language-console">$ hs lane add windows
+windows: …
+…
+</code></pre>
+<p>Work there as you always do. Here is the change, its test, and a commit that begins with the item's id:</p>
+<p><code>../paint.lanes/windows/src/litres.ts</code>:</p>
+<pre><code class="language-ts">export const litres = (m2: number, coats = 1, windows = 0) =&gt; Math.ceil(((m2 - windows) * coats) / 10);
+</code></pre>
+<p>At the end of <code>../paint.lanes/windows/test/litres.test.ts</code>:</p>
+<pre><code class="language-ts">test(&quot;windows are not painted&quot;, () =&gt; {
+  expect(litres(20, 1, 10)).toBe(1);
+});
+</code></pre>
+<pre><code class="language-sh">cd ../paint.lanes/windows &amp;&amp; git add -A &amp;&amp; git commit -qm &quot;T-1: windows are not painted&quot; -m &quot;Shown-by: test/litres.test.ts › windows are not painted&quot; -m &quot;Left: none&quot;
+</code></pre>
+<h2 id="4-land-it">4. Land it</h2>
+<p><code>hs land</code> puts the lane on top of your main branch in a folder aside, runs your checks and tests there, and moves main only if they pass.</p>
+<pre><code class="language-console">$ hs land windows
+✓ landed on main: … (rebase-ff)
+  stacked   windows (lane/windows, 1 commit)
+  closed: T-1
+  receipt → …
+</code></pre>
+<p>The commit said <code>T-1:</code>, so its item is closed, and <code>Shown-by:</code> said which test shows it. The box in <code>TODO.md</code> is ticked. Had a test failed, main would be where it was, and <code>hs land</code> would have
+said which.</p>
+<pre><code class="language-console">$ hs register --state open
+T-3 … Say the price
+1 item
+$ hs lane remove windows --apply
+removed lane windows
+</code></pre>
+<h2 id="5-tomorrow">5. Tomorrow</h2>
+<pre><code class="language-console">$ hs
+STATS  paint · main @ …
+  work     1 open
+  gates    ? verify … ago (stale)
+  next     T-3 Say the price
+  hs help · what you can ask and do, on one screen
+</code></pre>
+<ul>
+<li><strong>On every push</strong>: commit <code>.github/workflows/haystack.yml</code>, and <code>hs verify</code> runs on each pull request and each push to main.</li>
+<li><strong>Your agent</strong>: <code>hs mcp setup</code> prints what connects it, so that it reads the same list; <code>--compact</code> after any report is the short form for it.</li>
+<li><strong>Something is wrong, or wanted</strong>: <code>hs bug '…'</code> and <code>hs feature '…'</code> add to your list.</li>
+<li><strong>It is not for you</strong>: delete <code>.haystack</code> and <code>docs/atlas.md</code>. Your list was never moved.</li>
+</ul>
+<p>All of it is on one screen under <code>hs help</code>. <a href="adopt.html">Adopting hs</a> has the longer answers: several lists, your own words for a state, a landing script you already have.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/d5461c8">d5461c8</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>

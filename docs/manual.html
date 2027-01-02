@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The manual: how to do each everyday thing with hs · haystack</title><link rel="stylesheet" href="../site.css"></head>
+<body><header><nav><a class="home" href="../index.html">haystack</a><a href="../docs/tutorial.html">Tutorial</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/manual.html">Manual</a><a href="../commands/index.html">Commands</a><a href="../docs/haystack/README.html">Ideas</a><a href="https://github.com/jweissman/needlestack">GitHub</a></nav></header>
+<main><h1 id="the-manual-how-to-do-each-everyday-thing-with-hs">The manual: how to do each everyday thing with hs</h1>
+<p>One section for each thing you may want to do. Each stands alone: find yours, type what it says. What a word means is in <a href="https://github.com/jweissman/needlestack/blob/main/docs/ontology.md">the ideas</a> (or <code>hs help pin</code>), and every flag is in
+<a href="haystack/commands.html">the reference</a> (or <code>hs help COMMAND</code>).</p>
+<p>This page is run as a test, on the repository that <a href="getting-started.html">Getting started</a> leaves. <code>…</code> stands for what differs with you.</p>
+<p><strong><a href="#your-list">Your list</a></strong> · <strong><a href="#your-promises">Your promises</a></strong> · <strong><a href="#numbers-that-may-not-get-worse">Numbers that may not get worse</a></strong> · <strong><a href="#decisions">Decisions</a></strong> ·
+<strong><a href="#changes-and-landing">Changes and landing</a></strong> · <strong><a href="#an-agent-beside-you">An agent beside you</a></strong> · <strong><a href="#when-hs-says-no">When hs says no</a></strong></p>
+<h2 id="which-writes-happen-at-once">Which writes happen at once</h2>
+<p><code>hs bug</code>, <code>hs feature</code> and <code>hs note</code> write at once, and say how to take it back. <code>hs lane add</code>, <code>hs lane remove</code> and <code>hs land</code> do what they say, too. Everything else that would change your files shows you what it would do, until you add <code>--apply</code>.</p>
+<h2 id="your-list">Your list</h2>
+<h3 id="write-down-what-is-wrong-or-wanted">Write down what is wrong, or wanted</h3>
+<pre><code class="language-console">$ hs bug &quot;Zero coats still asks for a tin&quot;
+✓ T-4 filed: P2 defect in TODO.md
+  take it back: delete its line in TODO.md
+</code></pre>
+<p>In a checklist a line is a wish (a feature) unless it says otherwise, so a defect is marked with a tag: <code>#defect</code>, or <code>#bug</code>. <code>--pri P1</code> says it matters more, from P0 (stop everything) to P3. <code>hs note &quot;…&quot;</code> keeps a thought you do not want to sort yet, and <code>hs notes</code> shows them.</p>
+<h3 id="see-what-is-open-and-what-to-do-next">See what is open, and what to do next</h3>
+<pre><code class="language-console">$ hs register --state open
+T-3 … Say the price
+T-4 … Zero coats still asks for a tin
+2 items
+$ hs next
+  learn   hs show T-4 … the next piece of work: Zero coats still asks for a tin
+</code></pre>
+<p><code>hs next</code> gives the few things that need you, the most pressing first, each with what to type.</p>
+<h3 id="look-at-one-of-them-or-at-anything-else">Look at one of them, or at anything else</h3>
+<pre><code class="language-console">$ hs show T-1
+T-1 … Windows are painted over: take them off the wall
+source: TODO.md:3 (To do)
+read: state closed
+…
+</code></pre>
+<p><code>hs show</code> takes any name hs prints: an item, a file, a lane, a decision, a part of the product, a word.</p>
+<h3 id="change-one">Change one</h3>
+<pre><code class="language-console">$ hs set T-4 --pri P1
+dry run: set T-4 pri P2 → P1
+  TODO.md:6 (section &quot;To do&quot;)
+  - - [ ] T-4 Zero coats still asks for a tin #defect P2
+  + - [ ] T-4 Zero coats still asks for a tin #defect P1
+re-run with --apply
+$ hs set T-4 --pri P1 --apply
+set T-4 pri P2 → P1
+</code></pre>
+<p>It is your file: you may as well edit it by hand. hs reads it again each time.</p>
+<h3 id="know-what-you-need-before-you-begin">Know what you need before you begin</h3>
+<pre><code class="language-console">$ hs context src/litres.ts
+CONTEXT  src/litres.ts
+  file         src/litres.ts  code · 1 lines
+  imported by  test/litres.test.ts
+  spec         test/litres.test.ts  reads it; proves: two coats take twice the paint
+  changed for  T-1  …
+…
+</code></pre>
+<p>For a file: the tests that read it, what they prove, and the items it was changed for. For an item: the files it is likely to touch.</p>
+<h2 id="your-promises">Your promises</h2>
+<h3 id="tie-a-claim-to-its-test">Tie a claim to its test</h3>
+<p>Under a part of the product in <code>docs/atlas.md</code>, write the claim, the file, and the test by its name:</p>
+<pre><code class="language-md">  - pin: windows are not painted → test/litres.test.ts › windows are not painted (T-1)
+</code></pre>
+<h3 id="ask-whether-they-still-hold">Ask whether they still hold</h3>
+<table>
+<thead>
+<tr><th>To ask</th><th>Type</th><th>It takes</th></tr>
+</thead>
+<tbody>
+<tr><td>is each promised test still there, and no number worse?</td><td><code>hs verify</code></td><td>a moment: it runs no test</td></tr>
+<tr><td>do those tests pass?</td><td><code>hs check</code></td><td>as long as they do</td></tr>
+<tr><td>and only what my change can reach?</td><td><code>hs check --changed</code></td><td>less</td></tr>
+</tbody>
+</table>
+<pre><code class="language-console">$ hs check
+✓ CHECK  paint
+  verify   ✓ holds: register · pins
+  promises ✓ 2 of 2 proved · in 1 capability
+…
+</code></pre>
+<h3 id="see-what-the-product-does-and-how-well-it-is-held">See what the product does, and how well it is held</h3>
+<p><code>hs atlas</code> is the map, and <code>hs readiness</code> says which parts are ready. <code>hs show amount</code> opens one part.</p>
+<h2 id="numbers-that-may-not-get-worse">Numbers that may not get worse</h2>
+<p>Type errors, lint warnings, the length of a file: anything a command can print as a number can be held where it is, and only improve. That is a <strong>ratchet</strong>.</p>
+<pre><code class="language-console">$ hs ratchets add litres_lines --command &quot;wc -l &lt; src/litres.ts&quot; --compare nonincreasing --apply
+add ratchet litres_lines to .haystack; then …
+$ hs ratchets litres_lines --update
+litres_lines: none → 1
+</code></pre>
+<p>From here <code>hs verify</code> fails if it rises:</p>
+<pre><code class="language-console">$ echo &quot;// one line more&quot; &gt;&gt; src/litres.ts; hs verify
+✗ verify: 1 thing no longer holds
+
+  ✗ litres_lines rose 1 → 2, and may only fall  (ratchet litres_lines)
+…
+$ git checkout -q src/litres.ts; hs verify
+✓ verify passed …
+</code></pre>
+<p>When a rise is right, record the new number with <code>hs ratchets litres_lines --update</code> and say why in the commit.</p>
+<h2 id="decisions">Decisions</h2>
+<pre><code class="language-console">$ hs decide &quot;Windows are measured by eye&quot; --because &quot;nobody has a ladder&quot; --apply
+✓ decided, and written down in docs/decisions/…
+…
+</code></pre>
+<p><code>hs decide</code> alone lists the questions that wait for somebody. Name an item in the words of a ruling, and <code>hs show</code> finds the one from the other.</p>
+<h2 id="changes-and-landing">Changes and landing</h2>
+<pre><code class="language-sh">git add -A &amp;&amp; git commit -qm &quot;The manual's changes&quot;
+</code></pre>
+<h3 id="begin-and-finish">Begin, and finish</h3>
+<p><code>hs lane add NAME</code> gives a change a folder and a branch of its own, <code>hs lane</code> lists them, and <code>hs land NAME</code> puts one on main if its checks pass there. <code>hs lane remove NAME</code> clears it away.
+<a href="getting-started.html#3-make-a-change-beside-your-work">Getting started</a> walks one through.</p>
+<h3 id="close-an-item-by-the-commit-that-does-it">Close an item by the commit that does it</h3>
+<p>Begin the subject with its id, and say what shows it:</p>
+<pre><code class="language-text">T-4: no coats, no tin
+
+Shown-by: test/litres.test.ts › no coats need no paint
+Left: none
+</code></pre>
+<h3 id="ask-first-without-landing">Ask first, without landing</h3>
+<pre><code class="language-console">$ hs lane add tin
+tin: clone on lane/tin
+…
+$ cd ../paint.lanes/tin &amp;&amp; echo &quot;export const tin = 10;&quot; &gt; src/tin.ts &amp;&amp; git add -A &amp;&amp; git commit -qm &quot;The size of a tin&quot;
+$ hs land tin --dry-run
+✓ would land on main: … (rebase-ff, dry run)
+  stacked   tin (lane/tin, 1 commit)
+  dry run: nothing moved, closed or recorded
+</code></pre>
+<p><code>--dry-run</code> runs every check and moves nothing. <code>--dry-run --no-gate</code> says in a second what would be refused before any test is run.</p>
+<h3 id="many-at-once">Many at once</h3>
+<p><code>hs land A B C</code> puts them on top of one another and runs the checks once. If they fail, hs finds which of them it was, and lands the rest. Where several people or agents land,
+<code>hs landing enqueue NAME --apply</code> waits its turn and <code>hs landing run --apply</code> takes the queue.</p>
+<h2 id="an-agent-beside-you">An agent beside you</h2>
+<p><code>hs mcp setup</code> shows how to connect one, and <code>--apply</code> writes it. It may read, until you grant it more. In a terminal the short forms are for it: <code>--compact</code> after any report is one line
+with long lists cut and counted, and <code>--ids</code> after a list is the ids alone.</p>
+<pre><code class="language-console">$ hs register --state open --ids
+T-3
+T-4
+</code></pre>
+<p>Give each agent a lane, and have it type <code>hs context ID</code> before it starts and <code>hs land --dry-run</code> before it says it is done.</p>
+<h2 id="when-hs-says-no">When hs says no</h2>
+<table>
+<thead>
+<tr><th>It says</th><th>It means</th><th>Do</th></tr>
+</thead>
+<tbody>
+<tr><td>a pin's test is not there</td><td>the promised test was renamed, skipped or deleted</td><td>bring it back, or change the pin to the test that proves it now</td></tr>
+<tr><td>a ratchet rose</td><td>a number you hold got worse</td><td>mend it, or record the new number and say why</td></tr>
+<tr><td>nothing to land</td><td>the lane has no commit that main lacks</td><td>commit in the lane first</td></tr>
+<tr><td>not a use of the command</td><td>a flag or a word it does not take</td><td><code>hs help COMMAND</code></td></tr>
+<tr><td><code>?</code> in place of <code>✓</code> or <code>✗</code></td><td>it could not be judged, which is not the same as passing</td><td>read the line under it: it says what was missing</td></tr>
+</tbody>
+</table>
+<p>Every refusal exits with 1 or 2 and changes nothing: 1 says a check failed, 2 that it was not asked rightly.</p>
+</main>
+<footer><p>Built from <a href="https://github.com/jweissman/needlestack/commit/d5461c8">d5461c8</a> by <code>hs site</code>. Command pages are written from the command registry.</p></footer>
+</body></html>
